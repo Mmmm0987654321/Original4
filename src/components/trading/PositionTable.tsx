@@ -1,0 +1,522 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState } from "react";
+import { Position, OpenOrder, TradeHistoryItem } from "../../types";
+import { Trash2, AlertCircle, RefreshCw, Layers, Edit2, Check, X, Eye, Lock } from "lucide-react";
+import { useTrustShield } from "../../lib/TrustShieldManager";
+import { TrustShieldValue } from "../common/TrustShieldValue";
+import { tradingEngine } from "../../lib/tradingEngine";
+import TpSlModal from "./TpSlModal";
+import LeverageModal from "./LeverageModal";
+import ClosePositionModal from "./ClosePositionModal";
+
+interface PositionTableProps {
+  isPerp: boolean;
+  positions: Position[];
+  openOrders: OpenOrder[];
+  tradeHistory: TradeHistoryItem[];
+  onCancelOrder: (id: string) => void;
+  onClosePosition: (id: string) => void;
+  onModifyOrder: (id: string, newPrice: number, newSize: number) => void;
+  initialTab?: "POSITIONS" | "OPEN_ORDERS" | "HISTORY";
+}
+
+export default function PositionTable({
+  isPerp,
+  positions,
+  openOrders,
+  tradeHistory,
+  onCancelOrder,
+  onClosePosition,
+  onModifyOrder,
+  initialTab = "POSITIONS",
+}: PositionTableProps) {
+  const [activeSubTab, setActiveSubTab] = useState<"POSITIONS" | "OPEN_ORDERS" | "HISTORY">(initialTab);
+
+  const { isFieldHidden, toggleTempReveal } = useTrustShield();
+
+  const isPositionsHidden = isFieldHidden("positionHistory");
+  const isOrdersHidden = isFieldHidden("orderHistory");
+  const isHistoryHidden = isFieldHidden("tradeHistory");
+
+  const renderShieldPlaceholder = (fieldKey: string, label: string) => (
+    <div className="flex flex-col items-center justify-center py-12 text-gray-500 animate-in fade-in duration-150 w-full">
+      <div className="p-3 bg-accent/5 border border-accent/20 text-accent rounded-full mb-3">
+        <Lock className="w-6 h-6" />
+      </div>
+      <p className="text-xs font-bold text-brand-text mb-1 uppercase tracking-wider">{label} Hidden</p>
+      <p className="text-[10px] text-gray-400 mb-4 max-w-[240px] text-center leading-normal">
+        This information is currently masked by Trust Shield privacy settings.
+      </p>
+      <button
+        type="button"
+        onClick={() => toggleTempReveal(fieldKey)}
+        className="px-4 py-2 bg-accent hover:opacity-90 text-brand-bg font-black text-[10px] uppercase tracking-wider rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-md shadow-accent/5 border-none"
+      >
+        <Eye className="w-3.5 h-3.5" /> Temporarily Reveal
+      </button>
+    </div>
+  );
+
+  // TP/SL Modal state
+  const [selectedTpSlPosition, setSelectedTpSlPosition] = useState<Position | null>(null);
+  // Leverage Modal state
+  const [selectedLeveragePosition, setSelectedLeveragePosition] = useState<Position | null>(null);
+  // Close Position Modal state
+  const [selectedClosePosition, setSelectedClosePosition] = useState<Position | null>(null);
+
+  const handleOpenTpSlModal = (pos: Position) => {
+    setSelectedTpSlPosition(pos);
+  };
+
+  const handleSaveTpSl = async (tpPrice: number | null, slPrice: number | null) => {
+    if (!selectedTpSlPosition) return;
+    await tradingEngine.updatePositionTpSl(selectedTpSlPosition.id, tpPrice, slPrice);
+    setSelectedTpSlPosition(null);
+  };
+
+  const handleOpenLeverageModal = (pos: Position) => {
+    setSelectedLeveragePosition(pos);
+  };
+
+  const handleSaveLeverage = async (leverage: number) => {
+    if (!selectedLeveragePosition) return;
+    await tradingEngine.updatePositionLeverage(selectedLeveragePosition.id, leverage);
+    setSelectedLeveragePosition(null);
+  };
+
+  React.useEffect(() => {
+    setActiveSubTab(initialTab);
+  }, [initialTab]);
+
+  React.useEffect(() => {
+    if (isHistoryHidden && activeSubTab === "HISTORY") {
+      setActiveSubTab("POSITIONS");
+    }
+  }, [isHistoryHidden, activeSubTab]);
+  
+  // Inline editing state for orders
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const [editPrice, setEditPrice] = useState("");
+  const [editSize, setEditSize] = useState("");
+
+  const startEditing = (ord: OpenOrder) => {
+    setEditingOrderId(ord.id);
+    setEditPrice(ord.price.toString());
+    setEditSize(ord.size.toString());
+  };
+
+  const cancelEditing = () => {
+    setEditingOrderId(null);
+  };
+
+  const saveEdit = (id: string) => {
+    const p = parseFloat(editPrice);
+    const s = parseFloat(editSize);
+    if (!isNaN(p) && p > 0 && !isNaN(s) && s > 0) {
+      onModifyOrder(id, p, s);
+    }
+    setEditingOrderId(null);
+  };
+
+  return (
+    <div className="glass-panel rounded-2xl p-4 overflow-hidden flex flex-col justify-between" id="trading-dashboard-manager">
+      {/* Sub tabs switching */}
+      <div className="flex items-center justify-between border-b border-brand-border pb-3 mb-4">
+        <div className="flex gap-4">
+          {isPerp && (
+            <button
+              onClick={() => setActiveSubTab("POSITIONS")}
+              className={`pb-3 text-xs font-bold tracking-wider uppercase transition-all relative cursor-pointer ${
+                activeSubTab === "POSITIONS" ? "text-violet-400" : "text-gray-400 hover:text-brand-text"
+              }`}
+            >
+              Positions ({positions.length})
+              {activeSubTab === "POSITIONS" && (
+                <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-violet-500 rounded-full" />
+              )}
+            </button>
+          )}
+
+          <button
+            onClick={() => setActiveSubTab("OPEN_ORDERS")}
+            className={`pb-3 text-xs font-bold tracking-wider uppercase transition-all relative cursor-pointer ${
+              activeSubTab === "OPEN_ORDERS" || (!isPerp && activeSubTab === "POSITIONS") ? "text-violet-400" : "text-gray-400 hover:text-brand-text"
+            }`}
+          >
+            Open Orders ({openOrders.length})
+            {(activeSubTab === "OPEN_ORDERS" || (!isPerp && activeSubTab === "POSITIONS")) && (
+              <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-violet-500 rounded-full" />
+            )}
+          </button>
+
+          {!isHistoryHidden && (
+            <button
+              onClick={() => setActiveSubTab("HISTORY")}
+              className={`pb-3 text-xs font-bold tracking-wider uppercase transition-all relative cursor-pointer ${
+                activeSubTab === "HISTORY" ? "text-violet-400" : "text-gray-400 hover:text-brand-text"
+              }`}
+            >
+              Trading History ({tradeHistory.length})
+              {activeSubTab === "HISTORY" && (
+                <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-violet-500 rounded-full" />
+              )}
+            </button>
+          )}
+        </div>
+
+        <button className="text-gray-500 hover:text-brand-text transition-colors">
+          <RefreshCw className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Main tables views */}
+      <div className="overflow-x-auto min-h-[180px]">
+        {/* Render Perp Positions */}
+        {isPerp && activeSubTab === "POSITIONS" && (
+          isPositionsHidden ? (
+            renderShieldPlaceholder("positionHistory", "Leveraged Positions")
+          ) : positions.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-10 text-gray-500">
+              <Layers className="w-8 h-8 text-brand-text/10 mb-2" />
+              <p className="text-xs">No active leveraged positions currently held.</p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3 w-full pr-1 overflow-y-auto max-h-[420px] scrollbar-thin scrollbar-thumb-brand-border/60 scrollbar-track-transparent" id="positions-card-container">
+              {positions.map((pos) => {
+                const isLong = pos.type === "LONG";
+                const positionValue = pos.size * pos.markPrice;
+                
+                // Real-world calculations matching major trading platforms
+                const realizedPnl = -(pos.fees || (positionValue * 0.0005));
+                const mmRate = 0.01; // 1% Maintenance Margin Requirement
+                const collateral = pos.margin + pos.unrealizedPnl;
+                const marginRatio = collateral > 0 ? (positionValue * mmRate / collateral) * 100 : 100;
+
+                return (
+                  <div 
+                    key={pos.id}
+                    className="bg-[#11121a]/95 hover:bg-[#141624] border border-brand-border/60 hover:border-violet-500/30 rounded-xl p-3 md:p-4 transition-all duration-150 shadow-md flex flex-col gap-3 w-full text-xs font-mono text-left"
+                    id={`pos-card-${pos.id}`}
+                  >
+                    {/* Header Row: Symbol, Size, Direction, Leverage Badge & PnL */}
+                    <div className="flex items-center justify-between border-b border-white/[0.03] pb-2.5">
+                      <div className="flex items-center gap-2">
+                        <div className={`w-2 h-2 rounded-full ${
+                          pos.symbol === "BTC" ? "bg-[#f7931a]" :
+                          pos.symbol === "ETH" ? "bg-[#627eea]" :
+                          pos.symbol === "SOL" ? "bg-[#9945ff]" : "bg-cyan-400"
+                        }`} />
+                        <span className="font-bold text-[13px] text-white tracking-tight">{pos.symbol}-PERP</span>
+                        <span className={`px-1.5 py-0.2 rounded text-[8px] font-black tracking-wider ${
+                          isLong ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                        }`}>
+                          {pos.type}
+                        </span>
+                        <span className="text-[9px] text-gray-500 font-bold bg-white/[0.03] px-1.5 py-0.2 rounded border border-white/[0.04]">
+                          Cross {pos.leverage}x
+                        </span>
+                      </div>
+                      
+                      <div className="text-right">
+                        <div className={`text-[13px] font-bold tracking-tight ${pos.unrealizedPnl >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                          <TrustShieldValue fieldKey="pnl" value={`${pos.unrealizedPnl >= 0 ? "+" : ""}${pos.unrealizedPnl.toFixed(2)} USDC`} />
+                        </div>
+                        <div className={`text-[9px] font-bold ${pos.unrealizedPnlPercent >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                          ROI: <TrustShieldValue fieldKey="pnl" value={`${pos.unrealizedPnlPercent >= 0 ? "+" : ""}${pos.unrealizedPnlPercent.toFixed(2)}%`} />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Technical Position Metrics Grid */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2.5 text-[11px] text-gray-400">
+                      <div>
+                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Position Size</span>
+                        <span className="font-semibold text-white">
+                          {pos.size} {pos.symbol} <span className="text-[10px] text-gray-500">($<TrustShieldValue fieldKey="portfolio" value={(pos.size * pos.entryPrice).toLocaleString(undefined, { maximumFractionDigits: 1 })} />)</span>
+                        </span>
+                      </div>
+                      
+                      <div>
+                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Margin (USDC)</span>
+                        <span className="font-semibold text-white">
+                          $<TrustShieldValue fieldKey="margin" value={pos.margin.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} />
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Margin Ratio</span>
+                        <span className={`font-bold ${
+                          marginRatio > 80 ? "text-rose-400 animate-pulse" : marginRatio > 50 ? "text-amber-400" : "text-emerald-400"
+                        }`}>
+                          {marginRatio.toFixed(2)}%
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Realized PNL</span>
+                        <span className={`font-semibold ${realizedPnl >= 0 ? "text-emerald-400" : "text-rose-400/80"}`}>
+                          <TrustShieldValue fieldKey="pnl" value={`${realizedPnl >= 0 ? "+" : ""}${realizedPnl.toFixed(2)} USDC`} />
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Entry Price</span>
+                        <span className="font-semibold text-gray-300">
+                          $<TrustShieldValue fieldKey="entryPrice" value={pos.entryPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })} />
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Mark Price</span>
+                        <span className="font-semibold text-gray-300">
+                          $<TrustShieldValue fieldKey="markPrice" value={pos.markPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })} />
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Liquidation Price</span>
+                        <span className="font-bold text-rose-400">
+                          <TrustShieldValue fieldKey="liqPrice" value={pos.liqPrice > 0 ? `$${pos.liqPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}` : "None"} />
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">TP / SL Target</span>
+                        <span className="font-semibold text-gray-300">
+                          {pos.tpPrice || pos.slPrice ? (
+                            <span className="flex flex-wrap gap-x-2">
+                              {pos.tpPrice && <span className="text-emerald-400">TP: ${pos.tpPrice.toLocaleString()}</span>}
+                              {pos.slPrice && <span className="text-rose-400">SL: ${pos.slPrice.toLocaleString()}</span>}
+                            </span>
+                          ) : (
+                            <span className="text-gray-600">Not set</span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Compact Center-Aligned Action Buttons */}
+                    <div className="flex items-center gap-2 border-t border-white/[0.03] pt-2.5 mt-0.5">
+                      <button
+                        onClick={() => handleOpenTpSlModal(pos)}
+                        className="flex-1 py-1.5 px-2 text-[10px] md:text-xs font-bold uppercase tracking-wider text-violet-400 bg-violet-500/10 hover:bg-violet-500 hover:text-white rounded-lg border border-violet-500/20 transition-all duration-150 cursor-pointer text-center select-none"
+                      >
+                        TP/SL
+                      </button>
+                      
+                      <button
+                        onClick={() => handleOpenLeverageModal(pos)}
+                        className="flex-1 py-1.5 px-2 text-[10px] md:text-xs font-bold uppercase tracking-wider text-cyan-400 bg-cyan-500/10 hover:bg-cyan-500 hover:text-white rounded-lg border border-cyan-500/20 transition-all duration-150 cursor-pointer text-center select-none"
+                      >
+                        Leverage
+                      </button>
+                      
+                      <button
+                        onClick={() => setSelectedClosePosition(pos)}
+                        className="flex-1 py-1.5 px-2 text-[10px] md:text-xs font-bold uppercase tracking-wider text-rose-400 bg-rose-500/10 hover:bg-rose-500 hover:text-white rounded-lg border border-rose-500/20 transition-all duration-150 cursor-pointer text-center select-none"
+                      >
+                        Close Position
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        )}
+
+        {/* Render Open Orders */}
+        {(activeSubTab === "OPEN_ORDERS" || (!isPerp && activeSubTab === "POSITIONS")) && (
+          isOrdersHidden ? (
+            renderShieldPlaceholder("orderHistory", "Open Orders")
+          ) : openOrders.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-10 text-gray-500">
+              <AlertCircle className="w-8 h-8 text-brand-text/10 mb-2" />
+              <p className="text-xs">No pending open limit order book records found.</p>
+            </div>
+          ) : (
+            <table className="w-full text-left border-collapse min-w-[700px]">
+              <thead>
+                <tr className="text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-2">
+                  <th className="py-2.5">Symbol</th>
+                  <th className="py-2.5">Type</th>
+                  <th className="py-2.5">Side</th>
+                  <th className="py-2.5">Price</th>
+                  <th className="py-2.5">Size</th>
+                  <th className="py-2.5">Filled</th>
+                  <th className="py-2.5">Status</th>
+                  <th className="py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/3 text-xs font-mono">
+                {openOrders.map((ord) => {
+                  const isBuy = ord.side === "BUY";
+                  const isEditing = editingOrderId === ord.id;
+                  return (
+                    <tr key={ord.id} className="hover:bg-brand-overlay-subtle transition-colors">
+                      <td className="py-3 font-semibold text-brand-text">{ord.symbol}</td>
+                      <td className="py-3 text-gray-400">{ord.type}</td>
+                      <td className="py-3">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
+                          {ord.side}
+                        </span>
+                      </td>
+                      
+                      {/* Price column - editable */}
+                      <td className="py-3 text-gray-300">
+                        {isEditing ? (
+                          <input
+                            type="number"
+                            value={editPrice}
+                            onChange={(e) => setEditPrice(e.target.value)}
+                            className="bg-brand-overlay-normal border border-brand-border rounded px-1.5 py-0.5 text-brand-text font-mono w-24 text-xs focus:outline-none focus:border-violet-500"
+                          />
+                        ) : (
+                          `$${ord.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
+                        )}
+                      </td>
+
+                      {/* Size column - editable */}
+                      <td className="py-3 text-gray-300">
+                        {isEditing ? (
+                          <input
+                            type="number"
+                            value={editSize}
+                            onChange={(e) => setEditSize(e.target.value)}
+                            className="bg-brand-overlay-normal border border-brand-border rounded px-1.5 py-0.5 text-brand-text font-mono w-20 text-xs focus:outline-none focus:border-violet-500"
+                          />
+                        ) : (
+                          `${ord.size} ${ord.symbol}`
+                        )}
+                      </td>
+
+                      <td className="py-3 text-gray-400">{ord.filled}%</td>
+                      <td className="py-3 text-gray-300">
+                        <span className="px-2 py-0.5 bg-yellow-500/10 text-yellow-500 text-[10px] rounded font-semibold border border-yellow-500/5">
+                          {ord.status}
+                        </span>
+                      </td>
+                      <td className="py-3 text-right">
+                        {isEditing ? (
+                          <div className="flex gap-1 justify-end">
+                            <button
+                              onClick={() => saveEdit(ord.id)}
+                              className="p-1.5 rounded bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white-absolute transition-all cursor-pointer"
+                              title="Save Changes"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={cancelEditing}
+                              className="p-1.5 rounded bg-brand-overlay-subtle text-gray-400 hover:text-brand-text transition-all cursor-pointer"
+                              title="Cancel Edit"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex gap-1 justify-end">
+                            <button
+                              onClick={() => startEditing(ord)}
+                              className="p-1.5 rounded bg-brand-overlay-subtle hover:bg-brand-overlay-normal text-gray-400 hover:text-brand-text transition-all cursor-pointer"
+                              title="Modify Order"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => onCancelOrder(ord.id)}
+                              className="p-1.5 rounded bg-brand-overlay-subtle hover:bg-rose-500/10 text-gray-400 hover:text-rose-400 transition-all cursor-pointer"
+                              title="Cancel Order"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )
+        )}
+
+        {/* Render Historical Trades */}
+        {activeSubTab === "HISTORY" && !isHistoryHidden && (
+          tradeHistory.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-10 text-gray-500">
+              <AlertCircle className="w-8 h-8 text-brand-text/10 mb-2" />
+              <p className="text-xs">No historical trades found for this address.</p>
+            </div>
+          ) : (
+            <table className="w-full text-left border-collapse min-w-[700px]">
+              <thead>
+                <tr className="text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-2">
+                  <th className="py-2.5">ID</th>
+                  <th className="py-2.5">Symbol</th>
+                  <th className="py-2.5">Side</th>
+                  <th className="py-2.5">Price</th>
+                  <th className="py-2.5">Size</th>
+                  <th className="py-2.5">Value (USDC)</th>
+                  <th className="py-2.5">Protocol Fee</th>
+                  <th className="py-2.5 text-right">Timestamp</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/3 text-xs font-mono">
+                {tradeHistory.map((tr) => {
+                  const isBuy = tr.side === "BUY";
+                  return (
+                    <tr key={tr.id} className="hover:bg-brand-overlay-subtle transition-colors text-gray-300">
+                      <td className="py-3 text-gray-500">#{tr.id.slice(0, 6)}</td>
+                      <td className="py-3 font-semibold text-brand-text">{tr.symbol}</td>
+                      <td className="py-3">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
+                          {tr.side}
+                        </span>
+                      </td>
+                      <td className="py-3">${tr.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="py-3">{tr.size} {tr.symbol}</td>
+                      <td className="py-3">${tr.value.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="py-3 text-violet-400">${tr.fee.toLocaleString(undefined, { minimumFractionDigits: 4 })}</td>
+                      <td className="py-3 text-right text-gray-500">{tr.timestamp}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )
+        )}
+      </div>
+
+      {/* TAKE PROFIT / STOP LOSS MODAL */}
+      {selectedTpSlPosition && (
+        <TpSlModal
+          position={selectedTpSlPosition}
+          onClose={() => setSelectedTpSlPosition(null)}
+          onSave={handleSaveTpSl}
+        />
+      )}
+
+      {/* ADJUST LEVERAGE MODAL */}
+      {selectedLeveragePosition && (
+        <LeverageModal
+          position={selectedLeveragePosition}
+          onClose={() => setSelectedLeveragePosition(null)}
+          onSave={handleSaveLeverage}
+        />
+      )}
+
+      {/* CLOSE POSITION MODAL */}
+      {selectedClosePosition && (
+        <ClosePositionModal
+          position={positions.find(p => p.id === selectedClosePosition.id) || selectedClosePosition}
+          onClose={() => setSelectedClosePosition(null)}
+        />
+      )}
+    </div>
+  );
+}

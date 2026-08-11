@@ -1,0 +1,8 @@
+{
+  "name": "Original AnonymousLiquid4",
+  "description": "Is wale mein withdrawal aur deposit kam kar raha hai hundred percent pichhle wale mein sahi tha",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

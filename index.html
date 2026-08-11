@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      (function() {
+        if (typeof window !== 'undefined') {
+          if (typeof window.global === 'undefined') {
+            window.global = window;
+          }
+          if (typeof window.process === 'undefined') {
+            window.process = { env: {}, nextTick: function(fn) { setTimeout(fn, 0); } };
+          }
+          try {
+            var _fetch = window.fetch;
+            Object.defineProperty(window, 'fetch', {
+              configurable: true,
+              enumerable: true,
+              get: function() { return _fetch; },
+              set: function(fn) { _fetch = fn; }
+            });
+          } catch (e) {
+            console.warn('Fetch setter patch error:', e);
+          }
+        }
+      })();
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aether Exchange | Gasless Anonymous Liquid Network Decentralized Trading</title>
+    
+    <!-- Core SEO Meta Tags -->
+    <meta name="description" content="Aether Exchange is a state-of-the-art decentralized spot and perpetual leverage trading exchange. Benefit from sub-second execution, gasless signature matching, dynamic community rebates, and professional order book interfaces." />
+    <meta name="keywords" content="decentralized exchange, perp dex, anonymous liquid, gasless trading, leverage, crypto trading, order book, smart contracts, web3 exchange" />
+    <meta name="author" content="Aether Protocol" />
+    <meta name="robots" content="index, follow" />
+    
+    <!-- Open Graph / Facebook Meta Tags -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://aether.exchange/" />
+    <meta property="og:title" content="Aether Exchange | Gasless Anonymous Liquid Network Decentralized Trading" />
+    <meta property="og:description" content="Trade crypto with up to 50x perpetual leverage or instant spot settlement. Enjoy 100% gasless execution and customizable community referral builder structures." />
+    <meta property="og:image" content="https://aether.exchange/assets/og-image.png" />
+    
+    <!-- Twitter Card Meta Tags -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://aether.exchange/" />
+    <meta name="twitter:title" content="Aether Exchange | Gasless Anonymous Liquid Network Trading" />
+    <meta name="twitter:description" content="Professional order book UI with gasless EIP-712 signing, high liquid order book depth, and instant builder rebates." />
+    <meta name="twitter:image" content="https://aether.exchange/assets/og-image.png" />
+    
+    <!-- Structured Data JSON-LD -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FinancialService",
+        "name": "Aether Exchange",
+        "description": "High-performance decentralized spot and perpetual futures leverage trading exchange with gasless architecture on Anonymous Liquid Protocol.",
+        "url": "https://aether.exchange/",
+        "logo": "https://aether.exchange/assets/logo.png",
+        "category": "Cryptocurrency Investment & Trading Platform",
+        "offers": {
+          "@type": "Offer",
+          "priceCurrency": "USD",
+          "price": "0.00"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
