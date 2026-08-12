@@ -288,10 +288,12 @@ export default function TradingDashboardTabs({
   const dynamicBalances = useMemo(() => {
     const list = [];
     
-    // Combine Spot USDC balance and Perpetual cash balance for total account USDC
+    // Unified Account USDC balance on Hyperliquid L1 (Spot & Perp share same vault)
     const spotUsdc = tokenBalances?.USDC !== undefined ? tokenBalances["USDC"] : 0;
     const perpUsdc = balanceUSDC || 0;
-    const totalUsdc = spotUsdc + perpUsdc;
+    const totalUsdc = (spotUsdc > 0 && perpUsdc > 0 && Math.abs(spotUsdc - perpUsdc) < 0.01)
+      ? perpUsdc
+      : Math.max(spotUsdc, perpUsdc);
     let totalValue = totalUsdc;
 
     // First item is USDC

@@ -791,7 +791,7 @@ export default function App() {
 
     // Inner order submit routing sequence
     const executeOrderSubmission = async () => {
-      addNotification("Sending Order", `Broadcasting ${side} order for ${size} ${selectedSymbol} to clearing network...`, "info");
+      addNotification("Signature Requested", `Please confirm the EIP-712 order signature in your connected wallet for ${side} ${size} ${selectedSymbol}...`, "info");
 
       try {
         const isSpot = activeTab === ActiveTab.Spot;
@@ -816,10 +816,10 @@ export default function App() {
             "success"
           );
         } else {
-          addNotification("Order Execution Failed", result?.message || "Exchange rejected the payload", "error");
+          addNotification("Order Failed", result?.message || "Order signature was rejected or cancelled in wallet.", "error");
         }
       } catch (err: any) {
-        addNotification("Order Error", err.message || "Network request failed to the backend", "error");
+        addNotification("Order Error", err?.message || "Failed to submit order to Hyperliquid Mainnet.", "error");
       }
     };
 
