@@ -258,18 +258,18 @@ function TVChartComponent({
     if (!sym) return "BINANCE:BTCUSDT";
     const s = sym.toUpperCase().trim();
     
-    // Custom Crypto Mappings
-    if (s === "PURR" || s === "PURR-SPOT") return "BYBIT:MEOWUSDT";
-    if (s === "BTC" || s === "BTC-SPOT") return "BINANCE:BTCUSDT";
-    if (s === "ETH" || s === "ETH-SPOT") return "BINANCE:ETHUSDT";
-    if (s === "SOL" || s === "SOL-SPOT") return "BINANCE:SOLUSDT";
-    if (s === "HYPE" || s === "HYPE-SPOT") return "BYBIT:HYPEUSDT";
-    if (s === "XRP" || s === "XRP-SPOT") return "BINANCE:XRPUSDT";
-    if (s === "AVAX" || s === "AVAX-SPOT") return "BINANCE:AVAXUSDT";
-    if (s === "SUI" || s === "SUI-SPOT") return "BINANCE:SUIUSDT";
-    if (s === "ARB" || s === "ARB-SPOT") return "BINANCE:ARBUSDT";
-    if (s === "OP" || s === "OP-SPOT") return "BINANCE:OPUSDT";
-    if (s === "ONDO" || s === "ONDO-SPOT") return "BINANCE:ONDOUSDT";
+    // Custom Crypto Mappings (Hyperliquid L1 Mainnet Pairs)
+    if (s === "PURR" || s === "PURR-SPOT") return "HYPERLIQUID:PURRUSDC";
+    if (s === "BTC" || s === "BTC-SPOT") return "HYPERLIQUID:BTCUSDC";
+    if (s === "ETH" || s === "ETH-SPOT") return "HYPERLIQUID:ETHUSDC";
+    if (s === "SOL" || s === "SOL-SPOT") return "HYPERLIQUID:SOLUSDC";
+    if (s === "HYPE" || s === "HYPE-SPOT") return "HYPERLIQUID:HYPEUSDC";
+    if (s === "XRP" || s === "XRP-SPOT") return "HYPERLIQUID:XRPUSDC";
+    if (s === "AVAX" || s === "AVAX-SPOT") return "HYPERLIQUID:AVAXUSDC";
+    if (s === "SUI" || s === "SUI-SPOT") return "HYPERLIQUID:SUIUSDC";
+    if (s === "ARB" || s === "ARB-SPOT") return "HYPERLIQUID:ARBUSDC";
+    if (s === "OP" || s === "OP-SPOT") return "HYPERLIQUID:OPUSDC";
+    if (s === "ONDO" || s === "ONDO-SPOT") return "HYPERLIQUID:ONDOUSDC";
 
     // Top Stocks
     if (s === "AAPL") return "NASDAQ:AAPL";
@@ -333,7 +333,7 @@ function TVChartComponent({
     if (meta.marketType === "INDICES") return `TVC:${s}`;
 
     const cleanBase = s.replace("-SPOT", "").replace("1000", "");
-    return `BINANCE:${cleanBase}USDT`;
+    return `HYPERLIQUID:${cleanBase}USDC`;
   };
 
   const tvSymbol = getTVSymbol(symbol);
