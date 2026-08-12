@@ -78,58 +78,78 @@ export interface HyperliquidApproveBuilderFeeActionPayload {
 }
 
 export class OrderSerializer {
-  /**
-   * Resolves numeric asset index for a given market symbol using MarketRegistryService or default map
-   */
-  public static getAssetIndex(symbol: string): number {
-    const meta = MarketRegistryService.getMarket(symbol);
-    if (meta && typeof meta.priority === 'number') {
-      return meta.priority;
+  private static assetIndexCache = new Map<string, number>([
+    ['BTC', 0], ['ETH', 1], ['ATOM', 2], ['MATIC', 3], ['SOL', 4], ['BNB', 5], ['AVAX', 6],
+    ['XRP', 7], ['SUI', 8], ['ARB', 9], ['OP', 10], ['ONDO', 11], ['NEAR', 12], ['RENDER', 13],
+    ['TAO', 14], ['FET', 15], ['WLD', 16], ['AIXBT', 17], ['VIRTUAL', 18], ['GRIFFAIN', 19],
+    ['CHIP', 20], ['GRASS', 21], ['IO', 22], ['KAITO', 23], ['AAVE', 24], ['LINK', 25],
+    ['UNI', 26], ['ENA', 27], ['PENDLE', 28], ['JUP', 29], ['PYTH', 30], ['DOGE', 31],
+    ['PEPE', 32], ['SHIB', 33], ['BONK', 34], ['WIF', 35], ['POPCAT', 36], ['HYPE', 37]
+  ]);
+
+  public static updateAssetIndexMap(universe: { name: string }[]) {
+    if (Array.isArray(universe)) {
+      universe.forEach((item, index) => {
+        if (item?.name) {
+          const upper = String(item.name).toUpperCase();
+          this.assetIndexCache.set(upper, index);
+        }
+      });
     }
-    // Fallback deterministic hash index
-    let hash = 0;
-    const cleanSym = symbol.toUpperCase().replace('-USDC', '').replace('/USDC', '');
-    for (let i = 0; i < cleanSym.length; i++) {
-      hash = (hash << 5) - hash + cleanSym.charCodeAt(i);
-      hash |= 0;
-    }
-    return Math.abs(hash) % 1000;
   }
 
   /**
-   * Formats a floating-point price or size to Hyperliquid string precision (5 significant figures max, no scientific notation)
+   * Resolves numeric asset index for a given market symbol
+   */
+  public static getAssetIndex(symbol: string): number {
+    if (!symbol) return 0;
+    const cleanSym = symbol.toUpperCase()
+      .replace('-USDC', '').replace('/USDC', '')
+      .replace('-SPOT', '').replace('SPOT-', '')
+      .replace('-PERP', '').replace('-USD', '').trim();
+
+    if (this.assetIndexCache.has(cleanSym)) {
+      return this.assetIndexCache.get(cleanSym)!;
+    }
+    if (this.assetIndexCache.has(symbol.toUpperCase())) {
+      return this.assetIndexCache.get(symbol.toUpperCase())!;
+    }
+
+    return 0; // Default BTC
+  }
+
+  /**
+   * Formats a floating-point price to Hyperliquid string precision (5 max sig figs, no scientific notation)
    */
   public static formatPrice(price: number): string {
     if (isNaN(price) || price <= 0) return '0.0';
-    // Limit to 5 significant figures or standard decimals based on scale
+    if (price >= 10000) {
+      return Math.round(price).toString();
+    }
     if (price >= 1000) {
-      const fixed = price.toFixed(1);
-      return parseFloat(fixed).toString();
+      return price.toFixed(1);
     }
     if (price >= 10) {
-      const fixed = price.toFixed(2);
-      return parseFloat(fixed).toString();
+      return price.toFixed(2);
     }
     if (price >= 1) {
-      const fixed = price.toFixed(4);
-      return parseFloat(fixed).toString();
+      return price.toFixed(4);
     }
-    const fixed = price.toFixed(6);
-    return parseFloat(fixed).toString();
+    return price.toFixed(5);
   }
 
+  /**
+   * Formats order size according to precision rules
+   */
   public static formatSize(size: number): string {
     if (isNaN(size) || size <= 0) return '0.0';
     if (size >= 100) {
-      const fixed = size.toFixed(1);
-      return parseFloat(fixed).toString();
+      return size.toFixed(1);
     }
     if (size >= 1) {
-      const fixed = size.toFixed(2);
-      return parseFloat(fixed).toString();
+      return size.toFixed(2);
     }
-    const fixed = size.toFixed(4);
-    return parseFloat(fixed).toString();
+    return size.toFixed(5);
   }
 
   /**
@@ -137,13 +157,20 @@ export class OrderSerializer {
    */
   public static serializeOrderWire(params: OrderRequestParams): HyperliquidOrderWire {
     const assetIndex = this.getAssetIndex(params.symbol);
-    const pxStr = this.formatPrice(params.price);
+    
+    let execPrice = params.price;
+    // For MARKET orders, apply 1% slippage cap over market price
+    if (params.orderType === 'MARKET') {
+      const slippageFactor = params.isBuy ? 1.01 : 0.99;
+      execPrice = params.price * slippageFactor;
+    }
+
+    const pxStr = this.formatPrice(execPrice);
     const szStr = this.formatSize(params.size);
 
     let orderTypeWire: HyperliquidOrderTypeWire;
 
     if (params.orderType === 'MARKET') {
-      // Market orders use IOC limit order with aggressive price slippage allowance
       orderTypeWire = {
         limit: {
           tif: 'Ioc',
@@ -158,7 +185,6 @@ export class OrderSerializer {
         },
       };
     } else {
-      // Standard LIMIT order
       let tif: 'Gtc' | 'Ioc' | 'Alo' = 'Gtc';
       if (params.timeInForce === 'IOC') tif = 'Ioc';
       else if (params.timeInForce === 'ALO') tif = 'Alo';

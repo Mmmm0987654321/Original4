@@ -183,45 +183,23 @@ export class ModularTradingEngine {
         timeInForce: params.timeInForce || "GTC",
       });
 
-      const activeChainId = web3Manager.getState().chainId || 42161;
-      const domain = {
-        name: "HyperliquidSignTransaction",
-        version: "1",
-        chainId: activeChainId,
-        verifyingContract: "0x0000000000000000000000000000000000000000" as `0x${string}`
-      };
-
-      const types = {
-        "HyperliquidTransaction:Order": [
-          { name: "hyperliquidChain", type: "string" },
-          { name: "symbol", type: "string" },
-          { name: "side", type: "string" },
-          { name: "price", type: "string" },
-          { name: "size", type: "string" },
-          { name: "nonce", type: "uint64" }
-        ]
-      };
-
-      const message = {
-        hyperliquidChain: "Mainnet",
-        symbol: params.symbol.toUpperCase(),
-        side: params.side,
-        price: params.price.toString(),
-        size: params.size.toString(),
-        nonce: BigInt(nonce)
-      };
+      const unsignedResult = SigningService.getInstance().buildOrderUnsignedPayload(
+        actionPayload,
+        nonce
+      );
+      const { unsignedPayload } = unsignedResult;
 
       const sigHex = await web3Manager.signEIP712TypedData(
-        domain,
-        types,
-        "HyperliquidTransaction:Order",
-        message
+        unsignedPayload.domain,
+        unsignedPayload.types,
+        unsignedPayload.primaryType,
+        unsignedPayload.message
       );
 
       if (!sigHex) {
         return {
           status: "error",
-          message: "Order signature request was rejected or failed."
+          message: "Order signature request was cancelled or failed in wallet."
         };
       }
 
@@ -234,7 +212,7 @@ export class ModularTradingEngine {
       const res = await TradingService.getInstance().transmitExchangeAction(
         actionPayload,
         { r, s, v },
-        nonce
+        unsignedPayload.nonce
       );
 
       if (res.status === "ERROR") {
@@ -280,33 +258,20 @@ export class ModularTradingEngine {
         orderId: orderId
       });
 
-      const activeChainId = web3Manager.getState().chainId || 42161;
-      const domain = {
-        name: "HyperliquidSignTransaction",
-        version: "1",
-        chainId: activeChainId,
-        verifyingContract: "0x0000000000000000000000000000000000000000" as `0x${string}`
-      };
+      const unsignedResult = SigningService.getInstance().buildCancelUnsignedPayload(
+        cancelAction,
+        nonce
+      );
+      const { unsignedPayload } = unsignedResult;
 
-      const types = {
-        "HyperliquidTransaction:Cancel": [
-          { name: "hyperliquidChain", type: "string" },
-          { name: "symbol", type: "string" },
-          { name: "orderId", type: "string" },
-          { name: "nonce", type: "uint64" }
-        ]
-      };
-
-      const message = {
-        hyperliquidChain: "Mainnet",
-        symbol: symbol.toUpperCase(),
-        orderId: String(orderId),
-        nonce: BigInt(nonce)
-      };
-
-      const sigHex = await web3Manager.signEIP712TypedData(domain, types, "HyperliquidTransaction:Cancel", message);
+      const sigHex = await web3Manager.signEIP712TypedData(
+        unsignedPayload.domain,
+        unsignedPayload.types,
+        unsignedPayload.primaryType,
+        unsignedPayload.message
+      );
       if (!sigHex) {
-        return { status: "error", message: "Cancel signature request was rejected or failed." };
+        return { status: "error", message: "Cancel signature request was cancelled or failed in wallet." };
       }
 
       const cleanSig = sigHex.slice(2);
@@ -315,7 +280,11 @@ export class ModularTradingEngine {
       let v = parseInt(cleanSig.slice(128, 130), 16);
       if (v < 27) v += 27;
 
-      const res = await TradingService.getInstance().transmitExchangeAction(cancelAction, { r, s, v }, nonce);
+      const res = await TradingService.getInstance().transmitExchangeAction(
+        cancelAction,
+        { r, s, v },
+        unsignedPayload.nonce
+      );
       if (res.status === "ERROR") {
         return { status: "error", message: res.message || "Failed to cancel order on Hyperliquid Mainnet." };
       }
