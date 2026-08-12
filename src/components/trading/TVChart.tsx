@@ -258,18 +258,31 @@ function TVChartComponent({
     if (!sym) return "BINANCE:BTCUSDT";
     const s = sym.toUpperCase().trim();
     
-    // Custom Crypto Mappings (Hyperliquid L1 Mainnet Pairs)
-    if (s === "PURR" || s === "PURR-SPOT") return "HYPERLIQUID:PURRUSDC";
-    if (s === "BTC" || s === "BTC-SPOT") return "HYPERLIQUID:BTCUSDC";
-    if (s === "ETH" || s === "ETH-SPOT") return "HYPERLIQUID:ETHUSDC";
-    if (s === "SOL" || s === "SOL-SPOT") return "HYPERLIQUID:SOLUSDC";
-    if (s === "HYPE" || s === "HYPE-SPOT") return "HYPERLIQUID:HYPEUSDC";
-    if (s === "XRP" || s === "XRP-SPOT") return "HYPERLIQUID:XRPUSDC";
-    if (s === "AVAX" || s === "AVAX-SPOT") return "HYPERLIQUID:AVAXUSDC";
-    if (s === "SUI" || s === "SUI-SPOT") return "HYPERLIQUID:SUIUSDC";
-    if (s === "ARB" || s === "ARB-SPOT") return "HYPERLIQUID:ARBUSDC";
-    if (s === "OP" || s === "OP-SPOT") return "HYPERLIQUID:OPUSDC";
-    if (s === "ONDO" || s === "ONDO-SPOT") return "HYPERLIQUID:ONDOUSDC";
+    // Custom Crypto Mappings
+    const isExplicitSpot = s.endsWith("-SPOT") || isSpotMarket;
+    const cleanCrypto = s.replace("-SPOT", "").replace("SPOT", "").replace("1000", "");
+
+    if (isExplicitSpot) {
+      if (cleanCrypto === "PURR") return "HYPERLIQUID:PURRUSDC";
+      if (cleanCrypto === "BTC") return "HYPERLIQUID:BTCUSDC";
+      if (cleanCrypto === "ETH") return "HYPERLIQUID:ETHUSDC";
+      if (cleanCrypto === "SOL") return "HYPERLIQUID:SOLUSDC";
+      if (cleanCrypto === "HYPE") return "HYPERLIQUID:HYPEUSDC";
+      return `HYPERLIQUID:${cleanCrypto}USDC`;
+    }
+
+    // Perpetual Futures Pairs (Matching Hyperliquid L1 Perp Index)
+    if (cleanCrypto === "BTC") return "BINANCE:BTCUSDT";
+    if (cleanCrypto === "ETH") return "BINANCE:ETHUSDT";
+    if (cleanCrypto === "SOL") return "BINANCE:SOLUSDT";
+    if (cleanCrypto === "HYPE") return "BYBIT:HYPEUSDT";
+    if (cleanCrypto === "PURR") return "HYPERLIQUID:PURRUSDC";
+    if (cleanCrypto === "XRP") return "BINANCE:XRPUSDT";
+    if (cleanCrypto === "AVAX") return "BINANCE:AVAXUSDT";
+    if (cleanCrypto === "SUI") return "BINANCE:SUIUSDT";
+    if (cleanCrypto === "ARB") return "BINANCE:ARBUSDT";
+    if (cleanCrypto === "OP") return "BINANCE:OPUSDT";
+    if (cleanCrypto === "ONDO") return "BINANCE:ONDOUSDT";
 
     // Top Stocks
     if (s === "AAPL") return "NASDAQ:AAPL";
@@ -367,6 +380,15 @@ function TVChartComponent({
           >
             <span>{isMarketInfoExpanded ? "▲" : "▼"} Market Info</span>
           </button>
+
+          {/* Real-Time Hyperliquid L1 Live Price Ticker */}
+          <div className="flex items-center gap-1 px-2 py-0.5 bg-brand-overlay-subtle border border-brand-border rounded-lg text-brand-text font-bold font-mono text-[10px]">
+            <span className="text-gray-400 text-[9px]">L1 TICK:</span>
+            <span className="text-emerald-400 font-extrabold ml-0.5">
+              ${currentPrice ? currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "---"}
+            </span>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse ml-0.5" />
+          </div>
 
           {chartMode === "l1feed" && (
             <>
