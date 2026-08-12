@@ -13,6 +13,9 @@ import { ExchangeAdapter } from "./ExchangeAdapter";
 import { APILayer } from "./APILayer";
 import { StorageAdapter } from "./StorageAdapter";
 import { TradingService } from "../backend/TradingService";
+import { web3Manager } from "../web3";
+import { OrderSerializer } from "../backend/OrderSerializer";
+import { hyperliquidService } from "../hyperliquidService";
 
 export interface TradingEngineState {
   balanceUSDC: number;
@@ -160,162 +163,198 @@ export class ModularTradingEngine {
     orderType?: string;
     timeInForce?: "GTC" | "IOC" | "ALO";
   }): Promise<{ status: "success" | "error"; message: string; orderId?: string }> {
-    const isPerp = !params.isSpot;
-    const lev = params.leverage || (isPerp ? 10 : 1);
-
-    // Call real TradingService backend layer to validate order and construct Hyperliquid EIP-712 payload
-    const backendRes = await TradingService.getInstance().placeOrder({
-      symbol: params.symbol,
-      isBuy: params.side === "BUY",
-      price: params.price,
-      size: params.size,
-      orderType: (params.orderType as any) || "LIMIT",
-      reduceOnly: params.reduceOnly,
-      timeInForce: params.timeInForce || "GTC",
-    });
-
-    if (backendRes.status === "ERROR") {
-      return { status: "error", message: backendRes.message };
+    const address = web3Manager.getState().address;
+    if (!address || !address.startsWith("0x")) {
+      return {
+        status: "error",
+        message: "Please connect an active Web3 wallet to execute real orders on Hyperliquid Mainnet."
+      };
     }
 
-    if (isPerp) {
-      this.executeFutureFill({
+    try {
+      const nonce = Date.now();
+      const actionPayload = OrderSerializer.buildOrderActionPayload({
         symbol: params.symbol,
-        side: params.side,
-        size: params.size,
+        isBuy: params.side === "BUY",
         price: params.price,
-        leverage: lev,
-        tpPrice: params.tpPrice || null,
-        slPrice: params.slPrice || null,
+        size: params.size,
+        orderType: (params.orderType as any) || "LIMIT",
+        reduceOnly: params.reduceOnly,
+        timeInForce: params.timeInForce || "GTC",
       });
-      return {
-        status: "success",
-        message: `Perp order executed: ${params.side} ${params.size} ${params.symbol} @ $${params.price.toLocaleString()} (${lev}x)`,
-        orderId: "ord-" + Math.random().toString(36).slice(2, 8),
-      };
-    } else {
-      const totalValue = params.price * params.size;
-      const isBuy = params.side === "BUY";
 
-      // Spot order fill recorded in history
-      this.addTradeToHistory({
-        id: "tx-spot-" + Math.random().toString(36).slice(2, 8),
-        symbol: params.symbol,
+      const activeChainId = web3Manager.getState().chainId || 42161;
+      const domain = {
+        name: "HyperliquidSignTransaction",
+        version: "1",
+        chainId: activeChainId,
+        verifyingContract: "0x0000000000000000000000000000000000000000" as `0x${string}`
+      };
+
+      const types = {
+        "HyperliquidTransaction:Order": [
+          { name: "hyperliquidChain", type: "string" },
+          { name: "symbol", type: "string" },
+          { name: "side", type: "string" },
+          { name: "price", type: "string" },
+          { name: "size", type: "string" },
+          { name: "nonce", type: "uint64" }
+        ]
+      };
+
+      const message = {
+        hyperliquidChain: "Mainnet",
+        symbol: params.symbol.toUpperCase(),
         side: params.side,
-        price: params.price,
-        size: params.size,
-        value: totalValue,
-        fee: totalValue * 0.00025,
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        isSpot: true,
-      });
+        price: params.price.toString(),
+        size: params.size.toString(),
+        nonce: BigInt(nonce)
+      };
+
+      const sigHex = await web3Manager.signEIP712TypedData(
+        domain,
+        types,
+        "HyperliquidTransaction:Order",
+        message
+      );
+
+      if (!sigHex) {
+        return {
+          status: "error",
+          message: "Order signature request was rejected or failed."
+        };
+      }
+
+      const cleanSig = sigHex.slice(2);
+      const r = "0x" + cleanSig.slice(0, 64);
+      const s = "0x" + cleanSig.slice(64, 128);
+      let v = parseInt(cleanSig.slice(128, 130), 16);
+      if (v < 27) v += 27;
+
+      const res = await TradingService.getInstance().transmitExchangeAction(
+        actionPayload,
+        { r, s, v },
+        nonce
+      );
+
+      if (res.status === "ERROR") {
+        return {
+          status: "error",
+          message: res.message || "Failed to execute order on Hyperliquid Mainnet."
+        };
+      }
+
+      // Refresh live clearinghouse state directly from Hyperliquid Mainnet
+      await hyperliquidService.syncRealTimeHyperliquidState(address);
 
       NotificationManager.notifyOrderFilled(params.symbol, params.side, params.size, params.price);
+
       return {
         status: "success",
-        message: `Spot order executed: ${params.side} ${params.size} ${params.symbol} @ $${params.price.toLocaleString()}`,
-        orderId: "ord-" + Math.random().toString(36).slice(2, 8),
+        message: `Order submitted successfully to Hyperliquid Mainnet: ${params.side} ${params.size} ${params.symbol} @ $${params.price.toLocaleString()}`,
+        orderId: res.data?.orderId || "hl-ord-" + nonce
+      };
+    } catch (err: any) {
+      console.error("[TradingEngine] placeOrder error:", err);
+      return {
+        status: "error",
+        message: err?.message || "An unexpected error occurred during order execution."
       };
     }
-  }
-
-  private executeFutureFill(fill: {
-    symbol: string;
-    side: "BUY" | "SELL";
-    size: number;
-    price: number;
-    leverage: number;
-    tpPrice?: number | null;
-    slPrice?: number | null;
-  }) {
-    const isLong = fill.side === "BUY";
-    const margin = (fill.size * fill.price) / fill.leverage;
-
-    const newPosition: Position = {
-      id: "pos-" + Math.random().toString(36).slice(2, 8),
-      symbol: fill.symbol,
-      type: isLong ? "LONG" : "SHORT",
-      leverage: fill.leverage,
-      size: fill.size,
-      entryPrice: fill.price,
-      markPrice: fill.price,
-      liqPrice: isLong ? fill.price * 0.91 : fill.price * 1.09,
-      margin,
-      unrealizedPnl: 0,
-      unrealizedPnlPercent: 0,
-      isSpot: false,
-      status: "OPEN",
-      openTime: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      tpPrice: fill.tpPrice,
-      slPrice: fill.slPrice,
-    };
-
-    PositionManager.addOrUpdatePosition(newPosition);
-    
-    // Add trade to history
-    this.addTradeToHistory({
-      id: "tx-" + Math.random().toString(36).slice(2, 8),
-      symbol: fill.symbol,
-      side: isLong ? "LONG" : "SHORT",
-      price: fill.price,
-      size: fill.size,
-      value: fill.price * fill.size,
-      fee: fill.price * fill.size * 0.00025,
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      isSpot: false,
-    });
-
-    NotificationManager.notifyOrderFilled(fill.symbol, fill.side, fill.size, fill.price);
   }
 
   public async cancelOrder(orderId: string): Promise<{ status: "success" | "error"; message: string }> {
-    const order = OrderManager.cancelOrder(orderId);
-    if (order) {
-      NotificationManager.notifyOrderCancelled(order.symbol, order.side, order.size);
-      return { status: "success", message: "Order cancelled successfully." };
+    const address = web3Manager.getState().address;
+    if (!address || !address.startsWith("0x")) {
+      return { status: "error", message: "Please connect an active Web3 wallet to cancel orders on Hyperliquid Mainnet." };
     }
-    return { status: "error", message: "Order not found." };
+
+    try {
+      const openOrders = OrderManager.getOpenOrders();
+      const targetOrder = openOrders.find(o => o.id === orderId);
+      const symbol = targetOrder?.symbol || "BTC";
+
+      const nonce = Date.now();
+      const cancelAction = OrderSerializer.buildCancelActionPayload({
+        symbol: symbol,
+        orderId: orderId
+      });
+
+      const activeChainId = web3Manager.getState().chainId || 42161;
+      const domain = {
+        name: "HyperliquidSignTransaction",
+        version: "1",
+        chainId: activeChainId,
+        verifyingContract: "0x0000000000000000000000000000000000000000" as `0x${string}`
+      };
+
+      const types = {
+        "HyperliquidTransaction:Cancel": [
+          { name: "hyperliquidChain", type: "string" },
+          { name: "symbol", type: "string" },
+          { name: "orderId", type: "string" },
+          { name: "nonce", type: "uint64" }
+        ]
+      };
+
+      const message = {
+        hyperliquidChain: "Mainnet",
+        symbol: symbol.toUpperCase(),
+        orderId: String(orderId),
+        nonce: BigInt(nonce)
+      };
+
+      const sigHex = await web3Manager.signEIP712TypedData(domain, types, "HyperliquidTransaction:Cancel", message);
+      if (!sigHex) {
+        return { status: "error", message: "Cancel signature request was rejected or failed." };
+      }
+
+      const cleanSig = sigHex.slice(2);
+      const r = "0x" + cleanSig.slice(0, 64);
+      const s = "0x" + cleanSig.slice(64, 128);
+      let v = parseInt(cleanSig.slice(128, 130), 16);
+      if (v < 27) v += 27;
+
+      const res = await TradingService.getInstance().transmitExchangeAction(cancelAction, { r, s, v }, nonce);
+      if (res.status === "ERROR") {
+        return { status: "error", message: res.message || "Failed to cancel order on Hyperliquid Mainnet." };
+      }
+
+      await hyperliquidService.syncRealTimeHyperliquidState(address);
+      NotificationManager.notifyOrderCancelled(symbol, targetOrder?.side || "BUY", targetOrder?.size || 0);
+
+      return { status: "success", message: "Order successfully cancelled on Hyperliquid Mainnet." };
+    } catch (err: any) {
+      return { status: "error", message: err?.message || "Failed to cancel order." };
+    }
   }
 
   public async closePosition(positionId: string, exitPrice?: number, closeSize?: number): Promise<{ status: "success" | "error"; message: string }> {
-    const pos = PositionManager.closePosition(positionId);
-    if (pos) {
-      const price = exitPrice || MarketDataManager.getPrice(pos.symbol);
-      const isLong = pos.type === "LONG";
-      const diff = isLong ? price - pos.entryPrice : pos.entryPrice - price;
-      const profit = diff * pos.size;
-
-      // Return capital calculated
-      const returnCapital = pos.margin + profit;
-
-      // Log trade close
-      this.addTradeToHistory({
-        id: "tx-close-" + Math.random().toString(36).slice(2, 8),
-        symbol: pos.symbol,
-        side: isLong ? "SHORT" : "LONG", // Closing trade side
-        price,
-        size: pos.size,
-        value: price * pos.size,
-        fee: price * pos.size * 0.00025,
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        entryPrice: pos.entryPrice,
-        exitPrice: price,
-        pnl: profit,
-        pnlPercent: (profit / pos.margin) * 100,
-        openTime: pos.openTime || "N/A",
-        closeTime: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        isSpot: false,
-      });
-
-      NotificationManager.notify(
-        "Position Closed",
-        `Closed ${pos.type} ${pos.symbol} position at $${price.toLocaleString()} with PnL: $${profit.toFixed(2)}`,
-        profit >= 0 ? "success" : "warning"
-      );
-
-      return { status: "success", message: "Position closed." };
+    const address = web3Manager.getState().address;
+    if (!address || !address.startsWith("0x")) {
+      return { status: "error", message: "Please connect an active Web3 wallet to close positions on Hyperliquid Mainnet." };
     }
-    return { status: "error", message: "Position not found." };
+
+    const positions = PositionManager.getPositions();
+    const pos = positions.find(p => p.id === positionId);
+    if (!pos) {
+      return { status: "error", message: "Position not found." };
+    }
+
+    const price = exitPrice || MarketDataManager.getPrice(pos.symbol);
+    const isLong = pos.type === "LONG";
+    const sideToClose = isLong ? "SELL" : "BUY";
+    const szToClose = closeSize || pos.size;
+
+    return this.placeOrder({
+      symbol: pos.symbol,
+      side: sideToClose,
+      size: szToClose,
+      price: price,
+      isSpot: false,
+      reduceOnly: true,
+      orderType: "MARKET"
+    });
   }
 
   public async closeAllPositions(): Promise<{ status: "success" | "error"; message: string }> {
