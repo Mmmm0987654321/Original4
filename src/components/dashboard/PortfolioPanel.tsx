@@ -792,15 +792,6 @@ export default function PortfolioPanel({
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-brand-muted text-xs font-semibold tracking-wider uppercase">
                   <span>Total Value</span>
-                  <button
-                    onClick={refreshRealTimeData}
-                    disabled={isRefreshingBalances}
-                    className="p-1 rounded-md hover:bg-brand-overlay-normal text-brand-primary transition-colors cursor-pointer flex items-center gap-1.5 text-[10px] bg-accent/10 border border-accent/20 px-2 py-0.5 rounded-full"
-                    title="Refresh Hyperliquid L1 Real-time On-Chain Node Balance"
-                  >
-                    <RefreshCw className={`w-3 h-3 ${isRefreshingBalances ? "animate-spin text-accent" : "text-accent"}`} />
-                    <span className="text-[9px] text-accent font-mono font-bold">{isRefreshingBalances ? "Syncing L1..." : lastSyncedTime || "Real-time Node"}</span>
-                  </button>
                   {trustShieldMode !== "PRIVATE" && (
                     <button 
                       onClick={toggleHideBalances} 
@@ -822,11 +813,11 @@ export default function PortfolioPanel({
                 </div>
               </div>
 
-              {/* L1 Connection Indicator */}
+              {/* Wallet Info */}
               <div className="flex flex-col gap-1.5 items-end text-right self-stretch md:self-auto justify-between">
-                <div className="flex items-center gap-2 self-stretch md:self-auto justify-between md:justify-end">
-                  {(trustShieldMode === "PRIVATE" || trustShieldMode === "ANONYMOUS") && (
-                    fundsUnlocked ? (
+                {(trustShieldMode === "PRIVATE" || trustShieldMode === "ANONYMOUS") && (
+                  <div className="flex items-center gap-2 self-stretch md:self-auto justify-between md:justify-end">
+                    {fundsUnlocked ? (
                       <button
                         onClick={() => {
                           localStorage.removeItem("privacy_unlocked");
@@ -851,17 +842,9 @@ export default function PortfolioPanel({
                         <Unlock className="w-3 h-3 text-emerald-400" />
                         <span>Unlock Funds</span>
                       </button>
-                    )
-                  )}
-                  <div className="text-[10px] font-mono bg-purple-500/10 border border-purple-500/30 text-purple-300 px-2.5 py-1 rounded-xl flex items-center gap-1.5" id="unified-margin-badge">
-                    <span className="w-1.5 h-1.5 rounded-full bg-purple-400" />
-                    <span className="font-bold">UNIFIED L1 MARGIN ACTIVE</span>
+                    )}
                   </div>
-                  <div className="text-[10px] text-brand-muted font-mono bg-brand-overlay-subtle border border-brand-border/50 px-2.5 py-1 rounded-xl flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 bg-success rounded-full animate-pulse" />
-                    <span>HL L1 NODE ACTIVE</span>
-                  </div>
-                </div>
+                )}
                 <div className="text-[11px] text-brand-muted font-mono mt-1">
                   Wallet: <span className="text-brand-text font-bold">{walletAddress ? formatWalletAddress(walletAddress) : "Not Connected"}</span>
                 </div>
