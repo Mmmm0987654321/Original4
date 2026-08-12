@@ -228,14 +228,20 @@ class HyperliquidPublicClient {
 
     const cleanBase = upper.replace("-SPOT", "").replace("SPOT-", "").replace("-USDC", "").replace("/USDC", "").replace("-PRE", "");
 
-    if (this.coinToExact.has(cleanBase)) {
-      return this.coinToExact.get(cleanBase)!;
-    }
-
     if (isSpot || upper.endsWith("-SPOT")) {
+      if (this.spotCoinMap.has(cleanBase)) {
+        return this.spotCoinMap.get(cleanBase)!;
+      }
+      if (this.spotCoinMap.has(`${cleanBase}-SPOT`)) {
+        return this.spotCoinMap.get(`${cleanBase}-SPOT`)!;
+      }
       if (this.coinToExact.has(`${cleanBase}-SPOT`)) {
         return this.coinToExact.get(`${cleanBase}-SPOT`)!;
       }
+    }
+
+    if (this.coinToExact.has(cleanBase)) {
+      return this.coinToExact.get(cleanBase)!;
     }
 
     return cleanBase;
@@ -444,7 +450,7 @@ class HyperliquidPublicClient {
    */
   public async fetchMetaAndAssetCtxs(): Promise<HyperliquidMetaAssetCtx[]> {
     const now = Date.now();
-    if (this.metaCache && now - this.metaCache.timestamp < 60000) {
+    if (this.metaCache && now - this.metaCache.timestamp < 15000) {
       return this.metaCache.data;
     }
     if (this.metaPromise) {
@@ -453,27 +459,123 @@ class HyperliquidPublicClient {
 
     this.metaPromise = (async () => {
       try {
-        const data = await this.postInfoRequest({ type: "metaAndAssetCtxs" });
-        if (!data) throw new Error("No data returned from metaAndAssetCtxs");
-        const [meta, assetCtxs]: [any, any[]] = data;
+        await this.fetchMarketMetadata();
 
-        if (!meta?.universe || !Array.isArray(assetCtxs)) return [];
+        const mapped: HyperliquidMetaAssetCtx[] = [];
+        const seenSymbols = new Set<string>();
 
-        const mapped = meta.universe.map((u: any, idx: number) => {
-          const ctx = assetCtxs[idx] || {};
-          return {
-            name: u.name,
-            szDecimals: u.szDecimals,
-            maxLeverage: u.maxLeverage,
-            onlyIsolated: u.onlyIsolated,
-            markPx: parseFloat(ctx.markPx) || 0,
-            midPx: parseFloat(ctx.midPx) || 0,
-            prevDayPx: parseFloat(ctx.prevDayPx) || 0,
-            funding: parseFloat(ctx.funding) || 0,
-            openInterest: parseFloat(ctx.openInterest) || 0,
-            dayNtlVlm: parseFloat(ctx.dayNtlVlm) || 0,
-          };
-        });
+        // 1. Core Perps
+        try {
+          const data = await this.postInfoRequest({ type: "metaAndAssetCtxs" });
+          if (data && data[0]?.universe && Array.isArray(data[1])) {
+            const [meta, assetCtxs]: [any, any[]] = data;
+            meta.universe.forEach((u: any, idx: number) => {
+              const ctx = assetCtxs[idx] || {};
+              const name = u.name;
+              seenSymbols.add(name.toUpperCase());
+              mapped.push({
+                name,
+                szDecimals: u.szDecimals,
+                maxLeverage: u.maxLeverage,
+                onlyIsolated: u.onlyIsolated,
+                markPx: parseFloat(ctx.markPx) || 0,
+                midPx: parseFloat(ctx.midPx) || 0,
+                prevDayPx: parseFloat(ctx.prevDayPx) || 0,
+                funding: parseFloat(ctx.funding) || 0,
+                openInterest: parseFloat(ctx.openInterest) || 0,
+                dayNtlVlm: parseFloat(ctx.dayNtlVlm) || 0,
+              });
+            });
+          }
+        } catch (coreErr) {
+          console.warn("[HyperliquidSDK] Error fetching core metaAndAssetCtxs:", coreErr);
+        }
+
+        // 2. HIP-3 DEXes
+        if (this.discoveredDexs && this.discoveredDexs.length > 0) {
+          await Promise.all(
+            this.discoveredDexs.map(async (dex) => {
+              try {
+                const dexData = await this.postInfoRequest({ type: "metaAndAssetCtxs", dex });
+                if (dexData && dexData[0]?.universe && Array.isArray(dexData[1])) {
+                  const [dMeta, dAssetCtxs]: [any, any[]] = dexData;
+                  dMeta.universe.forEach((u: any, idx: number) => {
+                    const ctx = dAssetCtxs[idx] || {};
+                    const rawName = u.name;
+                    const cleanName = rawName.includes(":") ? rawName.split(":")[1].toUpperCase() : rawName.toUpperCase();
+
+                    if (!seenSymbols.has(cleanName)) {
+                      seenSymbols.add(cleanName);
+                      mapped.push({
+                        name: cleanName,
+                        szDecimals: u.szDecimals,
+                        maxLeverage: u.maxLeverage,
+                        onlyIsolated: u.onlyIsolated,
+                        markPx: parseFloat(ctx.markPx) || 0,
+                        midPx: parseFloat(ctx.midPx) || 0,
+                        prevDayPx: parseFloat(ctx.prevDayPx) || 0,
+                        funding: parseFloat(ctx.funding) || 0,
+                        openInterest: parseFloat(ctx.openInterest) || 0,
+                        dayNtlVlm: parseFloat(ctx.dayNtlVlm) || 0,
+                      });
+                    }
+                  });
+                }
+              } catch (dexErr) {
+                console.warn(`[HyperliquidSDK] Error fetching DEX ${dex} meta:`, dexErr);
+              }
+            })
+          );
+        }
+
+        // 3. Spot Markets
+        try {
+          const spotData = await this.postInfoRequest({ type: "spotMetaAndAssetCtxs" });
+          if (spotData && spotData[0]?.universe && Array.isArray(spotData[1])) {
+            const [spotMeta, spotAssetCtxs]: [any, any[]] = spotData;
+            
+            const tokenIndexToName = new Map<number, string>();
+            if (spotMeta?.tokens && Array.isArray(spotMeta.tokens)) {
+              spotMeta.tokens.forEach((tok: any) => {
+                if (tok?.index !== undefined && tok?.name) {
+                  tokenIndexToName.set(tok.index, String(tok.name).toUpperCase());
+                }
+              });
+            }
+
+            spotMeta.universe.forEach((pair: any, idx: number) => {
+              const ctx = spotAssetCtxs[idx] || {};
+              let baseName = "";
+              if (pair.tokens && Array.isArray(pair.tokens) && pair.tokens.length > 0) {
+                baseName = tokenIndexToName.get(pair.tokens[0]) || "";
+              }
+              if (!baseName && pair.name) {
+                baseName = pair.name.split("/")[0].toUpperCase();
+              }
+
+              if (baseName) {
+                const spotSym = `${baseName}-SPOT`;
+                if (!seenSymbols.has(spotSym)) {
+                  seenSymbols.add(spotSym);
+                  mapped.push({
+                    name: spotSym,
+                    szDecimals: pair.szDecimals || 2,
+                    maxLeverage: 1,
+                    onlyIsolated: true,
+                    markPx: parseFloat(ctx.markPx) || 0,
+                    midPx: parseFloat(ctx.midPx) || 0,
+                    prevDayPx: parseFloat(ctx.prevDayPx) || 0,
+                    funding: 0,
+                    openInterest: 0,
+                    dayNtlVlm: parseFloat(ctx.dayNtlVlm) || 0,
+                  });
+                }
+              }
+            });
+          }
+        } catch (spotErr) {
+          console.warn("[HyperliquidSDK] Error fetching spotMetaAndAssetCtxs:", spotErr);
+        }
 
         this.metaCache = { data: mapped, timestamp: Date.now() };
         return mapped;

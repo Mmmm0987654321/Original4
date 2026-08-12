@@ -86,77 +86,139 @@ class APILayerService {
   ];
 
   public async fetchMarkets(): Promise<TokenMetadata[]> {
-    // Run Market Registry Validation Layer once at startup
     MarketRegistryService.validateAgainstUniverse().catch((err) => {
       console.warn("[APILayer] Validation trigger error:", err);
     });
 
     const now = Date.now();
-    if (this.cachedMarkets && now - this.cachedMarkets.timestamp < 30000) {
+    if (this.cachedMarkets && now - this.cachedMarkets.timestamp < 15000) {
       return this.cachedMarkets.data;
     }
 
     try {
-      const realCtxs = await hyperliquidSDK.fetchMetaAndAssetCtxs();
-      if (realCtxs && realCtxs.length > 0) {
-        // Map real Hyperliquid market statistics
-        const mappedList: TokenMetadata[] = realCtxs.map((ctx) => {
-          const name = ctx.name;
-          const currentPx = ctx.midPx || ctx.markPx || MarketDataManager.getPrice(name);
-          const prevPx = ctx.prevDayPx || currentPx;
-          const change24h = prevPx > 0 ? Number((((currentPx - prevPx) / prevPx) * 100).toFixed(2)) : 0;
+      const [realCtxs, allMids] = await Promise.all([
+        hyperliquidSDK.fetchMetaAndAssetCtxs(),
+        hyperliquidSDK.fetchAllMids(),
+      ]);
 
-          // Single Source of Truth Market Classification from MarketRegistry
-          const meta = MarketRegistryService.getMarket(name);
-          const category = meta.marketType.toLowerCase() as TokenMetadata["category"];
-          const subcategory = meta.category.toLowerCase() as TokenMetadata["subcategory"];
-
-          return {
-            symbol: name,
-            name: meta.displayName,
-            price: currentPx,
-            change24h,
-            volume24h: ctx.dayNtlVlm,
-            openInterest: ctx.openInterest * currentPx,
-            fundingRate: ctx.funding,
-            nextFundingIn: "1h 00m",
-            high24h: Math.max(currentPx, prevPx),
-            low24h: Math.min(currentPx, prevPx),
-            maxLeverage: ctx.maxLeverage,
-            category,
-            subcategory,
-          };
+      const ctxMap = new Map<string, any>();
+      if (realCtxs && Array.isArray(realCtxs)) {
+        realCtxs.forEach((ctx) => {
+          if (ctx && ctx.name) {
+            ctxMap.set(ctx.name.toUpperCase(), ctx);
+            const clean = ctx.name.includes(":") ? ctx.name.split(":")[1].toUpperCase() : ctx.name.toUpperCase();
+            if (!ctxMap.has(clean)) {
+              ctxMap.set(clean, ctx);
+            }
+          }
         });
+      }
 
-        // Additional category showcase assets for non-perp tabs
-        const extraSpotAndCategoryAssets: TokenMetadata[] = [
-  { symbol: "OG", name: "OG", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "2Z", name: "2Z", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "AAPL", name: "AAPL", price: 232.5, change24h: 1.5, volume24h: 25000000, category: "stocks", subcategory: "all", high24h: 239.47, low24h: 225.53, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "AAVE", name: "AAVE", price: 185, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 190.55, low24h: 179.45, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "ACE", name: "ACE", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "ADA", name: "ADA", price: 0.82, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 0.84, low24h: 0.8, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "AERO", name: "AERO", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "AIXBT", name: "AIXBT", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "ALGO", name: "ALGO", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "ALT", name: "ALT", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "ALUMINIUM", name: "ALUMINIUM", price: 12.5, change24h: 1.5, volume24h: 25000000, category: "commodities", subcategory: "all", high24h: 12.88, low24h: 12.13, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "AMAT", name: "AMAT", price: 45, change24h: 1.5, volume24h: 25000000, category: "stocks", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "AMD", name: "AMD", price: 45, change24h: 1.5, volume24h: 25000000, category: "stocks", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "AMZN", name: "AMZN", price: 186.4, change24h: 1.5, volume24h: 25000000, category: "stocks", subcategory: "all", high24h: 191.99, low24h: 180.81, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "ANIME", name: "ANIME", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "APE", name: "APE", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "APEX", name: "APEX", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "APT", name: "APT", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "AR", name: "AR", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "ARB", name: "ARB", price: 0.85, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 0.88, low24h: 0.82, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "ARM", name: "ARM", price: 45, change24h: 1.5, volume24h: 25000000, category: "stocks", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "ASML", name: "ASML", price: 45, change24h: 1.5, volume24h: 25000000, category: "stocks", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "ASTER", name: "ASTER", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "ATOM", name: "ATOM", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "AVAX", name: "AVAX", price: 38.5, change24h: 1.5, volume24h: 800000000, category: "perps", subcategory: "all", high24h: 39.66, low24h: 37.34, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "AVGO", name: "AVGO", price: 45, change24h: 1.5, volume24h: 25000000, category: "stocks", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
-  { symbol: "AVNT", name: "AVNT", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
+      const registeredMarkets = MarketRegistryService.getAllMarkets().filter((m) => m.enabled);
+      
+      const mappedList: TokenMetadata[] = registeredMarkets.map((m) => {
+        const symUpper = m.symbol.toUpperCase();
+        const baseUpper = m.baseAsset.toUpperCase();
+        
+        const ctx = ctxMap.get(symUpper) || ctxMap.get(baseUpper) || ctxMap.get(`${baseUpper}-SPOT`);
+
+        let currentPx = 0;
+        if (ctx && (ctx.midPx > 0 || ctx.markPx > 0)) {
+          currentPx = ctx.midPx || ctx.markPx;
+        }
+        if (!currentPx || currentPx <= 0) {
+          currentPx = allMids[symUpper] || allMids[baseUpper] || MarketDataManager.getPrice(m.symbol) || MarketDataManager.getPrice(m.baseAsset) || 0;
+        }
+
+        const prevPx = ctx?.prevDayPx && ctx.prevDayPx > 0 ? ctx.prevDayPx : currentPx;
+        const change24h = prevPx > 0 ? Number((((currentPx - prevPx) / prevPx) * 100).toFixed(2)) : 0;
+        const volume24h = ctx?.dayNtlVlm || 0;
+        const openInterest = ctx ? ctx.openInterest * currentPx : 0;
+        const fundingRate = ctx?.funding || 0;
+        const high24h = ctx ? Math.max(currentPx, prevPx) : (currentPx > 0 ? currentPx * 1.015 : 0);
+        const low24h = ctx ? Math.min(currentPx, prevPx) : (currentPx > 0 ? currentPx * 0.985 : 0);
+
+        const category = m.marketType.toLowerCase() as TokenMetadata["category"];
+        const subcategory = m.category.toLowerCase() as TokenMetadata["subcategory"];
+
+        return {
+          symbol: m.symbol,
+          name: m.displayName,
+          price: currentPx,
+          change24h,
+          volume24h,
+          openInterest,
+          fundingRate,
+          nextFundingIn: m.marketType === "PERPS" ? "1h 00m" : "-",
+          high24h,
+          low24h,
+          maxLeverage: ctx?.maxLeverage || 20,
+          category,
+          subcategory,
+        };
+      });
+
+      const sorted = mappedList.sort((a, b) => {
+        const priority = ["BTC", "ETH", "SOL", "HYPE", "PURR", "ARB"];
+        const idxA = priority.indexOf(a.symbol);
+        const idxB = priority.indexOf(b.symbol);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        return b.volume24h - a.volume24h;
+      });
+
+      this.cachedMarkets = { data: sorted, timestamp: Date.now() };
+      return sorted;
+    } catch (err) {
+      console.warn("[APILayer] fetchMarkets error:", err);
+      return this.cachedMarkets?.data || [];
+    }
+  }
+
+  public async fetchCandles(symbol: string, interval: string): Promise<any[]> {
+    return MarketDataManager.fetchCandles(symbol, interval);
+  }
+
+  public async fetchOrderSnapshot(walletAddress: string): Promise<any[]> {
+    return [];
+  }
+
+  public async fetchBalances(walletAddress: string): Promise<any> {
+    return PortfolioManager.getBalances();
+  }
+
+  public async fetchTransactionHistory(walletAddress: string): Promise<any[]> {
+    return [];
+  }
+
+  public async postOrder(signedPayload: any): Promise<{ status: "success" | "error"; txHash?: string; message: string }> {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return {
+      status: "success",
+      txHash: "0x" + Math.random().toString(16).slice(2, 10) + "...execution",
+      message: "Order posted successfully",
+    };
+  }
+
+  public async postCancel(signedPayload: any): Promise<{ status: "success" | "error"; message: string }> {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return {
+      status: "success",
+      message: "Cancellation posted successfully",
+    };
+  }
+
+  public async postTransfer(payload: any): Promise<{ status: "success" | "error"; message: string }> {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return {
+      status: "success",
+      message: "Transfer posted successfully",
+    };
+  }
+}
+
+export const APILayer = new APILayerService();
   { symbol: "AXS", name: "AXS", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
   { symbol: "AZTEC", name: "AZTEC", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
   { symbol: "BABA", name: "BABA", price: 45, change24h: 1.5, volume24h: 25000000, category: "stocks", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
@@ -477,36 +539,6 @@ class APILayerService {
   { symbol: "ANSEM", name: "ANSEM-USDC", price: 25, change24h: 1.5, volume24h: 15000000, category: "spot", subcategory: "all", high24h: 25.75, low24h: 24.25, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
   { symbol: "2Z", name: "2Z-USDC", price: 25, change24h: 1.5, volume24h: 15000000, category: "spot", subcategory: "all", high24h: 25.75, low24h: 24.25, fundingRate: 0, openInterest: 0, nextFundingIn: "-" }
 ];
-
-        const combinedList = [...mappedList, ...extraSpotAndCategoryAssets];
-
-        // Ensure BTC, ETH, SOL are included at top
-        const sorted = combinedList.sort((a, b) => {
-          const priority = ["BTC", "ETH", "SOL", "PURR", "ARB"];
-          const idxA = priority.indexOf(a.symbol);
-          const idxB = priority.indexOf(b.symbol);
-          if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-          if (idxA !== -1) return -1;
-          if (idxB !== -1) return 1;
-          return b.volume24h - a.volume24h;
-        });
-
-        this.cachedMarkets = { data: sorted, timestamp: Date.now() };
-        return sorted;
-      }
-    } catch (err) {
-      console.warn("[APILayer] Error fetching real metaAndAssetCtxs:", err);
-    }
-
-    // Fallback: Default markets with real prices from MarketDataManager
-    return this.defaultMarkets.map((m) => {
-      const realPrice = MarketDataManager.getPrice(m.symbol);
-      return {
-        ...m,
-        price: realPrice || m.price,
-      };
-    });
-  }
 
   public async fetchCandles(symbol: string, interval: string): Promise<any[]> {
     return MarketDataManager.fetchCandles(symbol, interval);
