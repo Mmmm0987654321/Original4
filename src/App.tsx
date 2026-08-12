@@ -823,34 +823,8 @@ export default function App() {
       }
     };
 
-    if (walletType === "ReadOnly") {
-      executeOrderSubmission();
-    } else {
-      const message = `Anonymous Liquid - Order Submit Request\n\n` +
-        `Asset: ${selectedSymbol}\n` +
-        `Side: ${side}\n` +
-        `Type: ${type}\n` +
-        `Price: $${price}\n` +
-        `Size: ${size} ${selectedSymbol}\n` +
-        `Time In Force: ${options.timeInForce || "GTC"}\n` +
-        `Post Only: ${options.postOnly ? "YES" : "NO"}\n` +
-        `Reduce Only: ${options.reduceOnly ? "YES" : "NO"}\n` +
-        `Leverage: ${options.leverage ? options.leverage + "x" : "Spot"}\n` +
-        `Anonymous Liquid Settlement Address: ${builderAddress}\n\n` +
-        `Sign this transaction to securely broadcast this order to the Anonymous Liquid clearing network.`;
-
-      addNotification("Signing Order", "Requesting cryptographic signature in connected wallet...", "info");
-      web3Manager
-        .signUserMessage(message)
-        .then(() => {
-          addNotification("Signature Verified", "Transaction signed and approved successfully.", "success");
-          executeOrderSubmission();
-        })
-        .catch((err: any) => {
-          addNotification("Signing Canceled", err.message || "Transaction signature rejected.", "error");
-        });
-    }
-
+    // Execute order submission directly (TradingEngine will request official Hyperliquid EIP-712 signature)
+    executeOrderSubmission();
   };
 
   const handleCancelOrder = async (id: string) => {
