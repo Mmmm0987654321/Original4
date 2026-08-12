@@ -53,7 +53,13 @@ function TVChartComponent({
 }: TVChartProps) {
   const [interval, setInterval] = useState("15m");
   const [candles, setCandles] = useState<Candle[]>([]);
-  const [chartMode, setChartMode] = useState<"tradingview" | "l1feed">("l1feed");
+  const [chartMode, setChartMode] = useState<"tradingview" | "l1feed">(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("aether_preferred_chart_mode");
+      if (saved === "tradingview" || saved === "l1feed") return saved;
+    }
+    return "tradingview";
+  });
   const [chartType, setChartType] = useState<"candle" | "line">("candle");
   const [hoveredCandle, setHoveredCandle] = useState<Candle | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -175,8 +181,15 @@ function TVChartComponent({
   const intervals = ["1m", "5m", "15m", "1h", "4h", "1D"];
 
   const [userHeight, setUserHeight] = useState<number>(() => {
-    const saved = localStorage.getItem("user_chart_height");
-    return saved ? parseInt(saved, 10) : 420;
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("user_chart_height");
+      if (saved) {
+        const parsed = parseInt(saved, 10);
+        if (!isNaN(parsed) && parsed >= 240 && parsed <= 800) return parsed;
+      }
+      if (window.innerWidth < 640) return 280;
+    }
+    return 380;
   });
   const [isResizing, setIsResizing] = useState(false);
   const startYRef = useRef<number>(0);
@@ -409,7 +422,10 @@ function TVChartComponent({
           <div className="flex items-center gap-0.5 bg-black/50 p-0.5 rounded-lg border border-brand-border select-none">
             <button
               type="button"
-              onClick={() => setChartMode("l1feed")}
+              onClick={() => {
+                setChartMode("l1feed");
+                localStorage.setItem("aether_preferred_chart_mode", "l1feed");
+              }}
               className={`px-2 py-0.5 rounded-md text-[9px] font-bold tracking-wider uppercase transition-all cursor-pointer flex items-center gap-1 ${
                 chartMode === "l1feed"
                   ? "bg-violet-600 text-white shadow-xs"
@@ -421,7 +437,10 @@ function TVChartComponent({
             </button>
             <button
               type="button"
-              onClick={() => setChartMode("tradingview")}
+              onClick={() => {
+                setChartMode("tradingview");
+                localStorage.setItem("aether_preferred_chart_mode", "tradingview");
+              }}
               className={`px-2 py-0.5 rounded-md text-[9px] font-bold tracking-wider uppercase transition-all cursor-pointer flex items-center gap-1 ${
                 chartMode === "tradingview"
                   ? "bg-blue-600 text-white shadow-xs"
@@ -666,24 +685,25 @@ function TVChartComponent({
                 </>
               )}
 
-              {/* Pulsing indicator */}
+              {/* Clean current price line */}
               {candles.length > 0 && (
                 <g>
                   <line
                     x1="0"
                     y1={scaleY(currentPrice)}
-                    x2="100%"
+                    x2="95%"
                     y2={scaleY(currentPrice)}
-                    stroke="rgba(139, 92, 246, 0.3)"
+                    stroke="rgba(139, 92, 246, 0.4)"
                     strokeWidth="1"
-                    strokeDasharray="2,2"
+                    strokeDasharray="3,3"
                   />
                   <circle
-                    cx="100%"
+                    cx={`${((candles.length - 1) * (100 / candles.length)) + (100 / candles.length / 2)}%`}
                     cy={scaleY(currentPrice)}
-                    r="3.5"
+                    r="3"
                     fill="#8b5cf6"
-                    className="animate-ping"
+                    stroke="#ffffff"
+                    strokeWidth="1"
                   />
                 </g>
               )}
