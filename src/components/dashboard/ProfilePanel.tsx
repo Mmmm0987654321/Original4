@@ -29,7 +29,9 @@ import {
   LogOut,
   Sparkles,
   Clock,
-  Trophy
+  Trophy,
+  Camera,
+  Upload
 } from "lucide-react";
 import { UserProfile, UserSettings, PriceAlert, TokenMetadata, Position, OpenOrder, TradeHistoryItem } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
@@ -130,9 +132,35 @@ export default function ProfilePanel({
   const [alertType, setAlertType] = useState<"ABOVE" | "BELOW">("ABOVE");
 
   // Profile forms state
-  const [dispName, setDispName] = useState(profile.displayName);
+  const [dispName, setDispName] = useState(profile.displayName || "Pro Trader #888");
   const [emailStr, setEmailStr] = useState(profile.email);
   const [phishCode, setPhishCode] = useState(profile.antiPhishingCode);
+
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [customAvatarUrl, setCustomAvatarUrl] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("user_profile_custom_avatar") || "";
+    }
+    return "";
+  });
+
+  const handleCustomImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 3 * 1024 * 1024) {
+        alert("Please select an image smaller than 3MB.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64 = reader.result as string;
+        setCustomAvatarUrl(base64);
+        localStorage.setItem("user_profile_custom_avatar", base64);
+        onUpdateProfile({ avatarId: 99 });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
 
   const avatars = [1, 2, 3, 4, 5, 6];
 
@@ -143,6 +171,7 @@ export default function ProfilePanel({
       email: emailStr,
       antiPhishingCode: phishCode,
     });
+    localStorage.setItem("user_profile_nickname", dispName);
   };
 
   const handleCreateAlert = (e: React.FormEvent) => {
@@ -186,56 +215,56 @@ export default function ProfilePanel({
       {/* Sidebar navigation rail */}
       <div className="lg:col-span-1 space-y-2">
         {/* Short Profile Overview Card */}
-        <div className="glass-panel rounded-xl p-3 text-center space-y-2 relative overflow-hidden">
+        <div className="glass-panel rounded-xl p-4 text-center space-y-2 relative overflow-hidden">
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-violet-500 to-indigo-500" />
           
-          <div className="relative mx-auto w-20 h-20 rounded-full border border-violet-500/20 bg-violet-950/10 flex items-center justify-center text-3xl select-none">
-            {profile.avatarId === 1 ? "🦁" : profile.avatarId === 2 ? "🦊" : profile.avatarId === 3 ? "🐼" : profile.avatarId === 4 ? "🐨" : profile.avatarId === 5 ? "🐙" : "🦄"}
+          <div className="relative mx-auto w-20 h-20 rounded-full border border-violet-500/20 bg-violet-950/10 flex items-center justify-center text-3xl select-none overflow-hidden">
+            {profile.avatarId === 99 && customAvatarUrl ? (
+              <img src={customAvatarUrl} alt="User Avatar" className="w-full h-full object-cover rounded-full" />
+            ) : (
+              profile.avatarId === 1 ? "🦁" : profile.avatarId === 2 ? "🦊" : profile.avatarId === 3 ? "🐼" : profile.avatarId === 4 ? "🐨" : profile.avatarId === 5 ? "🐙" : "🦄"
+            )}
           </div>
 
           <div>
-            <h3 className="font-display font-bold text-brand-text text-base leading-snug">{profile.displayName || "Trader"}</h3>
-            <span className="px-2 py-0.5 rounded-full bg-violet-500/10 border border-violet-500/20 text-[9px] font-mono font-bold text-violet-400 mt-1 inline-block uppercase">
-              {profile.tier} Tier Account
-            </span>
-          </div>
-
-          <div className="text-[11px] text-gray-400 break-all font-mono py-2 bg-brand-overlay-subtle rounded-xl border border-brand-border">
-            Anti-Phish: {profile.antiPhishingCode || "NOT_SET"}
+            <h3 className="font-display font-bold text-brand-text text-base leading-snug">{profile.displayName || "Pro Trader #888"}</h3>
           </div>
         </div>
 
-        {/* Navigation panel selection tabs */}
+        {/* Navigation panel selection tabs in exact requested order */}
         <div className="glass-panel rounded-xl p-1.5 flex flex-col space-y-0.5">
-          {[
-            { id: "SUPPORT", label: "Support & FAQ", icon: HelpCircle },
-            { id: "SETTINGS", label: "Profile & Settings", icon: User },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const isSelected = activeProfileTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                id={`account-tab-${tab.id.toLowerCase()}`}
-                onClick={() => setActiveProfileTab(tab.id as any)}
-                className={`w-full text-left px-4 py-3 rounded-xl text-xs font-bold transition-all flex items-center gap-3 cursor-pointer border ${
-                  isSelected 
-                    ? "bg-violet-600/15 text-violet-400 border-violet-500/15 shadow-sm shadow-violet-500/5" 
-                    : "text-gray-400 hover:text-white-absolute hover:bg-brand-overlay-subtle border-transparent"
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                {tab.label}
-              </button>
-            );
-          })}
+          <button
+            id="account-tab-settings"
+            onClick={() => setActiveProfileTab("SETTINGS")}
+            className={`w-full text-left px-4 py-3 rounded-xl text-xs font-bold transition-all flex items-center gap-3 cursor-pointer border ${
+              activeProfileTab === "SETTINGS" 
+                ? "bg-violet-600/15 text-violet-400 border-violet-500/15 shadow-sm shadow-violet-500/5" 
+                : "text-gray-400 hover:text-white-absolute hover:bg-brand-overlay-subtle border-transparent"
+            }`}
+          >
+            <User className="w-4 h-4 shrink-0" />
+            Profile & Settings
+          </button>
 
           <button
             onClick={() => { if (onOpenPoints) onOpenPoints(); }}
             className="w-full text-left px-4 py-3 rounded-xl text-xs font-bold transition-all flex items-center gap-3 text-amber-400 hover:text-amber-300 hover:bg-brand-overlay-subtle border border-transparent cursor-pointer"
           >
             <Trophy className="w-4 h-4 shrink-0 text-amber-400" />
-            Airdrop/Point Hub
+            Airdrop / Point Hub
+          </button>
+
+          <button
+            id="account-tab-support"
+            onClick={() => setActiveProfileTab("SUPPORT")}
+            className={`w-full text-left px-4 py-3 rounded-xl text-xs font-bold transition-all flex items-center gap-3 cursor-pointer border ${
+              activeProfileTab === "SUPPORT" 
+                ? "bg-violet-600/15 text-violet-400 border-violet-500/15 shadow-sm shadow-violet-500/5" 
+                : "text-gray-400 hover:text-white-absolute hover:bg-brand-overlay-subtle border-transparent"
+            }`}
+          >
+            <HelpCircle className="w-4 h-4 shrink-0" />
+            Support & FAQ
           </button>
 
           {walletConnected && (
@@ -482,11 +511,19 @@ export default function ProfilePanel({
 
             {/* Choose avatar */}
             <div className="space-y-2">
-              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Choose Profile Avatar</label>
-              <div className="flex gap-2.5 flex-wrap">
+              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Choose Profile Avatar</label>
+              <input 
+                type="file" 
+                ref={fileInputRef} 
+                onChange={handleCustomImageUpload} 
+                accept="image/*" 
+                className="hidden" 
+              />
+              <div className="flex gap-2.5 flex-wrap items-center">
                 {avatars.map((av) => (
                   <button
                     key={av}
+                    type="button"
                     onClick={() => onUpdateProfile({ avatarId: av })}
                     className={`w-12 h-12 rounded-xl bg-brand-overlay-subtle hover:bg-brand-overlay-normal text-2xl transition-all border flex items-center justify-center cursor-pointer select-none ${
                       profile.avatarId === av ? "border-violet-500 bg-violet-600/10 shadow-lg" : "border-brand-border"
@@ -495,7 +532,30 @@ export default function ProfilePanel({
                     {av === 1 ? "🦁" : av === 2 ? "🦊" : av === 3 ? "🐼" : av === 4 ? "🐨" : av === 5 ? "🐙" : "🦄"}
                   </button>
                 ))}
+
+                {/* Custom Image Upload Button */}
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Upload Custom Photo"
+                  className={`w-12 h-12 rounded-xl border-2 flex items-center justify-center transition-all cursor-pointer overflow-hidden ${
+                    profile.avatarId === 99
+                      ? "border-violet-500 bg-violet-600/10 shadow-lg"
+                      : "border-dashed border-brand-border bg-brand-overlay-subtle hover:border-violet-400"
+                  }`}
+                >
+                  {customAvatarUrl ? (
+                    <img src={customAvatarUrl} alt="Custom Avatar" className="w-full h-full object-cover" />
+                  ) : (
+                    <Camera className="w-5 h-5 text-gray-400 hover:text-violet-400" />
+                  )}
+                </button>
               </div>
+              {profile.avatarId === 99 && (
+                <p className="text-[10px] text-gray-400 font-mono mt-1">
+                  Custom profile photo uploaded (Saved locally).
+                </p>
+              )}
             </div>
 
             {/* Profile fields Form */}
@@ -506,7 +566,7 @@ export default function ProfilePanel({
                   type="text"
                   value={dispName}
                   onChange={(e) => setDispName(e.target.value)}
-                  className="w-full bg-brand-bg/80 border border-brand-border focus:border-violet-500 p-3 rounded-xl text-xs text-brand-text focus:outline-none"
+                  className="w-full bg-brand-bg/80 border border-brand-border focus:border-violet-500 p-3 rounded-xl text-xs text-brand-text font-medium focus:outline-none"
                   placeholder="Trader nickname"
                   required
                 />
@@ -528,24 +588,32 @@ export default function ProfilePanel({
                   <Sun className="w-4 h-4 text-violet-400" />
                   Visual Theme Skins
                 </h4>
-                <div className="space-y-2 text-xs font-semibold">
-                  {[
-                    { key: "dark", name: "Theme 1: Dark Mode", desc: "Main background #040812 with deep charcoal cards." },
-                    { key: "light", name: "Theme 2: Light Mode", desc: "Crisp, clean white background with elegant contrast." },
-                  ].map((t) => (
-                    <button
-                      key={t.key}
-                      onClick={() => onUpdateSettings({ theme: t.key as any })}
-                      className={`w-full p-3 rounded-xl text-left border flex flex-col space-y-0.5 transition-all cursor-pointer ${
-                        settings.theme === t.key 
-                          ? "bg-[#003868]/15 border-[#003868]/30 text-white-absolute" 
-                          : "bg-brand-overlay-subtle border-transparent text-gray-400 hover:text-white-absolute hover:bg-brand-overlay-normal"
-                      }`}
-                    >
-                      <span className="font-bold">{t.name}</span>
-                      <span className="text-[10px] text-gray-500">{t.desc}</span>
-                    </button>
-                  ))}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateSettings({ theme: "dark" })}
+                    className={`p-3.5 rounded-xl text-left border flex flex-col space-y-1 transition-all cursor-pointer ${
+                      settings.theme === "dark" 
+                        ? "bg-violet-600/15 border-violet-500/50 text-brand-text font-bold shadow-sm" 
+                        : "bg-brand-overlay-subtle border-brand-border/60 text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal"
+                    }`}
+                  >
+                    <span className="font-bold text-xs text-brand-text">Theme 1: Dark Mode</span>
+                    <span className="text-[10px] text-gray-400 leading-snug">Classic Dark Mode with optimized contrast & low eye strain.</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onUpdateSettings({ theme: "light" })}
+                    className={`p-3.5 rounded-xl text-left border flex flex-col space-y-1 transition-all cursor-pointer ${
+                      settings.theme === "light" 
+                        ? "bg-emerald-500/10 border-emerald-500/50 text-brand-text font-bold shadow-sm" 
+                        : "bg-brand-overlay-subtle border-brand-border/60 text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal"
+                    }`}
+                  >
+                    <span className="font-bold text-xs text-brand-text">Theme 2: Light Mode</span>
+                    <span className="text-[10px] text-gray-400 leading-snug">Crisp Light Mode with high contrast & clean background.</span>
+                  </button>
                 </div>
               </div>
             </div>

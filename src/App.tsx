@@ -248,12 +248,19 @@ export default function App() {
   }, [rememberWallet]);
 
   // User Profile, Settings, Alerts, & Searches State (Phase 3 requirements)
-  const [userProfile, setUserProfile] = useState<UserProfile>({
-    displayName: "HyperTrader",
-    email: "trader@anonliquid.exchange",
-    avatarId: 1,
-    antiPhishingCode: "ANONLIQUID",
-    tier: "VIP",
+  const [userProfile, setUserProfile] = useState<UserProfile>(() => {
+    let savedNick = "Pro Trader #888";
+    if (typeof window !== "undefined") {
+      const stored = localStorage.getItem("user_profile_nickname");
+      if (stored) savedNick = stored;
+    }
+    return {
+      displayName: savedNick,
+      email: "trader@anonliquid.exchange",
+      avatarId: 1,
+      antiPhishingCode: "",
+      tier: "",
+    };
   });
 
   const [userSettings, setUserSettings] = useState<UserSettings>(() => {
