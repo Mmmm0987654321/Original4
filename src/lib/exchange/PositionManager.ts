@@ -49,11 +49,6 @@ class PositionManagerService {
     };
   }
 
-  public setRealPositions(realPositions: Position[]) {
-    this.positions = realPositions;
-    this.notifyListeners();
-  }
-
   public getPositions(): Position[] {
     return [...this.positions];
   }

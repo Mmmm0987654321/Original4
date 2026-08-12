@@ -85,11 +85,6 @@ class OrderManagerService {
     };
   }
 
-  public setRealOpenOrders(realOrders: OpenOrder[]) {
-    this.openOrders = realOrders;
-    this.notifyListeners();
-  }
-
   public getOpenOrders(): OpenOrder[] {
     return [...this.openOrders];
   }

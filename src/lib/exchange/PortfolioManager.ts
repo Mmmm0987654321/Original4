@@ -80,13 +80,8 @@ class PortfolioManagerService {
   }
 
   public setRealOnChainBalances(perpUsdc: number, spotUsdc: number, tokenBals: Record<string, number> = {}) {
-    // Hyperliquid L1: Accurate total USDC accounting
-    let totalUnifiedUsdc = 0;
-    if (perpUsdc > 0 && spotUsdc > 0 && Math.abs(perpUsdc - spotUsdc) < 0.001) {
-      totalUnifiedUsdc = perpUsdc;
-    } else {
-      totalUnifiedUsdc = Math.max(0, perpUsdc) + Math.max(0, spotUsdc);
-    }
+    // Hyperliquid L1 Unified Account Mode: Real total USDC on L1 shared across Spot & Perp
+    const totalUnifiedUsdc = Math.max(0, perpUsdc, spotUsdc, perpUsdc + spotUsdc);
     this.balances.balanceUSDC = totalUnifiedUsdc;
     this.balances.tokenBalances.USDC = totalUnifiedUsdc;
 

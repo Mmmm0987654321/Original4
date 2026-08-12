@@ -10,10 +10,7 @@ import { wagmiConfig } from "./wagmi";
 import { web3Manager } from "./web3";
 import { AuthenticationLayer } from "./exchange/AuthenticationLayer";
 import { PortfolioManager, PortfolioTransaction } from "./exchange/PortfolioManager";
-import { PositionManager } from "./exchange/PositionManager";
-import { OrderManager } from "./exchange/OrderManager";
 import { hyperliquidSDK } from "./exchange/HyperliquidSDK";
-import { Position, OpenOrder } from "../types";
 
 export interface HyperliquidNetwork {
   id: string;
@@ -668,20 +665,13 @@ class FreshExchangeService implements HyperliquidService {
   }> {
     if (!walletAddress || !walletAddress.startsWith("0x")) {
       PortfolioManager.setRealOnChainBalances(0, 0, {});
-      PositionManager.setRealPositions([]);
-      OrderManager.setRealOpenOrders([]);
       return { perpUsdc: 0, spotUsdc: 0, altcoins: {} };
     }
 
     try {
-      const [perpState, spotState, rawOpenOrders] = await Promise.all([
+      const [perpState, spotState] = await Promise.all([
         hyperliquidSDK.fetchClearinghouseState(walletAddress),
-        hyperliquidSDK.fetchSpotState(walletAddress),
-        fetch("/api/hyperliquid/info", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type: "openOrders", user: walletAddress.toLowerCase() })
-        }).then(res => res.ok ? res.json() : []).catch(() => [])
+        hyperliquidSDK.fetchSpotState(walletAddress)
       ]);
 
       let perpUsdc = 0;
@@ -707,67 +697,6 @@ class FreshExchangeService implements HyperliquidService {
         });
       }
 
-      // Parse real Mainnet positions
-      const realPositions: Position[] = [];
-      if (perpState?.assetPositions && Array.isArray(perpState.assetPositions)) {
-        perpState.assetPositions.forEach((item: any) => {
-          const pos = item?.position;
-          if (!pos) return;
-          const sz = parseFloat(pos.szi || "0");
-          if (sz === 0) return;
-
-          const isLong = sz > 0;
-          const entryPx = parseFloat(pos.entryPx || "0");
-          const posVal = parseFloat(pos.positionValue || "0");
-          const unrealizedPnl = parseFloat(pos.unrealizedPnl || "0");
-          const liqPx = pos.liquidationPx ? parseFloat(pos.liquidationPx) : (isLong ? entryPx * 0.9 : entryPx * 1.1);
-          const leverage = pos.leverage?.value ? parseFloat(pos.leverage.value) : 10;
-          const margin = parseFloat(pos.marginUsed || "0") || (Math.abs(posVal) / (leverage || 1));
-
-          realPositions.push({
-            id: `hl-pos-${pos.coin}-${walletAddress.slice(-4)}`,
-            symbol: String(pos.coin || "BTC").toUpperCase(),
-            type: isLong ? "LONG" : "SHORT",
-            leverage: leverage,
-            size: Math.abs(sz),
-            entryPrice: entryPx,
-            markPrice: entryPx,
-            liqPrice: liqPx,
-            margin: margin,
-            unrealizedPnl: unrealizedPnl,
-            unrealizedPnlPercent: margin > 0 ? (unrealizedPnl / margin) * 100 : 0,
-            isSpot: false,
-            status: "OPEN",
-            openTime: "Mainnet"
-          });
-        });
-      }
-
-      // Parse real Mainnet open orders
-      const realOpenOrders: OpenOrder[] = [];
-      if (Array.isArray(rawOpenOrders)) {
-        rawOpenOrders.forEach((item: any) => {
-          if (!item) return;
-          const isBuy = item.side === "B" || item.isBuy === true;
-          const px = parseFloat(item.limitPx || item.px || "0");
-          const sz = parseFloat(item.sz || "0");
-          realOpenOrders.push({
-            id: String(item.oid || Math.random()),
-            symbol: String(item.coin || "BTC").toUpperCase(),
-            type: "LIMIT",
-            side: isBuy ? "BUY" : "SELL",
-            price: px,
-            size: sz,
-            filled: 0,
-            status: "OPEN",
-            timestamp: new Date(item.timestamp || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            isSpot: false
-          });
-        });
-      }
-
-      PositionManager.setRealPositions(realPositions);
-      OrderManager.setRealOpenOrders(realOpenOrders);
       PortfolioManager.setRealOnChainBalances(perpUsdc, spotUsdc, altcoins);
       return { perpUsdc, spotUsdc, altcoins };
     } catch (err) {

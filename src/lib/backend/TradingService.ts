@@ -132,77 +132,7 @@ export class TradingService {
   }
 
   /**
-   * Transmits signed action payload to Hyperliquid Mainnet /exchange endpoint
-   */
-  public async transmitExchangeAction(
-    actionPayload: any,
-    signature: { r: string; s: string; v: number },
-    nonce: number,
-    vaultAddress?: string | null
-  ): Promise<TradingServiceResponse> {
-    try {
-      const payload = this.signingService.formatExchangeRequestPayload(
-        actionPayload,
-        signature,
-        nonce,
-        vaultAddress
-      );
-
-      const res = await fetch('/api/hyperliquid/exchange', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json().catch(() => null);
-
-      if (!res.ok || (data && data.status === 'err') || (data && data.error)) {
-        let errorMsg = 'Exchange transaction rejected by Hyperliquid Mainnet node.';
-        if (data) {
-          if (typeof data.response === 'string') errorMsg = data.response;
-          else if (data.response?.data?.statuses?.[0]?.error) errorMsg = data.response.data.statuses[0].error;
-          else if (typeof data.error === 'string') errorMsg = data.error;
-          else if (typeof data.message === 'string') errorMsg = data.message;
-        }
-        return {
-          status: 'ERROR',
-          code: 'EXCHANGE_TRANSACTION_FAILED',
-          message: errorMsg,
-          data,
-        };
-      }
-
-      const parsedRes = ResponseParser.parseExchangeResponse(data);
-      if (!parsedRes.success) {
-        return {
-          status: 'ERROR',
-          code: 'ORDER_REJECTED',
-          message: parsedRes.error || 'Exchange rejected the order.',
-          data,
-        };
-      }
-
-      return {
-        status: 'SUCCESS',
-        code: 'TRANSACTION_EXECUTED',
-        message: 'Transaction successfully executed on Hyperliquid Mainnet.',
-        data: {
-          orderId: parsedRes.orderId,
-          raw: data,
-        },
-      };
-    } catch (err: any) {
-      const parsedErr = ErrorParser.parse(err);
-      return {
-        status: 'ERROR',
-        code: parsedErr.code,
-        message: parsedErr.message,
-        error: parsedErr,
-      };
-    }
-  }
-
-  /**
+   * Places a new order via Hyperliquid Official Private Trading Layer.
    * Runs in Dry Run Mode if wallet is not connected.
    */
   public async placeOrder(params: OrderRequestParams): Promise<TradingServiceResponse> {

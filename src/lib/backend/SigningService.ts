@@ -3,8 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { encode } from '@msgpack/msgpack';
-import { keccak256 } from 'viem';
 import { ConfigService } from './ConfigService';
 import {
   OrderSerializer,
@@ -16,7 +14,7 @@ import {
 } from './OrderSerializer';
 
 export interface EIP712Domain {
-  name: 'Exchange';
+  name: 'HyperliquidSignTransaction';
   version: '1';
   chainId: number;
   verifyingContract: '0x0000000000000000000000000000000000000000';
@@ -45,36 +43,6 @@ export interface SigningResult<T = any> {
   signature?: { r: string; s: string; v: number } | string;
 }
 
-/**
- * Computes official Hyperliquid L1 actionHash for EIP-712 signing
- */
-export function computeActionHash(action: any, vaultAddress: string | null | undefined, nonce: number): `0x${string}` {
-  const msgpackBytes = encode(action);
-  
-  const nonceBytes = new Uint8Array(8);
-  const view = new DataView(nonceBytes.buffer);
-  view.setBigUint64(0, BigInt(nonce), false); // Big-endian uint64
-
-  let vaultBytes: Uint8Array;
-  if (!vaultAddress) {
-    vaultBytes = new Uint8Array([0x00]);
-  } else {
-    vaultBytes = new Uint8Array(21);
-    vaultBytes[0] = 0x01;
-    const cleanAddr = vaultAddress.toLowerCase().replace('0x', '');
-    for (let i = 0; i < 20; i++) {
-      vaultBytes[i + 1] = parseInt(cleanAddr.slice(i * 2, i * 2 + 2), 16);
-    }
-  }
-
-  const combined = new Uint8Array(msgpackBytes.length + nonceBytes.length + vaultBytes.length);
-  combined.set(msgpackBytes, 0);
-  combined.set(nonceBytes, msgpackBytes.length);
-  combined.set(vaultBytes, msgpackBytes.length + nonceBytes.length);
-
-  return keccak256(combined);
-}
-
 export class SigningService {
   private static instance: SigningService | null = null;
   private configService: ConfigService;
@@ -92,11 +60,11 @@ export class SigningService {
 
   /**
    * Builds Hyperliquid EIP-712 Domain spec
-   * Official Hyperliquid L1 spec: name: "Exchange", version: "1", chainId: 1337
+   * Per official Hyperliquid L1 specs: name: "HyperliquidSignTransaction", version: "1", chainId: 1337
    */
   public getEIP712Domain(): EIP712Domain {
     return {
-      name: 'Exchange',
+      name: 'HyperliquidSignTransaction',
       version: '1',
       chainId: 1337,
       verifyingContract: '0x0000000000000000000000000000000000000000',
@@ -111,6 +79,7 @@ export class SigningService {
     if (!nonce) {
       return now;
     }
+    // Nonce must be within a 10 minute window of current L1 time to be valid
     const maxAgeMs = 10 * 60 * 1000;
     if (Math.abs(now - nonce) > maxAgeMs) {
       console.warn(`[SigningService] Provided nonce (${nonce}) is outside valid timestamp window. Generating fresh nonce.`);
@@ -130,7 +99,6 @@ export class SigningService {
   ): UnsignedEIP712Payload<T> {
     const domain = this.getEIP712Domain();
     const actionNonce = this.validateAndFormatNonce(nonce);
-    const connectionId = computeActionHash(action, vaultAddress, actionNonce);
 
     const types: Record<string, Array<{ name: string; type: string }>> = {
       EIP712Domain: [
@@ -148,11 +116,8 @@ export class SigningService {
     return {
       domain,
       types,
-      primaryType: 'Agent',
-      message: {
-        source: 'a', // 'a' for Hyperliquid Mainnet
-        connectionId: connectionId,
-      } as any,
+      primaryType,
+      message: action,
       nonce: actionNonce,
       vaultAddress: vaultAddress ? vaultAddress.toLowerCase() : null,
     };

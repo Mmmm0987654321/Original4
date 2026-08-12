@@ -116,13 +116,7 @@ export default function OrderForm({
     }
   }, [selectedPricePreset]);
 
-  // Sync base market price when switching tokens or market mode
-  useEffect(() => {
-    if (currentPrice > 0) {
-      setPriceInput(currentPrice.toString());
-    }
-  }, [symbol, isPerp]);
-
+  // Sync base market price when switching tokens
   useEffect(() => {
     if (orderType === "MARKET") {
       setPriceInput(currentPrice.toString());

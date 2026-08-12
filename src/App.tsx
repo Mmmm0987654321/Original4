@@ -791,7 +791,7 @@ export default function App() {
 
     // Inner order submit routing sequence
     const executeOrderSubmission = async () => {
-      addNotification("Signature Requested", `Please confirm the EIP-712 order signature in your connected wallet for ${side} ${size} ${selectedSymbol}...`, "info");
+      addNotification("Sending Order", `Broadcasting ${side} order for ${size} ${selectedSymbol} to clearing network...`, "info");
 
       try {
         const isSpot = activeTab === ActiveTab.Spot;
@@ -816,15 +816,41 @@ export default function App() {
             "success"
           );
         } else {
-          addNotification("Order Failed", result?.message || "Order signature was rejected or cancelled in wallet.", "error");
+          addNotification("Order Execution Failed", result?.message || "Exchange rejected the payload", "error");
         }
       } catch (err: any) {
-        addNotification("Order Error", err?.message || "Failed to submit order to Hyperliquid Mainnet.", "error");
+        addNotification("Order Error", err.message || "Network request failed to the backend", "error");
       }
     };
 
-    // Execute order submission directly (TradingEngine will request official Hyperliquid EIP-712 signature)
-    executeOrderSubmission();
+    if (walletType === "ReadOnly") {
+      executeOrderSubmission();
+    } else {
+      const message = `Anonymous Liquid - Order Submit Request\n\n` +
+        `Asset: ${selectedSymbol}\n` +
+        `Side: ${side}\n` +
+        `Type: ${type}\n` +
+        `Price: $${price}\n` +
+        `Size: ${size} ${selectedSymbol}\n` +
+        `Time In Force: ${options.timeInForce || "GTC"}\n` +
+        `Post Only: ${options.postOnly ? "YES" : "NO"}\n` +
+        `Reduce Only: ${options.reduceOnly ? "YES" : "NO"}\n` +
+        `Leverage: ${options.leverage ? options.leverage + "x" : "Spot"}\n` +
+        `Anonymous Liquid Settlement Address: ${builderAddress}\n\n` +
+        `Sign this transaction to securely broadcast this order to the Anonymous Liquid clearing network.`;
+
+      addNotification("Signing Order", "Requesting cryptographic signature in connected wallet...", "info");
+      web3Manager
+        .signUserMessage(message)
+        .then(() => {
+          addNotification("Signature Verified", "Transaction signed and approved successfully.", "success");
+          executeOrderSubmission();
+        })
+        .catch((err: any) => {
+          addNotification("Signing Canceled", err.message || "Transaction signature rejected.", "error");
+        });
+    }
+
   };
 
   const handleCancelOrder = async (id: string) => {

@@ -631,70 +631,13 @@ export class Web3Manager {
       throw new Error('Please connect an active Web3 wallet to sign typed data.');
     }
 
+    const activeChainId = this.state.chainId || wagmiAccount?.chainId || 42161;
     const updatedDomain = {
-      name: domain.name || "Exchange",
-      version: domain.version || "1",
-      chainId: domain.chainId || 1337,
-      verifyingContract: domain.verifyingContract || "0x0000000000000000000000000000000000000000",
+      ...domain,
+      chainId: domain.chainId || activeChainId,
     };
 
-    const EIP712DomainFields = [
-      { name: 'name', type: 'string' },
-      { name: 'version', type: 'string' },
-      { name: 'chainId', type: 'uint256' },
-      { name: 'verifyingContract', type: 'address' },
-    ];
-
-    const fullTypes = {
-      EIP712Domain: types.EIP712Domain || EIP712DomainFields,
-      ...types,
-    };
-
-    const sanitizedMessage = { ...message };
-    for (const key in sanitizedMessage) {
-      if (typeof sanitizedMessage[key] === 'bigint') {
-        sanitizedMessage[key] = sanitizedMessage[key].toString();
-      }
-    }
-
-    const typedDataPayload = JSON.stringify({
-      domain: updatedDomain,
-      types: fullTypes,
-      primaryType,
-      message: sanitizedMessage,
-    });
-
-    // Strategy 1: Active WalletConnect / Injected connector provider request
-    if (wagmiAccount?.connector) {
-      try {
-        const provider: any = await wagmiAccount.connector.getProvider();
-        if (provider && typeof provider.request === 'function') {
-          const sig = await provider.request({
-            method: 'eth_signTypedData_v4',
-            params: [account, typedDataPayload],
-          });
-          if (sig && typeof sig === 'string') return sig;
-        }
-      } catch (connErr: any) {
-        console.warn('Connector provider eth_signTypedData_v4 error:', connErr);
-      }
-    }
-
-    // Strategy 2: Direct window.ethereum provider request
-    if (typeof window !== 'undefined' && (window as any).ethereum) {
-      try {
-        const provider = (window as any).ethereum;
-        const sig = await provider.request({
-          method: 'eth_signTypedData_v4',
-          params: [account, typedDataPayload],
-        });
-        if (sig && typeof sig === 'string') return sig;
-      } catch (winErr: any) {
-        console.warn('window.ethereum eth_signTypedData_v4 error:', winErr);
-      }
-    }
-
-    // Strategy 3: Standard Wagmi signTypedData fallback
+    // Attempt 1: Standard Wagmi signTypedData
     try {
       return await signTypedData(wagmiConfig, {
         account,
@@ -703,9 +646,55 @@ export class Web3Manager {
         primaryType,
         message,
       });
-    } catch (wagmiErr: any) {
-      console.error('All EIP712 signing strategies failed:', wagmiErr);
-      throw wagmiErr;
+    } catch (err1: any) {
+      console.warn('Wagmi signTypedData failed, attempting direct provider eth_signTypedData_v4 fallback:', err1);
+
+      // Attempt 2: Direct window.ethereum eth_signTypedData_v4 call
+      if (typeof window !== 'undefined' && (window as any).ethereum) {
+        try {
+          const provider = (window as any).ethereum;
+
+          const domainFields = [
+            updatedDomain.name ? { name: 'name', type: 'string' } : null,
+            updatedDomain.version ? { name: 'version', type: 'string' } : null,
+            updatedDomain.chainId ? { name: 'chainId', type: 'uint256' } : null,
+            updatedDomain.verifyingContract && updatedDomain.verifyingContract !== '0x0000000000000000000000000000000000000000'
+              ? { name: 'verifyingContract', type: 'address' }
+              : null,
+          ].filter(Boolean);
+
+          const fullTypes = {
+            EIP712Domain: domainFields,
+            ...types,
+          };
+
+          const sanitizedMessage = { ...message };
+          for (const key in sanitizedMessage) {
+            if (typeof sanitizedMessage[key] === 'bigint') {
+              sanitizedMessage[key] = sanitizedMessage[key].toString();
+            }
+          }
+
+          const typedDataPayload = JSON.stringify({
+            domain: updatedDomain,
+            types: fullTypes,
+            primaryType,
+            message: sanitizedMessage,
+          });
+
+          const signature = await provider.request({
+            method: 'eth_signTypedData_v4',
+            params: [account, typedDataPayload],
+          });
+
+          if (signature) return signature;
+        } catch (err2: any) {
+          console.warn('eth_signTypedData_v4 fallback failed:', err2);
+          throw err2;
+        }
+      }
+
+      throw err1;
     }
   }
 

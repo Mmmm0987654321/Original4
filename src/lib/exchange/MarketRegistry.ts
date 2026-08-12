@@ -361,7 +361,7 @@ export class MarketRegistryService {
       const universeSet = new Set<string>();
       let universeList: any[] = [];
 
-      // 1. Load Hyperliquid Perps Universe endpoint
+      // 1. Load Hyperliquid Perps Universe endpoint (Core + HIP-3)
       try {
         const res = await fetch("https://api.hyperliquid.xyz/info", {
           method: "POST",
@@ -380,6 +380,45 @@ export class MarketRegistryService {
                 universeSet.add(extractBaseSymbol(nameUpper));
               }
             }
+          }
+        }
+
+        // Load HIP-3 DEX markets into validation set
+        const dexsRes = await fetch("https://api.hyperliquid.xyz/info", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "perpDexs" }),
+        });
+        if (dexsRes.ok) {
+          const dexsData = await dexsRes.json();
+          if (Array.isArray(dexsData)) {
+            await Promise.all(
+              dexsData.map(async (d: any) => {
+                if (!d) return;
+                const dexName = typeof d === "string" ? d : (d.name || d);
+                try {
+                  const dRes = await fetch("https://api.hyperliquid.xyz/info", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ type: "metaAndAssetCtxs", dex: dexName }),
+                  });
+                  if (dRes.ok) {
+                    const [dMeta] = await dRes.json();
+                    if (dMeta?.universe && Array.isArray(dMeta.universe)) {
+                      dMeta.universe.forEach((item: any) => {
+                        if (item?.name) {
+                          const fullUpper = String(item.name).toUpperCase();
+                          const cleanUpper = fullUpper.includes(":") ? fullUpper.split(":")[1] : fullUpper;
+                          universeSet.add(fullUpper);
+                          universeSet.add(cleanUpper);
+                          universeSet.add(extractBaseSymbol(cleanUpper));
+                        }
+                      });
+                    }
+                  }
+                } catch (e) {}
+              })
+            );
           }
         }
       } catch (err) {
