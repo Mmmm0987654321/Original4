@@ -121,7 +121,7 @@ export default function OrderForm({
     if (currentPrice > 0) {
       setPriceInput(currentPrice.toString());
     }
-  }, [symbol, isSpot]);
+  }, [symbol, isPerp]);
 
   useEffect(() => {
     if (orderType === "MARKET") {
