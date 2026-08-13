@@ -466,9 +466,14 @@ export class MarketRegistryService {
 
           // For PERPS & SPOT markets, verify against endpoint universe
           if ((meta.marketType === "PERPS" || meta.marketType === "SPOT") && !existsInUniverse) {
-            // Keep enabled so user can see and trade all registered markets
-            meta.enabled = true;
-            console.info(`[MarketRegistry Validation] Note: Asset '${meta.symbol}' (${meta.displayName}) registered and active.`);
+            meta.enabled = false;
+            const reason = "Asset not found in Hyperliquid universe endpoint";
+            console.warn(`[MarketRegistry Validation] Warning: Invalid asset '${meta.symbol}' (${meta.displayName}) removed from UI - ${reason}`);
+            invalidAssets.push({
+              symbol: meta.symbol,
+              displayName: meta.displayName,
+              reason,
+            });
           }
         });
 

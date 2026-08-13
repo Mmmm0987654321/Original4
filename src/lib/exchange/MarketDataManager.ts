@@ -135,16 +135,10 @@ class MarketDataManagerService {
     for (const [coin, price] of Object.entries(mids)) {
       if (price && price > 0) {
         const sym = coin.toUpperCase();
-        const spotAlias = sym.includes("-SPOT") ? sym : `${sym}-SPOT`;
-        
-        if (this.priceCache.get(sym) !== price) {
+        const prev = this.priceCache.get(sym);
+        if (prev !== price) {
           this.priceCache.set(sym, price);
           this.updateCandlesWithNewPrice(sym, price);
-          hasChanged = true;
-        }
-        if (this.priceCache.get(spotAlias) !== price) {
-          this.priceCache.set(spotAlias, price);
-          this.updateCandlesWithNewPrice(spotAlias, price);
           hasChanged = true;
         }
       }
@@ -226,14 +220,7 @@ class MarketDataManagerService {
   }
 
   public getPrice(symbol: string): number {
-    if (!symbol) return 0;
-    const symUpper = symbol.toUpperCase();
-    if (this.priceCache.has(symUpper)) return this.priceCache.get(symUpper)!;
-    
-    const cleanBase = symUpper.replace("-SPOT", "").replace("SPOT-", "").replace("-USDC", "");
-    if (this.priceCache.has(cleanBase)) return this.priceCache.get(cleanBase)!;
-    
-    return 0;
+    return this.priceCache.get(symbol.toUpperCase()) || 100.00;
   }
 
   public updatePrice(symbol: string, price: number): void {
@@ -255,7 +242,7 @@ class MarketDataManagerService {
     this.callbacks.forEach((cb) => cb(current));
   }
 
-  public getCurrentPrices(): Record<string, number> {
+  private getCurrentPrices(): Record<string, number> {
     const obj: Record<string, number> = {};
     this.priceCache.forEach((val, key) => {
       obj[key] = val;
