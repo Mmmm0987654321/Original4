@@ -12,12 +12,14 @@ import { hyperliquidService as freshService } from "./hyperliquidService";
 export const DEV_MODE = false;
 
 class CleanExchangeFacade {
+  private lastFetchTime = 0;
   private cachedMarketsList: TokenMetadata[] | null = null;
   private marketsPromise: Promise<TokenMetadata[]> | null = null;
 
-  // Fetch market listing
+  // Fetch market listing dynamically from APILayer
   public async fetchMarkets(): Promise<TokenMetadata[]> {
-    if (this.cachedMarketsList && this.cachedMarketsList.length > 0) {
+    const now = Date.now();
+    if (this.cachedMarketsList && this.cachedMarketsList.length > 0 && now - this.lastFetchTime < 10000) {
       return this.cachedMarketsList;
     }
     if (this.marketsPromise) {
@@ -25,52 +27,73 @@ class CleanExchangeFacade {
     }
     this.marketsPromise = APILayer.fetchMarkets().then((list) => {
       this.cachedMarketsList = list;
+      this.lastFetchTime = Date.now();
       this.marketsPromise = null;
       return list;
     }).catch((err) => {
       this.marketsPromise = null;
-      return [];
+      return this.cachedMarketsList || [];
     });
     return this.marketsPromise;
   }
 
-  // Subscribe to real-time asset prices update
+  // Subscribe to real-time asset prices & periodic full metadata sync
   public subscribeToTokens(callback: (tokens: TokenMetadata[]) => void) {
     let active = true;
     let unsubPrices: (() => void) | null = null;
+    let refreshInterval: any = null;
 
-    // Load initial markets once
-    this.fetchMarkets().then((initialMarkets) => {
+    const syncLatest = async () => {
       if (!active) return;
-      let currentMarkets = initialMarkets;
+      const latestMarkets = await this.fetchMarkets();
+      if (!active || !latestMarkets || latestMarkets.length === 0) return;
 
-      unsubPrices = MarketDataManager.subscribePrices((prices) => {
-        if (!active) return;
-        let hasChanges = false;
-        const updatedMarkets = currentMarkets.map((m) => {
-          const currentPrice = prices[m.symbol.toUpperCase()];
-          if (currentPrice && currentPrice !== m.price) {
-            hasChanges = true;
-            return {
-              ...m,
-              price: currentPrice,
-              high24h: Math.max(m.high24h || currentPrice, currentPrice),
-              low24h: Math.min(m.low24h || currentPrice, currentPrice),
-            };
-          }
-          return m;
-        });
-
-        if (hasChanges) {
-          currentMarkets = updatedMarkets;
-          callback(updatedMarkets);
-        }
+      const currentPrices = MarketDataManager.getCurrentPrices();
+      const mapped = latestMarkets.map((m) => {
+        const livePx = currentPrices[m.symbol.toUpperCase()] || m.price;
+        return {
+          ...m,
+          price: livePx > 0 ? livePx : m.price,
+        };
       });
+
+      callback(mapped);
+    };
+
+    // Initial load
+    syncLatest();
+
+    // Subscribe to price changes
+    unsubPrices = MarketDataManager.subscribePrices((prices) => {
+      if (!active || !this.cachedMarketsList) return;
+      let hasChanges = false;
+      const updated = this.cachedMarketsList.map((m) => {
+        const currentPrice = prices[m.symbol.toUpperCase()];
+        if (currentPrice && currentPrice !== m.price) {
+          hasChanges = true;
+          return {
+            ...m,
+            price: currentPrice,
+            high24h: Math.max(m.high24h || currentPrice, currentPrice),
+            low24h: Math.min(m.low24h || currentPrice, currentPrice),
+          };
+        }
+        return m;
+      });
+
+      if (hasChanges) {
+        this.cachedMarketsList = updated;
+        callback(updated);
+      }
     });
+
+    // Refresh market metadata & volumes every 15 seconds
+    refreshInterval = setInterval(syncLatest, 15000);
 
     return () => {
       active = false;
       if (unsubPrices) unsubPrices();
+      if (refreshInterval) clearInterval(refreshInterval);
     };
   }
 

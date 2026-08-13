@@ -14,6 +14,7 @@ import {
   MarketType,
   PerpCategory,
 } from "../../lib/exchange/MarketRegistry";
+import { MarketDataManager } from "../../lib/exchange/MarketDataManager";
 
 interface MarketSelectorProps {
   tokens: TokenMetadata[];
@@ -205,22 +206,23 @@ export default function MarketSelector({
       }
     });
 
-    // 2. Hydrate missing markets from central MarketRegistry
+    // 2. Hydrate missing markets from central MarketRegistry using real dynamic prices
     const registryMarkets = MarketRegistryService.getAllMarkets();
     registryMarkets.forEach((m) => {
       const upperSym = m.symbol.toUpperCase();
       if (!map.has(upperSym)) {
+        const livePrice = MarketDataManager.getPrice(m.symbol) || MarketDataManager.getPrice(m.baseAsset) || 0;
         map.set(upperSym, {
           symbol: m.symbol,
           name: m.displayName,
-          price: m.marketType === "PERPS" ? 45.0 : (m.marketType === "STOCKS" ? 180.0 : 100.0),
-          change24h: 1.25,
-          volume24h: 25000000,
-          high24h: 50.0,
-          low24h: 40.0,
-          openInterest: 10000000,
+          price: livePrice,
+          change24h: 0,
+          volume24h: 0,
+          high24h: livePrice > 0 ? livePrice * 1.015 : 0,
+          low24h: livePrice > 0 ? livePrice * 0.985 : 0,
+          openInterest: 0,
           fundingRate: 0.0001,
-          nextFundingIn: "1h 00m",
+          nextFundingIn: m.marketType === "PERPS" ? "1h 00m" : "-",
           category: m.marketType.toLowerCase() as any,
           subcategory: m.category.toLowerCase() as any,
         });
