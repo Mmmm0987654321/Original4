@@ -86,95 +86,50 @@ class APILayerService {
   ];
 
   public async fetchMarkets(): Promise<TokenMetadata[]> {
+    // Run Market Registry Validation Layer once at startup
     MarketRegistryService.validateAgainstUniverse().catch((err) => {
       console.warn("[APILayer] Validation trigger error:", err);
     });
 
     const now = Date.now();
-    if (this.cachedMarkets && now - this.cachedMarkets.timestamp < 15000) {
+    if (this.cachedMarkets && now - this.cachedMarkets.timestamp < 30000) {
       return this.cachedMarkets.data;
     }
 
     try {
-      const [realCtxs, allMids] = await Promise.all([
-        hyperliquidSDK.fetchMetaAndAssetCtxs(),
-        hyperliquidSDK.fetchAllMids(),
-      ]);
+      const realCtxs = await hyperliquidSDK.fetchMetaAndAssetCtxs();
+      if (realCtxs && realCtxs.length > 0) {
+        // Map real Hyperliquid market statistics
+        const mappedList: TokenMetadata[] = realCtxs.map((ctx) => {
+          const name = ctx.name;
+          const currentPx = ctx.midPx || ctx.markPx || MarketDataManager.getPrice(name);
+          const prevPx = ctx.prevDayPx || currentPx;
+          const change24h = prevPx > 0 ? Number((((currentPx - prevPx) / prevPx) * 100).toFixed(2)) : 0;
 
-      const ctxMap = new Map<string, any>();
-      if (realCtxs && Array.isArray(realCtxs)) {
-        realCtxs.forEach((ctx) => {
-          if (ctx && ctx.name) {
-            ctxMap.set(ctx.name.toUpperCase(), ctx);
-            const clean = ctx.name.includes(":") ? ctx.name.split(":")[1].toUpperCase() : ctx.name.toUpperCase();
-            if (!ctxMap.has(clean)) {
-              ctxMap.set(clean, ctx);
-            }
-          }
+          // Single Source of Truth Market Classification from MarketRegistry
+          const meta = MarketRegistryService.getMarket(name);
+          const category = meta.marketType.toLowerCase() as TokenMetadata["category"];
+          const subcategory = meta.category.toLowerCase() as TokenMetadata["subcategory"];
+
+          return {
+            symbol: name,
+            name: meta.displayName,
+            price: currentPx,
+            change24h,
+            volume24h: ctx.dayNtlVlm,
+            openInterest: ctx.openInterest * currentPx,
+            fundingRate: ctx.funding,
+            nextFundingIn: "1h 00m",
+            high24h: Math.max(currentPx, prevPx),
+            low24h: Math.min(currentPx, prevPx),
+            maxLeverage: ctx.maxLeverage,
+            category,
+            subcategory,
+          };
         });
-      }
 
-      const registeredMarkets = MarketRegistryService.getAllMarkets().filter((m) => m.enabled);
-      
-      const mappedList: TokenMetadata[] = registeredMarkets.map((m) => {
-        const symUpper = m.symbol.toUpperCase();
-        const baseUpper = m.baseAsset.toUpperCase();
-        
-        const ctx = ctxMap.get(symUpper) || ctxMap.get(baseUpper) || ctxMap.get(`${baseUpper}-SPOT`);
-
-        let currentPx = 0;
-        if (ctx && (ctx.midPx > 0 || ctx.markPx > 0)) {
-          currentPx = ctx.midPx || ctx.markPx;
-        }
-        if (!currentPx || currentPx <= 0) {
-          currentPx = allMids[symUpper] || allMids[baseUpper] || MarketDataManager.getPrice(m.symbol) || MarketDataManager.getPrice(m.baseAsset) || 0;
-        }
-
-        const prevPx = ctx?.prevDayPx && ctx.prevDayPx > 0 ? ctx.prevDayPx : currentPx;
-        const change24h = prevPx > 0 ? Number((((currentPx - prevPx) / prevPx) * 100).toFixed(2)) : 0;
-        const volume24h = ctx?.dayNtlVlm || 0;
-        const openInterest = ctx ? ctx.openInterest * currentPx : 0;
-        const fundingRate = ctx?.funding || 0;
-        const high24h = ctx ? Math.max(currentPx, prevPx) : (currentPx > 0 ? currentPx * 1.015 : 0);
-        const low24h = ctx ? Math.min(currentPx, prevPx) : (currentPx > 0 ? currentPx * 0.985 : 0);
-
-        const category = m.marketType.toLowerCase() as TokenMetadata["category"];
-        const subcategory = m.category.toLowerCase() as TokenMetadata["subcategory"];
-
-        return {
-          symbol: m.symbol,
-          name: m.displayName,
-          price: currentPx,
-          change24h,
-          volume24h,
-          openInterest,
-          fundingRate,
-          nextFundingIn: m.marketType === "PERPS" ? "1h 00m" : "-",
-          high24h,
-          low24h,
-          maxLeverage: ctx?.maxLeverage || 20,
-          category,
-          subcategory,
-        };
-      });
-
-      const sorted = mappedList.sort((a, b) => {
-        const priority = ["BTC", "ETH", "SOL", "HYPE", "PURR", "ARB"];
-        const idxA = priority.indexOf(a.symbol);
-        const idxB = priority.indexOf(b.symbol);
-        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-        if (idxA !== -1) return -1;
-        if (idxB !== -1) return 1;
-        return b.volume24h - a.volume24h;
-      });
-
-      this.cachedMarkets = { data: sorted, timestamp: Date.now() };
-      return sorted;
-    } catch (err) {
-      console.warn("[APILayer] fetchMarkets error:", err);
-      return this.cachedMarkets?.data || [];
-    }
-  }
+        // Additional category showcase assets for non-perp tabs
+        const extraSpotAndCategoryAssets: TokenMetadata[] = [
   { symbol: "OG", name: "OG", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
   { symbol: "2Z", name: "2Z", price: 45, change24h: 1.5, volume24h: 25000000, category: "perps", subcategory: "all", high24h: 46.35, low24h: 43.65, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },
   { symbol: "AAPL", name: "AAPL", price: 232.5, change24h: 1.5, volume24h: 25000000, category: "stocks", subcategory: "all", high24h: 239.47, low24h: 225.53, fundingRate: 0, openInterest: 0, nextFundingIn: "-" },

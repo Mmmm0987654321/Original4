@@ -259,7 +259,7 @@ export default function App() {
       email: "trader@anonliquid.exchange",
       avatarId: 1,
       antiPhishingCode: "",
-      tier: "Standard",
+      tier: "",
     };
   });
 
