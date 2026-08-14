@@ -4,9 +4,10 @@
  */
 
 import React, { useState, useEffect } from "react";
-import { Lock, Info, ChevronDown, CheckSquare, Square, Wallet, Cpu, Key } from "lucide-react";
+import { Lock, Info, ChevronDown, CheckSquare, Square, Wallet, Cpu, Key, Loader2 } from "lucide-react";
 import { TokenMetadata, getMaxLeverageForSymbol } from "../../types";
 import { useLanguage } from "../../lib/LanguageContext";
+import { MarketRegistryService } from "../../lib/exchange/MarketRegistry";
 
 export interface OrderOptions {
   leverage?: number;
@@ -59,9 +60,15 @@ export default function OrderForm({
   const [leverage, setLeverage] = useState(10);
   const [marginMode, setMarginMode] = useState<"CROSS" | "ISOLATED">("CROSS");
 
-  // Load and clamp leverage dynamically for symbol
+  // Registry metadata
+  const registryReady = MarketRegistryService.isReady();
+  const marketMeta = MarketRegistryService.getMarket(symbol);
+  const maxLeverageFromMeta = marketMeta.maxLeverage || 50;
+  const szDecimals = marketMeta.szDecimals ?? 4;
+
+  // Load and clamp leverage dynamically for symbol from Central Market Registry
   useEffect(() => {
-    const maxAllowed = getMaxLeverageForSymbol(symbol);
+    const maxAllowed = maxLeverageFromMeta;
     const savedSymbolLeverage = localStorage.getItem(`leverage_${symbol}`);
     const generalPreference = localStorage.getItem("pref_leverage");
     let chosenLeverage = savedSymbolLeverage 
@@ -72,7 +79,7 @@ export default function OrderForm({
       chosenLeverage = maxAllowed;
     }
     setLeverage(chosenLeverage);
-  }, [symbol]);
+  }, [symbol, maxLeverageFromMeta]);
 
   // Advanced configurations
   const [reduceOnly, setReduceOnly] = useState(false);
@@ -240,11 +247,14 @@ export default function OrderForm({
       }
     }
     const size = maxAvailVal * (percent / 100) / (priceNum || currentPrice);
-    setSizeInput(size > 0 ? size.toFixed(4) : "0.00");
+    setSizeInput(size > 0 ? size.toFixed(Math.min(szDecimals, 8)) : "0.00");
   };
 
   const handleExecute = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!registryReady || !marketMeta.enabled) {
+      return;
+    }
     if (!walletAddress) {
       if (onConnectWallet) onConnectWallet();
       return;
@@ -387,7 +397,7 @@ export default function OrderForm({
               <input
                 type="range"
                 min="1"
-                max={getMaxLeverageForSymbol(symbol)}
+                max={maxLeverageFromMeta}
                 value={leverage}
                 onChange={(e) => {
                   const val = Number(e.target.value);
@@ -398,8 +408,8 @@ export default function OrderForm({
               />
               <div className="flex justify-between text-[9px] font-mono text-gray-500">
                 <span>1x</span>
-                <span>{Math.floor(getMaxLeverageForSymbol(symbol) / 2)}x</span>
-                <span>{getMaxLeverageForSymbol(symbol)}x</span>
+                <span>{Math.floor(maxLeverageFromMeta / 2)}x</span>
+                <span>{maxLeverageFromMeta}x</span>
               </div>
             </div>
           </div>
@@ -850,15 +860,24 @@ export default function OrderForm({
         {/* Final Execution Action Button */}
         <button
           type="submit"
-          disabled={wouldAloImmediatelyExecute}
-          className={`w-full py-2 sm:py-2.5 rounded-xl font-display font-bold text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+          disabled={wouldAloImmediatelyExecute || !registryReady || !marketMeta.enabled}
+          className={`w-full py-2 sm:py-2.5 rounded-xl font-display font-bold text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${
             orderSide === "BUY"
               ? "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-brand-text shadow-emerald-500/10 hover:shadow-emerald-500/20 active:scale-98"
               : "bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-brand-text shadow-rose-500/10 hover:shadow-rose-500/20 active:scale-98"
           }`}
           id="order-submit-button"
         >
-          {orderSide === "BUY" ? "Place Buy / Long Order" : "Place Sell / Short Order"}
+          {!registryReady ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Loading Live Market Registry...</span>
+            </>
+          ) : !marketMeta.enabled ? (
+            <span>Market Unavailable</span>
+          ) : (
+            <span>{orderSide === "BUY" ? "Place Buy / Long Order" : "Place Sell / Short Order"}</span>
+          )}
         </button>
       </form>
     </div>

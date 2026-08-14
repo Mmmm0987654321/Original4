@@ -4,16 +4,15 @@
  */
 
 import React, { useState, useEffect, useMemo } from "react";
-import { Search, Star, X } from "lucide-react";
+import { Search, Star, X, Loader2 } from "lucide-react";
 import { TokenMetadata, getPerpLeverageFormatted } from "../../types";
 import {
   MarketRegistryService,
   MarketMetadata,
   TOP_10_LOGO_SYMBOLS,
   extractBaseSymbol,
-  MarketType,
-  PerpCategory,
 } from "../../lib/exchange/MarketRegistry";
+import { MarketDataManager } from "../../lib/exchange/MarketDataManager";
 
 interface MarketSelectorProps {
   tokens: TokenMetadata[];
@@ -22,20 +21,15 @@ interface MarketSelectorProps {
   onClose: () => void;
 }
 
-// First row category IDs
-export type MainCategory = "perps" | "spot" | "stocks" | "commodities" | "indices" | "forex" | "pre_ipo";
+// First row category IDs - Restricted strictly to PERPETUAL and SPOT markets
+export type MainCategory = "perps" | "spot";
 
 // Second row subcategory IDs (for Perps)
 export type PerpSubcategory = "all" | "ai" | "defi" | "gaming" | "layer 1" | "layer 2" | "memes";
 
 const CATEGORIES: { id: MainCategory; name: string }[] = [
-  { id: "perps", name: "Perps" },
+  { id: "perps", name: "Perpetuals" },
   { id: "spot", name: "Spot" },
-  { id: "stocks", name: "Stocks" },
-  { id: "commodities", name: "Commodities" },
-  { id: "indices", name: "Indices" },
-  { id: "forex", name: "Forex" },
-  { id: "pre_ipo", name: "Pre-IPO" },
 ];
 
 const SUBCATEGORIES: { id: PerpSubcategory; name: string }[] = [
@@ -48,9 +42,6 @@ const SUBCATEGORIES: { id: PerpSubcategory; name: string }[] = [
   { id: "memes", name: "Memes" },
 ];
 
-/**
- * Backward-compatible helper functions using central MarketRegistryService
- */
 export function getBaseSymbol(sym: string): string {
   return extractBaseSymbol(sym);
 }
@@ -65,8 +56,8 @@ export function tokenMatchesSubcategory(sym: string, sub: PerpSubcategory): bool
 
 export function classifyToken(token: TokenMetadata): { category: MainCategory; subcategory: PerpSubcategory } {
   const meta = MarketRegistryService.getMarket(token.symbol);
-  const mainCat = meta.marketType.toLowerCase() as MainCategory;
-  
+  const mainCat = meta.marketType === "SPOT" ? "spot" : "perps";
+
   let perpSub: PerpSubcategory = "all";
   if (meta.marketType === "PERPS") {
     switch (meta.category) {
@@ -83,14 +74,10 @@ export function classifyToken(token: TokenMetadata): { category: MainCategory; s
   return { category: mainCat, subcategory: perpSub };
 }
 
-/**
- * Official Coin Logo Renderer - Strictly Top 10 Logos Only
- * Assets with logo: false return null for clean text-only rendering without avatars.
- */
 function renderTop10Logo(sym: string) {
   const base = extractBaseSymbol(sym);
   if (!TOP_10_LOGO_SYMBOLS.has(base)) {
-    return null; // Return null for non-top-10 assets (no letter avatar, no fallback)
+    return null;
   }
 
   switch (base) {
@@ -178,7 +165,6 @@ export default function MarketSelector({
   });
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
 
-  // Synchronize favorites with localStorage
   useEffect(() => {
     try {
       localStorage.setItem("hl_market_favorites", JSON.stringify(favorites));
@@ -194,41 +180,45 @@ export default function MarketSelector({
     );
   };
 
-  // Combine passed tokens with MarketRegistry so that all categories have complete items
+  const isRegistryReady = MarketRegistryService.isReady();
+
+  // Combine passed tokens with Central Dynamic Market Registry
   const combinedTokens = useMemo(() => {
+    if (!isRegistryReady) {
+      return [];
+    }
     const map = new Map<string, TokenMetadata>();
 
-    // 1. Load active props tokens
+    // 1. Load active props tokens from live REST API
     (tokens || []).forEach((t) => {
       if (t && t.symbol) {
         map.set(t.symbol.toUpperCase(), t);
       }
     });
 
-    // 2. Hydrate missing markets from central MarketRegistry
+    // 2. Hydrate missing markets directly from live MarketRegistry Service (No fake/static assets)
     const registryMarkets = MarketRegistryService.getAllMarkets();
     registryMarkets.forEach((m) => {
       const upperSym = m.symbol.toUpperCase();
       if (!map.has(upperSym)) {
+        const livePx = MarketDataManager.getPrice(m.symbol) || 0;
         map.set(upperSym, {
           symbol: m.symbol,
           name: m.displayName,
-          price: m.marketType === "PERPS" ? 45.0 : (m.marketType === "STOCKS" ? 180.0 : 100.0),
-          change24h: 1.25,
-          volume24h: 25000000,
-          high24h: 50.0,
-          low24h: 40.0,
-          openInterest: 10000000,
-          fundingRate: 0.0001,
-          nextFundingIn: "1h 00m",
-          category: m.marketType.toLowerCase() as any,
-          subcategory: m.category.toLowerCase() as any,
+          price: livePx,
+          change24h: 0,
+          volume24h: 0,
+          high24h: livePx,
+          low24h: livePx,
+          maxLeverage: m.maxLeverage || 50,
+          category: m.marketType === "SPOT" ? "spot" : "perps",
+          subcategory: m.category ? (m.category.toLowerCase() as any) : "all",
         });
       }
     });
 
     return Array.from(map.values());
-  }, [tokens]);
+  }, [tokens, isRegistryReady]);
 
   // Dynamic filtering strictly driven by MarketRegistryService
   const filteredTokens = useMemo(() => {
@@ -237,7 +227,6 @@ export default function MarketSelector({
     return combinedTokens.filter((tok) => {
       const meta: MarketMetadata = MarketRegistryService.getMarket(tok.symbol);
 
-      // 0. Enabled check (prevents rendering invalid or disabled assets)
       if (!meta.enabled) {
         return false;
       }
@@ -247,7 +236,7 @@ export default function MarketSelector({
         return false;
       }
 
-      // 2. Search query filter (matches symbol, displayName, or baseAsset)
+      // 2. Search query filter
       if (q) {
         const matchSymbol = tok.symbol.toLowerCase().includes(q);
         const matchDisplay = meta.displayName.toLowerCase().includes(q);
@@ -255,8 +244,8 @@ export default function MarketSelector({
         if (!matchSymbol && !matchDisplay && !matchBase) return false;
       }
 
-      // 3. Category filter (PERPS, SPOT, STOCKS, COMMODITIES, INDICES, FOREX, PRE_IPO)
-      const targetType = activeCategory.toUpperCase();
+      // 3. Category filter (Strictly PERPS or SPOT)
+      const targetType = activeCategory === "perps" ? "PERPS" : "SPOT";
       if (meta.marketType !== targetType) {
         return false;
       }
@@ -275,26 +264,22 @@ export default function MarketSelector({
       const metaA = MarketRegistryService.getMarket(a.symbol);
       const metaB = MarketRegistryService.getMarket(b.symbol);
 
-      // Prioritize Top 10 logo assets first
       if (metaA.logo && !metaB.logo) return -1;
       if (!metaA.logo && metaB.logo) return 1;
 
-      // Priority rank from registry
       if (metaA.priority !== metaB.priority) {
         return metaA.priority - metaB.priority;
       }
 
-      // Fallback sort by volume
       return (b.volume24h || 0) - (a.volume24h || 0);
     });
   }, [combinedTokens, searchQuery, activeCategory, activeSubcategory, showFavoritesOnly, favorites]);
 
-  // Volume formatter
   const formatVolume = (vol: number) => {
     if (vol >= 1000000000) return `$${(vol / 1000000000).toFixed(1)}B`;
     if (vol >= 1000000) return `$${(vol / 1000000).toFixed(1)}M`;
     if (vol >= 1000) return `$${(vol / 1000).toFixed(1)}K`;
-    return `$${vol.toFixed(0)}`;
+    return vol > 0 ? `$${vol.toFixed(0)}` : "--";
   };
 
   return (
@@ -320,7 +305,6 @@ export default function MarketSelector({
           )}
         </div>
 
-        {/* Watchlist/Favorites Filter Button */}
         <button
           type="button"
           onClick={() => setShowFavoritesOnly(!showFavoritesOnly)}
@@ -335,7 +319,7 @@ export default function MarketSelector({
         </button>
       </div>
 
-      {/* Row 1: Main Category selector */}
+      {/* Row 1: Main Category selector (Strictly Perps & Spot) */}
       <div className="flex items-center gap-4 overflow-x-auto whitespace-nowrap scrollbar-none border-b border-brand-border/40 pb-1.5 px-1">
         {CATEGORIES.map((cat) => {
           const isActive = activeCategory === cat.id;
@@ -384,6 +368,14 @@ export default function MarketSelector({
         </div>
       )}
 
+      {/* Registry Loading State Banner */}
+      {!isRegistryReady && (
+        <div className="flex items-center justify-center gap-2 py-3 px-2 bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-indigo-400 text-xs font-mono">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <span>Loading Live Market Registry...</span>
+        </div>
+      )}
+
       {/* Market table header */}
       <div className="grid grid-cols-12 text-[8px] font-black tracking-wider text-brand-muted uppercase px-1 border-b border-brand-border/40 pb-1 mt-0.5">
         <div className="col-span-6 text-left">Symbol</div>
@@ -395,7 +387,7 @@ export default function MarketSelector({
       <div className="max-h-[260px] overflow-y-auto space-y-0.5 scrollbar-thin pr-0.5">
         {filteredTokens.length === 0 ? (
           <div className="py-12 text-center text-brand-muted text-[10px] font-mono">
-            No assets available in this section.
+            {isRegistryReady ? "No live markets available in this section." : "Initializing live markets..."}
           </div>
         ) : (
           filteredTokens.map((tok) => {
@@ -404,15 +396,11 @@ export default function MarketSelector({
             const isCurrent = tok.symbol === selectedSymbol;
             const formattedVol = formatVolume(tok.volume24h || 0);
 
-            // Render logo ONLY if meta.logo is true (Top 10 major assets)
             const coinIcon = meta.logo ? renderTop10Logo(tok.symbol) : null;
-
-            // Full Display Name (e.g. BTC-USDC, ETH-USDC, AAPL-USDC) - Never truncated!
             const fullName = meta.displayName;
 
             if (meta.marketType === "PERPS") {
-              // Leverage retrieved at runtime from Hyperliquid SDK metadata
-              const leverage = getPerpLeverageFormatted(tok.symbol, tok.maxLeverage);
+              const leverage = getPerpLeverageFormatted(tok.symbol, tok.maxLeverage || meta.maxLeverage);
 
               return (
                 <div
@@ -427,7 +415,6 @@ export default function MarketSelector({
                       : "hover:bg-brand-overlay-normal border border-transparent text-brand-sub hover:text-brand-text"
                   }`}
                 >
-                  {/* Col 1: Star & Logo (if top 10) & Full Display Name + Leverage */}
                   <div className="col-span-6 flex items-center gap-1.5 min-w-0">
                     <button
                       type="button"
@@ -439,7 +426,6 @@ export default function MarketSelector({
                       <Star className={`w-3 h-3 ${isFavorite ? "fill-amber-400" : ""}`} />
                     </button>
 
-                    {/* Logo rendered ONLY if top 10 */}
                     {coinIcon && (
                       <div className="shrink-0">
                         {coinIcon}
@@ -456,12 +442,12 @@ export default function MarketSelector({
                     </div>
                   </div>
 
-                  {/* Col 2: Last Price */}
                   <div className="col-span-3 text-right font-mono text-[10px] font-bold text-brand-text">
-                    ${tok.price.toLocaleString(undefined, { minimumFractionDigits: tok.price < 1 ? 4 : (tok.price >= 1000 ? 0 : 2) })}
+                    {tok.price > 0
+                      ? `$${tok.price.toLocaleString(undefined, { minimumFractionDigits: tok.price < 1 ? 4 : (tok.price >= 1000 ? 0 : 2) })}`
+                      : "--"}
                   </div>
 
-                  {/* Col 3: Volume */}
                   <div className="col-span-3 text-right font-mono text-[9px] text-brand-muted font-medium">
                     {formattedVol}
                   </div>
@@ -469,7 +455,7 @@ export default function MarketSelector({
               );
             }
 
-            // Non-PERP Markets (SPOT, STOCKS, FOREX, COMMODITIES, INDICES, PRE_IPO)
+            // SPOT Market Item
             return (
               <div
                 key={tok.symbol}
@@ -483,7 +469,6 @@ export default function MarketSelector({
                     : "hover:bg-brand-overlay-normal border border-transparent text-brand-sub hover:text-brand-text"
                 }`}
               >
-                {/* Col 1: Star & Logo (if top 10) & Full Display Name */}
                 <div className="col-span-6 flex items-center gap-1.5 min-w-0">
                   <button
                     type="button"
@@ -505,45 +490,18 @@ export default function MarketSelector({
                     <span className="text-[11px] font-bold tracking-tight leading-snug text-brand-text whitespace-nowrap uppercase">
                       {fullName.replace("-", " ")}
                     </span>
-                    {meta.marketType === "SPOT" && (
-                      <span className="text-[8px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1 py-0.2 rounded w-fit leading-none mt-0.5">
-                        Spot
-                      </span>
-                    )}
-                    {meta.marketType === "STOCKS" && (
-                      <span className="text-[8px] font-semibold text-blue-400 bg-blue-500/10 border border-blue-500/20 px-1 py-0.2 rounded w-fit leading-none mt-0.5">
-                        Stock
-                      </span>
-                    )}
-                    {meta.marketType === "COMMODITIES" && (
-                      <span className="text-[8px] font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1 py-0.2 rounded w-fit leading-none mt-0.5">
-                        Commodity
-                      </span>
-                    )}
-                    {meta.marketType === "INDICES" && (
-                      <span className="text-[8px] font-semibold text-purple-400 bg-purple-500/10 border border-purple-500/20 px-1 py-0.2 rounded w-fit leading-none mt-0.5">
-                        Index
-                      </span>
-                    )}
-                    {meta.marketType === "FOREX" && (
-                      <span className="text-[8px] font-semibold text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-1 py-0.2 rounded w-fit leading-none mt-0.5">
-                        Forex
-                      </span>
-                    )}
-                    {meta.marketType === "PRE_IPO" && (
-                      <span className="text-[8px] font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/20 px-1 py-0.2 rounded w-fit leading-none mt-0.5">
-                        Pre-IPO
-                      </span>
-                    )}
+                    <span className="text-[8px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1 py-0.2 rounded w-fit leading-none mt-0.5">
+                      Spot
+                    </span>
                   </div>
                 </div>
 
-                {/* Col 2: Price */}
                 <div className="col-span-3 text-right font-mono text-[10px] font-bold text-brand-text">
-                  ${tok.price.toLocaleString(undefined, { minimumFractionDigits: tok.price < 1 ? 4 : 2 })}
+                  {tok.price > 0
+                    ? `$${tok.price.toLocaleString(undefined, { minimumFractionDigits: tok.price < 1 ? 4 : 2 })}`
+                    : "--"}
                 </div>
 
-                {/* Col 3: Volume */}
                 <div className="col-span-3 text-right font-mono text-[9px] text-brand-muted font-medium">
                   {formattedVol}
                 </div>

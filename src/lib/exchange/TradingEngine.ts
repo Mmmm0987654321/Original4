@@ -12,6 +12,7 @@ import { NotificationManager } from "./NotificationManager";
 import { ExchangeAdapter } from "./ExchangeAdapter";
 import { APILayer } from "./APILayer";
 import { StorageAdapter } from "./StorageAdapter";
+import { MarketRegistryService } from "./MarketRegistry";
 import { TradingService } from "../backend/TradingService";
 
 export interface TradingEngineState {
@@ -160,6 +161,30 @@ export class ModularTradingEngine {
     orderType?: string;
     timeInForce?: "GTC" | "IOC" | "ALO";
   }): Promise<{ status: "success" | "error"; message: string; orderId?: string }> {
+    // 0. Verify Central Dynamic Market Registry Readiness
+    if (!MarketRegistryService.isReady()) {
+      const initErr = MarketRegistryService.getInitializationError();
+      if (initErr) {
+        return {
+          status: "error",
+          message: `Order Rejected: Market Registry initialization failed (${initErr.message}). Order submission is disabled.`,
+        };
+      }
+      return {
+        status: "error",
+        message: "Order Rejected: Central Dynamic Market Registry is still initializing. Please wait.",
+      };
+    }
+
+    const spotMeta = MarketRegistryService.getSpotMarket(params.symbol);
+    const perpMeta = MarketRegistryService.getPerpMarket(params.symbol);
+    if (!spotMeta && !perpMeta) {
+      return {
+        status: "error",
+        message: `Order Rejected: Market '${params.symbol}' is unknown or not active on Hyperliquid.`,
+      };
+    }
+
     const isPerp = !params.isSpot;
     const lev = params.leverage || (isPerp ? 10 : 1);
 

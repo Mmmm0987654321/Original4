@@ -23,6 +23,8 @@ import { web3Manager } from "./lib/web3";
 import { hyperliquidService } from "./lib/hyperliquid";
 import { tradingEngine } from "./lib/tradingEngine";
 import { PortfolioManager } from "./lib/exchange/PortfolioManager";
+import { MarketRegistryService } from "./lib/exchange/MarketRegistry";
+import { MarketDataManager } from "./lib/exchange/MarketDataManager";
 
 // Import custom components
 import Navbar from "./components/layout/Navbar";
@@ -86,6 +88,53 @@ import {
 interface ConnectionRequiredProps {
   tabName: string;
   onConnect: () => void;
+}
+
+function MarketRegistryLoadingGuard({ 
+  status, 
+  error, 
+  onRetry 
+}: { 
+  status: "loading" | "error"; 
+  error: string | null; 
+  onRetry: () => void; 
+}) {
+  if (status === "error") {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 px-4 text-center max-w-md mx-auto" id="market-registry-error-guard">
+        <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center mb-5 text-rose-400">
+          <AlertCircle className="w-7 h-7" />
+        </div>
+        <h2 className="text-base font-black text-brand-text uppercase tracking-wider mb-2">Market Registry Unavailable</h2>
+        <p className="text-xs text-gray-400 leading-relaxed mb-6">
+          {error || "Unable to establish connection to Hyperliquid node metadata. Trading engine and live feeds are safely locked."}
+        </p>
+        <button
+          onClick={onRetry}
+          className="px-5 py-2.5 bg-brand-surface hover:bg-brand-overlay-subtle border border-brand-border text-brand-text font-bold text-[10px] uppercase tracking-wider rounded-xl shadow-md cursor-pointer active:scale-98 transition-all flex items-center gap-2"
+        >
+          <Activity className="w-3.5 h-3.5 text-indigo-400 animate-spin" />
+          Retry Connection
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-center justify-center py-28 px-4 text-center max-w-sm mx-auto" id="market-registry-loading-guard">
+      <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mb-5 text-indigo-400 relative">
+        <Activity className="w-7 h-7 animate-pulse" />
+        <span className="absolute top-1 right-1 flex h-2.5 w-2.5">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
+          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-500"></span>
+        </span>
+      </div>
+      <h2 className="text-sm font-black text-brand-text uppercase tracking-wider mb-1.5">Loading Live Market Registry...</h2>
+      <p className="text-[11px] text-gray-500 font-mono tracking-tight">
+        Connecting to Hyperliquid validator network & synchronizing market universes
+      </p>
+    </div>
+  );
 }
 
 function ConnectionRequired({ tabName, onConnect }: ConnectionRequiredProps) {
@@ -259,7 +308,7 @@ export default function App() {
       email: "trader@anonliquid.exchange",
       avatarId: 1,
       antiPhishingCode: "",
-      tier: "",
+      tier: "Standard",
     };
   });
 
@@ -309,17 +358,37 @@ export default function App() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [showNotificationsDropdown, setShowNotificationsDropdown] = useState(false);
 
-  // Token Market Stats - Seeded with professional market figures
-  const [tokens, setTokens] = useState<TokenMetadata[]>([
-    { symbol: "BTC", name: "Bitcoin Perpetual", price: 91450.50, change24h: 3.45, volume24h: 485120000, high24h: 92100.00, low24h: 89800.00, openInterest: 845000, fundingRate: 0.0012, nextFundingIn: "03:45" },
-    { symbol: "ETH", name: "Ethereum Perpetual", price: 3450.25, change24h: -1.20, volume24h: 215320000, high24h: 3510.00, low24h: 3410.00, openInterest: 412000, fundingRate: 0.0008, nextFundingIn: "03:45" },
-    { symbol: "SOL", name: "Solana Perpetual", price: 145.80, change24h: 8.12, volume24h: 95400000, high24h: 148.20, low24h: 134.50, openInterest: 235000, fundingRate: 0.0024, nextFundingIn: "03:45" },
-    { symbol: "PURR", name: "Anonymous Liquid Memecoin", price: 0.185, change24h: 14.85, volume24h: 12400000, high24h: 0.192, low24h: 0.161, openInterest: 54000, fundingRate: 0.0035, nextFundingIn: "03:45" },
-    { symbol: "ARB", name: "Arbitrum", price: 1.12, change24h: 2.15, volume24h: 14500000, high24h: 1.15, low24h: 1.08 }, // Spot-only (no openInterest)
-  ]);
+  // Token Market Stats - Loaded dynamically from Central Market Registry
+  const [tokens, setTokens] = useState<TokenMetadata[]>([]);
+  const [registryStatus, setRegistryStatus] = useState<"loading" | "ready" | "error">(
+    () => (MarketRegistryService.isReady() ? "ready" : "loading")
+  );
+  const [registryError, setRegistryError] = useState<string | null>(null);
 
-  // Current selected active token metadata
-  const currentToken = tokens.find((t) => t.symbol === selectedSymbol) || tokens[0];
+  // Current selected active token metadata derived strictly from live tokens array or live MarketRegistry
+  const currentToken: TokenMetadata | null = React.useMemo(() => {
+    if (registryStatus !== "ready") return null;
+
+    const fromList = tokens.find((t) => t.symbol === selectedSymbol) || tokens[0];
+    if (fromList) return fromList;
+
+    const m = MarketRegistryService.getMarket(selectedSymbol);
+    if (m && m.priority !== 999 && m.enabled !== false) {
+      return {
+        symbol: m.symbol,
+        name: m.displayName || `${m.symbol}-USDC`,
+        price: MarketDataManager.getPrice(m.symbol) || 0,
+        change24h: 0,
+        volume24h: 0,
+        high24h: 0,
+        low24h: 0,
+        maxLeverage: m.maxLeverage || 50,
+        category: m.marketType === "SPOT" ? "spot" : "perps",
+        subcategory: "all",
+      };
+    }
+    return null;
+  }, [tokens, selectedSymbol, registryStatus]);
 
   // User Positions and Open Orders State
   const [positions, setPositions] = useState<Position[]>([]);
@@ -328,28 +397,58 @@ export default function App() {
   const [orderHistory, setOrderHistory] = useState<OpenOrder[]>([]);
   const [tokenBalances, setTokenBalances] = useState<Record<string, number>>({
     USDC: 0,
-    BTC: 0,
-    ETH: 0,
-    SOL: 0,
-    PURR: 0,
-    ARB: 0
   });
 
   // Top Leaderboard Traders Seed data
   const leaderboardTraders: LeaderboardTrader[] = [];
 
+  // Function to initialize or reload market registry safely
+  const handleReloadMarkets = async () => {
+    try {
+      setRegistryStatus("loading");
+      setRegistryError(null);
+      await MarketRegistryService.initialize();
+      setRegistryStatus("ready");
+      const list = await hyperliquidService.fetchMarkets();
+      if (list && list.length > 0) {
+        setTokens(list);
+      }
+    } catch (err: any) {
+      console.error("Failed to initialize Market Registry in App:", err);
+      setRegistryStatus("error");
+      setRegistryError(err?.message || "Failed to initialize market registry from Hyperliquid");
+    }
+  };
+
   // Load official Hyperliquid markets on mount & subscribe to WebSockets
   useEffect(() => {
+    let mounted = true;
+
     const loadMarkets = async () => {
-      const list = await hyperliquidService.fetchMarkets();
-      setTokens(list);
+      try {
+        setRegistryStatus("loading");
+        setRegistryError(null);
+        await MarketRegistryService.initialize();
+        if (!mounted) return;
+        setRegistryStatus("ready");
+        const list = await hyperliquidService.fetchMarkets();
+        if (mounted && list && list.length > 0) {
+          setTokens(list);
+        }
+      } catch (err: any) {
+        console.error("Failed to initialize Market Registry in App:", err);
+        if (mounted) {
+          setRegistryStatus("error");
+          setRegistryError(err?.message || "Failed to initialize market registry from Hyperliquid");
+        }
+      }
     };
 
     loadMarkets();
 
     // Subscribe to continuous live price feed via WebSocket
     const unsubscribeTokens = hyperliquidService.subscribeToTokens((updatedList) => {
-      setTokens(updatedList);
+      if (mounted) setTokens(updatedList);
     });
 
     // Subscribe to Web3 session states
@@ -1105,52 +1204,68 @@ export default function App() {
 
           {/* MARKETS TABLE SCREEN */}
           {activeTab === ActiveTab.Markets && (
-            <MarketsPanel 
-              tokens={tokens} 
-              onSelectToken={handleSelectTokenFromScreener} 
-              selectedSymbol={selectedSymbol}
-              setSelectedSymbol={setSelectedSymbol}
-              positions={positions}
-              openOrders={openOrders}
-              tradeHistory={tradeHistory}
-              onCancelOrder={handleCancelOrder}
-              onClosePosition={handleClosePosition}
-              onModifyOrder={handleModifyOrder}
-              balanceUSDC={balanceUSDC}
-              walletConnected={walletConnected}
-              tokenBalances={tokenBalances}
-              walletAddress={walletAddress}
-              onConnectWallet={() => setShowWalletModal(true)}
-              onPlaceOrder={handlePlaceOrder}
-              builderFeeApproved={builderFeeApproved}
-              onRequestApproval={() => setShowBuilderFeePopup(true)}
-            />
+            registryStatus !== "ready" ? (
+              <MarketRegistryLoadingGuard 
+                status={registryStatus} 
+                error={registryError} 
+                onRetry={handleReloadMarkets} 
+              />
+            ) : (
+              <MarketsPanel 
+                tokens={tokens} 
+                onSelectToken={handleSelectTokenFromScreener} 
+                selectedSymbol={selectedSymbol}
+                setSelectedSymbol={setSelectedSymbol}
+                positions={positions}
+                openOrders={openOrders}
+                tradeHistory={tradeHistory}
+                onCancelOrder={handleCancelOrder}
+                onClosePosition={handleClosePosition}
+                onModifyOrder={handleModifyOrder}
+                balanceUSDC={balanceUSDC}
+                walletConnected={walletConnected}
+                tokenBalances={tokenBalances}
+                walletAddress={walletAddress}
+                onConnectWallet={() => setShowWalletModal(true)}
+                onPlaceOrder={handlePlaceOrder}
+                builderFeeApproved={builderFeeApproved}
+                onRequestApproval={() => setShowBuilderFeePopup(true)}
+              />
+            )
           )}
 
           {/* SPOT & PERPETUAL TRADING VIEW TERMINAL */}
           {(activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp) && (
-            <RedesignedTerminal
-              key="trading-terminal"
-              symbol={selectedSymbol}
-              isPerp={activeTab === ActiveTab.Perp}
-              currentToken={currentToken}
-              tokens={tokens}
-              balanceUSDC={balanceUSDC}
-              tokenBalances={tokenBalances}
-              walletAddress={walletAddress}
-              onConnectWallet={() => setShowWalletModal(true)}
-              onPlaceOrder={handlePlaceOrder}
-              onCancelOrder={handleCancelOrder}
-              onClosePosition={handleClosePosition}
-              onCloseAllPositions={handleCloseAllPositions}
-              onModifyOrder={handleModifyOrder}
-              positions={positions}
-              openOrders={openOrders}
-              tradeHistory={tradeHistory}
-              orderHistory={orderHistory}
-              onSelectToken={(sym) => setSelectedSymbol(sym)}
-              setIsPerp={(val) => setActiveTab(val ? ActiveTab.Perp : ActiveTab.Spot)}
-            />
+            registryStatus !== "ready" || !currentToken ? (
+              <MarketRegistryLoadingGuard 
+                status={registryStatus === "error" ? "error" : "loading"} 
+                error={registryError} 
+                onRetry={handleReloadMarkets} 
+              />
+            ) : (
+              <RedesignedTerminal
+                key="trading-terminal"
+                symbol={selectedSymbol}
+                isPerp={activeTab === ActiveTab.Perp}
+                currentToken={currentToken}
+                tokens={tokens}
+                balanceUSDC={balanceUSDC}
+                tokenBalances={tokenBalances}
+                walletAddress={walletAddress}
+                onConnectWallet={() => setShowWalletModal(true)}
+                onPlaceOrder={handlePlaceOrder}
+                onCancelOrder={handleCancelOrder}
+                onClosePosition={handleClosePosition}
+                onCloseAllPositions={handleCloseAllPositions}
+                onModifyOrder={handleModifyOrder}
+                positions={positions}
+                openOrders={openOrders}
+                tradeHistory={tradeHistory}
+                orderHistory={orderHistory}
+                onSelectToken={(sym) => setSelectedSymbol(sym)}
+                setIsPerp={(val) => setActiveTab(val ? ActiveTab.Perp : ActiveTab.Spot)}
+              />
+            )
           )}
 
           {/* PORTFOLIO BALANCE SCREEN */}

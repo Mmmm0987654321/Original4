@@ -4,6 +4,7 @@
  */
 
 import { OrderRequestParams, CancelOrderParams, ModifyOrderParams } from './TradingService';
+import { MarketRegistryService } from '../exchange/MarketRegistry';
 
 export interface ValidationResult {
   isValid: boolean;
@@ -28,13 +29,36 @@ export class RequestValidator {
   }
 
   /**
-   * Validates order placement parameters against Hyperliquid specifications
+   * Validates order placement parameters against Hyperliquid specifications and Dynamic Registry
    */
   public static validateOrderParams(params: OrderRequestParams): ValidationResult {
     const errors: string[] = [];
 
+    // 1. Check Central Dynamic Market Registry Readiness
+    if (!MarketRegistryService.isReady()) {
+      const initErr = MarketRegistryService.getInitializationError();
+      if (initErr) {
+        errors.push(`Order Rejected: Market Registry initialization failed (${initErr.message}). Order submission is disabled.`);
+      } else {
+        errors.push('Order Rejected: Central Dynamic Market Registry is still initializing. Please wait for live market data.');
+      }
+      return { isValid: false, errors };
+    }
+
     if (!params.symbol || typeof params.symbol !== 'string') {
       errors.push('Order symbol is required');
+    } else {
+      // 2. Validate symbol exists and is tradable in Central Dynamic Market Registry
+      const spotMeta = MarketRegistryService.getSpotMarket(params.symbol);
+      const perpMeta = MarketRegistryService.getPerpMarket(params.symbol);
+      if (!spotMeta && !perpMeta) {
+        errors.push(`Order Rejected: Market '${params.symbol}' is unknown or not active on Hyperliquid.`);
+      } else {
+        const meta = spotMeta || perpMeta;
+        if (meta && meta.enabled === false) {
+          errors.push(`Order Rejected: Market '${params.symbol}' is currently disabled for trading.`);
+        }
+      }
     }
 
     if (typeof params.isBuy !== 'boolean') {
@@ -74,6 +98,12 @@ export class RequestValidator {
   public static validateCancelParams(params: CancelOrderParams): ValidationResult {
     const errors: string[] = [];
 
+    if (!MarketRegistryService.isReady()) {
+      const initErr = MarketRegistryService.getInitializationError();
+      errors.push(initErr ? `Market Registry initialization failed (${initErr.message}).` : 'Market Registry is still initializing.');
+      return { isValid: false, errors };
+    }
+
     if (!params.symbol || typeof params.symbol !== 'string') {
       errors.push('Symbol is required for cancellation');
     }
@@ -93,6 +123,12 @@ export class RequestValidator {
    */
   public static validateModifyParams(params: ModifyOrderParams): ValidationResult {
     const errors: string[] = [];
+
+    if (!MarketRegistryService.isReady()) {
+      const initErr = MarketRegistryService.getInitializationError();
+      errors.push(initErr ? `Market Registry initialization failed (${initErr.message}).` : 'Market Registry is still initializing.');
+      return { isValid: false, errors };
+    }
 
     if (params.orderId === undefined || params.orderId === null || params.orderId === '') {
       errors.push('OrderId or cloid is required for order modification');

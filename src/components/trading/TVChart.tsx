@@ -253,86 +253,16 @@ function TVChartComponent({
     return chartHeight - chartPaddingBottom - pct * usableHeight;
   };
 
-  // Convert generic symbol to TradingView exchange symbol
+  // Convert canonical Hyperliquid symbol to TradingView exchange symbol for iframe preview
   const getTVSymbol = (sym: string) => {
     if (!sym) return "BINANCE:BTCUSDT";
-    const s = sym.toUpperCase().trim();
-    
-    // Custom Crypto Mappings
-    if (s === "PURR" || s === "PURR-SPOT") return "BYBIT:MEOWUSDT";
-    if (s === "BTC" || s === "BTC-SPOT") return "BINANCE:BTCUSDT";
-    if (s === "ETH" || s === "ETH-SPOT") return "BINANCE:ETHUSDT";
-    if (s === "SOL" || s === "SOL-SPOT") return "BINANCE:SOLUSDT";
-    if (s === "HYPE" || s === "HYPE-SPOT") return "BYBIT:HYPEUSDT";
-    if (s === "XRP" || s === "XRP-SPOT") return "BINANCE:XRPUSDT";
-    if (s === "AVAX" || s === "AVAX-SPOT") return "BINANCE:AVAXUSDT";
-    if (s === "SUI" || s === "SUI-SPOT") return "BINANCE:SUIUSDT";
-    if (s === "ARB" || s === "ARB-SPOT") return "BINANCE:ARBUSDT";
-    if (s === "OP" || s === "OP-SPOT") return "BINANCE:OPUSDT";
-    if (s === "ONDO" || s === "ONDO-SPOT") return "BINANCE:ONDOUSDT";
-
-    // Top Stocks
-    if (s === "AAPL") return "NASDAQ:AAPL";
-    if (s === "NVDA") return "NASDAQ:NVDA";
-    if (s === "TSLA") return "NASDAQ:TSLA";
-    if (s === "MSFT") return "NASDAQ:MSFT";
-    if (s === "AMZN") return "NASDAQ:AMZN";
-    if (s === "GOOGL") return "NASDAQ:GOOGL";
-    if (s === "META") return "NASDAQ:META";
-    if (s === "COIN") return "NASDAQ:COIN";
-    if (s === "AMD") return "NASDAQ:AMD";
-    if (s === "PLTR") return "NYSE:PLTR";
-    if (s === "BABA") return "NYSE:BABA";
-    if (s === "INTC") return "NASDAQ:INTC";
-    if (s === "TSM") return "NYSE:TSM";
-    if (s === "MSTR") return "NASDAQ:MSTR";
-    if (s === "GME") return "NYSE:GME";
-    if (s === "HOOD") return "NASDAQ:HOOD";
-    if (s === "ORCL") return "NYSE:ORCL";
-    if (s === "IBM") return "NYSE:IBM";
-    if (s === "DELL") return "NYSE:DELL";
-    if (s === "ARM") return "NASDAQ:ARM";
-    if (s === "ASML") return "NASDAQ:ASML";
-
-    // Commodities
-    if (s === "GOLD" || s === "XAU") return "TVC:GOLD";
-    if (s === "SILVER" || s === "XAG") return "TVC:SILVER";
-    if (s === "BRENTOIL") return "TVC:UKOIL";
-    if (s === "WTIOIL") return "TVC:USOIL";
-    if (s === "COPPER") return "CAPITALCOM:COPPER";
-    if (s === "ALUMINIUM") return "CAPITALCOM:ALUMINIUM";
-    if (s === "PLATINUM") return "CAPITALCOM:PLATINUM";
-    if (s === "NATGAS") return "TVC:NATURALGAS";
-
-    // Indices
-    if (s === "S&P500" || s === "US500") return "TVC:SPX";
-    if (s === "QQQ" || s === "XYZ100") return "NASDAQ:QQQ";
-    if (s === "JP225" || s === "JPN225") return "TVC:NI225";
-    if (s === "KR200") return "KRX:KOSPI200";
-    if (s === "VOL") return "CBOE:VIX";
-
-    // Forex
-    if (s === "EURUSD") return "FX:EURUSD";
-    if (s === "GBPUSD") return "FX:GBPUSD";
-    if (s === "USDJPY") return "FX:USDJPY";
-    if (s === "USDKRW") return "FX:USDKRW";
-    if (s === "DXY") return "CAPITALCOM:DXY";
-
-    // Pre-IPO (Mapped to closest publicly traded leader or ETF)
-    if (s === "OPAI" || s === "OPENAI") return "NASDAQ:MSFT";
-    if (s === "ANTHROPIC") return "NASDAQ:GOOGL";
-    if (s === "STRIP" || s === "STRIPE") return "NASDAQ:PYPL";
-    if (s === "SPCX" || s === "SPACEX") return "NYSE:RKLB";
-    if (s === "XAI-PRE") return "NASDAQ:TSLA";
-
-    // Check MarketRegistry marketType for fallback exchange prefix
     const meta = MarketRegistryService.getMarket(sym);
-    if (meta.marketType === "STOCKS") return `NASDAQ:${s}`;
-    if (meta.marketType === "FOREX") return `FX:${s}`;
-    if (meta.marketType === "COMMODITIES") return `CAPITALCOM:${s}`;
-    if (meta.marketType === "INDICES") return `TVC:${s}`;
-
-    const cleanBase = s.replace("-SPOT", "").replace("1000", "");
+    const base = meta.baseAsset ? meta.baseAsset.toUpperCase() : sym.toUpperCase().trim().replace("-SPOT", "").replace("SPOT-", "").replace("/USDC", "").replace("-USDC", "");
+    
+    if (base === "PURR") return "BYBIT:MEOWUSDT";
+    if (base === "HYPE") return "BYBIT:HYPEUSDT";
+    
+    const cleanBase = base.replace(/^k/i, "").replace(/^1000/i, "");
     return `BINANCE:${cleanBase}USDT`;
   };
 

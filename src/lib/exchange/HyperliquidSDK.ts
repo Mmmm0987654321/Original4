@@ -86,65 +86,83 @@ class HyperliquidPublicClient {
   private candleDataCache: Map<string, { data: HyperliquidCandle[]; timestamp: number }> = new Map();
 
   constructor() {
-    // Populate default known spot coin mapping for instant response
-    this.spotCoinMap.set("PURR", "@1");
-    this.spotCoinMap.set("PURR-SPOT", "@1");
-    this.spotCoinMap.set("PURR-USDC", "@1");
-    this.spotCoinMap.set("HYPE", "@2");
-    this.spotCoinMap.set("HYPE-SPOT", "@2");
-    this.spotCoinMap.set("HYPE-USDC", "@2");
-    this.spotCoinMap.set("SOL", "@3");
-    this.spotCoinMap.set("SOL-SPOT", "@3");
-    this.spotCoinMap.set("SOL-USDC", "@3");
-    this.spotCoinMap.set("ETH", "@4");
-    this.spotCoinMap.set("ETH-SPOT", "@4");
-    this.spotCoinMap.set("ETH-USDC", "@4");
-    this.spotCoinMap.set("BTC", "@5");
-    this.spotCoinMap.set("BTC-SPOT", "@5");
-    this.spotCoinMap.set("BTC-USDC", "@5");
-    this.spotCoinMap.set("ZEC", "@6");
-    this.spotCoinMap.set("ZEC-SPOT", "@6");
-    this.spotCoinMap.set("ZEC-USDC", "@6");
-    this.spotCoinMap.set("VIRTUAL", "@7");
-    this.spotCoinMap.set("VIRTUAL-SPOT", "@7");
-    this.spotCoinMap.set("VIRTUAL-USDC", "@7");
+    this.spotCoinMap.clear();
 
-    // Fetch dynamic spot universe from Hyperliquid
-    this.fetchSpotMetaAndAssetCtxs();
+    // Initialize Central Market Registry before starting WS connection
+    MarketRegistryService.initialize()
+      .then(() => {
+        this.syncSpotCoinMapFromRegistry();
+        this.connectWS();
+      })
+      .catch((err) => {
+        console.warn("[HyperliquidSDK] Registry boot notice in SDK:", err);
+      });
+  }
 
-    // Start WebSocket connection automatically on load
-    this.connectWS();
+  private syncSpotCoinMapFromRegistry() {
+    this.spotCoinMap.clear();
+    const spotMarkets = MarketRegistryService.getAllSpotMarkets();
+    spotMarkets.forEach((spot) => {
+      if (spot.coinIdentifier) {
+        this.spotCoinMap.set(spot.symbol, spot.coinIdentifier);
+        this.spotCoinMap.set(spot.pairName, spot.coinIdentifier);
+        this.spotCoinMap.set(`${spot.baseToken}-USDC`, spot.coinIdentifier);
+        this.spotCoinMap.set(spot.baseToken, spot.coinIdentifier);
+        this.spotCoinMap.set(spot.coinIdentifier, spot.coinIdentifier);
+      }
+    });
   }
 
   public resolveCoinIdentifier(rawSymbol: string, isSpot?: boolean): string {
-    if (!rawSymbol) return "BTC";
+    if (!rawSymbol) {
+      throw new Error("Invalid Symbol: Symbol is missing or empty.");
+    }
+
+    if (!MarketRegistryService.isReady()) {
+      throw new Error(
+        `MarketRegistry is not initialized. Cannot resolve coin identifier for '${rawSymbol}'.`
+      );
+    }
+
     const upper = rawSymbol.toUpperCase().trim();
     if (upper.startsWith("@")) return upper;
 
-    let marketMeta: any = null;
-    try {
-      marketMeta = MarketRegistryService.getMarket(upper);
-    } catch (e) {
-      // ignore lookup error
-    }
-
     const isExplicitSpot =
       isSpot === true ||
-      marketMeta?.marketType === "SPOT" ||
       upper.endsWith("-SPOT") ||
       upper.startsWith("SPOT-");
 
-    const cleanBase = upper.replace("-SPOT", "").replace("SPOT-", "").replace("-USDC", "").replace("/USDC", "");
-
     if (isExplicitSpot) {
-      if (this.spotCoinMap.has(upper)) return this.spotCoinMap.get(upper)!;
-      if (this.spotCoinMap.has(cleanBase)) return this.spotCoinMap.get(cleanBase)!;
-      if (this.spotCoinMap.has(`${cleanBase}-SPOT`)) return this.spotCoinMap.get(`${cleanBase}-SPOT`)!;
-      if (this.spotCoinMap.has(`${cleanBase}-USDC`)) return this.spotCoinMap.get(`${cleanBase}-USDC`)!;
+      const spotMarket = MarketRegistryService.getSpotMarket(upper);
+      if (spotMarket && spotMarket.coinIdentifier) {
+        return spotMarket.coinIdentifier;
+      }
+      throw new Error(`Unknown Spot market identifier for symbol '${rawSymbol}'`);
     }
 
-    // Default perp symbol: always return exact clean base asset identifier
-    return cleanBase;
+    // Check Perpetual market
+    const perpMarket = MarketRegistryService.getPerpMarket(upper);
+    if (perpMarket) {
+      return perpMarket.symbol;
+    }
+
+    // Check Spot market if not explicitly marked
+    const spotMarket = MarketRegistryService.getSpotMarket(upper);
+    if (spotMarket && spotMarket.coinIdentifier) {
+      return spotMarket.coinIdentifier;
+    }
+
+    // Check generic MarketRegistry
+    const market = MarketRegistryService.getMarket(upper);
+    if (market && market.priority !== 999 && market.enabled !== false) {
+      if (market.marketType === "SPOT") {
+        if (market.coinIdentifier) return market.coinIdentifier;
+        throw new Error(`Unknown Spot market identifier for symbol '${rawSymbol}'`);
+      }
+      return market.symbol;
+    }
+
+    throw new Error(`Market '${rawSymbol}' is not active or found in Hyperliquid registry`);
   }
 
   private async postInfoRequest(payload: any): Promise<any> {
@@ -176,39 +194,8 @@ class HyperliquidPublicClient {
 
   public async fetchSpotMetaAndAssetCtxs(): Promise<void> {
     try {
-      const data = await this.postInfoRequest({ type: "spotMetaAndAssetCtxs" });
-      if (!data) return;
-      const [spotMeta] = data;
-      
-      const tokenIndexToName = new Map<number, string>();
-      if (spotMeta?.tokens && Array.isArray(spotMeta.tokens)) {
-        spotMeta.tokens.forEach((tok: any) => {
-          if (tok?.index !== undefined && tok?.name) {
-            tokenIndexToName.set(tok.index, String(tok.name).toUpperCase());
-          }
-        });
-      }
-
-      if (spotMeta?.universe && Array.isArray(spotMeta.universe)) {
-        spotMeta.universe.forEach((pair: any, index: number) => {
-          if (pair) {
-            const coinId = pair.name?.startsWith("@") ? pair.name : `@${pair.index ?? (index + 1)}`;
-            let baseName = "";
-            if (pair.tokens && Array.isArray(pair.tokens) && pair.tokens.length > 0) {
-              baseName = tokenIndexToName.get(pair.tokens[0]) || "";
-            }
-            if (!baseName && pair.name) {
-              baseName = pair.name.split("/")[0].toUpperCase();
-            }
-            if (baseName) {
-              this.spotCoinMap.set(baseName, coinId);
-              this.spotCoinMap.set(`${baseName}-SPOT`, coinId);
-              this.spotCoinMap.set(`${baseName}-USDC`, coinId);
-              this.spotCoinMap.set(coinId, coinId);
-            }
-          }
-        });
-      }
+      await MarketRegistryService.initialize();
+      this.syncSpotCoinMapFromRegistry();
     } catch (err) {
       console.warn("[HyperliquidSDK] Could not load spotMetaAndAssetCtxs:", err);
     }
@@ -539,15 +526,21 @@ class HyperliquidPublicClient {
 
   private resubscribeAll() {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (!MarketRegistryService.isReady()) return;
 
-    // Send subscriptions
+    // Send subscriptions using validated canonical wire identifiers
     const uniqueSubs = new Set<string>();
     this.subscriptions.forEach((sub) => {
-      const key = `${sub.type}:${sub.coin || "global"}`;
+      const targetCoin = sub.resolvedCoin || (sub.coin ? sub.coin.toUpperCase() : undefined);
+      const key = `${sub.type}:${targetCoin || "global"}`;
       if (uniqueSubs.has(key)) return;
       uniqueSubs.add(key);
 
-      this.sendSubscriptionMsg(sub.type, sub.coin);
+      if (sub.type === "allMids") {
+        this.sendSubscriptionMsg("allMids");
+      } else if (targetCoin) {
+        this.sendSubscriptionMsg(sub.type, targetCoin);
+      }
     });
   }
 
@@ -634,9 +627,16 @@ class HyperliquidPublicClient {
     const sub: ActiveSubscription = { id, type: "allMids", callback };
     this.subscriptions.set(id, sub);
 
-    // Make sure WS is connected & subscription message sent
-    this.connectWS();
-    this.sendSubscriptionMsg("allMids");
+    MarketRegistryService.initialize()
+      .then(() => {
+        if (!this.subscriptions.has(id)) return;
+        this.syncSpotCoinMapFromRegistry();
+        this.connectWS();
+        this.sendSubscriptionMsg("allMids");
+      })
+      .catch((err) => {
+        console.warn("[HyperliquidSDK] Could not initialize registry for allMids subscription:", err);
+      });
 
     return () => {
       this.subscriptions.delete(id);
@@ -650,56 +650,92 @@ class HyperliquidPublicClient {
 
   public subscribeL2Book(coin: string, callback: (bookData: HyperliquidL2BookData) => void, isSpot?: boolean): () => void {
     const symbol = coin.toUpperCase();
-    const resolvedCoin = this.resolveCoinIdentifier(coin, isSpot);
     const id = `l2Book_${symbol}_${Math.random().toString(36).substring(2, 9)}`;
-    const sub: ActiveSubscription = { id, type: "l2Book", coin: symbol, resolvedCoin, callback };
 
-    const isAlreadySubscribed = Array.from(this.subscriptions.values()).some(
-      (s) => s.type === "l2Book" && (s.coin === symbol || s.resolvedCoin === resolvedCoin)
-    );
-
+    // Do NOT set a speculative raw symbol as resolvedCoin before registry readiness
+    const sub: ActiveSubscription = { id, type: "l2Book", coin: symbol, callback };
     this.subscriptions.set(id, sub);
 
-    this.connectWS();
-    if (!isAlreadySubscribed) {
-      this.sendSubscriptionMsg("l2Book", resolvedCoin);
-    }
+    MarketRegistryService.initialize()
+      .then(() => {
+        if (!this.subscriptions.has(id)) return;
+        this.syncSpotCoinMapFromRegistry();
+
+        try {
+          const resolvedCoin = this.resolveCoinIdentifier(coin, isSpot);
+          sub.resolvedCoin = resolvedCoin;
+
+          const isAlreadySubscribed = Array.from(this.subscriptions.values()).some(
+            (s) => s.id !== id && s.type === "l2Book" && (s.coin === symbol || s.resolvedCoin === resolvedCoin)
+          );
+
+          this.connectWS();
+          if (!isAlreadySubscribed) {
+            this.sendSubscriptionMsg("l2Book", resolvedCoin);
+          }
+        } catch (err) {
+          console.warn(`[HyperliquidSDK] Rejecting l2Book subscription for unknown market '${coin}':`, err);
+        }
+      })
+      .catch((err) => {
+        console.warn(`[HyperliquidSDK] Registry init failed for l2Book subscription '${coin}':`, err);
+      });
 
     return () => {
       this.subscriptions.delete(id);
-      const hasMore = Array.from(this.subscriptions.values()).some(
-        (s) => s.type === "l2Book" && (s.coin === symbol || s.resolvedCoin === resolvedCoin)
-      );
-      if (!hasMore) {
-        this.sendUnsubscriptionMsg("l2Book", resolvedCoin);
+      if (sub.resolvedCoin) {
+        const hasMore = Array.from(this.subscriptions.values()).some(
+          (s) => s.type === "l2Book" && (s.coin === symbol || s.resolvedCoin === sub.resolvedCoin)
+        );
+        if (!hasMore) {
+          this.sendUnsubscriptionMsg("l2Book", sub.resolvedCoin);
+        }
       }
     };
   }
 
   public subscribeTrades(coin: string, callback: (trades: HyperliquidTradeData[]) => void, isSpot?: boolean): () => void {
     const symbol = coin.toUpperCase();
-    const resolvedCoin = this.resolveCoinIdentifier(coin, isSpot);
     const id = `trades_${symbol}_${Math.random().toString(36).substring(2, 9)}`;
-    const sub: ActiveSubscription = { id, type: "trades", coin: symbol, resolvedCoin, callback };
 
-    const isAlreadySubscribed = Array.from(this.subscriptions.values()).some(
-      (s) => s.type === "trades" && (s.coin === symbol || s.resolvedCoin === resolvedCoin)
-    );
-
+    // Do NOT set a speculative raw symbol as resolvedCoin before registry readiness
+    const sub: ActiveSubscription = { id, type: "trades", coin: symbol, callback };
     this.subscriptions.set(id, sub);
 
-    this.connectWS();
-    if (!isAlreadySubscribed) {
-      this.sendSubscriptionMsg("trades", resolvedCoin);
-    }
+    MarketRegistryService.initialize()
+      .then(() => {
+        if (!this.subscriptions.has(id)) return;
+        this.syncSpotCoinMapFromRegistry();
+
+        try {
+          const resolvedCoin = this.resolveCoinIdentifier(coin, isSpot);
+          sub.resolvedCoin = resolvedCoin;
+
+          const isAlreadySubscribed = Array.from(this.subscriptions.values()).some(
+            (s) => s.id !== id && s.type === "trades" && (s.coin === symbol || s.resolvedCoin === resolvedCoin)
+          );
+
+          this.connectWS();
+          if (!isAlreadySubscribed) {
+            this.sendSubscriptionMsg("trades", resolvedCoin);
+          }
+        } catch (err) {
+          console.warn(`[HyperliquidSDK] Rejecting trades subscription for unknown market '${coin}':`, err);
+        }
+      })
+      .catch((err) => {
+        console.warn(`[HyperliquidSDK] Registry init failed for trades subscription '${coin}':`, err);
+      });
 
     return () => {
       this.subscriptions.delete(id);
-      const hasMore = Array.from(this.subscriptions.values()).some(
-        (s) => s.type === "trades" && (s.coin === symbol || s.resolvedCoin === resolvedCoin)
-      );
-      if (!hasMore) {
-        this.sendUnsubscriptionMsg("trades", resolvedCoin);
+      if (sub.resolvedCoin) {
+        const hasMore = Array.from(this.subscriptions.values()).some(
+          (s) => s.type === "trades" && (s.coin === symbol || s.resolvedCoin === sub.resolvedCoin)
+        );
+        if (!hasMore) {
+          this.sendUnsubscriptionMsg("trades", sub.resolvedCoin);
+        }
       }
     };
   }

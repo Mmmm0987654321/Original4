@@ -5,6 +5,7 @@
 
 import { TokenMetadata } from "../../types";
 import { hyperliquidSDK, HyperliquidCandle } from "./HyperliquidSDK";
+import { MarketRegistryService } from "./MarketRegistry";
 
 export interface MarketCandle {
   t: number; // timestamp in ms
@@ -22,104 +23,24 @@ class MarketDataManagerService {
   private isInitialized = false;
 
   constructor() {
-    this.initializePriceCache();
     this.connectRealPublicSDK();
   }
 
-  private initializePriceCache() {
-    // Perpetuals & Top Crypto
-    this.priceCache.set("BTC", 92450.00);
-    this.priceCache.set("ETH", 3120.00);
-    this.priceCache.set("SOL", 215.00);
-    this.priceCache.set("HYPE", 24.50);
-    this.priceCache.set("XRP", 2.15);
-    this.priceCache.set("AVAX", 38.50);
-    this.priceCache.set("SUI", 3.25);
-    this.priceCache.set("ARB", 1.25);
-    this.priceCache.set("OP", 1.75);
-    this.priceCache.set("ONDO", 0.95);
-    this.priceCache.set("PURR", 0.12);
-
-    // Spot Tokens
-    this.priceCache.set("PURR-SPOT", 0.12);
-    this.priceCache.set("BTC-SPOT", 92450.00);
-    this.priceCache.set("ETH-SPOT", 3120.00);
-    this.priceCache.set("SOL-SPOT", 215.00);
-    this.priceCache.set("HYPE-SPOT", 24.50);
-    this.priceCache.set("USDC-SPOT", 1.00);
-
-    // Equities / Stocks
-    this.priceCache.set("AAPL", 232.50);
-    this.priceCache.set("NVDA", 128.40);
-    this.priceCache.set("TSLA", 242.80);
-    this.priceCache.set("MSFT", 425.10);
-    this.priceCache.set("AMZN", 186.40);
-    this.priceCache.set("GOOGL", 165.80);
-    this.priceCache.set("META", 585.30);
-    this.priceCache.set("COIN", 215.20);
-    this.priceCache.set("AMD", 156.40);
-    this.priceCache.set("PLTR", 43.80);
-    this.priceCache.set("BABA", 84.50);
-    this.priceCache.set("INTC", 22.40);
-    this.priceCache.set("TSM", 182.50);
-    this.priceCache.set("MSTR", 345.60);
-    this.priceCache.set("GME", 22.10);
-    this.priceCache.set("HOOD", 32.40);
-    this.priceCache.set("ORCL", 172.30);
-    this.priceCache.set("IBM", 218.40);
-    this.priceCache.set("DELL", 132.10);
-    this.priceCache.set("ARM", 142.50);
-    this.priceCache.set("ASML", 720.00);
-
-    // Commodities
-    this.priceCache.set("GOLD", 2745.80);
-    this.priceCache.set("SILVER", 31.20);
-    this.priceCache.set("BRENTOIL", 75.40);
-    this.priceCache.set("WTIOIL", 71.80);
-    this.priceCache.set("COPPER", 4.35);
-    this.priceCache.set("ALUMINIUM", 12.50);
-    this.priceCache.set("PLATINUM", 1020.50);
-    this.priceCache.set("PALLADIUM", 980.20);
-    this.priceCache.set("NATGAS", 2.85);
-    this.priceCache.set("CORN", 420.50);
-    this.priceCache.set("WHEAT", 560.20);
-
-    // Indices
-    this.priceCache.set("S&P500", 5860.50);
-    this.priceCache.set("US500", 5860.50);
-    this.priceCache.set("QQQ", 492.10);
-    this.priceCache.set("XYZ100", 20450.00);
-    this.priceCache.set("JPN225", 38500.00);
-    this.priceCache.set("JP225", 38500.00);
-    this.priceCache.set("KR200", 340.20);
-    this.priceCache.set("VOL", 15.40);
-
-    // Forex
-    this.priceCache.set("EURUSD", 1.0845);
-    this.priceCache.set("GBPUSD", 1.2980);
-    this.priceCache.set("USDJPY", 152.40);
-    this.priceCache.set("USDKRW", 1380.50);
-    this.priceCache.set("DXY", 104.25);
-
-    // Pre-IPO
-    this.priceCache.set("OPAI", 45.00);
-    this.priceCache.set("ANTHROPIC", 38.50);
-    this.priceCache.set("STRIP", 52.00);
-    this.priceCache.set("SPCX", 220.00);
-    this.priceCache.set("XAI-PRE", 35.00);
-  }
-
   /**
-   * Connect to Hyperliquid Public SDK for real allMids price stream & REST initial fallback
+   * Connect to Hyperliquid Public SDK for real allMids price stream & REST initial fallback.
+   * Completely excludes static or hardcoded price initializations.
    */
   private async connectRealPublicSDK() {
     if (this.isInitialized) return;
     this.isInitialized = true;
 
-    // 1. Initial REST fetch for allMids
+    // 1. Bootstrap Registry & Initial REST fetch for allMids
     try {
+      await MarketRegistryService.initialize();
       const mids = await hyperliquidSDK.fetchAllMids();
-      this.batchUpdatePrices(mids);
+      if (mids) {
+        this.batchUpdatePrices(mids);
+      }
     } catch (err) {
       console.warn("[MarketDataManager] Initial REST allMids error:", err);
     }
@@ -130,16 +51,52 @@ class MarketDataManagerService {
     });
   }
 
+  /**
+   * Updates price cache from live WebSocket or REST allMids response using canonical identifiers.
+   * Keeps PERP and SPOT symbols distinct to avoid key collisions.
+   */
   private batchUpdatePrices(mids: Record<string, number>) {
     let hasChanged = false;
     for (const [coin, price] of Object.entries(mids)) {
-      if (price && price > 0) {
-        const sym = coin.toUpperCase();
-        const prev = this.priceCache.get(sym);
+      if (typeof price === "number" && price > 0) {
+        const rawKey = coin.trim().toUpperCase();
+
+        // Direct key update (e.g. "BTC" or "@1")
+        const prev = this.priceCache.get(rawKey);
         if (prev !== price) {
-          this.priceCache.set(sym, price);
-          this.updateCandlesWithNewPrice(sym, price);
+          this.priceCache.set(rawKey, price);
+          this.updateCandlesWithNewPrice(rawKey, price);
           hasChanged = true;
+        }
+
+        // Map Spot identifier if "@N"
+        if (rawKey.startsWith("@")) {
+          const spotMeta = MarketRegistryService.getSpotMarket(rawKey);
+          if (spotMeta) {
+            const spotKeys = [spotMeta.symbol, spotMeta.pairName, `${spotMeta.baseToken}-USDC`].map((k) =>
+              k.toUpperCase()
+            );
+            spotKeys.forEach((key) => {
+              if (this.priceCache.get(key) !== price) {
+                this.priceCache.set(key, price);
+                this.updateCandlesWithNewPrice(key, price);
+                hasChanged = true;
+              }
+            });
+          }
+        } else {
+          // Map Perp ticker if standard coin (e.g. "BTC")
+          const perpMeta = MarketRegistryService.getPerpMarket(rawKey);
+          if (perpMeta) {
+            const perpKeys = [perpMeta.symbol, perpMeta.displayName].map((k) => k.toUpperCase());
+            perpKeys.forEach((key) => {
+              if (this.priceCache.get(key) !== price) {
+                this.priceCache.set(key, price);
+                this.updateCandlesWithNewPrice(key, price);
+                hasChanged = true;
+              }
+            });
+          }
         }
       }
     }
@@ -219,13 +176,59 @@ class MarketDataManagerService {
     return [];
   }
 
+  /**
+   * Returns live price for a given market symbol from live cache.
+   * Returns 0 for unknown or unavailable markets (no fake $100 fallback).
+   */
   public getPrice(symbol: string): number {
-    return this.priceCache.get(symbol.toUpperCase()) || 100.00;
+    if (!symbol) return 0;
+    const clean = symbol.trim().toUpperCase();
+
+    if (this.priceCache.has(clean)) {
+      return this.priceCache.get(clean)!;
+    }
+
+    // Spot Market Lookup
+    const spotMeta = MarketRegistryService.getSpotMarket(clean);
+    if (spotMeta) {
+      if (spotMeta.coinIdentifier && this.priceCache.has(spotMeta.coinIdentifier.toUpperCase())) {
+        return this.priceCache.get(spotMeta.coinIdentifier.toUpperCase())!;
+      }
+      if (this.priceCache.has(spotMeta.symbol.toUpperCase())) {
+        return this.priceCache.get(spotMeta.symbol.toUpperCase())!;
+      }
+      if (this.priceCache.has(spotMeta.pairName.toUpperCase())) {
+        return this.priceCache.get(spotMeta.pairName.toUpperCase())!;
+      }
+    }
+
+    // Perp Market Lookup
+    const perpMeta = MarketRegistryService.getPerpMarket(clean);
+    if (perpMeta) {
+      if (this.priceCache.has(perpMeta.symbol.toUpperCase())) {
+        return this.priceCache.get(perpMeta.symbol.toUpperCase())!;
+      }
+    }
+
+    return 0;
+  }
+
+  public getAllCachedPrices(): Record<string, number> {
+    return this.getCurrentPrices();
+  }
+
+  public getMarketDataList(): { symbol: string; price: number }[] {
+    const list: { symbol: string; price: number }[] = [];
+    this.priceCache.forEach((price, symbol) => {
+      list.push({ symbol, price });
+    });
+    return list;
   }
 
   public updatePrice(symbol: string, price: number): void {
-    this.priceCache.set(symbol.toUpperCase(), price);
-    this.updateCandlesWithNewPrice(symbol, price);
+    const clean = symbol.trim().toUpperCase();
+    this.priceCache.set(clean, price);
+    this.updateCandlesWithNewPrice(clean, price);
     this.notifyPriceListeners();
   }
 
@@ -255,8 +258,10 @@ class MarketDataManagerService {
     addNotification?: (title: string, desc: string, type: any) => void
   ): TokenMetadata[] {
     tokens.forEach((token) => {
-      const p = this.priceCache.get(token.symbol.toUpperCase()) || token.price;
-      token.price = p;
+      const p = this.getPrice(token.symbol);
+      if (p > 0) {
+        token.price = p;
+      }
     });
     return tokens;
   }

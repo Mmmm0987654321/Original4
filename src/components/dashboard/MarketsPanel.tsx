@@ -36,6 +36,7 @@ import TradingDashboardTabs from "../trading/TradingDashboardTabs";
 import MarketSelector from "../trading/MarketSelector";
 import ClosePositionModal from "../trading/ClosePositionModal";
 import OrderForm, { OrderOptions } from "../trading/OrderForm";
+import { MarketRegistryService } from "../../lib/exchange/MarketRegistry";
 
 interface MarketsPanelProps {
   tokens: TokenMetadata[];
@@ -149,19 +150,48 @@ export default function MarketsPanel({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isInfoOpen]);
 
-  // Find currently active token
-  const currentToken = tokens.find((t) => t.symbol === selectedSymbol) || tokens[0] || {
-    symbol: "BTC",
-    name: "Bitcoin Perpetual",
-    price: 91450.50,
-    change24h: 3.45,
-    volume24h: 485120000,
-    openInterest: 845000,
-    fundingRate: 0.0012,
-    nextFundingIn: "03:45",
-    high24h: 92100.00,
-    low24h: 89800.00,
-  };
+  // Find currently active token safely from live tokens list or MarketRegistry
+  const currentToken: TokenMetadata = React.useMemo(() => {
+    const fromList = tokens.find((t) => t.symbol === selectedSymbol) || tokens[0];
+    if (fromList) return fromList;
+
+    if (selectedSymbol && MarketRegistryService.isReady()) {
+      const m = MarketRegistryService.getMarket(selectedSymbol);
+      if (m && m.priority !== 999 && m.enabled !== false) {
+        return {
+          symbol: m.symbol,
+          name: m.displayName || `${m.symbol}-USDC`,
+          price: 0,
+          change24h: 0,
+          volume24h: 0,
+          high24h: 0,
+          low24h: 0,
+          maxLeverage: m.maxLeverage || 50,
+          category: m.marketType === "SPOT" ? "spot" : "perps",
+          subcategory: "all",
+          fundingRate: 0,
+          openInterest: 0,
+          nextFundingIn: "00:00",
+        };
+      }
+    }
+
+    return {
+      symbol: selectedSymbol || "BTC",
+      name: `${selectedSymbol || "BTC"}-USDC`,
+      price: 0,
+      change24h: 0,
+      volume24h: 0,
+      high24h: 0,
+      low24h: 0,
+      maxLeverage: 50,
+      category: "perps",
+      subcategory: "all",
+      fundingRate: 0,
+      openInterest: 0,
+      nextFundingIn: "00:00",
+    };
+  }, [tokens, selectedSymbol]);
 
   const isCurrentTokenPerp = currentToken.openInterest !== undefined;
 

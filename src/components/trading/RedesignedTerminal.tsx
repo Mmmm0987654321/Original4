@@ -721,6 +721,23 @@ export default function RedesignedTerminal({
     e.preventDefault();
     setPlaceStatus({ type: null, message: "" });
 
+    if (!MarketRegistryService.isReady()) {
+      setPlaceStatus({
+        type: "error",
+        message: "Loading Live Market Registry... Please wait a moment before placing orders."
+      });
+      return;
+    }
+
+    const marketMeta = MarketRegistryService.getMarket(symbol);
+    if (!marketMeta.enabled) {
+      setPlaceStatus({
+        type: "error",
+        message: `Order Rejected: Market '${symbol}' is not active on Hyperliquid exchange.`
+      });
+      return;
+    }
+
     if (isLockedMode) {
       setPlaceStatus({
         type: "error",

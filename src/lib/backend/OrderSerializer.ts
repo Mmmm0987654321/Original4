@@ -79,21 +79,52 @@ export interface HyperliquidApproveBuilderFeeActionPayload {
 
 export class OrderSerializer {
   /**
-   * Resolves numeric asset index for a given market symbol using MarketRegistryService or default map
+   * Resolves numeric asset index for a given market symbol using Central Dynamic MarketRegistryService.
+   * Throws explicit error if market is unknown or inactive on Hyperliquid exchange.
    */
   public static getAssetIndex(symbol: string): number {
-    const meta = MarketRegistryService.getMarket(symbol);
-    if (meta && typeof meta.priority === 'number') {
-      return meta.priority;
+    if (!MarketRegistryService.isReady()) {
+      const initErr = MarketRegistryService.getInitializationError();
+      if (initErr) {
+        throw new Error(`Order Rejected: Market Registry initialization failed (${initErr.message}). Order placement disabled.`);
+      }
+      throw new Error("Order Rejected: Central Dynamic Market Registry is not ready yet. Please wait.");
     }
-    // Fallback deterministic hash index
-    let hash = 0;
-    const cleanSym = symbol.toUpperCase().replace('-USDC', '').replace('/USDC', '');
-    for (let i = 0; i < cleanSym.length; i++) {
-      hash = (hash << 5) - hash + cleanSym.charCodeAt(i);
-      hash |= 0;
+
+    if (!symbol) {
+      throw new Error("Order Rejected: Market symbol is missing or undefined.");
     }
-    return Math.abs(hash) % 1000;
+
+    const clean = symbol.trim().toUpperCase();
+
+    // 1. Check if symbol matches a Spot market
+    const spotMeta = MarketRegistryService.getSpotMarket(clean);
+    if (spotMeta && typeof spotMeta.wireAssetId === 'number' && spotMeta.enabled !== false) {
+      return spotMeta.wireAssetId;
+    }
+
+    // 2. Check if symbol matches a Perpetual market
+    const perpMeta = MarketRegistryService.getPerpMarket(clean);
+    if (perpMeta && typeof perpMeta.assetIndex === 'number' && perpMeta.enabled !== false) {
+      return perpMeta.assetIndex;
+    }
+
+    // 3. Fallback check via generic MarketMetadata lookup
+    const meta = MarketRegistryService.getMarket(clean);
+    if (meta && meta.priority !== 999 && meta.enabled !== false) {
+      if (meta.marketType === 'SPOT' && typeof meta.wireAssetId === 'number') {
+        return meta.wireAssetId;
+      }
+      if (typeof meta.assetIndex === 'number') {
+        return meta.assetIndex;
+      }
+      if (typeof meta.priority === 'number') {
+        return meta.priority;
+      }
+    }
+
+    // 4. Safe Fail: Unknown or inactive market on Hyperliquid
+    throw new Error(`Order Rejected: Market '${symbol}' is not active on Hyperliquid exchange.`);
   }
 
   /**
