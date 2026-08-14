@@ -85,8 +85,6 @@ export function extractBaseSymbol(sym: string): string {
     .replace("-USDC", "")
     .replace("/USDC", "")
     .replace("-USD", "")
-    .replace("-SPOT", "")
-    .replace("SPOT-", "")
     .replace("-PRE", "");
 
   if (upper.startsWith("K") && ["KPEPE", "KBONK", "KFLOKI", "KSHIB", "KNEIRO", "KLUNC"].includes(upper)) {
@@ -335,6 +333,9 @@ export class MarketRegistryService {
   public static getPerpMarket(symbol: string): PerpMarketMeta | undefined {
     if (!symbol) return undefined;
     const clean = symbol.trim().toUpperCase();
+    if (clean.endsWith("-SPOT") || clean.startsWith("SPOT-") || clean.startsWith("@")) {
+      return undefined;
+    }
     if (perpRegistry.has(clean)) {
       return perpRegistry.get(clean);
     }
@@ -350,6 +351,14 @@ export class MarketRegistryService {
     const clean = symbol.trim().toUpperCase();
     if (spotRegistry.has(clean)) {
       return spotRegistry.get(clean);
+    }
+    if (clean.endsWith("-SPOT")) {
+      const base = clean.replace("-SPOT", "");
+      return spotRegistry.get(`${base}-SPOT`) || spotRegistry.get(base);
+    }
+    if (clean.startsWith("SPOT-")) {
+      const base = clean.replace("SPOT-", "");
+      return spotRegistry.get(`${base}-SPOT`) || spotRegistry.get(base);
     }
     const base = extractBaseSymbol(clean);
     return spotRegistry.get(`${base}-SPOT`) || spotRegistry.get(base);
@@ -411,17 +420,26 @@ export class MarketRegistryService {
     }
 
     const clean = symbol.trim().toUpperCase();
+    const isExplicitSpot = clean.endsWith("-SPOT") || clean.startsWith("SPOT-") || clean.startsWith("@");
 
-    // Check Perp market
-    const perp = this.getPerpMarket(clean);
-    if (perp) {
-      return this.mapPerpToMarketMeta(perp);
-    }
+    if (isExplicitSpot) {
+      // Direct to Spot market for explicit Spot identifiers
+      const spot = this.getSpotMarket(clean);
+      if (spot) {
+        return this.mapSpotToMarketMeta(spot);
+      }
+    } else {
+      // Check Perp market first for standard symbols
+      const perp = this.getPerpMarket(clean);
+      if (perp) {
+        return this.mapPerpToMarketMeta(perp);
+      }
 
-    // Check Spot market
-    const spot = this.getSpotMarket(clean);
-    if (spot) {
-      return this.mapSpotToMarketMeta(spot);
+      // Check Spot market if not found in Perp
+      const spot = this.getSpotMarket(clean);
+      if (spot) {
+        return this.mapSpotToMarketMeta(spot);
+      }
     }
 
     // Fallback if registry not ready or unknown symbol
@@ -429,8 +447,8 @@ export class MarketRegistryService {
       this.initialize().catch(() => {});
     }
 
-    const base = extractBaseSymbol(clean);
-    const isSpot = clean.endsWith("-SPOT") || clean.startsWith("SPOT-");
+    const base = isExplicitSpot ? clean.replace("-SPOT", "").replace("SPOT-", "") : extractBaseSymbol(clean);
+    const isSpot = isExplicitSpot;
 
     return {
       symbol: clean,
