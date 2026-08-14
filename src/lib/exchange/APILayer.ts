@@ -6,7 +6,7 @@
 import { TokenMetadata } from "../../types";
 import { hyperliquidSDK } from "./HyperliquidSDK";
 import { MarketDataManager } from "./MarketDataManager";
-import { MarketRegistryService } from "./MarketRegistry";
+import { MarketRegistryService, EXCLUDED_PERP_SYMBOLS } from "./MarketRegistry";
 import { PortfolioManager } from "./PortfolioManager";
 
 class APILayerService {
@@ -31,7 +31,9 @@ class APILayerService {
       const realCtxs = await hyperliquidSDK.fetchMetaAndAssetCtxs();
 
       if (realCtxs && realCtxs.length > 0) {
-        perpMarkets = realCtxs.map((ctx) => {
+        perpMarkets = realCtxs
+          .filter((ctx) => !EXCLUDED_PERP_SYMBOLS.has(ctx.name?.toUpperCase()?.trim()))
+          .map((ctx) => {
           const name = ctx.name;
           const currentPx = ctx.midPx || ctx.markPx || MarketDataManager.getPrice(name) || 0;
           const prevPx = ctx.prevDayPx || currentPx;

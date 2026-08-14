@@ -406,7 +406,15 @@ export default function MarketsPanel({
                     <div>
                       <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Volume</span>
                       <span className="text-gray-200 font-bold block mt-0.5">
-                        ${(currentToken.volume24h / 1_000_000).toFixed(1)}M
+                        {currentToken.volume24h !== undefined && currentToken.volume24h !== null && !isNaN(currentToken.volume24h)
+                          ? (currentToken.volume24h >= 1_000_000_000
+                              ? `$${(currentToken.volume24h / 1_000_000_000).toFixed(1)}B`
+                              : currentToken.volume24h >= 1_000_000
+                              ? `$${(currentToken.volume24h / 1_000_000).toFixed(1)}M`
+                              : currentToken.volume24h >= 1_000
+                              ? `$${(currentToken.volume24h / 1_000).toFixed(1)}K`
+                              : `$${currentToken.volume24h.toFixed(0)}`)
+                          : "--"}
                       </span>
                     </div>
 

@@ -275,11 +275,12 @@ export default function MarketSelector({
     });
   }, [combinedTokens, searchQuery, activeCategory, activeSubcategory, showFavoritesOnly, favorites]);
 
-  const formatVolume = (vol: number) => {
+  const formatVolume = (vol: number | undefined | null) => {
+    if (vol === undefined || vol === null || isNaN(vol) || vol < 0) return "--";
     if (vol >= 1000000000) return `$${(vol / 1000000000).toFixed(1)}B`;
     if (vol >= 1000000) return `$${(vol / 1000000).toFixed(1)}M`;
     if (vol >= 1000) return `$${(vol / 1000).toFixed(1)}K`;
-    return vol > 0 ? `$${vol.toFixed(0)}` : "--";
+    return `$${vol.toFixed(0)}`;
   };
 
   return (

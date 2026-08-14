@@ -24,6 +24,8 @@ export interface MarketMetadata {
   coinIdentifier?: string;// WS identifier e.g. "@1"
 }
 
+export const EXCLUDED_PERP_SYMBOLS = new Set(["MATIC", "RDNT", "ARK"]);
+
 export interface PerpMarketMeta {
   symbol: string;         // Canonical perp ticker (e.g. "BTC")
   displayName: string;    // User-facing display name (e.g. "BTC-USDC")
@@ -187,6 +189,8 @@ export class MarketRegistryService {
           else if (["ARB", "OP", "POL", "MNT", "STRK", "ZK", "MOVE", "LINEA", "AZTEC", "HEMI"].includes(baseAsset)) category = "LAYER2";
           else if (["DOGE", "SHIB", "PEPE", "BONK", "FLOKI", "WIF", "POPCAT", "PENGU", "FARTCOIN", "GOAT", "MOODENG", "NEIRO", "PNUT", "BOME", "BRETT", "PURR", "TRUMP"].includes(baseAsset)) category = "MEMES";
 
+          const isExcluded = EXCLUDED_PERP_SYMBOLS.has(sym);
+
           const perpItem: PerpMarketMeta = {
             symbol: sym,
             displayName: `${sym}-USDC`,
@@ -200,11 +204,13 @@ export class MarketRegistryService {
             category,
             logo: TOP_10_LOGO_SYMBOLS.has(baseAsset),
             priority: idx,
-            enabled: true,
+            enabled: !isExcluded,
           };
 
-          perpRegistry.set(sym, perpItem);
-          perpRegistry.set(`${sym}-USDC`, perpItem);
+          if (!isExcluded) {
+            perpRegistry.set(sym, perpItem);
+            perpRegistry.set(`${sym}-USDC`, perpItem);
+          }
           perpByAssetIndex.set(idx, perpItem);
         });
 
@@ -333,13 +339,16 @@ export class MarketRegistryService {
   public static getPerpMarket(symbol: string): PerpMarketMeta | undefined {
     if (!symbol) return undefined;
     const clean = symbol.trim().toUpperCase();
-    if (clean.endsWith("-SPOT") || clean.startsWith("SPOT-") || clean.startsWith("@")) {
+    if (clean.endsWith("-SPOT") || clean.startsWith("SPOT-") || clean.startsWith("@") || EXCLUDED_PERP_SYMBOLS.has(clean)) {
       return undefined;
     }
     if (perpRegistry.has(clean)) {
       return perpRegistry.get(clean);
     }
     const base = extractBaseSymbol(clean);
+    if (EXCLUDED_PERP_SYMBOLS.has(base)) {
+      return undefined;
+    }
     return perpRegistry.get(base);
   }
 
@@ -368,7 +377,7 @@ export class MarketRegistryService {
    * Gets all loaded perpetual markets.
    */
   public static getAllPerpMarkets(): PerpMarketMeta[] {
-    return Array.from(new Set(perpByAssetIndex.values()));
+    return Array.from(new Set(perpByAssetIndex.values())).filter((p) => p.enabled);
   }
 
   /**
@@ -450,6 +459,8 @@ export class MarketRegistryService {
     const base = isExplicitSpot ? clean.replace("-SPOT", "").replace("SPOT-", "") : extractBaseSymbol(clean);
     const isSpot = isExplicitSpot;
 
+    const isExcludedPerp = !isSpot && (EXCLUDED_PERP_SYMBOLS.has(clean) || EXCLUDED_PERP_SYMBOLS.has(base));
+
     return {
       symbol: clean,
       displayName: clean.includes("-") || clean.includes("/") ? clean : `${clean}-USDC`,
@@ -459,7 +470,7 @@ export class MarketRegistryService {
       category: "ALL",
       logo: TOP_10_LOGO_SYMBOLS.has(base),
       priority: 999,
-      enabled: true,
+      enabled: !isExcludedPerp,
     };
   }
 
