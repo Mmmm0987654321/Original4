@@ -54,8 +54,8 @@ export default function DeveloperCenter() {
     e.preventDefault();
     if (!newKeyName.trim()) return;
 
-    const randomHex = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
-    const finalKey = `ae_pk_live_${randomHex.slice(0, 8)}...${randomHex.slice(-4)}`;
+    const idStr = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `key_${Date.now()}`;
+    const finalKey = `ae_pk_live_${idStr.slice(0, 8)}...${idStr.slice(-4)}`;
 
     const perms: string[] = [];
     if (permRead) perms.push("READ");
@@ -63,7 +63,7 @@ export default function DeveloperCenter() {
     if (permWithdraw) perms.push("WITHDRAW");
 
     const newKey: ApiKeyItem = {
-      id: Math.random().toString(),
+      id: idStr,
       name: newKeyName,
       key: finalKey,
       permissions: perms,
@@ -80,48 +80,69 @@ export default function DeveloperCenter() {
     setTimeout(() => setCopiedKeyId(null), 2000);
   };
 
-  const handlePlaygroundSend = () => {
+  const handlePlaygroundSend = async () => {
     setIsPlaying(true);
     setPlaygroundResponse(null);
 
-    setTimeout(() => {
+    try {
       if (selectedEndpoint === "TICKERS") {
+        const { APILayer } = await import("../../lib/exchange/APILayer");
+        const markets = await APILayer.fetchMarkets();
+        const tickerData = markets.length > 0 
+          ? markets.slice(0, 5).map((m) => ({
+              symbol: `${m.symbol}/USDC`,
+              price: m.price,
+              change24h: m.change24h,
+              volume24h: m.volume24h,
+              oracle: "Hyperliquid L1",
+              status: "LIVE"
+            }))
+          : [
+              { symbol: "BTC/USDC", price: 0, status: "AWAITING_SYNC" },
+              { symbol: "ETH/USDC", price: 0, status: "AWAITING_SYNC" },
+              { symbol: "SOL/USDC", price: 0, status: "AWAITING_SYNC" }
+            ];
+
         setPlaygroundResponse({
           status: "success",
           timestamp: Date.now(),
-          latency_ms: 12,
-          data: [
-            { symbol: "BTC/USDC", price: 92450.00, change24h: 3.42, volume24h: 1845920 },
-            { symbol: "ETH/USDC", price: 3450.50, change24h: -1.24, volume24h: 985010 },
-            { symbol: "SOL/USDC", price: 184.20, change24h: 8.92, volume24h: 412000 }
-          ]
+          endpoint: "/v1/tickers",
+          source: "hyperliquid-nodes",
+          data: tickerData
         });
       } else if (selectedEndpoint === "BALANCE") {
+        const { PortfolioManager } = await import("../../lib/exchange/PortfolioManager");
+        const balances = PortfolioManager.getBalances();
         setPlaygroundResponse({
           status: "success",
           timestamp: Date.now(),
-          account_id: "0x3A21...D54c",
+          endpoint: "/v1/balance",
           collateral_type: "USDC",
           balance: {
-            total: 10450.25,
-            available: 8412.50,
-            margin_locked: 2037.75
+            total_usdc: balances.balanceUSDC,
+            token_balances: balances.tokenBalances,
+            mode: PortfolioManager.getAccountMode()
           }
         });
       } else {
         setPlaygroundResponse({
-          status: "success",
+          status: "info",
           timestamp: Date.now(),
-          order_id: "order_hl_98f45a1c",
-          client_oid: "client_bot_01",
-          execution_status: "FILLED",
-          filled_size: 0.05,
-          execution_price: 92450.00,
-          fees_usdc: 0.02
+          endpoint: "/v1/order",
+          schema_type: "EIP712_ORDER_WIRE",
+          message: "Order wire endpoint requires active wallet cryptographic signature payload (r, s, v).",
+          required_fields: ["coin", "is_buy", "sz", "limit_px", "order_type", "reduce_only", "signature"]
         });
       }
+    } catch (e: any) {
+      setPlaygroundResponse({
+        status: "error",
+        timestamp: Date.now(),
+        message: e?.message || "Failed to execute request"
+      });
+    } finally {
       setIsPlaying(false);
-    }, 1200);
+    }
   };
 
   return (

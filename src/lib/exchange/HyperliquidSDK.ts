@@ -204,7 +204,7 @@ class HyperliquidPublicClient {
   // --- REST ENDPOINTS ---
 
   /**
-   * Fetch all real-time mid prices for all coins on Hyperliquid
+   * Fetch all real-time mid prices for all coins on Hyperliquid across Default and discovered Builder DEXs
    */
   public async fetchAllMids(): Promise<Record<string, number>> {
     const now = Date.now();
@@ -217,16 +217,54 @@ class HyperliquidPublicClient {
 
     this.midsPromise = (async () => {
       try {
-        const raw: Record<string, string> = await this.postInfoRequest({ type: "allMids" });
-        if (!raw) throw new Error("No data returned from allMids node query");
-        
+        // 1. Fetch Default DEX mids
+        const defaultRawPromise = this.postInfoRequest({ type: "allMids" });
+
+        // 2. Discover active builder DEXs from dynamic MarketRegistry
+        const discoveredDexs = MarketRegistryService.getDiscoveredDexs().filter(
+          (d) => d.name && d.name !== "default" && d.activeMarkets > 0
+        );
+
+        // 3. Fetch builder DEXs in parallel
+        const builderPromises = discoveredDexs.map(async (dex) => {
+          try {
+            const res = await this.postInfoRequest({ type: "allMids", dex: dex.name });
+            return { dex: dex.name, mids: res };
+          } catch (e) {
+            return { dex: dex.name, mids: null };
+          }
+        });
+
+        const [defaultRaw, ...builderResults] = await Promise.all([
+          defaultRawPromise,
+          ...builderPromises,
+        ]);
+
         const parsed: Record<string, number> = {};
-        for (const [coin, pxStr] of Object.entries(raw)) {
-          const val = parseFloat(pxStr);
-          if (!isNaN(val) && val > 0) {
-            parsed[coin.toUpperCase()] = val;
+
+        // Merge Default DEX mids (BTC, ETH, @1, @2, etc.)
+        if (defaultRaw && typeof defaultRaw === "object") {
+          for (const [coin, pxStr] of Object.entries(defaultRaw as Record<string, string>)) {
+            const val = parseFloat(pxStr);
+            if (!isNaN(val) && val > 0) {
+              parsed[coin.toUpperCase()] = val;
+            }
           }
         }
+
+        // Merge Builder DEX mids (xyz:TSLA, para:10Y, mkts:US500, etc.)
+        for (const res of builderResults) {
+          if (res && res.mids && typeof res.mids === "object") {
+            for (const [coin, pxStr] of Object.entries(res.mids as Record<string, string>)) {
+              const val = parseFloat(pxStr);
+              if (!isNaN(val) && val > 0) {
+                const key = coin.includes(":") ? coin.toUpperCase() : `${res.dex.toUpperCase()}:${coin.toUpperCase()}`;
+                parsed[key] = val;
+              }
+            }
+          }
+        }
+
         this.midsCache = { data: parsed, timestamp: Date.now() };
         return parsed;
       } catch (err) {
@@ -359,17 +397,22 @@ class HyperliquidPublicClient {
 
   /**
    * Real-time query of Hyperliquid L1 Clearinghouse state (Perpetuals Account Value & Margin)
+   * Supports Default DEX or optional Builder DEX (e.g. "xyz", "para", "mkts")
    */
-  public async fetchClearinghouseState(userAddress: string): Promise<any> {
+  public async fetchClearinghouseState(userAddress: string, dex?: string): Promise<any> {
     if (!userAddress || !userAddress.startsWith("0x")) return null;
     try {
-      const res = await this.postInfoRequest({
+      const payload: any = {
         type: "clearinghouseState",
         user: userAddress.toLowerCase(),
-      });
+      };
+      if (dex && dex !== "default") {
+        payload.dex = dex;
+      }
+      const res = await this.postInfoRequest(payload);
       return res;
     } catch (err) {
-      console.warn("[HyperliquidSDK] fetchClearinghouseState error:", err);
+      console.warn(`[HyperliquidSDK] fetchClearinghouseState error${dex ? ` for dex ${dex}` : ""}:`, err);
       return null;
     }
   }
@@ -538,19 +581,29 @@ class HyperliquidPublicClient {
 
       if (sub.type === "allMids") {
         this.sendSubscriptionMsg("allMids");
+        // Also subscribe to active builder DEXs
+        const discoveredDexs = MarketRegistryService.getDiscoveredDexs().filter(
+          (d) => d.name && d.name !== "default" && d.activeMarkets > 0
+        );
+        discoveredDexs.forEach((dex) => {
+          this.sendSubscriptionMsg("allMids", undefined, dex.name);
+        });
       } else if (targetCoin) {
         this.sendSubscriptionMsg(sub.type, targetCoin);
       }
     });
   }
 
-  private sendSubscriptionMsg(type: "allMids" | "l2Book" | "trades", coin?: string) {
+  private sendSubscriptionMsg(type: "allMids" | "l2Book" | "trades", coin?: string, dex?: string) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
     const payload: any = {
       method: "subscribe",
       subscription: { type },
     };
+    if (dex) {
+      payload.subscription.dex = dex;
+    }
     if (coin) {
       payload.subscription.coin = coin.toUpperCase();
     }
@@ -558,13 +611,16 @@ class HyperliquidPublicClient {
     this.ws.send(JSON.stringify(payload));
   }
 
-  private sendUnsubscriptionMsg(type: "allMids" | "l2Book" | "trades", coin?: string) {
+  private sendUnsubscriptionMsg(type: "allMids" | "l2Book" | "trades", coin?: string, dex?: string) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
     const payload: any = {
       method: "unsubscribe",
       subscription: { type },
     };
+    if (dex) {
+      payload.subscription.dex = dex;
+    }
     if (coin) {
       payload.subscription.coin = coin.toUpperCase();
     }
@@ -580,10 +636,15 @@ class HyperliquidPublicClient {
 
     if (channel === "allMids" && data?.mids) {
       const parsedMids: Record<string, number> = {};
+      const dexPrefix = data.dex ? `${String(data.dex).toUpperCase()}:` : "";
+
       for (const [c, p] of Object.entries(data.mids as Record<string, string>)) {
         const num = parseFloat(p);
         if (!isNaN(num) && num > 0) {
-          const upperCoin = c.toUpperCase();
+          let upperCoin = c.toUpperCase();
+          if (dexPrefix && !upperCoin.includes(":")) {
+            upperCoin = `${dexPrefix}${upperCoin}`;
+          }
           parsedMids[upperCoin] = num;
 
           // Reverse map spot coin index (@1, @2) to display ticker symbols so mid prices update instantly
@@ -633,6 +694,12 @@ class HyperliquidPublicClient {
         this.syncSpotCoinMapFromRegistry();
         this.connectWS();
         this.sendSubscriptionMsg("allMids");
+        const discoveredDexs = MarketRegistryService.getDiscoveredDexs().filter(
+          (d) => d.name && d.name !== "default" && d.activeMarkets > 0
+        );
+        discoveredDexs.forEach((dex) => {
+          this.sendSubscriptionMsg("allMids", undefined, dex.name);
+        });
       })
       .catch((err) => {
         console.warn("[HyperliquidSDK] Could not initialize registry for allMids subscription:", err);
@@ -644,6 +711,12 @@ class HyperliquidPublicClient {
       const hasMore = Array.from(this.subscriptions.values()).some((s) => s.type === "allMids");
       if (!hasMore) {
         this.sendUnsubscriptionMsg("allMids");
+        const discoveredDexs = MarketRegistryService.getDiscoveredDexs().filter(
+          (d) => d.name && d.name !== "default" && d.activeMarkets > 0
+        );
+        discoveredDexs.forEach((dex) => {
+          this.sendUnsubscriptionMsg("allMids", undefined, dex.name);
+        });
       }
     };
   }

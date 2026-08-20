@@ -33,9 +33,14 @@ export class ConfigService {
         wsUrl: process.env.VITE_HYPERLIQUID_WS_URL || 'wss://api.hyperliquid.xyz/ws',
       },
       builder: {
-        builderAddress: process.env.VITE_BUILDER_ADDRESS || null,
-        builderFeeTenthsBps: process.env.VITE_BUILDER_FEE_TENTHS_BPS ? Number(process.env.VITE_BUILDER_FEE_TENTHS_BPS) : null,
-        enabled: Boolean(process.env.VITE_BUILDER_ADDRESS),
+        builderAddress:
+          process.env.VITE_BUILDER_ADDRESS ||
+          '0xa985010C2949c55e0bda6006855C66Ca087f533e',
+        builderFeeTenthsBps:
+          process.env.VITE_BUILDER_FEE_TENTHS_BPS
+            ? Number(process.env.VITE_BUILDER_FEE_TENTHS_BPS)
+            : 10,
+        enabled: true,
       },
       sessionTimeoutMs: 24 * 60 * 60 * 1000, // 24 hours default
     };

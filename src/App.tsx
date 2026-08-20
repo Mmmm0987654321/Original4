@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { 
   ActiveTab, 
   TokenMetadata, 
@@ -177,6 +177,8 @@ export default function App() {
   // Global States
   const { mode, popupSeen } = useTrustShield();
   const [showTrustShieldPopup, setShowTrustShieldPopup] = useState(false);
+  const orderSubmissionInFlightRef =
+    useRef(false);
   const [walletConnected, setWalletConnected] = useState(false);
   const [walletAddress, setWalletAddress] = useState("");
   const [walletType, setWalletType] = useState<"MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom" | null>(null);
@@ -376,7 +378,7 @@ export default function App() {
     if (m && m.priority !== 999 && m.enabled !== false) {
       return {
         symbol: m.symbol,
-        name: m.displayName || `${m.symbol}-USDC`,
+        name: m.displayName || (m.marketType === "SPOT" ? m.baseAsset : `${m.symbol}-USDC`),
         price: MarketDataManager.getPrice(m.symbol) || 0,
         change24h: 0,
         volume24h: 0,
@@ -629,6 +631,7 @@ export default function App() {
       return;
     }
 
+    tradingEngine.clearAccountState();
     const unsubscribe = tradingEngine.subscribe((engineState) => {
       setBalanceUSDC(engineState.balanceUSDC);
       setPositions(engineState.positions);
@@ -846,7 +849,7 @@ export default function App() {
   }, [tokens, priceAlerts, userSettings.priceAlerts, userSettings.soundEnabled]);
 
   // Order Placement logic with builder fee and Web3 signing
-  const handlePlaceOrder = (
+  const handlePlaceOrder = async (
     side: "BUY" | "SELL",
     price: number,
     size: number,
@@ -863,30 +866,28 @@ export default function App() {
         "Your Funds Portal is locked. Enter your privacy password in the Portfolio tab to unlock and authorize trading.",
         "error"
       );
-      return;
+      return {
+        status: "error" as const,
+        message: "Your Funds Portal is locked. Enter your privacy password in the Portfolio tab to unlock and authorize trading.",
+      };
     }
 
     if (!walletConnected) {
       addNotification("Order Rejected", "Please connect a Web3 wallet first.", "error");
-      return;
+      return {
+        status: "error" as const,
+        message: "Please connect a Web3 wallet first.",
+      };
     }
 
     if (!builderFeeApproved) {
       addNotification("Verification Required", "Please approve the EIP-712 security signature in your wallet to enable trading.", "warning");
       setShowBuilderFeePopup(true);
-      return;
+      return {
+        status: "error" as const,
+        message: "Please approve the EIP-712 security signature in your wallet to enable trading.",
+      };
     }
-
-    const value = price * size;
-    const requiredCollateral = options.leverage ? value / options.leverage : value;
-
-    if (requiredCollateral > balanceUSDC) {
-      addNotification("Order Rejected", "Insufficient free USDC collateral balance.", "error");
-      return;
-    }
-
-    // Builder fee node address (User's primary receiving wallet)
-    const builderAddress = "0xa985010C2949c55e0bda6006855C66Ca087f533e";
 
     // Inner order submit routing sequence
     const executeOrderSubmission = async () => {
@@ -902,10 +903,14 @@ export default function App() {
           isSpot,
           reduceOnly: !!options.reduceOnly,
           leverage: options.leverage,
+          marginMode: options.marginMode,
           stopPrice: options.stopPrice,
           tpPrice: options.tpPrice,
           slPrice: options.slPrice,
-          orderType: type
+          orderType: type,
+          timeInForce: options.postOnly
+            ? "ALO"
+            : options.timeInForce || "GTC"
         });
 
         if (result && result.status === "success") {
@@ -914,40 +919,69 @@ export default function App() {
             result.message,
             "success"
           );
+          return {
+            status: "success" as const,
+            message:
+              result.message ||
+              "Order submitted successfully.",
+            orderId:
+              result.orderId,
+          };
         } else {
           addNotification("Order Execution Failed", result?.message || "Exchange rejected the payload", "error");
+          return {
+            status: "error" as const,
+            message:
+              result?.message ||
+              "Exchange rejected the payload.",
+          };
         }
       } catch (err: any) {
         addNotification("Order Error", err.message || "Network request failed to the backend", "error");
+        return {
+          status: "error" as const,
+          message:
+            err?.message ||
+            "Network request failed to the backend",
+        };
       }
     };
 
     if (walletType === "ReadOnly") {
-      executeOrderSubmission();
-    } else {
-      const message = `Anonymous Liquid - Order Submit Request\n\n` +
-        `Asset: ${selectedSymbol}\n` +
-        `Side: ${side}\n` +
-        `Type: ${type}\n` +
-        `Price: $${price}\n` +
-        `Size: ${size} ${selectedSymbol}\n` +
-        `Time In Force: ${options.timeInForce || "GTC"}\n` +
-        `Post Only: ${options.postOnly ? "YES" : "NO"}\n` +
-        `Reduce Only: ${options.reduceOnly ? "YES" : "NO"}\n` +
-        `Leverage: ${options.leverage ? options.leverage + "x" : "Spot"}\n` +
-        `Anonymous Liquid Settlement Address: ${builderAddress}\n\n` +
-        `Sign this transaction to securely broadcast this order to the Anonymous Liquid clearing network.`;
+      addNotification(
+        "Order Rejected",
+        "Read-only wallets cannot sign or submit Hyperliquid orders.",
+        "error"
+      );
+      return {
+        status: "error" as const,
+        message: "Read-only wallets cannot sign or submit Hyperliquid orders.",
+      };
+    }
 
-      addNotification("Signing Order", "Requesting cryptographic signature in connected wallet...", "info");
-      web3Manager
-        .signUserMessage(message)
-        .then(() => {
-          addNotification("Signature Verified", "Transaction signed and approved successfully.", "success");
-          executeOrderSubmission();
-        })
-        .catch((err: any) => {
-          addNotification("Signing Canceled", err.message || "Transaction signature rejected.", "error");
-        });
+    if (
+      orderSubmissionInFlightRef
+        .current
+    ) {
+      addNotification(
+        "Order Pending",
+        "Another order submission is already in progress. Please wait for it to finish.",
+        "warning"
+      );
+      return {
+        status: "error" as const,
+        message: "Another order submission is already in progress. Please wait for it to finish.",
+      };
+    }
+
+    orderSubmissionInFlightRef
+      .current = true;
+
+    try {
+      return await executeOrderSubmission();
+    } finally {
+      orderSubmissionInFlightRef
+        .current = false;
     }
 
   };
@@ -968,25 +1002,51 @@ export default function App() {
     }
   };
 
-  const handleModifyOrder = (id: string, newPrice: number, newSize: number) => {
-    setOpenOrders((prev) =>
-      prev.map((o) => {
-        if (o.id === id) {
-          addNotification(
-            "Order Modified",
-            `Successfully modified order #${id} to ${newSize} ${o.symbol} at $${newPrice.toLocaleString()}`,
-            "success"
-          );
-          return {
-            ...o,
-            price: newPrice,
-            size: newSize,
-            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          };
-        }
-        return o;
-      })
+  const handleModifyOrder = async (
+    id: string,
+    newPrice: number,
+    newSize: number
+  ) => {
+    addNotification(
+      "Modifying Order",
+      `Requesting Hyperliquid modification for order #${id}...`,
+      "info"
     );
+
+    try {
+      const result =
+        await tradingEngine.modifyOrder(
+          id,
+          newPrice,
+          newSize
+        );
+
+      if (
+        result &&
+        result.status === "success"
+      ) {
+        addNotification(
+          "Order Modified",
+          result.message ||
+            `Order #${id} was modified successfully on Hyperliquid.`,
+          "success"
+        );
+      } else {
+        addNotification(
+          "Modification Failed",
+          result?.message ||
+            "Hyperliquid rejected the order modification.",
+          "error"
+        );
+      }
+    } catch (err: any) {
+      addNotification(
+        "Modification Error",
+        err?.message ||
+          "Network request failed while modifying the Hyperliquid order.",
+        "error"
+      );
+    }
   };
 
   const handleClosePosition = async (id: string) => {

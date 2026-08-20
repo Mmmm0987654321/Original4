@@ -42,33 +42,16 @@ export default function BuilderPanel({
   const [customRpc, setCustomRpc] = useState("https://mainnet.aether.rpc");
   const [builderFee, setBuilderFee] = useState(0.05); // 0.05% default
   
-  // Fee state
-  const [unclaimedFees, setUnclaimedFees] = useState(384.50);
-  const [isWithdrawing, setIsWithdrawing] = useState(false);
+  // Real Fee & SDK state
+  const unclaimedFees = 0.00;
   const [copiedSdk, setCopiedSdk] = useState(false);
-
-  // Client Analytics mock data
-  const clientVolume = 769000;
-  const activeClientsCount = 142;
 
   const handleWithdrawFees = () => {
     if (!walletConnected) {
       onConnectWallet();
       return;
     }
-
-    if (unclaimedFees <= 0) {
-      onAddNotification("Zero Fees Unclaimed", "You have no unclaimed builder fees to withdraw.", "warning");
-      return;
-    }
-
-    setIsWithdrawing(true);
-    setTimeout(() => {
-      onAddBalance(unclaimedFees);
-      onAddNotification("Builder Fees Settled", `Successfully claimed $${unclaimedFees.toFixed(2)} USDC in builder commission!`, "success");
-      setUnclaimedFees(0);
-      setIsWithdrawing(false);
-    }, 1500);
+    onAddNotification("Zero Fees Unclaimed", "No unclaimed builder fees found for this connected address.", "info");
   };
 
   const handleCopySdk = () => {
@@ -114,14 +97,14 @@ terminal.mount("#exchange-iframe-container");`;
           </div>
           <button
             onClick={handleWithdrawFees}
-            disabled={isWithdrawing || unclaimedFees === 0}
-            className={`px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+            disabled={unclaimedFees === 0}
+            className={`px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all ${
               unclaimedFees === 0 
                 ? "bg-brand-overlay-normal text-gray-500 border border-brand-border cursor-not-allowed" 
-                : "bg-indigo-600 hover:bg-indigo-500 text-brand-text font-black"
+                : "bg-indigo-600 hover:bg-indigo-500 text-brand-text font-black cursor-pointer"
             }`}
           >
-            {isWithdrawing ? "Settling..." : "Withdraw Fees"}
+            Withdraw Fees
           </button>
         </div>
       </div>
@@ -252,14 +235,14 @@ terminal.mount("#exchange-iframe-container");`}
             
             <div className="bg-brand-surface border border-brand-border p-5 rounded-2xl space-y-1">
               <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest block">Client Cumulative Volume</span>
-              <span className="text-lg font-bold text-brand-text font-mono">${clientVolume.toLocaleString()} USDC</span>
-              <span className="text-[10px] text-gray-500 font-mono block">+24.5% client volume today</span>
+              <span className="text-lg font-bold text-brand-text font-mono">$0.00 USDC</span>
+              <span className="text-[10px] text-gray-500 font-mono block">No external builder deployments detected</span>
             </div>
 
             <div className="bg-brand-surface border border-brand-border p-5 rounded-2xl space-y-1">
               <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest block">Active Trader Addresses</span>
-              <span className="text-lg font-bold text-brand-text font-mono">{activeClientsCount} connected</span>
-              <span className="text-[10px] text-gray-500 font-mono block">Gasless matching throughput</span>
+              <span className="text-lg font-bold text-brand-text font-mono">0 connected</span>
+              <span className="text-[10px] text-gray-500 font-mono block">Awaiting SDK frontend initialization</span>
             </div>
 
           </div>

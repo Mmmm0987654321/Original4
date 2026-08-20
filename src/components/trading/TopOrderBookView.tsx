@@ -24,10 +24,13 @@ export const TopOrderBookView: React.FC<TopOrderBookViewProps> = React.memo(({
   const isPurr = symbol.toUpperCase() === "PURR";
   const decimals = isPurr ? 4 : 2;
 
-  const topAsk = asks[asks.length - 1]?.price || currentToken.price;
-  const topBid = bids[0]?.price || currentToken.price;
-  const spread = Math.max(0, topAsk - topBid);
-  const spreadPercent = topAsk > 0 ? (spread / topAsk) * 100 : 0;
+  const hasAsks = asks.length > 0;
+  const hasBids = bids.length > 0;
+
+  const topAsk = hasAsks ? asks[asks.length - 1]?.price : currentToken.price;
+  const topBid = hasBids ? bids[0]?.price : currentToken.price;
+  const spread = (hasAsks && hasBids) ? Math.max(0, topAsk - topBid) : 0;
+  const spreadPercent = (hasAsks && hasBids && topAsk > 0) ? (spread / topAsk) * 100 : 0;
 
   const maxAskTotal = asks[0]?.total || 1;
   const maxBidTotal = bids[bids.length - 1]?.total || 1;
@@ -44,7 +47,7 @@ export const TopOrderBookView: React.FC<TopOrderBookViewProps> = React.memo(({
             ORDER BOOK <span className="text-brand-sub font-medium">({symbol}/USDC)</span>
           </span>
           <div className="hidden sm:flex items-center gap-2 text-[11px] text-brand-sub font-semibold">
-            <span>Spread: <strong className="text-brand-text">${spread.toFixed(decimals)} ({spreadPercent.toFixed(3)}%)</strong></span>
+            <span>Spread: <strong className="text-brand-text">{spread > 0 ? `$${spread.toFixed(decimals)} (${spreadPercent.toFixed(3)}%)` : "--"}</strong></span>
           </div>
         </div>
 
@@ -65,24 +68,30 @@ export const TopOrderBookView: React.FC<TopOrderBookViewProps> = React.memo(({
             <span>Total ($)</span>
           </div>
           <div className="space-y-1 overflow-y-auto max-h-[260px] pr-1 scrollbar-thin">
-            {asks.slice(0, levelLimit).map((ask, i) => {
-              const depthPct = Math.min(100, (ask.total / maxAskTotal) * 100);
-              return (
-                <div
-                  key={`top-ask-${i}`}
-                  onClick={() => onSelectPrice?.(ask.price)}
-                  className="relative flex items-center justify-between text-xs py-1 px-2 rounded hover:bg-brand-overlay-normal cursor-pointer group transition-colors"
-                >
+            {hasAsks ? (
+              asks.slice(0, levelLimit).map((ask, i) => {
+                const depthPct = Math.min(100, (ask.total / maxAskTotal) * 100);
+                return (
                   <div
-                    className="absolute right-0 top-0 bottom-0 bg-rose-500/15 dark:bg-rose-500/20 group-hover:bg-rose-500/30 transition-colors pointer-events-none rounded-r"
-                    style={{ width: `${depthPct}%` }}
-                  />
-                  <span className="text-rose-600 dark:text-rose-400 font-bold z-10">${ask.price.toFixed(decimals)}</span>
-                  <span className="text-brand-text font-semibold z-10">{ask.size.toFixed(3)}</span>
-                  <span className="text-brand-sub text-[11px] font-medium z-10">${(ask.price * ask.size).toFixed(1)}</span>
-                </div>
-              );
-            })}
+                    key={`top-ask-${i}`}
+                    onClick={() => onSelectPrice?.(ask.price)}
+                    className="relative flex items-center justify-between text-xs py-1 px-2 rounded hover:bg-brand-overlay-normal cursor-pointer group transition-colors"
+                  >
+                    <div
+                      className="absolute right-0 top-0 bottom-0 bg-rose-500/15 dark:bg-rose-500/20 group-hover:bg-rose-500/30 transition-colors pointer-events-none rounded-r"
+                      style={{ width: `${depthPct}%` }}
+                    />
+                    <span className="text-rose-600 dark:text-rose-400 font-bold z-10">${ask.price.toFixed(decimals)}</span>
+                    <span className="text-brand-text font-semibold z-10">{ask.size.toFixed(3)}</span>
+                    <span className="text-brand-sub text-[11px] font-medium z-10">${(ask.price * ask.size).toFixed(1)}</span>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="py-12 text-center text-xs text-brand-muted font-sans">
+                Connecting to live L2 order book...
+              </div>
+            )}
           </div>
         </div>
 
@@ -94,24 +103,30 @@ export const TopOrderBookView: React.FC<TopOrderBookViewProps> = React.memo(({
             <span>Total ($)</span>
           </div>
           <div className="space-y-1 overflow-y-auto max-h-[260px] pr-1 scrollbar-thin">
-            {bids.slice(0, levelLimit).map((bid, i) => {
-              const depthPct = Math.min(100, (bid.total / maxBidTotal) * 100);
-              return (
-                <div
-                  key={`top-bid-${i}`}
-                  onClick={() => onSelectPrice?.(bid.price)}
-                  className="relative flex items-center justify-between text-xs py-1 px-2 rounded hover:bg-brand-overlay-normal cursor-pointer group transition-colors"
-                >
+            {hasBids ? (
+              bids.slice(0, levelLimit).map((bid, i) => {
+                const depthPct = Math.min(100, (bid.total / maxBidTotal) * 100);
+                return (
                   <div
-                    className="absolute right-0 top-0 bottom-0 bg-emerald-500/15 dark:bg-emerald-500/20 group-hover:bg-emerald-500/30 transition-colors pointer-events-none rounded-r"
-                    style={{ width: `${depthPct}%` }}
-                  />
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold z-10">${bid.price.toFixed(decimals)}</span>
-                  <span className="text-brand-text font-semibold z-10">{bid.size.toFixed(3)}</span>
-                  <span className="text-brand-sub text-[11px] font-medium z-10">${(bid.price * bid.size).toFixed(1)}</span>
-                </div>
-              );
-            })}
+                    key={`top-bid-${i}`}
+                    onClick={() => onSelectPrice?.(bid.price)}
+                    className="relative flex items-center justify-between text-xs py-1 px-2 rounded hover:bg-brand-overlay-normal cursor-pointer group transition-colors"
+                  >
+                    <div
+                      className="absolute right-0 top-0 bottom-0 bg-emerald-500/15 dark:bg-emerald-500/20 group-hover:bg-emerald-500/30 transition-colors pointer-events-none rounded-r"
+                      style={{ width: `${depthPct}%` }}
+                    />
+                    <span className="text-emerald-600 dark:text-emerald-400 font-bold z-10">${bid.price.toFixed(decimals)}</span>
+                    <span className="text-brand-text font-semibold z-10">{bid.size.toFixed(3)}</span>
+                    <span className="text-brand-sub text-[11px] font-medium z-10">${(bid.price * bid.size).toFixed(1)}</span>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="py-12 text-center text-xs text-brand-muted font-sans">
+                Connecting to live L2 order book...
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -73,9 +73,13 @@ class MarketDataManagerService {
         if (rawKey.startsWith("@")) {
           const spotMeta = MarketRegistryService.getSpotMarket(rawKey);
           if (spotMeta) {
-            const spotKeys = [spotMeta.symbol, spotMeta.pairName, `${spotMeta.baseToken}-USDC`].map((k) =>
-              k.toUpperCase()
-            );
+            const spotKeys = [
+              spotMeta.symbol,
+              spotMeta.displayName,
+              spotMeta.pairName,
+              `${spotMeta.baseToken}-USDC`,
+              spotMeta.baseToken,
+            ].map((k) => k.toUpperCase());
             spotKeys.forEach((key) => {
               if (this.priceCache.get(key) !== price) {
                 this.priceCache.set(key, price);
@@ -84,8 +88,26 @@ class MarketDataManagerService {
               }
             });
           }
+        } else if (rawKey.includes(":")) {
+          // Multi-DEX Builder Perp (e.g. "XYZ:TSLA", "MKTS:US500")
+          const perpMeta = MarketRegistryService.getPerpMarket(rawKey);
+          if (perpMeta) {
+            const perpKeys = [
+              perpMeta.symbol,
+              perpMeta.protocolCoin,
+              perpMeta.displayName,
+              `${perpMeta.symbol}-USDC`,
+            ].map((k) => k.toUpperCase());
+            perpKeys.forEach((key) => {
+              if (this.priceCache.get(key) !== price) {
+                this.priceCache.set(key, price);
+                this.updateCandlesWithNewPrice(key, price);
+                hasChanged = true;
+              }
+            });
+          }
         } else {
-          // Map Perp ticker if standard coin (e.g. "BTC")
+          // Default Perp ticker (e.g. "BTC", "ETH")
           const perpMeta = MarketRegistryService.getPerpMarket(rawKey);
           if (perpMeta) {
             const perpKeys = [perpMeta.symbol, perpMeta.displayName].map((k) => k.toUpperCase());
@@ -197,8 +219,20 @@ class MarketDataManagerService {
       if (this.priceCache.has(spotMeta.symbol.toUpperCase())) {
         return this.priceCache.get(spotMeta.symbol.toUpperCase())!;
       }
+      if (this.priceCache.has(spotMeta.displayName.toUpperCase())) {
+        return this.priceCache.get(spotMeta.displayName.toUpperCase())!;
+      }
       if (this.priceCache.has(spotMeta.pairName.toUpperCase())) {
         return this.priceCache.get(spotMeta.pairName.toUpperCase())!;
+      }
+      if (this.priceCache.has(spotMeta.baseToken.toUpperCase())) {
+        return this.priceCache.get(spotMeta.baseToken.toUpperCase())!;
+      }
+      if (typeof spotMeta.midPx === "number" && spotMeta.midPx > 0) {
+        return spotMeta.midPx;
+      }
+      if (typeof spotMeta.markPx === "number" && spotMeta.markPx > 0) {
+        return spotMeta.markPx;
       }
     }
 
@@ -207,6 +241,18 @@ class MarketDataManagerService {
     if (perpMeta) {
       if (this.priceCache.has(perpMeta.symbol.toUpperCase())) {
         return this.priceCache.get(perpMeta.symbol.toUpperCase())!;
+      }
+      if (this.priceCache.has(perpMeta.protocolCoin.toUpperCase())) {
+        return this.priceCache.get(perpMeta.protocolCoin.toUpperCase())!;
+      }
+      if (this.priceCache.has(perpMeta.displayName.toUpperCase())) {
+        return this.priceCache.get(perpMeta.displayName.toUpperCase())!;
+      }
+      if (typeof perpMeta.midPx === "number" && perpMeta.midPx > 0) {
+        return perpMeta.midPx;
+      }
+      if (typeof perpMeta.markPx === "number" && perpMeta.markPx > 0) {
+        return perpMeta.markPx;
       }
     }
 

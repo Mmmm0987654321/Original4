@@ -20,6 +20,13 @@ import {
 import { formatUnits } from 'viem';
 import { wagmiConfig, WALLETCONNECT_PROJECT_ID, appKit } from './wagmi';
 
+export interface WalletAccount {
+  address: string;
+  chainId: number;
+  providerType: 'injected' | 'walletconnect' | 'phantom' | 'metamask' | string;
+  isConnected: boolean;
+}
+
 export interface WalletState {
   connected: boolean;
   address: string;
@@ -727,7 +734,26 @@ export class Web3Manager {
   public getState(): WalletState {
     return { ...this.state };
   }
+
+  private get currentAccount(): WalletAccount | null {
+    if (!this.state.connected || !this.state.address) return null;
+    return {
+      address: this.state.address,
+      chainId: this.state.chainId,
+      providerType: this.state.walletType || 'injected',
+      isConnected: this.state.connected,
+    };
+  }
+
+  public getConnectedAccount(): WalletAccount | null {
+    return this.currentAccount;
+  }
+
+  public isConnected(): boolean {
+    return Boolean(this.currentAccount && this.currentAccount.isConnected);
+  }
 }
 
 export const web3Manager = new Web3Manager();
+export const web3Service = web3Manager;
 

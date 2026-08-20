@@ -64,6 +64,8 @@ export interface TokenMetadata {
   maxLeverage?: number;
   category?: "perps" | "spot" | "stocks" | "commodities" | "indices" | "forex" | "pre_ipo";
   subcategory?: "all" | "ai" | "defi" | "gaming" | "layer 1" | "layer 2" | "memes";
+  fullName?: string;
+  displayBaseAsset?: string;
 }
 
 export interface Position {

@@ -621,15 +621,10 @@ export default function PortfolioPanel({
     ];
   }, [spotUSDC, balanceUSDC, spotAltcoinsUSDValue, perpUnrealizedPnL]);
 
-  // Capital Growth chart data reflecting real-time updates
+  // Capital Growth chart data reflecting verified portfolio valuation
   const performanceHistory = useMemo(() => {
     return [
-      { date: "Jul 08", val: totalPortfolioValue * 0.95 },
-      { date: "Jul 09", val: totalPortfolioValue * 0.97 },
-      { date: "Jul 10", val: totalPortfolioValue * 0.96 },
-      { date: "Jul 11", val: totalPortfolioValue * 0.98 },
-      { date: "Jul 12", val: totalPortfolioValue * 1.01 },
-      { date: "Today", val: totalPortfolioValue },
+      { date: "Current", val: totalPortfolioValue },
     ];
   }, [totalPortfolioValue]);
 

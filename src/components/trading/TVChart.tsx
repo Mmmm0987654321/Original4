@@ -70,31 +70,6 @@ function TVChartComponent({
 
   const isSpotMarket = isSpot === true || MarketRegistryService.getMarket(symbol).marketType === "SPOT";
 
-  // Helper to generate fallback candles around currentPrice if REST snapshot is empty
-  const generateFallbackCandles = (basePrice: number): Candle[] => {
-    const px = basePrice > 0 ? basePrice : 100;
-    const now = Date.now();
-    const result: Candle[] = [];
-    for (let i = 40; i >= 0; i--) {
-      const t = new Date(now - i * 15 * 60 * 1000);
-      const timeStr = `${t.getHours().toString().padStart(2, "0")}:${t.getMinutes().toString().padStart(2, "0")}`;
-      const randomVar = (Math.random() - 0.49) * 0.005 * px;
-      const open = px + randomVar;
-      const close = open + (Math.random() - 0.49) * 0.004 * px;
-      const high = Math.max(open, close) + Math.random() * 0.002 * px;
-      const low = Math.min(open, close) - Math.random() * 0.002 * px;
-      result.push({
-        time: timeStr,
-        open,
-        high,
-        low,
-        close,
-        volume: Math.floor(Math.random() * 5000 + 1000),
-      });
-    }
-    return result;
-  };
-
   // Map our interval states to TradingView widget parameters
   const getTVInterval = (int: string) => {
     switch (int) {
@@ -118,6 +93,7 @@ function TVChartComponent({
   // Load initial OHLCV snapshot on symbol or interval change
   useEffect(() => {
     let active = true;
+    setCandles([]);
     setIsLoading(true);
 
     const loadSnapshot = async () => {
@@ -142,11 +118,11 @@ function TVChartComponent({
           });
           setCandles(formatted);
         } else {
-          setCandles(generateFallbackCandles(currentPrice));
+          setCandles([]);
         }
       } catch (err) {
         console.error("[TVChart] Error fetching candle snapshot:", err);
-        if (active) setCandles(generateFallbackCandles(currentPrice));
+        if (active) setCandles([]);
       } finally {
         if (active) setIsLoading(false);
       }
@@ -254,12 +230,16 @@ function TVChartComponent({
   };
 
   // Convert canonical Hyperliquid symbol to TradingView exchange symbol for iframe preview
-  const getTVSymbol = (sym: string) => {
+  const getTVSymbol = (sym: string): string | null => {
     if (!sym) return "BINANCE:BTCUSDT";
     const meta = MarketRegistryService.getMarket(sym);
     const base = meta.baseAsset ? meta.baseAsset.toUpperCase() : sym.toUpperCase().trim().replace("-SPOT", "").replace("SPOT-", "").replace("/USDC", "").replace("-USDC", "");
     
-    if (base === "PURR") return "BYBIT:MEOWUSDT";
+    // Check if base is PURR or other native Hyperliquid spot asset with no verified external TV symbol
+    if (base === "PURR" || base.startsWith("@") || (meta.marketType === "SPOT" && !["HYPE", "BTC", "ETH", "SOL"].includes(base))) {
+      return null;
+    }
+
     if (base === "HYPE") return "BYBIT:HYPEUSDT";
     
     const cleanBase = base.replace(/^k/i, "").replace(/^1000/i, "");
@@ -270,7 +250,7 @@ function TVChartComponent({
   const tvInterval = getTVInterval(interval);
 
   // TradingView Iframe Widget Embed URL
-  const tvEmbedUrl = `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_chart&symbol=${encodeURIComponent(tvSymbol)}&interval=${tvInterval}&theme=dark&style=1&timezone=exchange&studies=%5B%5D`;
+  const tvEmbedUrl = tvSymbol ? `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_chart&symbol=${encodeURIComponent(tvSymbol)}&interval=${tvInterval}&theme=dark&style=1&timezone=exchange&studies=%5B%5D` : "";
 
   const toggleFullscreen = () => {
     setIsFullscreen(!isFullscreen);
@@ -303,7 +283,7 @@ function TVChartComponent({
               <div className="flex items-center gap-1">
                 <TrendingUp className="w-3.5 h-3.5 text-success animate-pulse" />
                 <span className="font-display font-bold text-brand-text tracking-tight text-xs">
-                  {MarketRegistryService.getMarket(symbol).baseAsset}/USDC
+                  {MarketRegistryService.getMarket(symbol).displayName || `${MarketRegistryService.getMarket(symbol).baseAsset}/USDC`}
                 </span>
               </div>
 
@@ -479,7 +459,7 @@ function TVChartComponent({
             <Activity className="w-8 h-8 text-accent animate-spin" />
             <span className="text-xs font-mono text-gray-400 uppercase tracking-widest">Compiling contract feeds...</span>
           </div>
-        ) : chartMode === "tradingview" ? (
+        ) : chartMode === "tradingview" && tvSymbol ? (
           
           /* ACTIVE OFFICIAL TRADINGVIEW WIDGET */
           <iframe
@@ -496,6 +476,17 @@ function TVChartComponent({
           
           /* CUSTOM LIVE L1 SVG FEED */
           <div className="relative w-full h-full">
+            {chartMode === "tradingview" && !tvSymbol && (
+              <div className="absolute top-2 right-4 z-10 bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[9px] px-2 py-0.5 rounded-md font-mono flex items-center gap-1.5 shadow-md">
+                <span>TradingView data unavailable — Live Hyperliquid L1 Feed active</span>
+              </div>
+            )}
+            {candles.length === 0 && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-500 font-mono text-xs z-10">
+                <Activity className="w-5 h-5 text-gray-600 mb-1 animate-pulse" />
+                <span>No live candle history available for this market</span>
+              </div>
+            )}
             {hoveredCandle && (
               <div className="absolute top-2 left-4 z-10 flex flex-wrap gap-3 text-[9px] font-mono bg-black/90 border border-brand-border p-2 rounded-xl text-gray-300 shadow-xl">
                 <span>OPEN: <span className="text-brand-text font-bold">${hoveredCandle.open.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}</span></span>

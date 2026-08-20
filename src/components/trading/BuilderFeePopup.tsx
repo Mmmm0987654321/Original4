@@ -6,7 +6,8 @@
 import React, { useState } from "react";
 import { ShieldCheck, ArrowRight, Wallet, CheckCircle, Lock } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { web3Manager } from "../../lib/web3";
+import { builderService } from "../../lib/backend/BuilderService";
+import { hyperliquidExchangeClient } from "../../lib/exchange/HyperliquidExchangeClient";
 
 interface BuilderFeePopupProps {
   isOpen: boolean;
@@ -22,44 +23,80 @@ export default function BuilderFeePopup({ isOpen, onApprove, onReject, walletAdd
   const handleSign = async () => {
     setIsSigning(true);
     setStep("signing");
-    
+
     try {
-      const currentChainId = web3Manager.getState().chainId || 42161;
-      
-      const domain = {
-        name: "HyperliquidSignTransaction",
-        version: "1",
-        chainId: currentChainId,
-        verifyingContract: "0x0000000000000000000000000000000000000000" as const,
-      };
+      const config = builderService.getBuilderConfig();
 
-      const types = {
-        "HyperliquidTransaction:ApproveBuilderFee": [
-          { name: "hyperliquidChain", type: "string" },
-          { name: "maxFeeRate", type: "string" },
-          { name: "builder", type: "address" },
-          { name: "nonce", type: "uint64" },
-        ],
-      };
+      if (
+        !config.enabled ||
+        !config.builderAddress ||
+        !/^0x[a-fA-F0-9]{40}$/.test(config.builderAddress) ||
+        config.builderFeeTenthsBps === null ||
+        !Number.isInteger(config.builderFeeTenthsBps) ||
+        config.builderFeeTenthsBps < 0
+      ) {
+        throw new Error(
+          "Builder fee approval unavailable: builder configuration is invalid."
+        );
+      }
 
-      const message = {
-        hyperliquidChain: "Mainnet",
-        maxFeeRate: "0.1%",
-        builder: "0xa985010C2949c55e0bda6006855C66Ca087f533e" as const,
-        nonce: BigInt(Date.now()),
-      };
+      if (
+        !walletAddress ||
+        !/^0x[a-fA-F0-9]{40}$/.test(walletAddress)
+      ) {
+        throw new Error(
+          "Builder fee approval unavailable: connected wallet address is invalid."
+        );
+      }
 
-      // Request real EIP-712 signature via Wagmi / Web3 wallet
-      await web3Manager.signEIP712TypedData(domain, types, "HyperliquidTransaction:ApproveBuilderFee", message);
+      const builderAddress =
+        config.builderAddress.toLowerCase() as `0x${string}`;
+
+      const userAddress =
+        walletAddress.toLowerCase() as `0x${string}`;
+
+      const feeTenthsBps =
+        config.builderFeeTenthsBps;
+
+      const maxFeeRate =
+        `${feeTenthsBps / 1000}%` as `${number}%`;
+
+      const exchangeClient =
+        await hyperliquidExchangeClient.getExchangeClient();
+
+      await exchangeClient.approveBuilderFee({
+        builder: builderAddress,
+        maxFeeRate,
+      });
+
+      const infoClient =
+        hyperliquidExchangeClient.getInfoClient();
+
+      const approvedFee =
+        await infoClient.maxBuilderFee({
+          user: userAddress,
+          builder: builderAddress,
+        });
+
+      if (approvedFee < feeTenthsBps) {
+        throw new Error(
+          `Builder fee approval verification failed. Hyperliquid reports ${approvedFee} tenths-bps approved; ${feeTenthsBps} required.`
+        );
+      }
 
       setStep("success");
+
       setTimeout(() => {
         setIsSigning(false);
         onApprove();
         setStep("intro");
       }, 1000);
     } catch (err: any) {
-      console.warn("EIP-712 signature rejected or failed:", err);
+      console.warn(
+        "Hyperliquid builder fee approval rejected or failed:",
+        err
+      );
+
       setIsSigning(false);
       setStep("intro");
       onReject();

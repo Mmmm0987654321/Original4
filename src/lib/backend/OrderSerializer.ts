@@ -97,22 +97,36 @@ export class OrderSerializer {
 
     const clean = symbol.trim().toUpperCase();
 
-    // 1. Check if symbol matches a Spot market
+    // 1. Explicit Spot checks (contains -SPOT, SPOT-, @, or /)
+    const isExplicitSpot = clean.endsWith("-SPOT") || clean.startsWith("SPOT-") || clean.includes("/") || clean.startsWith("@");
+    if (isExplicitSpot) {
+      const spotMeta = MarketRegistryService.getSpotMarket(clean);
+      if (spotMeta && typeof spotMeta.wireAssetId === 'number' && spotMeta.enabled !== false) {
+        return spotMeta.wireAssetId;
+      }
+    }
+
+    // 2. Perpetual market (Default DEX 0..231, or HIP-3 Builder DEX 100000+)
+    const perpMeta = MarketRegistryService.getPerpMarket(clean);
+    if (perpMeta && perpMeta.enabled !== false) {
+      if (typeof perpMeta.wireAssetId === 'number') {
+        return perpMeta.wireAssetId;
+      }
+      if (typeof perpMeta.assetIndex === 'number') {
+        return perpMeta.assetIndex;
+      }
+    }
+
+    // 3. Spot-only assets without explicit suffix (e.g. "PURR", "HFUN", "USOL")
     const spotMeta = MarketRegistryService.getSpotMarket(clean);
     if (spotMeta && typeof spotMeta.wireAssetId === 'number' && spotMeta.enabled !== false) {
       return spotMeta.wireAssetId;
     }
 
-    // 2. Check if symbol matches a Perpetual market
-    const perpMeta = MarketRegistryService.getPerpMarket(clean);
-    if (perpMeta && typeof perpMeta.assetIndex === 'number' && perpMeta.enabled !== false) {
-      return perpMeta.assetIndex;
-    }
-
-    // 3. Fallback check via generic MarketMetadata lookup
+    // 4. Fallback check via generic MarketMetadata lookup
     const meta = MarketRegistryService.getMarket(clean);
     if (meta && meta.priority !== 999 && meta.enabled !== false) {
-      if (meta.marketType === 'SPOT' && typeof meta.wireAssetId === 'number') {
+      if (typeof meta.wireAssetId === 'number') {
         return meta.wireAssetId;
       }
       if (typeof meta.assetIndex === 'number') {
@@ -123,7 +137,7 @@ export class OrderSerializer {
       }
     }
 
-    // 4. Safe Fail: Unknown or inactive market on Hyperliquid
+    // 5. Safe Fail: Unknown or inactive market on Hyperliquid
     throw new Error(`Order Rejected: Market '${symbol}' is not active on Hyperliquid exchange.`);
   }
 
@@ -149,8 +163,12 @@ export class OrderSerializer {
     return parseFloat(fixed).toString();
   }
 
-  public static formatSize(size: number): string {
+  public static formatSize(size: number, szDecimals?: number): string {
     if (isNaN(size) || size <= 0) return '0.0';
+    if (typeof szDecimals === 'number' && szDecimals >= 0 && szDecimals <= 8) {
+      const fixed = size.toFixed(szDecimals);
+      return parseFloat(fixed).toString();
+    }
     if (size >= 100) {
       const fixed = size.toFixed(1);
       return parseFloat(fixed).toString();
@@ -168,8 +186,10 @@ export class OrderSerializer {
    */
   public static serializeOrderWire(params: OrderRequestParams): HyperliquidOrderWire {
     const assetIndex = this.getAssetIndex(params.symbol);
+    const meta = MarketRegistryService.getMarket(params.symbol);
+    const szDecimals = meta?.szDecimals;
     const pxStr = this.formatPrice(params.price);
-    const szStr = this.formatSize(params.size);
+    const szStr = this.formatSize(params.size, szDecimals);
 
     let orderTypeWire: HyperliquidOrderTypeWire;
 

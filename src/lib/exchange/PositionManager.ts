@@ -4,6 +4,7 @@
  */
 
 import { Position } from "../../types";
+import { MarketDataManager } from "./MarketDataManager";
 
 class PositionManagerService {
   private positions: Position[] = [];
@@ -20,20 +21,18 @@ class PositionManagerService {
   }
 
   private loadState() {
+    this.positions = [];
+
     if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("exchange_positions");
-      if (saved) {
-        try { this.positions = JSON.parse(saved); } catch (e) { /* ignore */ }
-      } else {
-        this.positions = [];
-      }
+      localStorage.removeItem("exchange_positions");
     }
   }
 
   private saveState() {
     if (typeof window !== "undefined") {
-      localStorage.setItem("exchange_positions", JSON.stringify(this.positions));
+      localStorage.removeItem("exchange_positions");
     }
+
     this.notifyListeners();
   }
 
@@ -51,6 +50,16 @@ class PositionManagerService {
 
   public getPositions(): Position[] {
     return [...this.positions];
+  }
+
+  public replaceAllFromHyperliquid(positions: Position[]): void {
+    this.positions = [...positions];
+
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("exchange_positions");
+    }
+
+    this.notifyListeners();
   }
 
   public addOrUpdatePosition(pos: Position) {
@@ -130,7 +139,7 @@ class PositionManagerService {
     if (this.positions.length === 0) return;
     let changed = false;
     this.positions = this.positions.map((pos) => {
-      const markPrice = prices[pos.symbol.toUpperCase()] || pos.entryPrice;
+      const markPrice = prices[pos.symbol.toUpperCase()] || MarketDataManager.getPrice(pos.symbol) || pos.entryPrice;
       if (markPrice === pos.markPrice) return pos;
 
       changed = true;

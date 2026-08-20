@@ -22,63 +22,15 @@ import {
   ArrowUpRight,
   Award
 } from "lucide-react";
-import { 
-  ResponsiveContainer, 
-  AreaChart, 
-  Area, 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  Tooltip, 
-  Legend, 
-  PieChart, 
-  Pie, 
-  Cell 
-} from "recharts";
+import { useTrustShield } from "../../lib/TrustShieldManager";
 
 interface AnalyticsPanelProps {
   walletConnected: boolean;
   walletAddress: string;
 }
 
-import { useTrustShield } from "../../lib/TrustShieldManager";
-import { TrustShieldValue } from "../common/TrustShieldValue";
-
-const PERFORMANCE_DATA = [
-  { date: "06/29", personalPnl: 150, volume: 15000, referralRebates: 12, builderRev: 45 },
-  { date: "06/30", personalPnl: 320, volume: 22000, referralRebates: 18, builderRev: 55 },
-  { date: "07/01", personalPnl: -80, volume: 18000, referralRebates: 14, builderRev: 38 },
-  { date: "07/02", personalPnl: 540, volume: 35000, referralRebates: 29, builderRev: 92 },
-  { date: "07/03", personalPnl: 210, volume: 29000, referralRebates: 22, builderRev: 78 },
-  { date: "07/04", personalPnl: 890, volume: 54000, referralRebates: 41, builderRev: 145 },
-  { date: "07/05", personalPnl: 1250, volume: 68000, referralRebates: 55, builderRev: 198 },
-];
-
-const PREDICTION_STATS = [
-  { name: "Crypto Bets", value: 45, color: "#06b6d4" },
-  { name: "Politics Bets", value: 25, color: "#6366f1" },
-  { name: "Macro Bets", value: 15, color: "#a855f7" },
-  { name: "Sports Bets", value: 15, color: "#f59e0b" },
-];
-
-const FUNDING_DATA = [
-  { hour: "00:00", solRate: 0.012, btcRate: 0.008, ethRate: 0.011 },
-  { hour: "04:00", solRate: 0.015, btcRate: 0.009, ethRate: 0.012 },
-  { hour: "08:00", solRate: 0.011, btcRate: 0.007, ethRate: 0.010 },
-  { hour: "12:00", solRate: 0.024, btcRate: 0.015, ethRate: 0.018 },
-  { hour: "16:00", solRate: 0.018, btcRate: 0.011, ethRate: 0.014 },
-  { hour: "20:00", solRate: 0.014, btcRate: 0.008, ethRate: 0.012 },
-];
-
 export default function AnalyticsPanel({ walletConnected, walletAddress }: AnalyticsPanelProps) {
-  const { isFieldHidden } = useTrustShield();
   const [activeSegment, setActiveSegment] = useState<"TRADING" | "FUNDING" | "PLATFORM" | "PREDICTIONS">("TRADING");
-
-  const personalWinRate = 68.4;
-  const avgProfit = 145.20;
-  const avgLoss = -52.40;
-  const riskScore = 4.2; // low risk score
 
   return (
     <div className="space-y-6 text-gray-200 animate-in fade-in duration-300" id="analytics-panel-root">

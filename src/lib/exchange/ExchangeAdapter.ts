@@ -28,17 +28,18 @@ export interface UnifiedExchangePayload {
 }
 
 class ExchangeAdapterService {
-  private currentExchange = "demo_exchange";
+  private currentExchange = "hyperliquid";
 
   public buildOrderPayload(params: StandardOrderParams): UnifiedExchangePayload {
     this.validateOrder(params);
     this.validateTimeInForce(params.timeInForce);
 
-    // Structure a professional standard exchange payload (e.g. following general CCXT or L1 format)
+    // Structure a professional standard exchange payload
     const action = params.type === "MARKET" ? "place_market" : "place_limit";
+    const id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Date.now().toString(36);
     
     return {
-      payloadId: "payload-" + Math.random().toString(36).slice(2, 8),
+      payloadId: "payload-" + id,
       exchange: this.currentExchange,
       action,
       data: {

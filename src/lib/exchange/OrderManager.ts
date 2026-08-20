@@ -32,44 +32,21 @@ class OrderManagerService {
   }
 
   private loadState() {
-    if (typeof window !== "undefined") {
-      const mode = StorageAdapter.getMode();
-      if (mode === "PRIVATE" || mode === "ANONYMOUS") {
-        this.openOrders = [];
-        this.orderHistory = [];
-        localStorage.removeItem("exchange_open_orders");
-        localStorage.removeItem("exchange_order_history");
-        return;
-      }
+    this.openOrders = [];
+    this.orderHistory = [];
 
-      const savedOrders = localStorage.getItem("exchange_open_orders");
-      if (savedOrders) {
-        try { this.openOrders = JSON.parse(savedOrders); } catch (e) { this.openOrders = []; }
-      } else {
-        this.openOrders = [];
-      }
-      const savedHistory = localStorage.getItem("exchange_order_history");
-      if (savedHistory) {
-        try { this.orderHistory = JSON.parse(savedHistory); } catch (e) { this.orderHistory = []; }
-      } else {
-        this.orderHistory = [];
-      }
-      this.cleanExpiredHistory();
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("exchange_open_orders");
+      localStorage.removeItem("exchange_order_history");
     }
   }
 
   private saveState() {
     if (typeof window !== "undefined") {
-      const mode = StorageAdapter.getMode();
-      if (mode === "STANDARD") {
-        this.cleanExpiredHistory();
-        localStorage.setItem("exchange_open_orders", JSON.stringify(this.openOrders));
-        localStorage.setItem("exchange_order_history", JSON.stringify(this.orderHistory));
-      } else {
-        localStorage.removeItem("exchange_open_orders");
-        localStorage.removeItem("exchange_order_history");
-      }
+      localStorage.removeItem("exchange_open_orders");
+      localStorage.removeItem("exchange_order_history");
     }
+
     this.notifyListeners();
   }
 
@@ -87,6 +64,18 @@ class OrderManagerService {
 
   public getOpenOrders(): OpenOrder[] {
     return [...this.openOrders];
+  }
+
+  public replaceAllFromHyperliquid(orders: OpenOrder[]): void {
+    this.openOrders = [...orders];
+    this.orderHistory = [];
+
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("exchange_open_orders");
+      localStorage.removeItem("exchange_order_history");
+    }
+
+    this.notifyListeners();
   }
 
   public getOrderHistory(): OpenOrder[] {

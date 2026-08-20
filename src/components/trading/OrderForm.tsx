@@ -11,6 +11,7 @@ import { MarketRegistryService } from "../../lib/exchange/MarketRegistry";
 
 export interface OrderOptions {
   leverage?: number;
+  marginMode?: "CROSS" | "ISOLATED";
   reduceOnly?: boolean;
   postOnly?: boolean;
   timeInForce?: "GTC" | "IOC" | "ALO" | "FOK";

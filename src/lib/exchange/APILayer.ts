@@ -26,78 +26,53 @@ class APILayerService {
       // Bootstrap Central Dynamic Market Registry from live Hyperliquid API
       await MarketRegistryService.initialize();
 
-      // 1. Process PERPETUAL Markets
-      let perpMarkets: TokenMetadata[] = [];
-      const realCtxs = await hyperliquidSDK.fetchMetaAndAssetCtxs();
+      // 1. Process ALL PERPETUAL Markets (Default + Multi-DEX Builder Perps)
+      const perpMetas = MarketRegistryService.getAllPerpMarkets();
+      const perpMarkets: TokenMetadata[] = perpMetas.map((p) => {
+        const livePx = MarketDataManager.getPrice(p.symbol) || p.midPx || p.markPx || 0;
+        const prevPx = p.prevDayPx || livePx;
+        const change24h = prevPx > 0 && livePx > 0 ? Number((((livePx - prevPx) / prevPx) * 100).toFixed(2)) : 0;
+        const subcategory = p.category ? (p.category.toLowerCase() as TokenMetadata["subcategory"]) : "all";
 
-      if (realCtxs && realCtxs.length > 0) {
-        perpMarkets = realCtxs
-          .filter((ctx) => !EXCLUDED_PERP_SYMBOLS.has(ctx.name?.toUpperCase()?.trim()))
-          .map((ctx) => {
-          const name = ctx.name;
-          const currentPx = ctx.midPx || ctx.markPx || MarketDataManager.getPrice(name) || 0;
-          const prevPx = ctx.prevDayPx || currentPx;
-          const change24h = prevPx > 0 ? Number((((currentPx - prevPx) / prevPx) * 100).toFixed(2)) : 0;
-
-          const meta = MarketRegistryService.getMarket(name);
-          const subcategory = meta.category ? (meta.category.toLowerCase() as TokenMetadata["subcategory"]) : "all";
-
-          return {
-            symbol: name,
-            name: meta.displayName || `${name}-USDC`,
-            price: currentPx,
-            change24h,
-            volume24h: ctx.dayNtlVlm || 0,
-            openInterest: (ctx.openInterest || 0) * currentPx,
-            fundingRate: ctx.funding || 0,
-            nextFundingIn: "1h 00m",
-            high24h: Math.max(currentPx, prevPx),
-            low24h: Math.min(currentPx, prevPx),
-            maxLeverage: ctx.maxLeverage || meta.maxLeverage || 50,
-            category: "perps",
-            subcategory: subcategory || "all",
-          };
-        });
-      } else {
-        // Fallback to registry perpetual metadata if context snapshot fails
-        const perpMetas = MarketRegistryService.getAllPerpMarkets();
-        perpMarkets = perpMetas.map((p) => {
-          const px = MarketDataManager.getPrice(p.symbol) || 0;
-          return {
-            symbol: p.symbol,
-            name: p.displayName,
-            price: px,
-            change24h: 0,
-            volume24h: 0,
-            openInterest: 0,
-            fundingRate: 0,
-            nextFundingIn: "1h 00m",
-            high24h: px,
-            low24h: px,
-            maxLeverage: p.maxLeverage,
-            category: "perps",
-            subcategory: p.category ? (p.category.toLowerCase() as TokenMetadata["subcategory"]) : "all",
-          };
-        });
-      }
+        return {
+          symbol: p.symbol,
+          name: p.displayName || `${p.symbol}-USDC`,
+          price: livePx,
+          change24h,
+          volume24h: p.dayNtlVlm || 0,
+          openInterest: (p.openInterest || 0) * livePx,
+          fundingRate: p.funding || 0,
+          nextFundingIn: "1h 00m",
+          high24h: Math.max(livePx, prevPx),
+          low24h: Math.min(livePx, prevPx),
+          maxLeverage: p.maxLeverage || 50,
+          category: "perps",
+          subcategory: subcategory || "all",
+        };
+      });
 
       // 2. Process SPOT Markets from Central Dynamic Market Registry
       const spotMetas = MarketRegistryService.getAllSpotMarkets();
       const spotMarkets: TokenMetadata[] = spotMetas.map((s) => {
         const spotPrice =
           MarketDataManager.getPrice(s.symbol) ||
+          MarketDataManager.getPrice(s.displayName) ||
           MarketDataManager.getPrice(s.pairName) ||
           MarketDataManager.getPrice(s.baseToken) ||
+          s.midPx ||
+          s.markPx ||
           0;
+        const prevPx = s.prevDayPx || spotPrice;
+        const change24h = prevPx > 0 && spotPrice > 0 ? Number((((spotPrice - prevPx) / prevPx) * 100).toFixed(2)) : 0;
 
         return {
           symbol: s.symbol,
           name: s.displayName,
           price: spotPrice,
-          change24h: 0,
-          volume24h: 0,
-          high24h: spotPrice,
-          low24h: spotPrice,
+          change24h,
+          volume24h: s.dayNtlVlm !== undefined ? s.dayNtlVlm : (undefined as any),
+          high24h: Math.max(spotPrice, prevPx),
+          low24h: Math.min(spotPrice, prevPx),
           category: "spot",
           subcategory: "all",
         };

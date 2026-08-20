@@ -188,23 +188,43 @@ export default function ProfilePanel({
     return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
   };
 
-  // Base assets distribution mock values consistent with PortfolioPanel
+  // Verified real assets distribution based on actual on-chain balances
   const assetDistribution = useMemo(() => {
-    const usdcValue = balanceUSDC;
-    const wethAmount = 0.45;
-    const wethPrice = 3450.50;
-    const wethValue = wethAmount * wethPrice;
+    const list: { name: string; ticker: string; amount: number; price: number; value: number; color: string }[] = [];
 
-    const hypeAmount = 150.00;
-    const hypePrice = 4.25;
-    const hypeValue = hypeAmount * hypePrice;
+    // USDC balance
+    const usdcVal = balanceUSDC || (tokenBalances && tokenBalances["USDC"]) || 0;
+    if (usdcVal > 0) {
+      list.push({
+        name: "USDC Collateral",
+        ticker: "USDC",
+        amount: usdcVal,
+        price: 1.00,
+        value: usdcVal,
+        color: "#2DE0C4",
+      });
+    }
 
-    return [
-      { name: "USDC Collateral", ticker: "USDC", amount: usdcValue, price: 1.00, value: usdcValue, color: "#2DE0C4" },
-      { name: "Wrapped Ethereum", ticker: "WETH", amount: wethAmount, price: wethPrice, value: wethValue, color: "#a78bfa" },
-      { name: "Anonymous Liquid Token", ticker: "HYPE", amount: hypeAmount, price: hypePrice, value: hypeValue, color: "#f59e0b" },
-    ];
-  }, [balanceUSDC]);
+    // Other real token balances
+    if (tokenBalances) {
+      Object.entries(tokenBalances).forEach(([sym, amt]) => {
+        if (sym === "USDC" || amt <= 0) return;
+        const meta = tokens.find((t) => t.symbol === sym);
+        const price = meta?.price || 0;
+        const color = sym === "BTC" ? "#f59e0b" : sym === "ETH" ? "#a78bfa" : sym === "SOL" ? "#06b6d4" : "#ec4899";
+        list.push({
+          name: meta?.name || sym,
+          ticker: sym,
+          amount: amt,
+          price,
+          value: amt * price,
+          color,
+        });
+      });
+    }
+
+    return list;
+  }, [balanceUSDC, tokenBalances, tokens]);
 
   const totalAssetVal = useMemo(() => {
     return assetDistribution.reduce((acc, curr) => acc + curr.value, 0);
@@ -344,23 +364,29 @@ export default function ProfilePanel({
                       <span className="text-right">Estimated USDC Value</span>
                     </div>
                     <div className="divide-y divide-brand-border">
-                      {assetDistribution.map((asset, idx) => (
-                        <div key={idx} className="grid grid-cols-3 px-4 py-3 text-xs font-mono items-center hover:bg-brand-overlay-subtle transition-colors">
-                          <div className="flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: asset.color }} />
-                            <div>
-                              <span className="text-brand-text font-bold block">{asset.ticker}</span>
-                              <span className="text-[9px] text-gray-500 font-sans block">{asset.name}</span>
+                      {assetDistribution.length > 0 ? (
+                        assetDistribution.map((asset, idx) => (
+                          <div key={idx} className="grid grid-cols-3 px-4 py-3 text-xs font-mono items-center hover:bg-brand-overlay-subtle transition-colors">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: asset.color }} />
+                              <div>
+                                <span className="text-brand-text font-bold block">{asset.ticker}</span>
+                                <span className="text-[9px] text-gray-500 font-sans block">{asset.name}</span>
+                              </div>
                             </div>
+                            <span className="text-center font-bold text-gray-300">
+                              {asset.ticker === "USDC" ? asset.amount.toLocaleString(undefined, { minimumFractionDigits: 2 }) : asset.amount.toLocaleString(undefined, { maximumFractionDigits: 4 })} {asset.ticker}
+                            </span>
+                            <span className="text-right text-brand-text font-bold">
+                              ${asset.value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
                           </div>
-                          <span className="text-center font-bold text-gray-300">
-                            {asset.ticker === "USDC" ? asset.amount.toLocaleString(undefined, { minimumFractionDigits: 2 }) : asset.amount.toLocaleString(undefined, { maximumFractionDigits: 4 })} {asset.ticker}
-                          </span>
-                          <span className="text-right text-brand-text font-bold">
-                            ${asset.value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </span>
+                        ))
+                      ) : (
+                        <div className="py-8 text-center text-xs text-brand-muted font-sans">
+                          No active assets or deposited collateral found in connected wallet.
                         </div>
-                      ))}
+                      )}
                     </div>
                   </div>
                 </div>

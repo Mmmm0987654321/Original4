@@ -79,15 +79,41 @@ class PortfolioManagerService {
     this.notifyListeners();
   }
 
-  public setRealOnChainBalances(perpUsdc: number, spotUsdc: number, tokenBals: Record<string, number> = {}) {
-    // Hyperliquid L1 Unified Account Mode: Real total USDC on L1 shared across Spot & Perp
-    const totalUnifiedUsdc = Math.max(0, perpUsdc, spotUsdc, perpUsdc + spotUsdc);
-    this.balances.balanceUSDC = totalUnifiedUsdc;
-    this.balances.tokenBalances.USDC = totalUnifiedUsdc;
+  public setRealOnChainBalances(
+    perpUsdc: number,
+    spotUsdc: number,
+    tokenBals: Record<string, number> = {},
+    unifiedAccount: boolean = true
+  ) {
+    const safePerpUsdc =
+      Number.isFinite(perpUsdc) && perpUsdc > 0 ? perpUsdc : 0;
 
-    Object.entries(tokenBals).forEach(([sym, amt]) => {
-      this.balances.tokenBalances[sym] = amt;
+    const safeSpotUsdc =
+      Number.isFinite(spotUsdc) && spotUsdc > 0 ? spotUsdc : 0;
+
+    const authoritativeUsdc =
+      unifiedAccount ? safeSpotUsdc : safePerpUsdc;
+
+    const nextTokenBalances: Record<string, number> = {
+      USDC: authoritativeUsdc,
+    };
+
+    Object.entries(tokenBals).forEach(([symbol, amount]) => {
+      const normalizedSymbol = symbol.trim().toUpperCase();
+      const normalizedAmount =
+        Number.isFinite(amount) && amount > 0 ? amount : 0;
+
+      if (
+        normalizedSymbol &&
+        normalizedSymbol !== "USDC"
+      ) {
+        nextTokenBalances[normalizedSymbol] = normalizedAmount;
+      }
     });
+
+    this.balances.balanceUSDC = authoritativeUsdc;
+    this.balances.tokenBalances = nextTokenBalances;
+
     this.notifyListeners();
   }
 

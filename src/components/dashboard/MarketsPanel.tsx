@@ -296,7 +296,7 @@ export default function MarketsPanel({
             <div className="text-left">
               <div className="flex items-center gap-1.5">
                 <span className="font-display font-bold text-brand-text text-xs sm:text-sm tracking-tight uppercase leading-none">
-                  {currentToken.symbol}-USDC
+                  {currentToken.name || (isCurrentTokenPerp ? `${currentToken.symbol}-USDC` : currentToken.symbol)}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
               </div>

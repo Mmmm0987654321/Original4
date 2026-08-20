@@ -36,6 +36,14 @@ import TopOrderBookView from "./TopOrderBookView";
 import TopTradesView, { LiveTradeItem } from "./TopTradesView";
 import { MarketRegistryService } from "../../lib/exchange/MarketRegistry";
 
+type PlaceOrderResult = {
+  status:
+    | "success"
+    | "error";
+  message: string;
+  orderId?: string;
+};
+
 interface RedesignedTerminalProps {
   symbol: string;
   isPerp: boolean;
@@ -50,7 +58,7 @@ interface RedesignedTerminalProps {
     size: number,
     type: "LIMIT" | "MARKET" | "STOP" | "TP_SL",
     options: OrderOptions
-  ) => void;
+  ) => Promise<PlaceOrderResult>;
   onCancelOrder: (id: string) => void;
   onClosePosition: (id: string) => void;
   onCloseAllPositions?: () => void;
@@ -385,51 +393,12 @@ export default function RedesignedTerminal({
     }
   }, [spotSupported, isPerp, setIsPerp]);
 
-  // Generate deterministic realistic order book based on current price
-  const createLocalOrderBook = useCallback((px: number, sym: string, rowLimit: number) => {
-    const p = px && px > 0 ? px : 100;
-    let step = 0.01;
-    if (p > 10000) step = 5.0;
-    else if (p > 1000) step = 0.5;
-    else if (p > 100) step = 0.05;
-    else if (p > 10) step = 0.01;
-    else if (p > 1) step = 0.001;
-    else step = 0.0001;
-
-    const baseSize = p > 50000 ? 0.08 : p > 1000 ? 0.8 : p > 100 ? 8 : 80;
-
-    const rawAsks = [];
-    const rawBids = [];
-
-    let askAccum = 0;
-    for (let i = 1; i <= rowLimit; i++) {
-      const askPx = Number((p + i * step).toFixed(sym === "PURR" ? 4 : 2));
-      const sz = Number((baseSize * (0.6 + ((i * 17 + Math.floor(p * 10)) % 100) / 65)).toFixed(3));
-      askAccum += sz;
-      rawAsks.push({ price: askPx, size: sz, total: Number(askAccum.toFixed(3)) });
-    }
-
-    let bidAccum = 0;
-    for (let i = 1; i <= rowLimit; i++) {
-      const bidPx = Number((p - i * step).toFixed(sym === "PURR" ? 4 : 2));
-      const sz = Number((baseSize * (0.6 + ((i * 23 + Math.floor(p * 10)) % 100) / 65)).toFixed(3));
-      bidAccum += sz;
-      rawBids.push({ price: bidPx, size: sz, total: Number(bidAccum.toFixed(3)) });
-    }
-
-    return {
-      asks: rawAsks.reverse(),
-      bids: rawBids,
-    };
-  }, []);
-
   useEffect(() => {
-    // 1. Immediately hydrate orderbook to prevent empty black screens
-    const fresh = createLocalOrderBook(currentToken.price, symbol, limit);
-    setAsks(fresh.asks);
-    setBids(fresh.bids);
+    // Reset orderbook levels on symbol change
+    setAsks([]);
+    setBids([]);
 
-    // 2. Subscribe to real-time WS stream
+    // Subscribe to real-time WS stream
     const unsubscribe = hyperliquidService.subscribeOrderBook(symbol, (data) => {
       const rawBids = data.levels[0] || [];
       const rawAsks = data.levels[1] || [];
@@ -456,59 +425,10 @@ export default function RedesignedTerminal({
       }
     });
 
-    // 3. High-frequency micro sub-tick simulation loop (mimics user typing & live matching engine)
-    const microPulseInterval = setInterval(() => {
-      const isBuyAction = Math.random() > 0.5;
-      if (isBuyAction) {
-        setBids((prev) => {
-          if (prev.length === 0) return prev;
-          const targetIdx = Math.floor(Math.random() * Math.min(prev.length, 5));
-          const updated = [...prev];
-          const item = updated[targetIdx];
-          if (item) {
-            const delta = (Math.random() - 0.48) * (item.size * 0.1);
-            const newSz = Math.max(0.01, Number((item.size + delta).toFixed(3)));
-            updated[targetIdx] = { ...item, size: newSz };
-            setActiveFlashingPrices((f) => ({ ...f, [item.price.toString()]: "BUY" }));
-            setTimeout(() => {
-              setActiveFlashingPrices((f) => {
-                const next = { ...f };
-                delete next[item.price.toString()];
-                return next;
-              });
-            }, 300);
-          }
-          return updated;
-        });
-      } else {
-        setAsks((prev) => {
-          if (prev.length === 0) return prev;
-          const targetIdx = Math.floor(Math.random() * Math.min(prev.length, 5));
-          const updated = [...prev];
-          const item = updated[targetIdx];
-          if (item) {
-            const delta = (Math.random() - 0.48) * (item.size * 0.1);
-            const newSz = Math.max(0.01, Number((item.size + delta).toFixed(3)));
-            updated[targetIdx] = { ...item, size: newSz };
-            setActiveFlashingPrices((f) => ({ ...f, [item.price.toString()]: "SELL" }));
-            setTimeout(() => {
-              setActiveFlashingPrices((f) => {
-                const next = { ...f };
-                delete next[item.price.toString()];
-                return next;
-              });
-            }, 300);
-          }
-          return updated;
-        });
-      }
-    }, 650);
-
     return () => {
       unsubscribe();
-      clearInterval(microPulseInterval);
     };
-  }, [symbol, currentToken.price, limit, createLocalOrderBook]);
+  }, [symbol, currentToken.price, limit]);
 
   // Auto-scroll terminal orderbook asks container to bottom so spread is centered
   useEffect(() => {
@@ -756,11 +676,6 @@ export default function RedesignedTerminal({
       return;
     }
 
-    if (marginRequired > balanceUSDC) {
-      setPlaceStatus({ type: "error", message: "Insufficient USDC balance." });
-      return;
-    }
-
     if (orderType === "TWAP") {
       if (isHoursInvalid || isMinutesInvalid) {
         setPlaceStatus({ type: "error", message: "Please enter a valid duration (0-24 hours, 0-59 minutes)." });
@@ -791,64 +706,212 @@ export default function RedesignedTerminal({
 
     // Handle each orderType broadcast
     if (orderType === "LIMIT") {
-      onPlaceOrder(orderSide, finalPrice, finalSizeStr, (isTpSlEnabled && (tpPriceInput || slPriceInput)) ? "TP_SL" : "LIMIT", {
-        leverage: isPerp ? leverage : undefined,
-        reduceOnly: isPerp ? reduceOnly : false,
-        timeInForce: tif as "GTC" | "IOC" | "ALO",
-        tpPrice: isTpSlEnabled && tpPriceInput ? parseFloat(tpPriceInput) : undefined,
-        slPrice: isTpSlEnabled && slPriceInput ? parseFloat(slPriceInput) : undefined,
+      const result =
+        await onPlaceOrder(
+          orderSide,
+          finalPrice,
+          finalSizeStr,
+          (
+            isTpSlEnabled &&
+            (
+              tpPriceInput ||
+              slPriceInput
+            )
+          )
+            ? "TP_SL"
+            : "LIMIT",
+          {
+            leverage:
+              isPerp
+                ? leverage
+                : undefined,
+            marginMode:
+              isPerp
+                ? marginMode
+                : undefined,
+            reduceOnly:
+              isPerp
+                ? reduceOnly
+                : false,
+            timeInForce:
+              tif as
+                | "GTC"
+                | "IOC"
+                | "ALO",
+            tpPrice:
+              isTpSlEnabled &&
+              tpPriceInput
+                ? parseFloat(
+                    tpPriceInput
+                  )
+                : undefined,
+            slPrice:
+              isTpSlEnabled &&
+              slPriceInput
+                ? parseFloat(
+                    slPriceInput
+                  )
+                : undefined,
+          }
+        );
+
+      if (
+        result.status !==
+        "success"
+      ) {
+        setPlaceStatus({
+          type: "error",
+          message:
+            result.message ||
+            "Order submission failed.",
+        });
+
+        return;
+      }
+
+      setPlaceStatus({
+        type: "success",
+        message:
+          result.message ||
+          `Limit Order submitted successfully: ${orderSide} ${calculatedSizeInTokens.toFixed(4)} ${symbol} @ $${finalPrice}`,
       });
-      setPlaceStatus({ type: "success", message: `Limit Order broadcasted: ${orderSide} ${calculatedSizeInTokens.toFixed(4)} ${symbol} @ $${finalPrice}` });
     } else if (orderType === "MARKET") {
-      onPlaceOrder(orderSide, currentPriceNum, finalSizeStr, (isTpSlEnabled && (tpPriceInput || slPriceInput)) ? "TP_SL" : "MARKET", {
-        leverage: isPerp ? leverage : undefined,
-        reduceOnly: isPerp ? reduceOnly : false,
-        timeInForce: tif as "GTC" | "IOC" | "ALO",
-        tpPrice: isTpSlEnabled && tpPriceInput ? parseFloat(tpPriceInput) : undefined,
-        slPrice: isTpSlEnabled && slPriceInput ? parseFloat(slPriceInput) : undefined,
+      const result = await onPlaceOrder(
+        orderSide,
+        currentPriceNum,
+        finalSizeStr,
+        (isTpSlEnabled && (tpPriceInput || slPriceInput)) ? "TP_SL" : "MARKET",
+        {
+          leverage: isPerp ? leverage : undefined,
+          marginMode:
+            isPerp
+              ? marginMode
+              : undefined,
+          reduceOnly: isPerp ? reduceOnly : false,
+          timeInForce: tif as "GTC" | "IOC" | "ALO",
+          tpPrice: isTpSlEnabled && tpPriceInput ? parseFloat(tpPriceInput) : undefined,
+          slPrice: isTpSlEnabled && slPriceInput ? parseFloat(slPriceInput) : undefined,
+        }
+      );
+
+      if (result.status !== "success") {
+        setPlaceStatus({
+          type: "error",
+          message:
+            result.message ||
+            "Order submission failed.",
+        });
+        return;
+      }
+
+      setPlaceStatus({
+        type: "success",
+        message:
+          result.message ||
+          `Market Order submitted successfully: ${orderSide} ${calculatedSizeInTokens.toFixed(4)} ${symbol} @ MARKET`,
       });
-      setPlaceStatus({ type: "success", message: `Market Order broadcasted: ${orderSide} ${calculatedSizeInTokens.toFixed(4)} ${symbol} @ MARKET` });
     } else if (orderType === "SCALE") {
-      // Simulate scaling by placing a series of limits
-      onPlaceOrder(orderSide, currentPriceNum, finalSizeStr, "LIMIT", {
-        leverage: isPerp ? leverage : undefined,
-        reduceOnly: false,
+      setPlaceStatus({
+        type: "error",
+        message:
+          "Scale Order Rejected: Real SCALE execution is not enabled yet. No order was submitted.",
       });
-      setPlaceStatus({ type: "success", message: `Scale Orders broadcasted! Placed ${scaleOrderCount} limit orders from $${scaleLowerPrice || (currentPriceNum * 0.98).toFixed(1)} to $${scaleUpperPrice || (currentPriceNum * 1.02).toFixed(1)}` });
+      return;
     } else if (orderType === "STOP_LIMIT") {
-      onPlaceOrder(orderSide, finalPrice, finalSizeStr, "STOP", {
+      const result = await onPlaceOrder(orderSide, finalPrice, finalSizeStr, "STOP", {
         leverage: isPerp ? leverage : undefined,
+        marginMode:
+          isPerp
+            ? marginMode
+            : undefined,
         stopPrice: Number(stopTriggerPrice) || currentPriceNum,
         reduceOnly,
       });
-      setPlaceStatus({ type: "success", message: `Stop Limit Order broadcasted: Trigger @ $${stopTriggerPrice || currentPriceNum}, Limit @ $${finalPrice}` });
+
+      if (result.status !== "success") {
+        setPlaceStatus({
+          type: "error",
+          message:
+            result.message ||
+            "Order submission failed.",
+        });
+        return;
+      }
+
+      setPlaceStatus({ type: "success", message: `Stop Limit Order submitted successfully: Trigger @ $${stopTriggerPrice || currentPriceNum}, Limit @ $${finalPrice}` });
     } else if (orderType === "STOP_MARKET") {
-      onPlaceOrder(orderSide, currentPriceNum, finalSizeStr, "STOP", {
+      const result = await onPlaceOrder(orderSide, currentPriceNum, finalSizeStr, "STOP", {
         leverage: isPerp ? leverage : undefined,
+        marginMode:
+          isPerp
+            ? marginMode
+            : undefined,
         stopPrice: Number(stopTriggerPrice) || currentPriceNum,
         reduceOnly,
       });
-      setPlaceStatus({ type: "success", message: `Stop Market Order broadcasted: Trigger @ $${stopTriggerPrice || currentPriceNum}` });
+
+      if (result.status !== "success") {
+        setPlaceStatus({
+          type: "error",
+          message:
+            result.message ||
+            "Order submission failed.",
+        });
+        return;
+      }
+
+      setPlaceStatus({ type: "success", message: `Stop Market Order submitted successfully: Trigger @ $${stopTriggerPrice || currentPriceNum}` });
     } else if (orderType === "TAKE_LIMIT") {
-      onPlaceOrder(orderSide, finalPrice, finalSizeStr, "TP_SL", {
+      const result = await onPlaceOrder(orderSide, finalPrice, finalSizeStr, "TP_SL", {
         leverage: isPerp ? leverage : undefined,
+        marginMode:
+          isPerp
+            ? marginMode
+            : undefined,
         tpPrice: Number(takeTriggerPrice) || currentPriceNum,
         reduceOnly,
       });
-      setPlaceStatus({ type: "success", message: `Take Profit Limit broadcasted: Trigger @ $${takeTriggerPrice || currentPriceNum}, Limit @ $${finalPrice}` });
+
+      if (result.status !== "success") {
+        setPlaceStatus({
+          type: "error",
+          message:
+            result.message ||
+            "Order submission failed.",
+        });
+        return;
+      }
+
+      setPlaceStatus({ type: "success", message: `Take Profit Limit submitted successfully: Trigger @ $${takeTriggerPrice || currentPriceNum}, Limit @ $${finalPrice}` });
     } else if (orderType === "TAKE_MARKET") {
-      onPlaceOrder(orderSide, currentPriceNum, finalSizeStr, "TP_SL", {
+      const result = await onPlaceOrder(orderSide, currentPriceNum, finalSizeStr, "TP_SL", {
         leverage: isPerp ? leverage : undefined,
+        marginMode:
+          isPerp
+            ? marginMode
+            : undefined,
         tpPrice: Number(takeTriggerPrice) || currentPriceNum,
         reduceOnly,
       });
-      setPlaceStatus({ type: "success", message: `Take Profit Market broadcasted: Trigger @ $${takeTriggerPrice || currentPriceNum}` });
+
+      if (result.status !== "success") {
+        setPlaceStatus({
+          type: "error",
+          message:
+            result.message ||
+            "Order submission failed.",
+        });
+        return;
+      }
+
+      setPlaceStatus({ type: "success", message: `Take Profit Market submitted successfully: Trigger @ $${takeTriggerPrice || currentPriceNum}` });
     } else if (orderType === "TWAP") {
-      onPlaceOrder(orderSide, currentPriceNum, finalSizeStr, "LIMIT", {
-        leverage: isPerp ? leverage : undefined,
-        reduceOnly: isPerp ? reduceOnly : false,
+      setPlaceStatus({
+        type: "error",
+        message:
+          "TWAP Order Rejected: Real TWAP execution is not enabled yet. No order was submitted.",
       });
-      setPlaceStatus({ type: "success", message: `TWAP Order initialized! Executing ${calculatedSizeInTokens.toFixed(4)} ${symbol} over ${twapHours}h ${twapMinutes}m` });
+      return;
     }
 
     setSizeInput("");
@@ -962,7 +1025,7 @@ export default function RedesignedTerminal({
               <div>
                 <div className="flex items-center gap-1">
                   <span className="font-display font-bold text-sm md:text-lg tracking-tight leading-none text-brand-text">
-                    {MarketRegistryService.getMarket(symbol).baseAsset}-USDC
+                    {MarketRegistryService.getMarket(symbol).displayName || (isPerp ? `${MarketRegistryService.getMarket(symbol).baseAsset}-USDC` : MarketRegistryService.getMarket(symbol).baseAsset)}
                   </span>
                   <ChevronDown className="w-3.5 h-3.5 text-brand-muted" />
                 </div>

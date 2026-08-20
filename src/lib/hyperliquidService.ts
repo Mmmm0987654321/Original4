@@ -11,6 +11,12 @@ import { web3Manager } from "./web3";
 import { AuthenticationLayer } from "./exchange/AuthenticationLayer";
 import { PortfolioManager, PortfolioTransaction } from "./exchange/PortfolioManager";
 import { hyperliquidSDK } from "./exchange/HyperliquidSDK";
+import { PositionManager } from "./exchange/PositionManager";
+import { OrderManager } from "./exchange/OrderManager";
+import { MarketRegistryService } from "./exchange/MarketRegistry";
+import { hyperliquidExchangeClient } from "./exchange/HyperliquidExchangeClient";
+import type { TradeHistoryItem } from "../types";
+import { TradeHistoryManager } from "./exchange/TradeHistoryManager";
 
 export interface HyperliquidNetwork {
   id: string;
@@ -94,6 +100,60 @@ export interface HyperliquidService {
 }
 
 class FreshExchangeService implements HyperliquidService {
+  private lastAccountSyncAt = 0;
+
+  private lastAccountSyncResult: {
+    perpUsdc: number;
+    spotUsdc: number;
+    altcoins: Record<string, number>;
+  } = {
+    perpUsdc: 0,
+    spotUsdc: 0,
+    altcoins: {},
+  };
+
+  private accountSyncInFlight: Promise<{
+    perpUsdc: number;
+    spotUsdc: number;
+    altcoins: Record<string, number>;
+  }> | null = null;
+
+  private cachedPerpDexNames: string[] = [];
+  private lastPerpDexListRefreshAt = 0;
+
+  private cachedHip3Positions: any[] = [];
+  private cachedHip3OpenOrders: any[] = [];
+  private lastHip3AccountSyncAt = 0;
+
+  private activeSyncedWallet: string | null = null;
+
+  private readonly ACCOUNT_SYNC_THROTTLE_MS = 3500;
+  private readonly PERP_DEX_CACHE_MS = 5 * 60 * 1000;
+  private readonly HIP3_ACCOUNT_SYNC_MS = 60 * 1000;
+  private readonly USER_FILLS_SYNC_MS =
+    5000;
+
+  private lastUserFillsSyncAt =
+    0;
+
+  private userFillsInitializedWallet =
+    "";
+
+  private userFillsCursorTime =
+    0;
+
+  private cachedTradeHistory:
+    TradeHistoryItem[] = [];
+
+  private userFillsSyncPromise:
+    Promise<void> | null = null;
+
+  private userFillsSyncWallet =
+    "";
+
+  private userFillsSyncGeneration =
+    0;
+
   private networks: HyperliquidNetwork[] = [
     {
       id: "arbitrum",
@@ -658,50 +718,1260 @@ class FreshExchangeService implements HyperliquidService {
     }
   }
 
-  public async syncRealTimeHyperliquidState(walletAddress: string): Promise<{
+  private resolveAccountSymbol(coin: string, dex: string = ""): string {
+    const rawCoin = String(coin || "").trim();
+
+    if (!rawCoin) return "UNKNOWN";
+
+    if (rawCoin.startsWith("@")) {
+      const spotPairIndex =
+        Number(rawCoin.slice(1));
+
+      if (
+        Number.isInteger(spotPairIndex) &&
+        spotPairIndex >= 0
+      ) {
+        const spotWireAssetId =
+          10000 + spotPairIndex;
+
+        const spotMeta =
+          MarketRegistryService
+            .getMarketsByType("SPOT")
+            .find(
+              (market) =>
+                market.wireAssetId ===
+                spotWireAssetId
+            );
+
+        if (spotMeta?.symbol) {
+          return spotMeta.symbol;
+        }
+      }
+    }
+
+    if (dex) {
+      const normalizedCoin =
+        rawCoin.toUpperCase();
+
+      const normalizedDex =
+        dex.trim();
+
+      const dexMarkets =
+        MarketRegistryService
+          .getMarketsByType("PERPS")
+          .filter(
+            (market) =>
+              market.dex ===
+              normalizedDex
+          );
+
+      const matched =
+        dexMarkets.find(
+          (market) => {
+            const marketSymbol =
+              String(
+                market.symbol || ""
+              ).toUpperCase();
+
+            return (
+              marketSymbol ===
+                normalizedCoin ||
+              marketSymbol ===
+                `${normalizedCoin}-PERP` ||
+              marketSymbol.endsWith(
+                `:${normalizedCoin}`
+              )
+            );
+          }
+        );
+
+      if (matched?.symbol) {
+        return matched.symbol;
+      }
+    }
+
+    const spotMeta =
+      MarketRegistryService
+        .getSpotMarket(rawCoin);
+
+    if (spotMeta?.symbol) {
+      return spotMeta.symbol;
+    }
+
+    const perpMeta =
+      MarketRegistryService
+        .getPerpMarket(rawCoin);
+
+    if (perpMeta?.symbol) {
+      return perpMeta.symbol;
+    }
+
+    return rawCoin.toUpperCase();
+  }
+
+  private resolveFillSymbol(
+    coin: string
+  ): string {
+    const rawCoin =
+      String(coin || "").trim();
+
+    if (!rawCoin) {
+      return "UNKNOWN";
+    }
+
+    if (
+      !rawCoin.startsWith("@") &&
+      rawCoin.includes(":")
+    ) {
+      const separatorIndex =
+        rawCoin.indexOf(":");
+
+      const dex =
+        rawCoin
+          .slice(
+            0,
+            separatorIndex
+          )
+          .trim();
+
+      const dexCoin =
+        rawCoin
+          .slice(
+            separatorIndex + 1
+          )
+          .trim();
+
+      if (
+        dex &&
+        dexCoin
+      ) {
+        return this
+          .resolveAccountSymbol(
+            dexCoin,
+            dex
+          );
+      }
+    }
+
+    return this
+      .resolveAccountSymbol(
+        rawCoin,
+        ""
+      );
+  }
+
+  private mapHyperliquidUserFills(
+    fills: any[]
+  ): TradeHistoryItem[] {
+    if (!Array.isArray(fills)) {
+      return [];
+    }
+
+    return fills
+      .map((fill: any): TradeHistoryItem | null => {
+        const rawCoin =
+          String(
+            fill?.coin || ""
+          ).trim();
+
+        const timestampMs =
+          Number(fill?.time);
+
+        const price =
+          Number.parseFloat(
+            String(
+              fill?.px ?? "0"
+            )
+          );
+
+        const size =
+          Number.parseFloat(
+            String(
+              fill?.sz ?? "0"
+            )
+          );
+
+        const fee =
+          Number.parseFloat(
+            String(
+              fill?.fee ?? "0"
+            )
+          );
+
+        const closedPnl =
+          Number.parseFloat(
+            String(
+              fill?.closedPnl ??
+                "0"
+            )
+          );
+
+        if (
+          !Number.isFinite(
+            timestampMs
+          ) ||
+          timestampMs <= 0 ||
+          !Number.isFinite(price) ||
+          price <= 0 ||
+          !Number.isFinite(size) ||
+          size <= 0
+        ) {
+          return null;
+        }
+
+        let side:
+          "BUY" | "SELL";
+
+        if (fill?.side === "B") {
+          side = "BUY";
+        } else if (
+          fill?.side === "A"
+        ) {
+          side = "SELL";
+        } else {
+          return null;
+        }
+
+        const hash =
+          String(
+            fill?.hash || ""
+          ).trim();
+
+        const tid =
+          String(
+            fill?.tid ?? ""
+          ).trim();
+
+        const oid =
+          String(
+            fill?.oid ?? ""
+          ).trim();
+
+        const uniqueId =
+          hash && tid
+            ? `${hash}:${tid}`
+            : tid
+              ? `tid:${tid}`
+              : hash
+                ? `hash:${hash}`
+                : `oid:${oid}:${timestampMs}:${price}:${size}`;
+
+        const isSpot:
+          boolean | undefined =
+          rawCoin.startsWith("@")
+            ? true
+            : rawCoin.includes(":")
+              ? false
+              : undefined;
+
+        return {
+          id: uniqueId,
+          symbol:
+            this.resolveFillSymbol(
+              rawCoin
+            ),
+          side,
+          price,
+          size,
+          value:
+            price * size,
+          fee:
+            Number.isFinite(fee)
+              ? fee
+              : 0,
+          timestamp:
+            new Date(
+              timestampMs
+            ).toLocaleTimeString(
+              [],
+              {
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+              }
+            ),
+          timestampMs,
+          pnl:
+            Number.isFinite(
+              closedPnl
+            )
+              ? closedPnl
+              : 0,
+          isSpot,
+        } satisfies TradeHistoryItem;
+      })
+      .filter(
+        (
+          item
+        ): item is TradeHistoryItem =>
+          item !== null
+      )
+      .sort(
+        (a, b) =>
+          Number(
+            b.timestampMs || 0
+          ) -
+          Number(
+            a.timestampMs || 0
+          )
+      );
+  }
+
+  private mergeTradeHistory(
+    existing:
+      TradeHistoryItem[],
+    incoming:
+      TradeHistoryItem[]
+  ): TradeHistoryItem[] {
+    const byId =
+      new Map<
+        string,
+        TradeHistoryItem
+      >();
+
+    existing.forEach(
+      (item) => {
+        byId.set(
+          item.id,
+          item
+        );
+      }
+    );
+
+    incoming.forEach(
+      (item) => {
+        byId.set(
+          item.id,
+          item
+        );
+      }
+    );
+
+    return Array
+      .from(
+        byId.values()
+      )
+      .sort(
+        (a, b) =>
+          Number(
+            b.timestampMs || 0
+          ) -
+          Number(
+            a.timestampMs || 0
+          )
+      )
+      .slice(0, 2000);
+  }
+
+  private async refreshRealTradeHistory(
+    walletAddress: string,
+    force: boolean = false
+  ): Promise<void> {
+    const normalizedWallet =
+      String(
+        walletAddress || ""
+      )
+        .trim()
+        .toLowerCase();
+
+    if (
+      !/^0x[a-f0-9]{40}$/.test(
+        normalizedWallet
+      )
+    ) {
+      this.userFillsSyncGeneration +=
+        1;
+
+      this.userFillsSyncWallet =
+        "";
+
+      this.lastUserFillsSyncAt =
+        0;
+
+      this.userFillsInitializedWallet =
+        "";
+
+      this.userFillsCursorTime =
+        0;
+
+      this.cachedTradeHistory =
+        [];
+
+      TradeHistoryManager
+        .clearAll();
+
+      return;
+    }
+
+    if (
+      this.userFillsSyncPromise &&
+      this.userFillsSyncWallet ===
+        normalizedWallet
+    ) {
+      await this
+        .userFillsSyncPromise;
+
+      return;
+    }
+
+    const now =
+      Date.now();
+
+    if (
+      !force &&
+      now -
+        this.lastUserFillsSyncAt <
+        this.USER_FILLS_SYNC_MS
+    ) {
+      return;
+    }
+
+    const requestWallet =
+      normalizedWallet;
+
+    const requestGeneration =
+      this.userFillsSyncGeneration;
+
+    const task =
+      (async () => {
+        const requestStartedAt =
+          Date.now();
+
+        const infoClient =
+          hyperliquidExchangeClient
+            .getInfoClient();
+
+        const isCurrentRequest =
+          () =>
+            this
+              .userFillsSyncGeneration ===
+            requestGeneration &&
+            this.activeSyncedWallet ===
+              requestWallet;
+
+        try {
+          if (
+            this
+              .userFillsInitializedWallet !==
+            requestWallet
+          ) {
+            const initialFills =
+              await infoClient
+                .userFills({
+                  user:
+                    requestWallet as `0x${string}`,
+                });
+
+            if (
+              !isCurrentRequest()
+            ) {
+              return;
+            }
+
+            const mapped =
+              this
+                .mapHyperliquidUserFills(
+                  initialFills as any[]
+                );
+
+            if (
+              !isCurrentRequest()
+            ) {
+              return;
+            }
+
+            this.cachedTradeHistory =
+              this.mergeTradeHistory(
+                [],
+                mapped
+              );
+
+            this
+              .userFillsInitializedWallet =
+              requestWallet;
+
+            this.userFillsCursorTime =
+              requestStartedAt;
+          } else {
+            const cursorStart =
+              Math.max(
+                0,
+                this
+                  .userFillsCursorTime -
+                  2000
+              );
+
+            const incrementalFills =
+              await infoClient
+                .userFillsByTime({
+                  user:
+                    requestWallet as `0x${string}`,
+                  startTime:
+                    cursorStart,
+                });
+
+            if (
+              !isCurrentRequest()
+            ) {
+              return;
+            }
+
+            const mapped =
+              this
+                .mapHyperliquidUserFills(
+                  incrementalFills as any[]
+                );
+
+            if (
+              !isCurrentRequest()
+            ) {
+              return;
+            }
+
+            this.cachedTradeHistory =
+              this.mergeTradeHistory(
+                this
+                  .cachedTradeHistory,
+                mapped
+              );
+
+            const newestFillTime =
+              mapped.reduce(
+                (
+                  latest,
+                  item
+                ) =>
+                  Math.max(
+                    latest,
+                    Number(
+                      item.timestampMs ||
+                        0
+                    )
+                  ),
+                0
+              );
+
+            this.userFillsCursorTime =
+              Math.max(
+                this
+                  .userFillsCursorTime,
+                requestStartedAt,
+                newestFillTime
+              );
+          }
+
+          if (
+            !isCurrentRequest()
+          ) {
+            return;
+          }
+
+          this.lastUserFillsSyncAt =
+            Date.now();
+
+          TradeHistoryManager
+            .replaceAllFromHyperliquid(
+              this
+                .cachedTradeHistory
+            );
+        } catch (err) {
+          if (
+            !isCurrentRequest()
+          ) {
+            return;
+          }
+
+          this.lastUserFillsSyncAt =
+            Date.now();
+
+          console.warn(
+            "[hyperliquidService] Error syncing verified Hyperliquid user fills:",
+            err
+          );
+
+          TradeHistoryManager
+            .replaceAllFromHyperliquid(
+              this
+                .cachedTradeHistory
+            );
+        }
+      })();
+
+    this.userFillsSyncPromise =
+      task;
+
+    this.userFillsSyncWallet =
+      requestWallet;
+
+    try {
+      await task;
+    } finally {
+      if (
+        this
+          .userFillsSyncPromise ===
+        task
+      ) {
+        this
+          .userFillsSyncPromise =
+          null;
+
+        if (
+          this
+            .userFillsSyncWallet ===
+          requestWallet
+        ) {
+          this.userFillsSyncWallet =
+            "";
+        }
+      }
+    }
+  }
+
+  private mapHyperliquidPositions(
+    clearinghouseState: any,
+    dex: string = ""
+  ): any[] {
+    const assetPositions =
+      Array.isArray(clearinghouseState?.assetPositions)
+        ? clearinghouseState.assetPositions
+        : [];
+
+    return assetPositions
+      .map((assetPosition: any) => {
+        const position =
+          assetPosition?.position;
+
+        if (!position) {
+          return null;
+        }
+
+        const signedSize =
+          Number.parseFloat(
+            String(position.szi ?? "0")
+          );
+
+        if (
+          !Number.isFinite(signedSize) ||
+          signedSize === 0
+        ) {
+          return null;
+        }
+
+        const size =
+          Math.abs(signedSize);
+
+        const entryPrice =
+          Number.parseFloat(
+            String(position.entryPx ?? "0")
+          ) || 0;
+
+        const positionValue =
+          Math.abs(
+            Number.parseFloat(
+              String(position.positionValue ?? "0")
+            ) || 0
+          );
+
+        const markPrice =
+          size > 0 && positionValue > 0
+            ? positionValue / size
+            : entryPrice;
+
+        const unrealizedPnl =
+          Number.parseFloat(
+            String(position.unrealizedPnl ?? "0")
+          ) || 0;
+
+        const returnOnEquity =
+          Number.parseFloat(
+            String(position.returnOnEquity ?? "0")
+          ) || 0;
+
+        const leverage =
+          Number(position.leverage?.value) > 0
+            ? Number(position.leverage.value)
+            : 1;
+
+        const margin =
+          Number.parseFloat(
+            String(position.marginUsed ?? "0")
+          ) || 0;
+
+        const liquidationPrice =
+          position.liquidationPx === null ||
+          position.liquidationPx === undefined
+            ? 0
+            : Number.parseFloat(
+                String(position.liquidationPx)
+              ) || 0;
+
+        const symbol =
+          this.resolveAccountSymbol(
+            String(position.coin || ""),
+            dex
+          );
+
+        const side =
+          signedSize > 0 ? "LONG" : "SHORT";
+
+        return {
+          id: `${dex || "default"}:${String(
+            position.coin || symbol
+          )}`,
+          symbol,
+          type: side,
+          side,
+          size,
+          entryPrice,
+          markPrice,
+          liqPrice: liquidationPrice,
+          liquidationPrice,
+          unrealizedPnl,
+          unrealizedPnlPercent:
+            returnOnEquity * 100,
+          leverage,
+          margin,
+          marginType:
+            position.leverage?.type === "isolated"
+              ? "Isolated"
+              : "Cross",
+          marginMode:
+            position.leverage?.type === "isolated"
+              ? "Isolated"
+              : "Cross",
+          dex: dex || "",
+          coin: String(position.coin || ""),
+        } as any;
+      })
+      .filter(Boolean);
+  }
+
+  private mapHyperliquidOpenOrders(
+    orders: any[],
+    dex: string = ""
+  ): any[] {
+    if (!Array.isArray(orders)) {
+      return [];
+    }
+
+    return orders.map((order: any) => {
+      const price =
+        Number.parseFloat(
+          String(order.limitPx ?? "0")
+        ) || 0;
+
+      const size =
+        Number.parseFloat(
+          String(order.sz ?? "0")
+        ) || 0;
+
+      const originalSize =
+        Number.parseFloat(
+          String(order.origSz ?? order.sz ?? "0")
+        ) || size;
+
+      const filled =
+        Math.max(0, originalSize - size);
+
+      const symbol =
+        this.resolveAccountSymbol(
+          String(order.coin || ""),
+          dex
+        );
+
+      let type:
+        | "LIMIT"
+        | "STOP_LIMIT"
+        | "TAKE_PROFIT" =
+        "LIMIT";
+
+      const exchangeOrderType =
+        String(order.orderType || "");
+
+      if (
+        exchangeOrderType.startsWith(
+          "Take Profit"
+        )
+      ) {
+        type = "TAKE_PROFIT";
+      } else if (
+        exchangeOrderType.startsWith("Stop")
+      ) {
+        type = "STOP_LIMIT";
+      }
+
+      const triggerPrice =
+        Number.parseFloat(
+          String(order.triggerPx ?? "0")
+        );
+
+      const tif =
+        order.tif === "Ioc"
+          ? "IOC"
+          : order.tif === "Alo"
+            ? "ALO"
+            : "GTC";
+
+      return {
+        id: String(order.oid),
+        symbol,
+        side:
+          order.side === "B"
+            ? "BUY"
+            : "SELL",
+        type,
+        price,
+        size,
+        filled,
+        total: size * price,
+        triggerPrice:
+          Number.isFinite(triggerPrice) &&
+          triggerPrice > 0
+            ? triggerPrice
+            : undefined,
+        time: new Date(
+          Number(order.timestamp) || Date.now()
+        ).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        }),
+        timestamp:
+          Number(order.timestamp) || 0,
+        reduceOnly:
+          Boolean(order.reduceOnly),
+        timeInForce: tif,
+        status: "OPEN",
+        dex: dex || "",
+        coin: String(order.coin || ""),
+        cloid: order.cloid ?? undefined,
+        exchangeOrderType,
+      } as any;
+    });
+  }
+
+  private async getCachedPerpDexNames(
+    forceRefresh: boolean = false
+  ): Promise<string[]> {
+    const now = Date.now();
+
+    if (
+      !forceRefresh &&
+      this.cachedPerpDexNames.length > 0 &&
+      now - this.lastPerpDexListRefreshAt <
+        this.PERP_DEX_CACHE_MS
+    ) {
+      return [...this.cachedPerpDexNames];
+    }
+
+    const infoClient =
+      hyperliquidExchangeClient.getInfoClient();
+
+    const perpDexs =
+      await infoClient.perpDexs();
+
+    this.cachedPerpDexNames =
+      Array.from(
+        new Set(
+          perpDexs
+            .filter(
+              (dex: any) =>
+                dex &&
+                typeof dex.name === "string" &&
+                dex.name.trim().length > 0
+            )
+            .map(
+              (dex: any) =>
+                String(dex.name).trim()
+            )
+        )
+      );
+
+    this.lastPerpDexListRefreshAt = now;
+
+    return [...this.cachedPerpDexNames];
+  }
+
+  public async syncRealTimeHyperliquidState(
+    walletAddress: string,
+    forceFullSync: boolean = false
+  ): Promise<{
     perpUsdc: number;
     spotUsdc: number;
     altcoins: Record<string, number>;
   }> {
-    if (!walletAddress || !walletAddress.startsWith("0x")) {
-      PortfolioManager.setRealOnChainBalances(0, 0, {});
-      return { perpUsdc: 0, spotUsdc: 0, altcoins: {} };
+    const normalizedWallet =
+      String(walletAddress || "")
+        .trim()
+        .toLowerCase();
+
+    if (
+      !/^0x[a-f0-9]{40}$/.test(
+        normalizedWallet
+      )
+    ) {
+      this.activeSyncedWallet = null;
+      this.cachedHip3Positions = [];
+      this.cachedHip3OpenOrders = [];
+      this.lastHip3AccountSyncAt = 0;
+
+      PortfolioManager.setRealOnChainBalances(
+        0,
+        0,
+        {},
+        true
+      );
+
+      PositionManager.replaceAllFromHyperliquid(
+        []
+      );
+
+      OrderManager.replaceAllFromHyperliquid(
+        []
+      );
+
+      this.userFillsSyncGeneration += 1;
+      this.userFillsSyncWallet = "";
+      this.lastUserFillsSyncAt = 0;
+      this.userFillsInitializedWallet = "";
+      this.userFillsCursorTime = 0;
+      this.cachedTradeHistory = [];
+      TradeHistoryManager.clearAll();
+
+      this.lastAccountSyncResult = {
+        perpUsdc: 0,
+        spotUsdc: 0,
+        altcoins: {},
+      };
+
+      return {
+        ...this.lastAccountSyncResult,
+      };
     }
 
-    try {
-      const [perpState, spotState] = await Promise.all([
-        hyperliquidSDK.fetchClearinghouseState(walletAddress),
-        hyperliquidSDK.fetchSpotState(walletAddress)
+    if (
+      this.activeSyncedWallet !==
+      normalizedWallet
+    ) {
+      this.activeSyncedWallet =
+        normalizedWallet;
+
+      this.lastAccountSyncAt = 0;
+      this.lastHip3AccountSyncAt = 0;
+      this.cachedHip3Positions = [];
+      this.cachedHip3OpenOrders = [];
+
+      PortfolioManager.setRealOnChainBalances(
+        0,
+        0,
+        {},
+        true
+      );
+
+      PositionManager.replaceAllFromHyperliquid(
+        []
+      );
+
+      OrderManager.replaceAllFromHyperliquid(
+        []
+      );
+
+      this.userFillsSyncGeneration += 1;
+      this.userFillsSyncWallet = "";
+      this.lastUserFillsSyncAt = 0;
+      this.userFillsInitializedWallet = "";
+      this.userFillsCursorTime = 0;
+      this.cachedTradeHistory = [];
+      TradeHistoryManager.clearAll();
+    }
+
+    const now = Date.now();
+
+    if (
+      !forceFullSync &&
+      this.accountSyncInFlight
+    ) {
+      return this.accountSyncInFlight;
+    }
+
+    if (
+      !forceFullSync &&
+      now - this.lastAccountSyncAt <
+        this.ACCOUNT_SYNC_THROTTLE_MS
+  ) {
+      return {
+        ...this.lastAccountSyncResult,
+        altcoins: {
+          ...this.lastAccountSyncResult.altcoins,
+        },
+      };
+    }
+
+    const syncPromise = (async () => {
+      const infoClient =
+        hyperliquidExchangeClient.getInfoClient();
+
+      const user =
+        normalizedWallet as `0x${string}`;
+
+      const [
+        defaultPerpState,
+        spotState,
+        defaultOpenOrders,
+      ] = await Promise.all([
+        infoClient.clearinghouseState({
+          user,
+        }),
+        infoClient.spotClearinghouseState({
+          user,
+        }),
+        infoClient.frontendOpenOrders({
+          user,
+        }),
       ]);
 
       let perpUsdc = 0;
-      if (perpState?.marginSummary?.accountValue) {
-        perpUsdc = parseFloat(perpState.marginSummary.accountValue) || 0;
-      } else if (perpState?.withdrawable) {
-        perpUsdc = parseFloat(perpState.withdrawable) || 0;
+
+      if (
+        defaultPerpState?.marginSummary
+          ?.accountValue !== undefined
+      ) {
+        perpUsdc =
+          Number.parseFloat(
+            String(
+              defaultPerpState.marginSummary
+                .accountValue
+            )
+          ) || 0;
+      } else if (
+        defaultPerpState?.withdrawable !==
+        undefined
+      ) {
+        perpUsdc =
+          Number.parseFloat(
+            String(
+              defaultPerpState.withdrawable
+            )
+          ) || 0;
       }
 
       let spotUsdc = 0;
-      const altcoins: Record<string, number> = {};
 
-      if (spotState?.balances && Array.isArray(spotState.balances)) {
-        spotState.balances.forEach((item: any) => {
-          if (!item) return;
-          const coinName = String(item.coin || "").toUpperCase();
-          const totalVal = parseFloat(item.total || item.hold || "0") || 0;
-          if (coinName === "USDC") {
-            spotUsdc = totalVal;
-          } else if (coinName && totalVal > 0) {
-            altcoins[coinName] = totalVal;
+      const altcoins: Record<
+        string,
+        number
+      > = {};
+
+      if (
+        Array.isArray(spotState?.balances)
+      ) {
+        spotState.balances.forEach(
+          (balance: any) => {
+            if (!balance) {
+              return;
+            }
+
+            const coin =
+              String(balance.coin || "")
+                .trim()
+                .toUpperCase();
+
+            const total =
+              Number.parseFloat(
+                String(balance.total ?? "0")
+              ) || 0;
+
+            if (coin === "USDC") {
+              spotUsdc = Math.max(
+                0,
+                total
+              );
+              return;
+            }
+
+            if (coin) {
+              altcoins[coin] =
+                Math.max(0, total);
+            }
           }
-        });
+        );
       }
 
-      PortfolioManager.setRealOnChainBalances(perpUsdc, spotUsdc, altcoins);
-      return { perpUsdc, spotUsdc, altcoins };
+      const defaultPositions =
+        this.mapHyperliquidPositions(
+          defaultPerpState,
+          ""
+        );
+
+      const mappedDefaultOrders =
+        this.mapHyperliquidOpenOrders(
+          defaultOpenOrders as any[],
+          ""
+        );
+
+      const shouldRefreshHip3 =
+        forceFullSync ||
+        Date.now() -
+          this.lastHip3AccountSyncAt >=
+          this.HIP3_ACCOUNT_SYNC_MS;
+
+      if (shouldRefreshHip3) {
+        try {
+          const dexNames =
+            await this.getCachedPerpDexNames(
+              forceFullSync
+            );
+
+          const dexResults =
+            await Promise.all(
+              dexNames.map(
+                async (dexName) => {
+                  const [
+                    state,
+                    orders,
+                  ] = await Promise.all([
+                    infoClient.clearinghouseState(
+                      {
+                        user,
+                        dex: dexName,
+                      }
+                    ),
+                    infoClient.frontendOpenOrders(
+                      {
+                        user,
+                        dex: dexName,
+                      }
+                    ),
+                  ]);
+
+                  return {
+                    dexName,
+                    state,
+                    orders,
+                  };
+                }
+              )
+            );
+
+          this.cachedHip3Positions =
+            dexResults.flatMap(
+              ({
+                dexName,
+                state,
+              }) =>
+                this.mapHyperliquidPositions(
+                  state,
+                  dexName
+                )
+            );
+
+          this.cachedHip3OpenOrders =
+            dexResults.flatMap(
+              ({
+                dexName,
+                orders,
+              }) =>
+                this.mapHyperliquidOpenOrders(
+                  orders as any[],
+                  dexName
+                )
+            );
+
+          this.lastHip3AccountSyncAt =
+            Date.now();
+        } catch (hip3Error) {
+          console.warn(
+            "[hyperliquidService] HIP-3 account refresh failed; retaining last verified HIP-3 snapshot:",
+            hip3Error
+          );
+        }
+      }
+
+      const mergedPositions = [
+        ...defaultPositions,
+        ...this.cachedHip3Positions,
+      ];
+
+      const orderMap =
+        new Map<string, any>();
+
+      [
+        ...mappedDefaultOrders,
+        ...this.cachedHip3OpenOrders,
+      ].forEach((order: any) => {
+        const key =
+          `${order.dex || "default"}:${order.id}:${order.coin || order.symbol}`;
+
+        orderMap.set(key, order);
+      });
+
+      const mergedOrders =
+        Array.from(orderMap.values());
+
+      PortfolioManager.setRealOnChainBalances(
+        perpUsdc,
+        spotUsdc,
+        altcoins,
+        true
+      );
+
+      PositionManager.replaceAllFromHyperliquid(
+        mergedPositions as any
+      );
+
+      OrderManager.replaceAllFromHyperliquid(
+        mergedOrders as any
+      );
+
+      await this.refreshRealTradeHistory(
+        normalizedWallet,
+        forceFullSync
+      );
+
+      const result = {
+        perpUsdc,
+        spotUsdc,
+        altcoins,
+      };
+
+      this.lastAccountSyncAt =
+        Date.now();
+
+      this.lastAccountSyncResult = {
+        perpUsdc,
+        spotUsdc,
+        altcoins: {
+          ...altcoins,
+        },
+      };
+
+      return result;
+    })();
+
+    this.accountSyncInFlight =
+      syncPromise;
+
+    try {
+      return await syncPromise;
     } catch (err) {
-      console.warn("[hyperliquidService] Error fetching real-time Hyperliquid state:", err);
-      return { perpUsdc: 0, spotUsdc: 0, altcoins: {} };
+      console.warn(
+        "[hyperliquidService] Error syncing verified Hyperliquid account state:",
+        err
+      );
+
+      return {
+        ...this.lastAccountSyncResult,
+        altcoins: {
+          ...this.lastAccountSyncResult.altcoins,
+        },
+      };
+    } finally {
+      if (
+        this.accountSyncInFlight ===
+        syncPromise
+      ) {
+        this.accountSyncInFlight = null;
+      }
     }
   }
 
