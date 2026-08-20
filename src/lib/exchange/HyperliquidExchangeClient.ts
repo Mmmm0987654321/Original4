@@ -127,6 +127,7 @@ export class HyperliquidExchangeClientService {
       this.exchangeClient = new ExchangeClient({
         transport: this.transport,
         wallet,
+        signatureChainId: "0xa4b1",
       });
 
       this.boundAddress = connectedAddress;

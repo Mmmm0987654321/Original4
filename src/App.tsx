@@ -25,6 +25,8 @@ import { tradingEngine } from "./lib/tradingEngine";
 import { PortfolioManager } from "./lib/exchange/PortfolioManager";
 import { MarketRegistryService } from "./lib/exchange/MarketRegistry";
 import { MarketDataManager } from "./lib/exchange/MarketDataManager";
+import { builderService } from "./lib/backend/BuilderService";
+import { hyperliquidExchangeClient } from "./lib/exchange/HyperliquidExchangeClient";
 
 // Import custom components
 import Navbar from "./components/layout/Navbar";
@@ -187,6 +189,41 @@ export default function App() {
   const [balanceUSDC, setBalanceUSDC] = useState(0.00); // Real balance from wallet/account
 
   const [builderFeeApproved, setBuilderFeeApproved] = useState<boolean>(false);
+
+  const verifyOnChainBuilderApproval = async (
+    targetAddress?: string
+  ): Promise<boolean | null> => {
+    try {
+      if (typeof window === "undefined") return false;
+      const rawAddr = targetAddress || walletAddress || "";
+      const addrKey = rawAddr.trim().toLowerCase();
+      if (!addrKey || !/^0x[a-fA-F0-9]{40}$/.test(addrKey)) return false;
+
+      const builder = builderService.getBuilderPayload();
+      if (!builder || !builder.b || typeof builder.f !== "number") {
+        return false;
+      }
+
+      const infoClient = hyperliquidExchangeClient.getInfoClient();
+      const approvedFee = await infoClient.maxBuilderFee({
+        user: addrKey as `0x${string}`,
+        builder: builder.b.toLowerCase() as `0x${string}`,
+      });
+
+      if (typeof approvedFee === "number" && approvedFee >= builder.f) {
+        localStorage.setItem(`aether_eip712_approved_${addrKey}`, "true");
+        localStorage.setItem(`aether_eip712_approved_timestamp_${addrKey}`, Date.now().toString());
+        return true;
+      } else {
+        localStorage.removeItem(`aether_eip712_approved_${addrKey}`);
+        localStorage.removeItem(`aether_eip712_approved_timestamp_${addrKey}`);
+        return false;
+      }
+    } catch (err) {
+      console.warn("On-chain builder fee verification failed:", err);
+      return null;
+    }
+  };
 
   const checkEip712ApprovalValid = (targetAddress?: string): boolean => {
     if (typeof window === "undefined") return false;
@@ -454,19 +491,36 @@ export default function App() {
     });
 
     // Subscribe to Web3 session states
-    const unsubscribeWeb3 = web3Manager.subscribe((state) => {
+    const unsubscribeWeb3 = web3Manager.subscribe(async (state) => {
       setWalletConnected(state.connected);
       setWalletAddress(state.address);
       setWalletType(state.walletType);
       setChainId(state.chainId);
 
       if (state.connected && state.address && state.walletType !== 'ReadOnly') {
-        const approved = checkEip712ApprovalValid(state.address);
-        if (!approved) {
+        const targetAddr = state.address;
+        const result = await verifyOnChainBuilderApproval(targetAddr);
+        
+        // Guard against race conditions / stale wallet address change during async check
+        const currentAccount = web3Manager.getConnectedAccount();
+        if (
+          !currentAccount ||
+          !currentAccount.isConnected ||
+          !currentAccount.address ||
+          currentAccount.address.toLowerCase() !== targetAddr.toLowerCase()
+        ) {
+          return;
+        }
+
+        if (result === true) {
+          setBuilderFeeApproved(true);
+          setShowBuilderFeePopup(false);
+        } else if (result === false) {
           setBuilderFeeApproved(false);
           setShowBuilderFeePopup(true);
         } else {
-          setBuilderFeeApproved(true);
+          // Verification failed / API error - fail closed, do not mark approved
+          setBuilderFeeApproved(false);
           setShowBuilderFeePopup(false);
         }
       } else {
@@ -660,14 +714,32 @@ export default function App() {
     try {
       const state = await web3Manager.connect(type, false, customAddress);
       
-      if (type !== "ReadOnly") {
-        const isApproved = checkEip712ApprovalValid(state.address);
-        if (!isApproved) {
-          setBuilderFeeApproved(false);
-          setShowBuilderFeePopup(true); // Mandatory EIP-712 signature modal pops up on initial wallet connection
-        } else {
-          setBuilderFeeApproved(true);
-          setShowBuilderFeePopup(false);
+      if (type !== "ReadOnly" && state.address) {
+        const targetAddr = state.address;
+        const result = await verifyOnChainBuilderApproval(targetAddr);
+        const currentAccount = web3Manager.getConnectedAccount();
+        if (
+          currentAccount &&
+          currentAccount.isConnected &&
+          currentAccount.address &&
+          currentAccount.address.toLowerCase() === targetAddr.toLowerCase()
+        ) {
+          if (result === true) {
+            setBuilderFeeApproved(true);
+            setShowBuilderFeePopup(false);
+          } else if (result === false) {
+            setBuilderFeeApproved(false);
+            setShowBuilderFeePopup(true); // Mandatory EIP-712 signature modal pops up on initial wallet connection
+          } else {
+            // Verification failed
+            setBuilderFeeApproved(false);
+            setShowBuilderFeePopup(false);
+            addNotification(
+              "Builder Fee Verification Warning",
+              "Unable to verify on-chain builder fee authorization. Trading remains protected and locked until verified.",
+              "warning"
+            );
+          }
         }
       }
       setBuilderFeeDeclined(false);
