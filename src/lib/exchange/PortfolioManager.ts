@@ -47,7 +47,7 @@ class PortfolioManagerService {
   };
 
   private txHistory: PortfolioTransaction[] = [];
-  private accountMode: PortfolioAccountMode = "UNKNOWN";
+  private accountMode: PortfolioAccountMode = "STANDARD";
   private listeners: Set<(balances: PortfolioBalances) => void> = new Set();
 
   constructor() {

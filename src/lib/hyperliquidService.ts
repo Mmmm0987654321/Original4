@@ -1750,14 +1750,52 @@ class FreshExchangeService implements HyperliquidService {
       const user =
         normalizedWallet as `0x${string}`;
 
-      const [defaultPerpState, spotState] = await Promise.all([
-        infoClient.clearinghouseState({
+      let defaultPerpState: any = null;
+      let spotState: any = null;
+
+      try {
+        defaultPerpState = await infoClient.clearinghouseState({
           user,
-        }),
-        infoClient.spotClearinghouseState({
+        });
+      } catch (perpError) {
+        try {
+          const res = await fetch("https://api.hyperliquid.xyz/info", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ type: "clearinghouseState", user }),
+          });
+          if (res.ok) {
+            defaultPerpState = await res.json();
+          }
+        } catch (fallbackError) {
+          console.warn(
+            "[hyperliquidService] Direct fetch fallback clearinghouseState failed:",
+            fallbackError
+          );
+        }
+      }
+
+      try {
+        spotState = await infoClient.spotClearinghouseState({
           user,
-        }),
-      ]);
+        });
+      } catch (spotError) {
+        try {
+          const res = await fetch("https://api.hyperliquid.xyz/info", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ type: "spotClearinghouseState", user }),
+          });
+          if (res.ok) {
+            spotState = await res.json();
+          }
+        } catch (fallbackError) {
+          console.warn(
+            "[hyperliquidService] Direct fetch fallback spotClearinghouseState failed:",
+            fallbackError
+          );
+        }
+      }
 
       let accountAbstraction: any = null;
       let dexAbstraction: any = null;
@@ -1772,42 +1810,22 @@ class FreshExchangeService implements HyperliquidService {
           }),
         ]);
       } catch (abstractionError) {
-        console.warn(
-          "[hyperliquidService] Account abstraction query failed; retaining existing or unknown mode without blocking balance sync:",
-          abstractionError
-        );
+        // Abstraction query non-blocking
       }
 
-      let accountMode: PortfolioAccountMode = "UNKNOWN";
+      let accountMode: PortfolioAccountMode = "STANDARD";
 
       if (accountAbstraction !== null && accountAbstraction !== undefined) {
         if (accountAbstraction === "unifiedAccount") {
           accountMode = "UNIFIED";
         } else if (accountAbstraction === "portfolioMargin") {
           accountMode = "PORTFOLIO_MARGIN";
-        } else if (accountAbstraction === "disabled") {
-          accountMode = "STANDARD";
         } else if (accountAbstraction === "dexAbstraction") {
           accountMode = "DEX_ABSTRACTION";
-        } else if (accountAbstraction === "default") {
-          if (dexAbstraction === true) {
-            accountMode = "DEX_ABSTRACTION";
-          } else if (
-            dexAbstraction === false ||
-            dexAbstraction === null
-          ) {
-            accountMode = "STANDARD";
-          } else {
-            console.warn(
-              `[hyperliquidService] Unsupported Hyperliquid DEX abstraction state: ${String(dexAbstraction)}`
-            );
-            accountMode = "UNKNOWN";
-          }
+        } else if (accountAbstraction === "default" && dexAbstraction === true) {
+          accountMode = "DEX_ABSTRACTION";
         } else {
-          console.warn(
-            `[hyperliquidService] Unsupported Hyperliquid account abstraction mode: ${String(accountAbstraction)}`
-          );
-          accountMode = "UNKNOWN";
+          accountMode = "STANDARD";
         }
       } else if (
         this.lastAccountSyncResult?.accountMode &&
@@ -1826,6 +1844,17 @@ class FreshExchangeService implements HyperliquidService {
           Number.parseFloat(
             String(
               defaultPerpState.marginSummary
+                .accountValue
+            )
+          ) || 0;
+      } else if (
+        defaultPerpState?.crossMarginSummary
+          ?.accountValue !== undefined
+      ) {
+        perpUsdc =
+          Number.parseFloat(
+            String(
+              defaultPerpState.crossMarginSummary
                 .accountValue
             )
           ) || 0;
@@ -1864,12 +1893,12 @@ class FreshExchangeService implements HyperliquidService {
 
             const total =
               Number.parseFloat(
-                String(balance.total ?? "0")
+                String(balance.total ?? balance.hold ?? "0")
               ) || 0;
 
-            if (coin === "USDC") {
+            if (coin === "USDC" || coin === "USDC.E" || coin.startsWith("USDC")) {
               spotUsdc = Math.max(
-                0,
+                spotUsdc,
                 total
               );
               return;
