@@ -9,7 +9,11 @@ import { parseUnits, formatEther } from "viem";
 import { wagmiConfig } from "./wagmi";
 import { web3Manager } from "./web3";
 import { AuthenticationLayer } from "./exchange/AuthenticationLayer";
-import { PortfolioManager, PortfolioTransaction } from "./exchange/PortfolioManager";
+import {
+  PortfolioManager,
+  PortfolioTransaction,
+  type PortfolioAccountMode,
+} from "./exchange/PortfolioManager";
 import { hyperliquidSDK } from "./exchange/HyperliquidSDK";
 import { PositionManager } from "./exchange/PositionManager";
 import { OrderManager } from "./exchange/OrderManager";
@@ -106,16 +110,19 @@ class FreshExchangeService implements HyperliquidService {
     perpUsdc: number;
     spotUsdc: number;
     altcoins: Record<string, number>;
+    accountMode: PortfolioAccountMode;
   } = {
     perpUsdc: 0,
     spotUsdc: 0,
     altcoins: {},
+    accountMode: "UNKNOWN",
   };
 
   private accountSyncInFlight: Promise<{
     perpUsdc: number;
     spotUsdc: number;
     altcoins: Record<string, number>;
+    accountMode: PortfolioAccountMode;
   }> | null = null;
 
   private cachedPerpDexNames: string[] = [];
@@ -124,6 +131,23 @@ class FreshExchangeService implements HyperliquidService {
   private cachedHip3Positions: any[] = [];
   private cachedHip3OpenOrders: any[] = [];
   private lastHip3AccountSyncAt = 0;
+  private isHip3SyncDegraded = false;
+  private lastHip3SyncError: string | null = null;
+
+  public getHip3SyncStatus(): {
+    isDegraded: boolean;
+    lastError: string | null;
+    lastSyncAt: number;
+  } {
+    return {
+      isDegraded:
+        this.isHip3SyncDegraded,
+      lastError:
+        this.lastHip3SyncError,
+      lastSyncAt:
+        this.lastHip3AccountSyncAt,
+    };
+  }
 
   private activeSyncedWallet: string | null = null;
 
@@ -678,7 +702,6 @@ class FreshExchangeService implements HyperliquidService {
           }
         }
         if (errorMsg.toLowerCase().includes("unified account")) {
-          PortfolioManager.setAccountMode("UNIFIED");
           await this.syncRealTimeHyperliquidState(account);
         }
         return {
@@ -1599,6 +1622,7 @@ class FreshExchangeService implements HyperliquidService {
     perpUsdc: number;
     spotUsdc: number;
     altcoins: Record<string, number>;
+    accountMode: PortfolioAccountMode;
   }> {
     const normalizedWallet =
       String(walletAddress || "")
@@ -1614,12 +1638,14 @@ class FreshExchangeService implements HyperliquidService {
       this.cachedHip3Positions = [];
       this.cachedHip3OpenOrders = [];
       this.lastHip3AccountSyncAt = 0;
+      this.isHip3SyncDegraded = false;
+      this.lastHip3SyncError = null;
 
       PortfolioManager.setRealOnChainBalances(
         0,
         0,
         {},
-        true
+        "UNKNOWN"
       );
 
       PositionManager.replaceAllFromHyperliquid(
@@ -1642,6 +1668,7 @@ class FreshExchangeService implements HyperliquidService {
         perpUsdc: 0,
         spotUsdc: 0,
         altcoins: {},
+        accountMode: "UNKNOWN",
       };
 
       return {
@@ -1660,12 +1687,14 @@ class FreshExchangeService implements HyperliquidService {
       this.lastHip3AccountSyncAt = 0;
       this.cachedHip3Positions = [];
       this.cachedHip3OpenOrders = [];
+      this.isHip3SyncDegraded = false;
+      this.lastHip3SyncError = null;
 
       PortfolioManager.setRealOnChainBalances(
         0,
         0,
         {},
-        true
+        "UNKNOWN"
       );
 
       PositionManager.replaceAllFromHyperliquid(
@@ -1683,6 +1712,13 @@ class FreshExchangeService implements HyperliquidService {
       this.userFillsCursorTime = 0;
       this.cachedTradeHistory = [];
       TradeHistoryManager.clearAll();
+
+      this.lastAccountSyncResult = {
+        perpUsdc: 0,
+        spotUsdc: 0,
+        altcoins: {},
+        accountMode: "UNKNOWN",
+      };
     }
 
     const now = Date.now();
@@ -1715,10 +1751,18 @@ class FreshExchangeService implements HyperliquidService {
         normalizedWallet as `0x${string}`;
 
       const [
+        accountAbstraction,
+        dexAbstraction,
         defaultPerpState,
         spotState,
         defaultOpenOrders,
       ] = await Promise.all([
+        infoClient.userAbstraction({
+          user,
+        }),
+        infoClient.userDexAbstraction({
+          user,
+        }),
         infoClient.clearinghouseState({
           user,
         }),
@@ -1729,6 +1773,51 @@ class FreshExchangeService implements HyperliquidService {
           user,
         }),
       ]);
+
+      let accountMode:
+        PortfolioAccountMode;
+
+      if (
+        accountAbstraction ===
+        "unifiedAccount"
+      ) {
+        accountMode = "UNIFIED";
+      } else if (
+        accountAbstraction ===
+        "portfolioMargin"
+      ) {
+        accountMode =
+          "PORTFOLIO_MARGIN";
+      } else if (
+        accountAbstraction ===
+        "disabled"
+      ) {
+        accountMode = "STANDARD";
+      } else if (
+        accountAbstraction ===
+        "default"
+      ) {
+        if (
+          dexAbstraction === true
+        ) {
+          accountMode =
+            "DEX_ABSTRACTION";
+        } else if (
+          dexAbstraction === false ||
+          dexAbstraction === null
+        ) {
+          accountMode =
+            "STANDARD";
+        } else {
+          throw new Error(
+            `Unsupported Hyperliquid DEX abstraction state: ${String(dexAbstraction)}`
+          );
+        }
+      } else {
+        throw new Error(
+          `Unsupported Hyperliquid account abstraction mode: ${String(accountAbstraction)}`
+        );
+      }
 
       let perpUsdc = 0;
 
@@ -1879,7 +1968,15 @@ class FreshExchangeService implements HyperliquidService {
 
           this.lastHip3AccountSyncAt =
             Date.now();
+          this.isHip3SyncDegraded = false;
+          this.lastHip3SyncError = null;
         } catch (hip3Error) {
+          this.isHip3SyncDegraded = true;
+          this.lastHip3SyncError =
+            hip3Error instanceof Error
+              ? hip3Error.message
+              : String(hip3Error);
+
           console.warn(
             "[hyperliquidService] HIP-3 account refresh failed; retaining last verified HIP-3 snapshot:",
             hip3Error
@@ -1912,7 +2009,7 @@ class FreshExchangeService implements HyperliquidService {
         perpUsdc,
         spotUsdc,
         altcoins,
-        true
+        accountMode
       );
 
       PositionManager.replaceAllFromHyperliquid(
@@ -1932,6 +2029,7 @@ class FreshExchangeService implements HyperliquidService {
         perpUsdc,
         spotUsdc,
         altcoins,
+        accountMode,
       };
 
       this.lastAccountSyncAt =
@@ -1943,6 +2041,7 @@ class FreshExchangeService implements HyperliquidService {
         altcoins: {
           ...altcoins,
         },
+        accountMode,
       };
 
       return result;

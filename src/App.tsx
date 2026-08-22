@@ -654,14 +654,36 @@ export default function App() {
 
     const loadRealBalances = async () => {
       try {
-        const balances = await web3Manager.fetchWalletBalances(walletAddress);
+        const balances =
+          await web3Manager.fetchWalletBalances(
+            walletAddress
+          );
+
         if (isMounted) {
-          setNativeEthBalance(balances.nativeEth);
-          setRealWalletUsdc(balances.usdc);
+          setNativeEthBalance(
+            balances.nativeEth
+          );
+          setRealWalletUsdc(
+            balances.usdc
+          );
         }
-        await hyperliquidService.syncRealTimeHyperliquidState(walletAddress);
-      } catch (err) {
-        console.warn("Error fetching real wallet balances:", err);
+      } catch (walletBalanceError) {
+        console.warn(
+          "Error fetching connected wallet Arbitrum balances:",
+          walletBalanceError
+        );
+      }
+
+      try {
+        await hyperliquidService
+          .syncRealTimeHyperliquidState(
+            walletAddress
+          );
+      } catch (hyperliquidSyncError) {
+        console.warn(
+          "Error syncing Hyperliquid account state:",
+          hyperliquidSyncError
+        );
       }
     };
 
@@ -823,32 +845,30 @@ export default function App() {
     }
   };
 
-  const handleApproveBuilderFee = () => {
-    setBuilderFeeApproved(true);
-    setShowBuilderFeePopup(false);
-    setBuilderFeeDeclined(false);
-    if (typeof window !== "undefined" && walletAddress) {
-      const addrKey = walletAddress.toLowerCase();
-      localStorage.setItem(`aether_eip712_approved_${addrKey}`, "true");
-      localStorage.setItem(`aether_eip712_approved_timestamp_${addrKey}`, Date.now().toString());
+  const handleApproveBuilderFee = async () => {
+    const verified = await verifyOnChainBuilderApproval(walletAddress);
+    if (verified === true) {
+      setBuilderFeeApproved(true);
+      setShowBuilderFeePopup(false);
+      setBuilderFeeDeclined(false);
+      addNotification(
+        "Wallet Authorized",
+        "EIP-712 security signature verified. High-frequency trading enabled.",
+        "success"
+      );
+    } else {
+      setBuilderFeeApproved(false);
+      addNotification(
+        "Authorization Incomplete",
+        "On-chain builder approval was not detected or insufficient. Please try again.",
+        "warning"
+      );
     }
-    addNotification(
-      "Wallet Authorized",
-      "EIP-712 security signature verified. High-frequency trading enabled.",
-      "success"
-    );
   };
 
   const handleRejectBuilderFee = () => {
-    setShowBuilderFeePopup(false);
     setBuilderFeeApproved(false);
-    setBuilderFeeDeclined(true);
-    // Disconnect wallet because EIP-712 signature verification is mandatory for wallet connection
-    web3Manager.disconnect();
-    setRememberWallet(false);
-    setPositions([]);
-    setOpenOrders([]);
-    addNotification("Connection Cancelled", "Signature verification declined. Wallet disconnected.", "warning");
+    setShowBuilderFeePopup(false);
   };
 
   // Helper notification adder
@@ -1163,23 +1183,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-brand-bg text-gray-100 flex flex-col justify-between selection:bg-violet-600/30">
-      
-      {/* Wallet Sign Lock Screen Overlay */}
-      <BuilderFeePopup
-        isOpen={walletConnected && showBuilderFeePopup}
-        onApprove={handleApproveBuilderFee}
-        onReject={() => {
-          setBuilderFeeDeclined(true);
-          setShowBuilderFeePopup(false);
-          addNotification(
-            "Read-Only Mode Activated",
-            "Gasless Builder Fee Protocol was not authorized. Trade forms are set to read-only.",
-            "info"
-          );
-        }}
-        walletAddress={walletAddress}
-      />
-
       {/* Header bar navigation */}
       <Navbar
         activeTab={activeTab}

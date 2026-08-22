@@ -10,6 +10,13 @@ export interface PortfolioBalances {
   tokenBalances: Record<string, number>;
 }
 
+export type PortfolioAccountMode =
+  | "UNKNOWN"
+  | "STANDARD"
+  | "DEX_ABSTRACTION"
+  | "UNIFIED"
+  | "PORTFOLIO_MARGIN";
+
 export interface PortfolioTransaction {
   id: string;
   type: "DEPOSIT" | "WITHDRAW" | "TRANSFER";
@@ -40,7 +47,7 @@ class PortfolioManagerService {
   };
 
   private txHistory: PortfolioTransaction[] = [];
-  private accountMode: "ISOLATED" | "UNIFIED" = "UNIFIED"; // Default to Unified Account Mode on Hyperliquid L1
+  private accountMode: PortfolioAccountMode = "UNKNOWN";
   private listeners: Set<(balances: PortfolioBalances) => void> = new Set();
 
   constructor() {
@@ -62,20 +69,18 @@ class PortfolioManagerService {
             this.txHistory = parsed;
           }
         }
-        // Hyperliquid L1 operates in UNIFIED mode by default
-        this.accountMode = "UNIFIED";
       } catch (e) {
         /* ignore */
       }
     }
   }
 
-  public getAccountMode(): "ISOLATED" | "UNIFIED" {
-    return "UNIFIED";
+  public getAccountMode(): PortfolioAccountMode {
+    return this.accountMode;
   }
 
-  public setAccountMode(mode: "ISOLATED" | "UNIFIED") {
-    this.accountMode = "UNIFIED";
+  public setAccountMode(mode: PortfolioAccountMode) {
+    this.accountMode = mode;
     this.notifyListeners();
   }
 
@@ -83,36 +88,67 @@ class PortfolioManagerService {
     perpUsdc: number,
     spotUsdc: number,
     tokenBals: Record<string, number> = {},
-    unifiedAccount: boolean = true
+    accountModeOrUnified:
+      | PortfolioAccountMode
+      | boolean = this.accountMode
   ) {
     const safePerpUsdc =
-      Number.isFinite(perpUsdc) && perpUsdc > 0 ? perpUsdc : 0;
+      Number.isFinite(perpUsdc) && perpUsdc > 0
+        ? perpUsdc
+        : 0;
 
     const safeSpotUsdc =
-      Number.isFinite(spotUsdc) && spotUsdc > 0 ? spotUsdc : 0;
+      Number.isFinite(spotUsdc) && spotUsdc > 0
+        ? spotUsdc
+        : 0;
 
-    const authoritativeUsdc =
-      unifiedAccount ? safeSpotUsdc : safePerpUsdc;
+    const resolvedMode =
+      typeof accountModeOrUnified === "string"
+        ? accountModeOrUnified
+        : this.accountMode;
+
+    const unifiedAccount =
+      typeof accountModeOrUnified === "boolean"
+        ? accountModeOrUnified
+        : resolvedMode === "UNIFIED" ||
+          resolvedMode === "PORTFOLIO_MARGIN";
+
+    if (typeof accountModeOrUnified === "string") {
+      this.accountMode = accountModeOrUnified;
+    }
+
+    const tradingUsdc =
+      unifiedAccount
+        ? safeSpotUsdc
+        : safePerpUsdc;
 
     const nextTokenBalances: Record<string, number> = {
-      USDC: authoritativeUsdc,
+      USDC: safeSpotUsdc,
     };
 
-    Object.entries(tokenBals).forEach(([symbol, amount]) => {
-      const normalizedSymbol = symbol.trim().toUpperCase();
-      const normalizedAmount =
-        Number.isFinite(amount) && amount > 0 ? amount : 0;
+    Object.entries(tokenBals).forEach(
+      ([symbol, amount]) => {
+        const normalizedSymbol =
+          symbol.trim().toUpperCase();
 
-      if (
-        normalizedSymbol &&
-        normalizedSymbol !== "USDC"
-      ) {
-        nextTokenBalances[normalizedSymbol] = normalizedAmount;
+        const normalizedAmount =
+          Number.isFinite(amount) && amount > 0
+            ? amount
+            : 0;
+
+        if (
+          normalizedSymbol &&
+          normalizedSymbol !== "USDC"
+        ) {
+          nextTokenBalances[normalizedSymbol] =
+            normalizedAmount;
+        }
       }
-    });
+    );
 
-    this.balances.balanceUSDC = authoritativeUsdc;
-    this.balances.tokenBalances = nextTokenBalances;
+    this.balances.balanceUSDC = tradingUsdc;
+    this.balances.tokenBalances =
+      nextTokenBalances;
 
     this.notifyListeners();
   }
@@ -144,30 +180,56 @@ class PortfolioManagerService {
     return { ...this.balances };
   }
 
-  public getAvailableBalance(reservedPerpMargin: number): number {
-    if (this.accountMode === "UNIFIED") {
-      const totalUsdc = Math.max(this.balances.balanceUSDC || 0, this.balances.tokenBalances.USDC || 0);
-      return Math.max(0, totalUsdc - reservedPerpMargin);
-    }
-    // Isolated Mode: Available Perpetual balance is strictly Perpetual USDC minus reserved margin
-    return Math.max(0, (this.balances.balanceUSDC || 0) - reservedPerpMargin);
+  public getAvailableBalance(
+    reservedPerpMargin: number
+  ): number {
+    return Math.max(
+      0,
+      (this.balances.balanceUSDC || 0) -
+        reservedPerpMargin
+    );
   }
 
-  public getPortfolioValue(tokens: TokenMetadata[], unrealizedPerpPnl: number): number {
-    let totalUsdc = 0;
-    if (this.accountMode === "UNIFIED") {
-      totalUsdc = Math.max(this.balances.balanceUSDC || 0, this.balances.tokenBalances.USDC || 0);
-    } else {
-      totalUsdc = (this.balances.balanceUSDC || 0) + (this.balances.tokenBalances.USDC || 0);
-    }
-    let value = totalUsdc + unrealizedPerpPnl;
-    Object.keys(this.balances.tokenBalances).forEach((symbol) => {
+  public getPortfolioValue(
+    tokens: TokenMetadata[],
+    unrealizedPerpPnl: number
+  ): number {
+    const perpUsdc =
+      this.balances.balanceUSDC || 0;
+
+    const spotUsdc =
+      this.balances.tokenBalances.USDC || 0;
+
+    const separateBalanceMode =
+      this.accountMode === "STANDARD" ||
+      this.accountMode === "DEX_ABSTRACTION";
+
+    let value =
+      separateBalanceMode
+        ? perpUsdc + spotUsdc
+        : Math.max(
+            perpUsdc,
+            spotUsdc
+          ) + unrealizedPerpPnl;
+
+    Object.keys(
+      this.balances.tokenBalances
+    ).forEach((symbol) => {
       if (symbol === "USDC") return;
-      const amount = this.balances.tokenBalances[symbol];
-      const token = tokens.find((t) => t.symbol === symbol);
-      const price = token ? token.price : 0;
-      value += amount * price;
+
+      const amount =
+        this.balances.tokenBalances[symbol];
+
+      const token =
+        tokens.find(
+          (t) => t.symbol === symbol
+        );
+
+      value +=
+        amount *
+        (token ? token.price : 0);
     });
+
     return value;
   }
 

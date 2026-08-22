@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { Position, OpenOrder, TradeHistoryItem, TokenMetadata } from "../../types";
 import { MarketRegistryService } from "../../lib/exchange/MarketRegistry";
+import { PortfolioManager } from "../../lib/exchange/PortfolioManager";
 import { tradingEngine } from "../../lib/tradingEngine";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import TpSlModal from "./TpSlModal";
@@ -288,10 +289,27 @@ export default function TradingDashboardTabs({
   const dynamicBalances = useMemo(() => {
     const list = [];
     
-    // Combine Spot USDC balance and Perpetual cash balance for total account USDC
-    const spotUsdc = tokenBalances?.USDC !== undefined ? tokenBalances["USDC"] : 0;
+    const spotUsdc =
+      tokenBalances?.USDC !== undefined
+        ? tokenBalances["USDC"]
+        : 0;
+
     const perpUsdc = balanceUSDC || 0;
-    const totalUsdc = spotUsdc + perpUsdc;
+
+    const currentAccountMode =
+      PortfolioManager.getAccountMode();
+
+    const totalUsdc =
+      currentAccountMode ===
+        "STANDARD" ||
+      currentAccountMode ===
+        "DEX_ABSTRACTION"
+        ? spotUsdc + perpUsdc
+        : Math.max(
+            spotUsdc,
+            perpUsdc
+          );
+
     let totalValue = totalUsdc;
 
     // First item is USDC

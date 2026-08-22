@@ -88,6 +88,38 @@ export default function PortfolioPanel({
   const [onboardingStep, setOnboardingStep] = useState<"IDLE" | "PROMPTING_SIGN" | "REGISTERING" | "COMPLETED">("IDLE");
   const [onboardingMessage, setOnboardingMessage] = useState<string>("");
 
+  const [
+    hyperliquidAccountMode,
+    setHyperliquidAccountMode,
+  ] = useState(
+    () =>
+      PortfolioManager.getAccountMode()
+  );
+
+  useEffect(() => {
+    return PortfolioManager.subscribe(
+      () => {
+        setHyperliquidAccountMode(
+          PortfolioManager.getAccountMode()
+        );
+      }
+    );
+  }, []);
+
+  const hyperliquidAccountModeLabel =
+    hyperliquidAccountMode === "UNIFIED"
+      ? "Unified"
+      : hyperliquidAccountMode ===
+          "PORTFOLIO_MARGIN"
+        ? "Portfolio Margin"
+        : hyperliquidAccountMode ===
+            "DEX_ABSTRACTION"
+          ? "DEX Abstraction (Legacy)"
+          : hyperliquidAccountMode ===
+              "STANDARD"
+            ? "Standard"
+            : "Detecting...";
+
   // Copy-address visual feedback
   const [copiedText, setCopiedText] = useState<boolean>(false);
 
@@ -382,8 +414,29 @@ export default function PortfolioPanel({
     }, 0);
   }, [tokens]);
 
-  const perpAccountValue = Math.max(spotUSDC, balanceUSDC) + perpUnrealizedPnL;
-  const totalPortfolioValue = Math.max(spotUSDC, balanceUSDC) + spotAltcoinsUSDValue + perpUnrealizedPnL;
+  const separateBalanceMode =
+    hyperliquidAccountMode ===
+      "STANDARD" ||
+    hyperliquidAccountMode ===
+      "DEX_ABSTRACTION";
+
+  const perpAccountValue =
+    separateBalanceMode
+      ? balanceUSDC
+      : balanceUSDC +
+        perpUnrealizedPnL;
+
+  const baseUsdcPortfolioValue =
+    separateBalanceMode
+      ? spotUSDC + balanceUSDC
+      : Math.max(
+          spotUSDC,
+          balanceUSDC
+        ) + perpUnrealizedPnL;
+
+  const totalPortfolioValue =
+    baseUsdcPortfolioValue +
+    spotAltcoinsUSDValue;
   const availablePerpBalance = tradingEngine.getAvailableBalance();
 
   const lockedPositionMargin = useMemo(() => {
@@ -842,6 +895,12 @@ export default function PortfolioPanel({
                 )}
                 <div className="text-[11px] text-brand-muted font-mono mt-1">
                   Wallet: <span className="text-brand-text font-bold">{walletAddress ? formatWalletAddress(walletAddress) : "Not Connected"}</span>
+                </div>
+                <div className="text-[11px] text-brand-muted font-mono">
+                  Account Type:{" "}
+                  <span className="text-brand-text font-bold">
+                    {hyperliquidAccountModeLabel}
+                  </span>
                 </div>
               </div>
             </div>

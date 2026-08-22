@@ -248,20 +248,60 @@ export class ModularTradingEngine {
       const converter =
         await hyperliquidExchangeClient.getSymbolConverter();
 
+      let lookupSymbol = params.symbol;
+      if (params.isSpot) {
+        const spotMeta = MarketRegistryService.getMarket(params.symbol);
+        if (spotMeta) {
+          const spotRecord = spotMeta as any;
+          if (spotRecord.pairName && converter.getAssetId(spotRecord.pairName) !== undefined) {
+            lookupSymbol = spotRecord.pairName;
+          } else if (spotRecord.baseToken && converter.getAssetId(`${spotRecord.baseToken}/USDC`) !== undefined) {
+            lookupSymbol = `${spotRecord.baseToken}/USDC`;
+          }
+        } else if (!lookupSymbol.includes("/")) {
+          const clean = lookupSymbol.replace(/-SPOT$/i, "").replace(/-USDC$/i, "");
+          if (converter.getAssetId(`${clean}/USDC`) !== undefined) {
+            lookupSymbol = `${clean}/USDC`;
+          }
+        }
+      }
+
       const assetId =
-        converter.getAssetId(params.symbol);
+        converter.getAssetId(lookupSymbol);
 
       const szDecimals =
-        converter.getSzDecimals(params.symbol);
+        converter.getSzDecimals(lookupSymbol);
 
-      if (assetId === undefined) {
+      if (
+        typeof assetId !== "number" ||
+        Number.isNaN(assetId)
+      ) {
         return {
           status: "error",
-          message: `Order Rejected: Hyperliquid SDK could not resolve asset ID for '${params.symbol}'.`,
+          message:
+            `Asset ID could not be resolved for symbol ${params.symbol}.`,
         };
       }
 
-      if (szDecimals === undefined) {
+      if (
+        params.isSpot &&
+        (
+          assetId < 10000 ||
+          assetId >= 100000
+        )
+      ) {
+        return {
+          status: "error",
+          message:
+            `Spot order rejected: ${lookupSymbol} did not resolve to a valid Hyperliquid Spot asset ID.`,
+        };
+      }
+
+      if (
+        typeof szDecimals !== "number" ||
+        Number.isNaN(szDecimals) ||
+        szDecimals < 0
+      ) {
         return {
           status: "error",
           message: `Order Rejected: Hyperliquid SDK could not resolve size decimals for '${params.symbol}'.`,
@@ -455,138 +495,39 @@ export class ModularTradingEngine {
           };
         }
 
-        const midCandidates:
-          string[] = [];
+        const allMids = mids;
+        let rawMidStr: string | undefined;
 
-        const addMidCandidate =
-          (
-            candidate:
-              unknown
-          ) => {
-            const value =
-              String(
-                candidate || ""
-              ).trim();
+        if (params.isSpot) {
+          const spotPairId =
+            converter.getSpotPairId(
+              lookupSymbol
+            );
 
-            if (
-              value &&
-              !midCandidates
-                .includes(value)
-            ) {
-              midCandidates
-                .push(value);
-            }
-          };
+          if (!spotPairId) {
+            return {
+              status: "error",
+              message:
+                `Market order failed: Canonical Hyperliquid Spot pair ID could not be resolved for ${lookupSymbol}.`,
+            };
+          }
 
-        if (
-          params.isSpot
-        ) {
-          addMidCandidate(
-            executionMarketMeta
-              ?.coinIdentifier
-          );
-
-          addMidCandidate(
-            executionMarketMeta
-              ?.protocolCoin
-          );
+          rawMidStr =
+            allMids[spotPairId];
         } else {
-          const protocolCoin =
-            String(
-              executionMarketMeta
-                ?.protocolCoin ||
-                ""
-            ).trim();
-
-          addMidCandidate(
-            protocolCoin
-          );
-
-          if (
-            marketDex &&
-            protocolCoin
-              .includes(":")
-          ) {
-            addMidCandidate(
-              protocolCoin
-                .slice(
-                  protocolCoin
-                    .indexOf(":") +
-                    1
-                )
-            );
-          }
-
-          addMidCandidate(
-            executionMarketMeta
-              ?.baseAsset
-          );
-
-          addMidCandidate(
-            params.symbol
-          );
-
-          if (
-            marketDex &&
-            String(
-              params.symbol || ""
-            ).includes(":")
-          ) {
-            addMidCandidate(
-              String(
-                params.symbol
-              )
-                .slice(
-                  String(
-                    params.symbol
-                  ).indexOf(":") +
-                    1
-                )
-            );
-          }
-        }
-
-        let midRaw:
-          string | undefined;
-
-        let matchedMidKey =
-          "";
-
-        for (
-          const candidate
-          of midCandidates
-        ) {
-          const value =
-            (
-              mids as Record<
-                string,
-                string
-              >
-            )[candidate];
-
-          if (
-            value !==
-            undefined
-          ) {
-            midRaw =
-              value;
-
-            matchedMidKey =
-              candidate;
-
-            break;
-          }
+          rawMidStr =
+            allMids[params.symbol];
         }
 
         const freshMidPrice =
           Number.parseFloat(
             String(
-              midRaw ?? ""
+              rawMidStr ?? ""
             )
           );
 
         if (
-          !matchedMidKey ||
+          !rawMidStr ||
           !Number.isFinite(
             freshMidPrice
           ) ||
@@ -1501,6 +1442,26 @@ export class ModularTradingEngine {
     void exitPrice;
 
     try {
+      await hyperliquidExchangeClient
+        .getExchangeClient();
+
+      const boundAddress =
+        hyperliquidExchangeClient
+          .getBoundAddress();
+
+      if (
+        !boundAddress ||
+        !/^0x[a-f0-9]{40}$/.test(
+          boundAddress
+        )
+      ) {
+        return {
+          status: "error",
+          message:
+            "Close Rejected: Active signing wallet could not be resolved.",
+        };
+      }
+
       const normalizedPositionId =
         String(positionId || "").trim();
 
@@ -1629,15 +1590,20 @@ export class ModularTradingEngine {
         await hyperliquidExchangeClient
           .getSymbolConverter();
 
-      let assetId: number;
-      let szDecimals: number;
+      let assetId: number | undefined;
+      let szDecimals: number | undefined;
 
       try {
-        assetId =
-          converter.getAssetId(symbol);
-
-        szDecimals =
-          converter.getSzDecimals(symbol);
+        const candidates = [symbol, coin, dex ? `${dex}:${coin}` : "", dex ? `${dex}:${symbol}` : ""].filter(Boolean);
+        for (const candidate of candidates) {
+          const testId = converter.getAssetId(candidate);
+          const testDecimals = converter.getSzDecimals(candidate);
+          if (testId !== undefined && testDecimals !== undefined) {
+            assetId = testId;
+            szDecimals = testDecimals;
+            break;
+          }
+        }
       } catch (err: any) {
         return {
           status: "error",
@@ -1647,6 +1613,7 @@ export class ModularTradingEngine {
       }
 
       if (
+        assetId === undefined ||
         !Number.isInteger(assetId) ||
         assetId < 0
       ) {
@@ -1658,6 +1625,7 @@ export class ModularTradingEngine {
       }
 
       if (
+        szDecimals === undefined ||
         !Number.isInteger(szDecimals) ||
         szDecimals < 0
       ) {
@@ -1778,10 +1746,6 @@ export class ModularTradingEngine {
       const exchangeClient =
         await hyperliquidExchangeClient
           .getExchangeClient();
-
-      const boundAddress =
-        hyperliquidExchangeClient
-          .getBoundAddress();
 
       if (
         !boundAddress ||
@@ -1907,6 +1871,52 @@ export class ModularTradingEngine {
 
   public async closeAllPositions(): Promise<any> {
     try {
+      await hyperliquidExchangeClient
+        .getExchangeClient();
+
+      const boundAddress =
+        hyperliquidExchangeClient
+          .getBoundAddress();
+
+      if (
+        !boundAddress ||
+        !/^0x[a-f0-9]{40}$/.test(
+          boundAddress
+        )
+      ) {
+        return {
+          status: "error",
+          count: 0,
+          filledCount: 0,
+          failedCount: 0,
+          message:
+            "Close All Rejected: Active signing wallet could not be resolved.",
+        };
+      }
+
+      await hyperliquidService
+        .syncRealTimeHyperliquidState(
+          boundAddress,
+          true
+        );
+
+      const hip3SyncStatus =
+        hyperliquidService
+          .getHip3SyncStatus();
+
+      if (
+        hip3SyncStatus.isDegraded
+      ) {
+        return {
+          status: "error",
+          count: 0,
+          filledCount: 0,
+          failedCount: 0,
+          message:
+            `Close All Rejected: Hyperliquid HIP-3 position state could not be fully verified.${hip3SyncStatus.lastError ? ` ${hip3SyncStatus.lastError}` : ""}`,
+        };
+      }
+
       const positions =
         PositionManager.getPositions();
 
@@ -2014,10 +2024,18 @@ export class ModularTradingEngine {
             position.coin || ""
           ).trim();
 
+        if (!coin) continue;
+
         const dex =
           String(
             position.dex || ""
           ).trim();
+
+        const canonicalSymbol =
+          dex &&
+          !coin.includes(":")
+            ? `${dex}:${coin}`
+            : coin;
 
         const direction =
           String(
@@ -2060,19 +2078,26 @@ export class ModularTradingEngine {
           continue;
         }
 
-        let assetId: number;
-        let szDecimals: number;
+        let assetId: number | undefined;
+        let szDecimals: number | undefined;
 
         try {
-          assetId =
-            converter.getAssetId(
-              symbol
-            );
-
-          szDecimals =
-            converter.getSzDecimals(
-              symbol
-            );
+          const candidates = [
+            canonicalSymbol,
+            symbol,
+            coin,
+            dex && !coin.includes(":") ? `${dex}:${coin}` : "",
+            dex && !symbol.includes(":") ? `${dex}:${symbol}` : ""
+          ].filter(Boolean);
+          for (const candidate of candidates) {
+            const testId = converter.getAssetId(candidate);
+            const testDecimals = converter.getSzDecimals(candidate);
+            if (testId !== undefined && testDecimals !== undefined) {
+              assetId = testId;
+              szDecimals = testDecimals;
+              break;
+            }
+          }
         } catch (err: any) {
           preflightFailures.push(
             `${positionId}: Hyperliquid asset metadata resolution failed (${err?.message || err})`
@@ -2081,8 +2106,10 @@ export class ModularTradingEngine {
         }
 
         if (
+          assetId === undefined ||
           !Number.isInteger(assetId) ||
           assetId < 0 ||
+          szDecimals === undefined ||
           !Number.isInteger(
             szDecimals
           ) ||
@@ -2218,10 +2245,6 @@ export class ModularTradingEngine {
       const exchangeClient =
         await hyperliquidExchangeClient
           .getExchangeClient();
-
-      const boundAddress =
-        hyperliquidExchangeClient
-          .getBoundAddress();
 
       if (
         !boundAddress ||
