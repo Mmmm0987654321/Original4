@@ -699,15 +699,16 @@ export default function App() {
   // Sync Simulation Trading Engine state when wallet is connected
   useEffect(() => {
     if (!walletConnected || !walletAddress) {
+      tradingEngine.clearAccountState();
       setBalanceUSDC(0);
       setPositions([]);
       setOpenOrders([]);
       setTradeHistory([]);
       setOrderHistory([]);
+      setTokenBalances({});
       return;
     }
 
-    tradingEngine.clearAccountState();
     const unsubscribe = tradingEngine.subscribe((engineState) => {
       setBalanceUSDC(engineState.balanceUSDC);
       setPositions(engineState.positions);

@@ -97,6 +97,7 @@ export default function PortfolioPanel({
   );
 
   useEffect(() => {
+    setHyperliquidAccountMode(PortfolioManager.getAccountMode());
     return PortfolioManager.subscribe(
       () => {
         setHyperliquidAccountMode(
@@ -104,7 +105,7 @@ export default function PortfolioPanel({
         );
       }
     );
-  }, []);
+  }, [walletConnected, walletAddress]);
 
   const hyperliquidAccountModeLabel =
     hyperliquidAccountMode === "UNIFIED"

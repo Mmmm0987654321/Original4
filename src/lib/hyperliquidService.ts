@@ -1883,6 +1883,14 @@ class FreshExchangeService implements HyperliquidService {
         );
       }
 
+      // Immediately commit real on-chain balance and account mode to UI without waiting for HIP-3 or history
+      PortfolioManager.setRealOnChainBalances(
+        perpUsdc,
+        spotUsdc,
+        altcoins,
+        accountMode
+      );
+
       const defaultPositions =
         this.mapHyperliquidPositions(
           defaultPerpState,

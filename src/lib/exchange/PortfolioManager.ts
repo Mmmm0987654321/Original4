@@ -117,13 +117,12 @@ class PortfolioManagerService {
       this.accountMode = accountModeOrUnified;
     }
 
-    const tradingUsdc =
-      unifiedAccount
-        ? safeSpotUsdc
-        : safePerpUsdc;
+    const tradingUsdc = unifiedAccount
+      ? (safeSpotUsdc > 0 ? safeSpotUsdc : safePerpUsdc)
+      : (safePerpUsdc > 0 ? safePerpUsdc : safeSpotUsdc);
 
     const nextTokenBalances: Record<string, number> = {
-      USDC: safeSpotUsdc,
+      USDC: safeSpotUsdc > 0 ? safeSpotUsdc : (unifiedAccount ? safePerpUsdc : 0),
     };
 
     Object.entries(tokenBals).forEach(
