@@ -1750,73 +1750,70 @@ class FreshExchangeService implements HyperliquidService {
       const user =
         normalizedWallet as `0x${string}`;
 
-      const [
-        accountAbstraction,
-        dexAbstraction,
-        defaultPerpState,
-        spotState,
-        defaultOpenOrders,
-      ] = await Promise.all([
-        infoClient.userAbstraction({
-          user,
-        }),
-        infoClient.userDexAbstraction({
-          user,
-        }),
+      const [defaultPerpState, spotState] = await Promise.all([
         infoClient.clearinghouseState({
           user,
         }),
         infoClient.spotClearinghouseState({
           user,
         }),
-        infoClient.frontendOpenOrders({
-          user,
-        }),
       ]);
 
-      let accountMode:
-        PortfolioAccountMode;
+      let accountAbstraction: any = null;
+      let dexAbstraction: any = null;
 
-      if (
-        accountAbstraction ===
-        "unifiedAccount"
-      ) {
-        accountMode = "UNIFIED";
-      } else if (
-        accountAbstraction ===
-        "portfolioMargin"
-      ) {
-        accountMode =
-          "PORTFOLIO_MARGIN";
-      } else if (
-        accountAbstraction ===
-        "disabled"
-      ) {
-        accountMode = "STANDARD";
-      } else if (
-        accountAbstraction ===
-        "default"
-      ) {
-        if (
-          dexAbstraction === true
-        ) {
-          accountMode =
-            "DEX_ABSTRACTION";
-        } else if (
-          dexAbstraction === false ||
-          dexAbstraction === null
-        ) {
-          accountMode =
-            "STANDARD";
-        } else {
-          throw new Error(
-            `Unsupported Hyperliquid DEX abstraction state: ${String(dexAbstraction)}`
-          );
-        }
-      } else {
-        throw new Error(
-          `Unsupported Hyperliquid account abstraction mode: ${String(accountAbstraction)}`
+      try {
+        [accountAbstraction, dexAbstraction] = await Promise.all([
+          infoClient.userAbstraction({
+            user,
+          }),
+          infoClient.userDexAbstraction({
+            user,
+          }),
+        ]);
+      } catch (abstractionError) {
+        console.warn(
+          "[hyperliquidService] Account abstraction query failed; retaining existing or unknown mode without blocking balance sync:",
+          abstractionError
         );
+      }
+
+      let accountMode: PortfolioAccountMode = "UNKNOWN";
+
+      if (accountAbstraction !== null && accountAbstraction !== undefined) {
+        if (accountAbstraction === "unifiedAccount") {
+          accountMode = "UNIFIED";
+        } else if (accountAbstraction === "portfolioMargin") {
+          accountMode = "PORTFOLIO_MARGIN";
+        } else if (accountAbstraction === "disabled") {
+          accountMode = "STANDARD";
+        } else if (accountAbstraction === "dexAbstraction") {
+          accountMode = "DEX_ABSTRACTION";
+        } else if (accountAbstraction === "default") {
+          if (dexAbstraction === true) {
+            accountMode = "DEX_ABSTRACTION";
+          } else if (
+            dexAbstraction === false ||
+            dexAbstraction === null
+          ) {
+            accountMode = "STANDARD";
+          } else {
+            console.warn(
+              `[hyperliquidService] Unsupported Hyperliquid DEX abstraction state: ${String(dexAbstraction)}`
+            );
+            accountMode = "UNKNOWN";
+          }
+        } else {
+          console.warn(
+            `[hyperliquidService] Unsupported Hyperliquid account abstraction mode: ${String(accountAbstraction)}`
+          );
+          accountMode = "UNKNOWN";
+        }
+      } else if (
+        this.lastAccountSyncResult?.accountMode &&
+        this.lastAccountSyncResult.accountMode !== "UNKNOWN"
+      ) {
+        accountMode = this.lastAccountSyncResult.accountMode;
       }
 
       let perpUsdc = 0;
@@ -1892,11 +1889,24 @@ class FreshExchangeService implements HyperliquidService {
           ""
         );
 
-      const mappedDefaultOrders =
-        this.mapHyperliquidOpenOrders(
-          defaultOpenOrders as any[],
-          ""
+      let mappedDefaultOrders: any[] = [];
+      try {
+        const defaultOpenOrders =
+          await infoClient.frontendOpenOrders({
+            user,
+          });
+
+        mappedDefaultOrders =
+          this.mapHyperliquidOpenOrders(
+            (defaultOpenOrders || []) as any[],
+            ""
+          );
+      } catch (ordersError) {
+        console.warn(
+          "[hyperliquidService] Default frontendOpenOrders query failed; isolated from balance sync:",
+          ordersError
         );
+      }
 
       const shouldRefreshHip3 =
         forceFullSync ||
