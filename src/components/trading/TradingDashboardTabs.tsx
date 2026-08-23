@@ -294,28 +294,14 @@ export default function TradingDashboardTabs({
         ? tokenBalances["USDC"]
         : 0;
 
-    const perpUsdc = balanceUSDC || 0;
-
-    const currentAccountMode =
-      PortfolioManager.getAccountMode();
-
-    const totalUsdc =
-      currentAccountMode ===
-        "STANDARD" ||
-      currentAccountMode ===
-        "DEX_ABSTRACTION"
-        ? spotUsdc + perpUsdc
-        : Math.max(
-            spotUsdc,
-            perpUsdc
-          );
+    const totalUsdc = balanceUSDC || 0;
 
     let totalValue = totalUsdc;
 
     // First item is USDC
     list.push({
       symbol: "USDC",
-      name: `USD Coin (Spot: $${spotUsdc.toFixed(2)} | Perp: $${perpUsdc.toFixed(2)})`,
+      name: "USD Coin (Unified)",
       balance: totalUsdc,
       price: 1,
       valueUSD: totalUsdc,

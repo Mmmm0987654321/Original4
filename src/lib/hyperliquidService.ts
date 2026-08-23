@@ -115,7 +115,7 @@ class FreshExchangeService implements HyperliquidService {
     perpUsdc: 0,
     spotUsdc: 0,
     altcoins: {},
-    accountMode: "UNKNOWN",
+    accountMode: "UNIFIED",
   };
 
   private accountSyncInFlight: Promise<{
@@ -1645,7 +1645,7 @@ class FreshExchangeService implements HyperliquidService {
         0,
         0,
         {},
-        "UNKNOWN"
+        "UNIFIED"
       );
 
       PositionManager.replaceAllFromHyperliquid(
@@ -1668,7 +1668,7 @@ class FreshExchangeService implements HyperliquidService {
         perpUsdc: 0,
         spotUsdc: 0,
         altcoins: {},
-        accountMode: "UNKNOWN",
+        accountMode: "UNIFIED",
       };
 
       return {
@@ -1694,7 +1694,7 @@ class FreshExchangeService implements HyperliquidService {
         0,
         0,
         {},
-        "UNKNOWN"
+        "UNIFIED"
       );
 
       PositionManager.replaceAllFromHyperliquid(
@@ -1717,7 +1717,7 @@ class FreshExchangeService implements HyperliquidService {
         perpUsdc: 0,
         spotUsdc: 0,
         altcoins: {},
-        accountMode: "UNKNOWN",
+        accountMode: "UNIFIED",
       };
     }
 
@@ -1798,41 +1798,19 @@ class FreshExchangeService implements HyperliquidService {
       }
 
       let accountAbstraction: any = null;
-      let dexAbstraction: any = null;
 
       try {
-        [accountAbstraction, dexAbstraction] = await Promise.all([
-          infoClient.userAbstraction({
-            user,
-          }),
-          infoClient.userDexAbstraction({
-            user,
-          }),
-        ]);
+        accountAbstraction = await infoClient.userAbstraction({
+          user,
+        });
       } catch (abstractionError) {
         // Abstraction query non-blocking
       }
 
-      let accountMode: PortfolioAccountMode = "STANDARD";
+      const isUnified =
+        accountAbstraction === "unifiedAccount";
 
-      if (accountAbstraction !== null && accountAbstraction !== undefined) {
-        if (accountAbstraction === "unifiedAccount") {
-          accountMode = "UNIFIED";
-        } else if (accountAbstraction === "portfolioMargin") {
-          accountMode = "PORTFOLIO_MARGIN";
-        } else if (accountAbstraction === "dexAbstraction") {
-          accountMode = "DEX_ABSTRACTION";
-        } else if (accountAbstraction === "default" && dexAbstraction === true) {
-          accountMode = "DEX_ABSTRACTION";
-        } else {
-          accountMode = "STANDARD";
-        }
-      } else if (
-        this.lastAccountSyncResult?.accountMode &&
-        this.lastAccountSyncResult.accountMode !== "UNKNOWN"
-      ) {
-        accountMode = this.lastAccountSyncResult.accountMode;
-      }
+      const accountMode: PortfolioAccountMode = "UNIFIED";
 
       let perpUsdc = 0;
 

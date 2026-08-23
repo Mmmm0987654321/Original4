@@ -137,7 +137,7 @@ export class ModularTradingEngine {
       0,
       0,
       {},
-      true
+      "UNIFIED"
     );
 
     PositionManager.clearAll();

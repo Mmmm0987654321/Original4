@@ -107,19 +107,7 @@ export default function PortfolioPanel({
     );
   }, [walletConnected, walletAddress]);
 
-  const hyperliquidAccountModeLabel =
-    hyperliquidAccountMode === "UNIFIED"
-      ? "Unified"
-      : hyperliquidAccountMode ===
-          "PORTFOLIO_MARGIN"
-        ? "Portfolio Margin"
-        : hyperliquidAccountMode ===
-            "DEX_ABSTRACTION"
-          ? "DEX Abstraction (Legacy)"
-          : hyperliquidAccountMode ===
-              "STANDARD"
-            ? "Standard"
-            : "Detecting...";
+  const hyperliquidAccountModeLabel = "Unified";
 
   // Copy-address visual feedback
   const [copiedText, setCopiedText] = useState<boolean>(false);
@@ -415,25 +403,11 @@ export default function PortfolioPanel({
     }, 0);
   }, [tokens]);
 
-  const separateBalanceMode =
-    hyperliquidAccountMode ===
-      "STANDARD" ||
-    hyperliquidAccountMode ===
-      "DEX_ABSTRACTION";
-
   const perpAccountValue =
-    separateBalanceMode
-      ? balanceUSDC
-      : balanceUSDC +
-        perpUnrealizedPnL;
+    balanceUSDC + perpUnrealizedPnL;
 
   const baseUsdcPortfolioValue =
-    separateBalanceMode
-      ? spotUSDC + balanceUSDC
-      : Math.max(
-          spotUSDC,
-          balanceUSDC
-        ) + perpUnrealizedPnL;
+    balanceUSDC + perpUnrealizedPnL;
 
   const totalPortfolioValue =
     baseUsdcPortfolioValue +

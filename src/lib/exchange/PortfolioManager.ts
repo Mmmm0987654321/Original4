@@ -11,11 +11,7 @@ export interface PortfolioBalances {
 }
 
 export type PortfolioAccountMode =
-  | "UNKNOWN"
-  | "STANDARD"
-  | "DEX_ABSTRACTION"
-  | "UNIFIED"
-  | "PORTFOLIO_MARGIN";
+  | "UNIFIED";
 
 export interface PortfolioTransaction {
   id: string;
@@ -47,7 +43,7 @@ class PortfolioManagerService {
   };
 
   private txHistory: PortfolioTransaction[] = [];
-  private accountMode: PortfolioAccountMode = "STANDARD";
+  private accountMode: PortfolioAccountMode = "UNIFIED";
   private listeners: Set<(balances: PortfolioBalances) => void> = new Set();
 
   constructor() {
@@ -88,9 +84,7 @@ class PortfolioManagerService {
     perpUsdc: number,
     spotUsdc: number,
     tokenBals: Record<string, number> = {},
-    accountModeOrUnified:
-      | PortfolioAccountMode
-      | boolean = this.accountMode
+    accountMode: PortfolioAccountMode = "UNIFIED"
   ) {
     const safePerpUsdc =
       Number.isFinite(perpUsdc) && perpUsdc > 0
@@ -102,27 +96,13 @@ class PortfolioManagerService {
         ? spotUsdc
         : 0;
 
-    const resolvedMode =
-      typeof accountModeOrUnified === "string"
-        ? accountModeOrUnified
-        : this.accountMode;
+    this.accountMode = accountMode;
 
-    const unifiedAccount =
-      typeof accountModeOrUnified === "boolean"
-        ? accountModeOrUnified
-        : resolvedMode === "UNIFIED" ||
-          resolvedMode === "PORTFOLIO_MARGIN";
-
-    if (typeof accountModeOrUnified === "string") {
-      this.accountMode = accountModeOrUnified;
-    }
-
-    const tradingUsdc = unifiedAccount
-      ? (safeSpotUsdc > 0 ? safeSpotUsdc : safePerpUsdc)
-      : (safePerpUsdc > 0 ? safePerpUsdc : safeSpotUsdc);
+    // For unified account: real USDC balance is the spot clearinghouse balance
+    const tradingUsdc = safeSpotUsdc;
 
     const nextTokenBalances: Record<string, number> = {
-      USDC: safeSpotUsdc > 0 ? safeSpotUsdc : (unifiedAccount ? safePerpUsdc : 0),
+      USDC: tradingUsdc,
     };
 
     Object.entries(tokenBals).forEach(
@@ -193,23 +173,10 @@ class PortfolioManagerService {
     tokens: TokenMetadata[],
     unrealizedPerpPnl: number
   ): number {
-    const perpUsdc =
+    const unifiedUsdc =
       this.balances.balanceUSDC || 0;
 
-    const spotUsdc =
-      this.balances.tokenBalances.USDC || 0;
-
-    const separateBalanceMode =
-      this.accountMode === "STANDARD" ||
-      this.accountMode === "DEX_ABSTRACTION";
-
-    let value =
-      separateBalanceMode
-        ? perpUsdc + spotUsdc
-        : Math.max(
-            perpUsdc,
-            spotUsdc
-          ) + unrealizedPerpPnl;
+    let value = unifiedUsdc + unrealizedPerpPnl;
 
     Object.keys(
       this.balances.tokenBalances
