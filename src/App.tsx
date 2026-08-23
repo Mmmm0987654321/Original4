@@ -199,10 +199,6 @@ export default function App() {
       const addrKey = rawAddr.trim().toLowerCase();
       if (!addrKey || !/^0x[a-fA-F0-9]{40}$/.test(addrKey)) return false;
 
-      if (checkEip712ApprovalValid(addrKey)) {
-        return true;
-      }
-
       const builder = builderService.getBuilderPayload();
       if (!builder || !builder.b || typeof builder.f !== "number") {
         return false;
@@ -215,43 +211,14 @@ export default function App() {
       });
 
       if (typeof approvedFee === "number" && approvedFee >= builder.f) {
-        localStorage.setItem(`aether_eip712_approved_${addrKey}`, "true");
-        localStorage.setItem(`aether_eip712_approved_timestamp_${addrKey}`, Date.now().toString());
         return true;
-      } else if (typeof approvedFee === "number" && approvedFee === 0) {
-        localStorage.removeItem(`aether_eip712_approved_${addrKey}`);
-        localStorage.removeItem(`aether_eip712_approved_timestamp_${addrKey}`);
+      } else {
         return false;
       }
-      return checkEip712ApprovalValid(addrKey);
     } catch (err) {
       console.warn("On-chain builder fee verification failed:", err);
-      return checkEip712ApprovalValid(targetAddress || walletAddress);
+      return null;
     }
-  };
-
-  const checkEip712ApprovalValid = (targetAddress?: string): boolean => {
-    if (typeof window === "undefined") return false;
-    const addrKey = (targetAddress || walletAddress || "").toLowerCase();
-    if (!addrKey) return false;
-
-    const isApproved = localStorage.getItem(`aether_eip712_approved_${addrKey}`) === "true";
-    const timestampStr = localStorage.getItem(`aether_eip712_approved_timestamp_${addrKey}`);
-    if (!isApproved) return false;
-
-    if (timestampStr) {
-      const timestamp = parseInt(timestampStr, 10);
-      const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-      if (isNaN(timestamp) || Date.now() - timestamp > THIRTY_DAYS_MS) {
-        localStorage.removeItem(`aether_eip712_approved_${addrKey}`);
-        localStorage.removeItem(`aether_eip712_approved_timestamp_${addrKey}`);
-        return false;
-      }
-    } else {
-      localStorage.setItem(`aether_eip712_approved_timestamp_${addrKey}`, Date.now().toString());
-    }
-
-    return true;
   };
   const [showBuilderFeePopup, setShowBuilderFeePopup] = useState(false);
   const [builderFeeDeclined, setBuilderFeeDeclined] = useState(false);

@@ -39,7 +39,7 @@ export class ConfigService {
         builderFeeTenthsBps:
           process.env.VITE_BUILDER_FEE_TENTHS_BPS
             ? Number(process.env.VITE_BUILDER_FEE_TENTHS_BPS)
-            : 25, // 25 tenths-bps = 0.025%
+            : 10,
         enabled: true,
       },
       sessionTimeoutMs: 24 * 60 * 60 * 1000, // 24 hours default

@@ -98,7 +98,7 @@ class PortfolioManagerService {
 
     this.accountMode = accountMode;
 
-    // For unified account: real USDC balance is the spot clearinghouse balance
+    // For unified account: real USDC balance is the spot clearinghouse state balances
     const tradingUsdc = safeSpotUsdc;
 
     const nextTokenBalances: Record<string, number> = {

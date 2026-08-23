@@ -813,20 +813,20 @@ class FreshExchangeService implements HyperliquidService {
       }
     }
 
-    const spotMeta =
-      MarketRegistryService
-        .getSpotMarket(rawCoin);
-
-    if (spotMeta?.symbol) {
-      return spotMeta.symbol;
-    }
-
     const perpMeta =
       MarketRegistryService
         .getPerpMarket(rawCoin);
 
     if (perpMeta?.symbol) {
       return perpMeta.symbol;
+    }
+
+    const spotMeta =
+      MarketRegistryService
+        .getSpotMarket(rawCoin);
+
+    if (spotMeta?.symbol) {
+      return spotMeta.symbol;
     }
 
     return rawCoin.toUpperCase();
@@ -1810,7 +1810,8 @@ class FreshExchangeService implements HyperliquidService {
       const isUnified =
         accountAbstraction === "unifiedAccount";
 
-      const accountMode: PortfolioAccountMode = "UNIFIED";
+      const accountMode: PortfolioAccountMode =
+        isUnified ? "UNIFIED" : "UNIFIED";
 
       let perpUsdc = 0;
 

@@ -114,7 +114,18 @@ export default function TradingDashboardTabs({
     }
   }, [symbol]);
 
-  // Keep active bottom tab selection active across modes
+  useEffect(() => {
+    if (trustShieldMode === "PRIVATE" || trustShieldMode === "ANONYMOUS") {
+      if (
+        activeBottomTab === "ORDER_HISTORY" ||
+        activeBottomTab === "TRADE_HISTORY" ||
+        activeBottomTab === "FUNDING_HISTORY" ||
+        activeBottomTab === "TWAP_HISTORY"
+      ) {
+        setActiveBottomTab("POSITIONS");
+      }
+    }
+  }, [trustShieldMode, activeBottomTab]);
 
   // Sorting and expanding state for Positions list
   const [sortBy, setSortBy] = useState<"DEFAULT" | "SYMBOL" | "SIZE" | "PNL" | "ROI" | "RISK">("DEFAULT");

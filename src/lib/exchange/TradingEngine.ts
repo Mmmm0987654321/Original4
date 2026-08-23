@@ -1477,17 +1477,11 @@ export class ModularTradingEngine {
         PositionManager
           .getPositions()
           .find((candidate: any) => {
-            const cId = String(candidate.id || "").toLowerCase();
-            const cSym = String(candidate.symbol || "").toLowerCase();
-            const cCoin = String(candidate.coin || "").toLowerCase();
-            const target = normalizedPositionId.toLowerCase();
             return (
-              cId === target ||
-              cSym === target ||
-              cCoin === target ||
-              cSym.replace(/-perp$/i, "") === target ||
-              cSym.replace(/-spot$/i, "") === target ||
-              (cId.includes(":") && cId.split(":")[1] === target)
+              String(candidate.id || "") ===
+                normalizedPositionId ||
+              String(candidate.symbol || "") ===
+                normalizedPositionId
             );
           });
 
@@ -1577,11 +1571,7 @@ export class ModularTradingEngine {
       const coin =
         String(
           positionRecord.coin || ""
-        ).trim() ||
-        String(positionRecord.symbol || "")
-          .replace(/-PERP$/i, "")
-          .replace(/-SPOT$/i, "")
-          .trim();
+        ).trim();
 
       if (!coin) {
         return {
@@ -1603,8 +1593,17 @@ export class ModularTradingEngine {
       let assetId: number | undefined;
       let szDecimals: number | undefined;
 
+      const canonicalPerpSymbol =
+        dex && !coin.includes(":")
+          ? `${dex}:${coin}`
+          : coin;
+
       try {
-        const candidates = [symbol, coin, dex ? `${dex}:${coin}` : "", dex ? `${dex}:${symbol}` : ""].filter(Boolean);
+        const candidates = [
+          canonicalPerpSymbol,
+          coin,
+          symbol,
+        ].filter(Boolean);
         for (const candidate of candidates) {
           const testId = converter.getAssetId(candidate);
           const testDecimals = converter.getSzDecimals(candidate);
@@ -1625,12 +1624,13 @@ export class ModularTradingEngine {
       if (
         assetId === undefined ||
         !Number.isInteger(assetId) ||
-        assetId < 0
+        assetId < 0 ||
+        (assetId >= 10000 && assetId < 100000)
       ) {
         return {
           status: "error",
           message:
-            "Close Rejected: Resolved Hyperliquid asset ID is invalid.",
+            "Close Rejected: Resolved Hyperliquid asset ID is invalid for a perpetual position.",
         };
       }
 
@@ -1657,28 +1657,33 @@ export class ModularTradingEngine {
             })
           : await infoClient.allMids();
 
-      const midDict = mids as Record<string, string>;
       const midRaw =
-        midDict[coin] ??
-        midDict[symbol] ??
-        midDict[symbol.replace(/-PERP$/i, "")] ??
-        (dex ? midDict[`${dex}:${coin}`] : undefined);
+        (mids as Record<string, string>)[
+          coin
+        ];
 
-      let midPrice =
-        midRaw !== undefined
-          ? Number.parseFloat(String(midRaw))
-          : NaN;
+      if (midRaw === undefined) {
+        return {
+          status: "error",
+          message:
+            `Close Rejected: Hyperliquid mid price for '${coin}' is unavailable.`,
+        };
+      }
 
-      if (!Number.isFinite(midPrice) || midPrice <= 0) {
-        if (Number.isFinite(positionRecord.markPrice) && positionRecord.markPrice > 0) {
-          midPrice = positionRecord.markPrice;
-        } else {
-          return {
-            status: "error",
-            message:
-              `Close Rejected: Hyperliquid mid price for '${coin}' is unavailable.`,
-          };
-        }
+      const midPrice =
+        Number.parseFloat(
+          String(midRaw)
+        );
+
+      if (
+        !Number.isFinite(midPrice) ||
+        midPrice <= 0
+      ) {
+        return {
+          status: "error",
+          message:
+            `Close Rejected: Hyperliquid returned an invalid mid price for '${coin}'.`,
+        };
       }
 
       const isBuy =
@@ -1765,11 +1770,6 @@ export class ModularTradingEngine {
         };
       }
 
-      const isSpot =
-        Boolean(positionRecord.isSpot) ||
-        symbol.endsWith("-SPOT") ||
-        (assetId !== undefined && assetId >= 10000);
-
       const response =
         await exchangeClient.order({
           orders: [
@@ -1778,7 +1778,7 @@ export class ModularTradingEngine {
               b: isBuy,
               p: formattedPrice,
               s: formattedSize,
-              r: isSpot ? false : true,
+              r: true,
               t: {
                 limit: {
                   tif: "Ioc",
@@ -2094,10 +2094,8 @@ export class ModularTradingEngine {
         try {
           const candidates = [
             canonicalSymbol,
-            symbol,
             coin,
-            dex && !coin.includes(":") ? `${dex}:${coin}` : "",
-            dex && !symbol.includes(":") ? `${dex}:${symbol}` : ""
+            symbol,
           ].filter(Boolean);
           for (const candidate of candidates) {
             const testId = converter.getAssetId(candidate);
@@ -2119,6 +2117,7 @@ export class ModularTradingEngine {
           assetId === undefined ||
           !Number.isInteger(assetId) ||
           assetId < 0 ||
+          (assetId >= 10000 && assetId < 100000) ||
           szDecimals === undefined ||
           !Number.isInteger(
             szDecimals
@@ -2135,25 +2134,28 @@ export class ModularTradingEngine {
           midsByDex.get(dex);
 
         const midRaw =
-          mids?.[coin] ??
-          mids?.[symbol] ??
-          mids?.[symbol.replace(/-PERP$/i, "")] ??
-          (dex ? mids?.[`${dex}:${coin}`] : undefined);
+          mids?.[coin];
 
-        let midPrice =
-          midRaw !== undefined
-            ? Number.parseFloat(String(midRaw))
-            : NaN;
+        if (midRaw === undefined) {
+          preflightFailures.push(
+            `${positionId}: Hyperliquid mid price unavailable for ${coin}`
+          );
+          continue;
+        }
 
-        if (!Number.isFinite(midPrice) || midPrice <= 0) {
-          if (Number.isFinite(position.markPrice) && position.markPrice > 0) {
-            midPrice = position.markPrice;
-          } else {
-            preflightFailures.push(
-              `${positionId}: Hyperliquid mid price unavailable for ${coin}`
-            );
-            continue;
-          }
+        const midPrice =
+          Number.parseFloat(
+            String(midRaw)
+          );
+
+        if (
+          !Number.isFinite(midPrice) ||
+          midPrice <= 0
+        ) {
+          preflightFailures.push(
+            `${positionId}: invalid Hyperliquid mid price for ${coin}`
+          );
+          continue;
         }
 
         const isBuy =
@@ -2217,11 +2219,6 @@ export class ModularTradingEngine {
           continue;
         }
 
-        const isSpot =
-          Boolean(position.isSpot) ||
-          symbol.endsWith("-SPOT") ||
-          (assetId !== undefined && assetId >= 10000);
-
         prepared.push({
           positionId,
           symbol,
@@ -2232,7 +2229,7 @@ export class ModularTradingEngine {
             b: isBuy,
             p: formattedPrice,
             s: formattedSize,
-            r: isSpot ? false : true,
+            r: true,
             t: {
               limit: {
                 tif: "Ioc",
