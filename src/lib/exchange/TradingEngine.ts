@@ -1647,33 +1647,28 @@ export class ModularTradingEngine {
             })
           : await infoClient.allMids();
 
+      const midDict = mids as Record<string, string>;
       const midRaw =
-        (mids as Record<string, string>)[
-          coin
-        ];
+        midDict[coin] ??
+        midDict[symbol] ??
+        midDict[symbol.replace(/-PERP$/i, "")] ??
+        (dex ? midDict[`${dex}:${coin}`] : undefined);
 
-      if (midRaw === undefined) {
-        return {
-          status: "error",
-          message:
-            `Close Rejected: Hyperliquid mid price for '${coin}' is unavailable.`,
-        };
-      }
+      let midPrice =
+        midRaw !== undefined
+          ? Number.parseFloat(String(midRaw))
+          : NaN;
 
-      const midPrice =
-        Number.parseFloat(
-          String(midRaw)
-        );
-
-      if (
-        !Number.isFinite(midPrice) ||
-        midPrice <= 0
-      ) {
-        return {
-          status: "error",
-          message:
-            `Close Rejected: Hyperliquid returned an invalid mid price for '${coin}'.`,
-        };
+      if (!Number.isFinite(midPrice) || midPrice <= 0) {
+        if (Number.isFinite(positionRecord.markPrice) && positionRecord.markPrice > 0) {
+          midPrice = positionRecord.markPrice;
+        } else {
+          return {
+            status: "error",
+            message:
+              `Close Rejected: Hyperliquid mid price for '${coin}' is unavailable.`,
+          };
+        }
       }
 
       const isBuy =
@@ -2125,28 +2120,25 @@ export class ModularTradingEngine {
           midsByDex.get(dex);
 
         const midRaw =
-          mids?.[coin];
+          mids?.[coin] ??
+          mids?.[symbol] ??
+          mids?.[symbol.replace(/-PERP$/i, "")] ??
+          (dex ? mids?.[`${dex}:${coin}`] : undefined);
 
-        if (midRaw === undefined) {
-          preflightFailures.push(
-            `${positionId}: Hyperliquid mid price unavailable for ${coin}`
-          );
-          continue;
-        }
+        let midPrice =
+          midRaw !== undefined
+            ? Number.parseFloat(String(midRaw))
+            : NaN;
 
-        const midPrice =
-          Number.parseFloat(
-            String(midRaw)
-          );
-
-        if (
-          !Number.isFinite(midPrice) ||
-          midPrice <= 0
-        ) {
-          preflightFailures.push(
-            `${positionId}: invalid Hyperliquid mid price for ${coin}`
-          );
-          continue;
+        if (!Number.isFinite(midPrice) || midPrice <= 0) {
+          if (Number.isFinite(pos.markPrice) && pos.markPrice > 0) {
+            midPrice = pos.markPrice;
+          } else {
+            preflightFailures.push(
+              `${positionId}: Hyperliquid mid price unavailable for ${coin}`
+            );
+            continue;
+          }
         }
 
         const isBuy =
