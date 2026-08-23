@@ -1477,11 +1477,17 @@ export class ModularTradingEngine {
         PositionManager
           .getPositions()
           .find((candidate: any) => {
+            const cId = String(candidate.id || "").toLowerCase();
+            const cSym = String(candidate.symbol || "").toLowerCase();
+            const cCoin = String(candidate.coin || "").toLowerCase();
+            const target = normalizedPositionId.toLowerCase();
             return (
-              String(candidate.id || "") ===
-                normalizedPositionId ||
-              String(candidate.symbol || "") ===
-                normalizedPositionId
+              cId === target ||
+              cSym === target ||
+              cCoin === target ||
+              cSym.replace(/-perp$/i, "") === target ||
+              cSym.replace(/-spot$/i, "") === target ||
+              (cId.includes(":") && cId.split(":")[1] === target)
             );
           });
 
@@ -1571,7 +1577,11 @@ export class ModularTradingEngine {
       const coin =
         String(
           positionRecord.coin || ""
-        ).trim();
+        ).trim() ||
+        String(positionRecord.symbol || "")
+          .replace(/-PERP$/i, "")
+          .replace(/-SPOT$/i, "")
+          .trim();
 
       if (!coin) {
         return {
@@ -1755,6 +1765,11 @@ export class ModularTradingEngine {
         };
       }
 
+      const isSpot =
+        Boolean(positionRecord.isSpot) ||
+        symbol.endsWith("-SPOT") ||
+        (assetId !== undefined && assetId >= 10000);
+
       const response =
         await exchangeClient.order({
           orders: [
@@ -1763,7 +1778,7 @@ export class ModularTradingEngine {
               b: isBuy,
               p: formattedPrice,
               s: formattedSize,
-              r: true,
+              r: isSpot ? false : true,
               t: {
                 limit: {
                   tif: "Ioc",
@@ -2131,8 +2146,8 @@ export class ModularTradingEngine {
             : NaN;
 
         if (!Number.isFinite(midPrice) || midPrice <= 0) {
-          if (Number.isFinite(pos.markPrice) && pos.markPrice > 0) {
-            midPrice = pos.markPrice;
+          if (Number.isFinite(position.markPrice) && position.markPrice > 0) {
+            midPrice = position.markPrice;
           } else {
             preflightFailures.push(
               `${positionId}: Hyperliquid mid price unavailable for ${coin}`
@@ -2202,6 +2217,11 @@ export class ModularTradingEngine {
           continue;
         }
 
+        const isSpot =
+          Boolean(position.isSpot) ||
+          symbol.endsWith("-SPOT") ||
+          (assetId !== undefined && assetId >= 10000);
+
         prepared.push({
           positionId,
           symbol,
@@ -2212,7 +2232,7 @@ export class ModularTradingEngine {
             b: isBuy,
             p: formattedPrice,
             s: formattedSize,
-            r: true,
+            r: isSpot ? false : true,
             t: {
               limit: {
                 tif: "Ioc",

@@ -99,13 +99,15 @@ export default function ClosePositionModal({
           return;
         }
 
+        const isSpotPosition = Boolean(position.isSpot || position.symbol?.endsWith("-SPOT"));
+
         const res = await tradingEngine.placeOrder({
           symbol: position.symbol,
           side: position.type === "LONG" ? "SELL" : "BUY",
           size: closingSize,
           price: targetLimitPrice,
-          isSpot: false,
-          reduceOnly: true,
+          isSpot: isSpotPosition,
+          reduceOnly: !isSpotPosition,
           leverage: position.leverage,
           orderType: "LIMIT"
         });

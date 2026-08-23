@@ -199,6 +199,10 @@ export default function App() {
       const addrKey = rawAddr.trim().toLowerCase();
       if (!addrKey || !/^0x[a-fA-F0-9]{40}$/.test(addrKey)) return false;
 
+      if (checkEip712ApprovalValid(addrKey)) {
+        return true;
+      }
+
       const builder = builderService.getBuilderPayload();
       if (!builder || !builder.b || typeof builder.f !== "number") {
         return false;
@@ -214,14 +218,15 @@ export default function App() {
         localStorage.setItem(`aether_eip712_approved_${addrKey}`, "true");
         localStorage.setItem(`aether_eip712_approved_timestamp_${addrKey}`, Date.now().toString());
         return true;
-      } else {
+      } else if (typeof approvedFee === "number" && approvedFee === 0) {
         localStorage.removeItem(`aether_eip712_approved_${addrKey}`);
         localStorage.removeItem(`aether_eip712_approved_timestamp_${addrKey}`);
         return false;
       }
+      return checkEip712ApprovalValid(addrKey);
     } catch (err) {
       console.warn("On-chain builder fee verification failed:", err);
-      return null;
+      return checkEip712ApprovalValid(targetAddress || walletAddress);
     }
   };
 
