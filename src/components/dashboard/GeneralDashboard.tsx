@@ -6,19 +6,13 @@
 import React from "react";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import { TrustShieldValue } from "../common/TrustShieldValue";
-import { motion } from "motion/react";
 import { 
   TrendingUp, 
   TrendingDown, 
   Briefcase, 
   Activity, 
   Coins, 
-  ArrowUpRight, 
-  ArrowDownRight, 
-  Cpu, 
   Zap, 
-  DollarSign, 
-  Layers,
   LineChart,
   Network
 } from "lucide-react";
@@ -43,10 +37,15 @@ export default function GeneralDashboard({
 }: GeneralDashboardProps) {
   const { formatWalletAddress } = useTrustShield();
 
-  // Sort tokens to find top gainer and top loser for movers panel
-  const sortedGainers = [...tokens].sort((a, b) => b.change24h - a.change24h);
+  const sortedGainers = [...tokens].sort(
+    (a, b) => (b.change24h ?? 0) - (a.change24h ?? 0)
+  );
   const topMovers = sortedGainers.slice(0, 3);
-  const bottomMovers = [...tokens].sort((a, b) => a.change24h - b.change24h).slice(0, 3);
+  const bottomMovers = [...tokens]
+    .sort(
+      (a, b) => (a.change24h ?? 0) - (b.change24h ?? 0)
+    )
+    .slice(0, 3);
 
   const formatAddress = (addr: string) => {
     if (!addr) return "Not Connected";
@@ -60,37 +59,14 @@ export default function GeneralDashboard({
         <div>
           <h1 className="font-sans font-medium text-2xl text-brand-text tracking-tight">Console Overview</h1>
           <p className="text-xs text-gray-400 mt-1">
-            Real-time Anonymous Liquid oracle rates & decentralized margin account metrics.
+            Real-time market rates & decentralized clearing account metrics.
           </p>
         </div>
         <div className="flex items-center gap-3 bg-brand-overlay-subtle border border-brand-border px-4 py-2 rounded-2xl text-xs font-mono">
-          <Network className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+          <Network className="w-3.5 h-3.5 text-emerald-400" />
           <span className="text-gray-400">Node Sync:</span>
-          <span className="text-emerald-400 font-bold">12ms latency</span>
+          <span className="text-emerald-400 font-bold">Connected</span>
         </div>
-      </div>
-
-      {/* Protocol Metrics strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-        {[
-          { label: "Protocol 24h Volume", value: "$139,481,250", change: "+14.2%", positive: true, icon: Activity },
-          { label: "Total Value Locked (TVL)", value: "$28,495,102 USDC", change: "+3.8%", positive: true, icon: Coins },
-          { label: "Execution Settlement", value: "Gasless L1 Sync", change: "100% Non-Custodial", positive: true, icon: Zap },
-          { label: "Active Connections", value: "14,812 Traders", change: "Online Now", positive: true, icon: Cpu }
-        ].map((stat, idx) => (
-          <div key={idx} className="bg-brand-surface border border-brand-border p-2.5 rounded-xl space-y-1">
-            <div className="flex justify-between items-center text-gray-400">
-              <span className="text-[10px] uppercase font-bold tracking-wider">{stat.label}</span>
-              <stat.icon className="w-3.5 h-3.5 text-violet-400" />
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-sm font-bold text-brand-text font-mono">{stat.value}</span>
-            </div>
-            <div className="text-[10px] font-mono text-violet-400 font-bold flex items-center gap-1">
-              <span>{stat.change}</span>
-            </div>
-          </div>
-        ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
@@ -98,7 +74,6 @@ export default function GeneralDashboard({
         {/* Left Col: Account stats card & Quick access */}
         <div className="lg:col-span-1 space-y-2">
           <div className="bg-gradient-to-br from-[#0c0f1c] to-[#060810] border border-violet-500/10 rounded-xl p-3.5 relative overflow-hidden">
-            {/* Glow accent */}
             <div className="absolute top-0 right-0 w-24 h-24 bg-violet-500/10 rounded-full filter blur-xl pointer-events-none" />
             
             <h3 className="font-sans text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">
@@ -120,10 +95,10 @@ export default function GeneralDashboard({
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-brand-border text-xs">
                 <div>
                   <span className="text-gray-500 text-[10px] uppercase block">Active Positions</span>
-                  <span className="font-mono text-brand-text font-bold">{positionsCount} contracts</span>
+                  <span className="font-mono text-brand-text font-bold">{positionsCount}</span>
                 </div>
                 <div>
-                  <span className="text-gray-500 text-[10px] uppercase block">L1 Gateway Address</span>
+                  <span className="text-gray-500 text-[10px] uppercase block">Gateway Address</span>
                   <span className="font-mono text-violet-400 font-bold block truncate">{formatAddress(walletAddress)}</span>
                 </div>
               </div>
@@ -141,25 +116,6 @@ export default function GeneralDashboard({
                 >
                   Trade Spot
                 </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Stats list */}
-          <div className="bg-brand-surface border border-brand-border rounded-xl p-3 space-y-2">
-            <h3 className="font-sans text-xs font-bold text-brand-text uppercase tracking-wider">Protocol Status</h3>
-            <div className="space-y-2.5 text-xs">
-              <div className="flex justify-between items-center py-1.5 border-b border-brand-border">
-                <span className="text-gray-400">Matching Engine</span>
-                <span className="font-mono text-emerald-400 font-bold">100% ONLINE</span>
-              </div>
-              <div className="flex justify-between items-center py-1.5 border-b border-brand-border">
-                <span className="text-gray-400">Solvency Pool</span>
-                <span className="font-mono text-brand-text font-bold">$14,500,000 USDC</span>
-              </div>
-              <div className="flex justify-between items-center py-1.5">
-                <span className="text-gray-400">Oracles Status</span>
-                <span className="font-mono text-emerald-400 font-bold">STABLE (6 API feeds)</span>
               </div>
             </div>
           </div>
@@ -194,32 +150,54 @@ export default function GeneralDashboard({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/3 font-mono">
-                  {tokens.map((token) => (
-                    <tr key={token.symbol} className="hover:bg-brand-overlay-subtle transition-colors">
-                      <td className="py-1.5 font-semibold text-brand-text">{token.symbol}</td>
-                      <td className="py-1.5 text-right text-gray-100">${token.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                      <td className={`py-1.5 text-right font-bold ${token.change24h >= 0 ? "text-emerald-400" : "text-rose-500"}`}>
-                        {token.change24h >= 0 ? "+" : ""}{token.change24h.toFixed(2)}%
-                      </td>
-                      <td className="py-1.5 text-right text-gray-400">${token.volume24h.toLocaleString(undefined, { maximumFractionDigits: 0 })}</td>
-                      <td className="py-1.5 text-right">
-                        <div className="flex justify-end gap-1.5">
-                          <button
-                            onClick={() => onSelectToken(token.symbol, "perp")}
-                            className="px-2 py-1 rounded bg-violet-600/20 hover:bg-violet-600 text-violet-300 hover:text-white-absolute text-[10px] font-bold uppercase transition-all cursor-pointer"
-                          >
-                            Perp
-                          </button>
-                          <button
-                            onClick={() => onSelectToken(token.symbol, "spot")}
-                            className="px-2 py-1 rounded bg-brand-overlay-normal hover:bg-white/15 text-gray-300 hover:text-brand-text text-[10px] font-bold uppercase transition-all cursor-pointer border border-brand-border"
-                          >
-                            Spot
-                          </button>
-                        </div>
+                  {tokens.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-xs text-gray-500 font-sans">
+                        No active markets available
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    tokens.map((token) => (
+                      <tr key={token.symbol} className="hover:bg-brand-overlay-subtle transition-colors">
+                        <td className="py-1.5 font-semibold text-brand-text">{token.symbol}</td>
+                        <td className="py-1.5 text-right text-gray-100">
+                          {typeof token.price === "number" && Number.isFinite(token.price)
+                            ? `$${token.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                            : "--"}
+                        </td>
+                        <td className={`py-1.5 text-right font-bold ${
+                          typeof token.change24h === "number" && Number.isFinite(token.change24h)
+                            ? (token.change24h >= 0 ? "text-emerald-400" : "text-rose-500")
+                            : "text-gray-400"
+                        }`}>
+                          {typeof token.change24h === "number" && Number.isFinite(token.change24h)
+                            ? `${token.change24h >= 0 ? "+" : ""}${token.change24h.toFixed(2)}%`
+                            : "--"}
+                        </td>
+                        <td className="py-1.5 text-right text-gray-400">
+                          {typeof token.volume24h === "number" && Number.isFinite(token.volume24h)
+                            ? `$${token.volume24h.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+                            : "--"}
+                        </td>
+                        <td className="py-1.5 text-right">
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              onClick={() => onSelectToken(token.symbol, "perp")}
+                              className="px-2 py-1 rounded bg-violet-600/20 hover:bg-violet-600 text-violet-300 hover:text-white-absolute text-[10px] font-bold uppercase transition-all cursor-pointer"
+                            >
+                              Perp
+                            </button>
+                            <button
+                              onClick={() => onSelectToken(token.symbol, "spot")}
+                              className="px-2 py-1 rounded bg-brand-overlay-normal hover:bg-white/15 text-gray-300 hover:text-brand-text text-[10px] font-bold uppercase transition-all cursor-pointer border border-brand-border"
+                            >
+                              Spot
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -227,22 +205,37 @@ export default function GeneralDashboard({
 
           {/* Top movers grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            
             {/* Gainers */}
             <div className="bg-brand-surface border border-brand-border rounded-xl p-3">
               <span className="text-[9px] uppercase font-bold tracking-widest text-emerald-400 flex items-center gap-1 mb-1.5">
                 <TrendingUp className="w-3 h-3" /> Top Gainers
               </span>
               <div className="space-y-2 text-xs font-mono">
-                {topMovers.map((t) => (
-                  <div key={t.symbol} className="flex justify-between items-center py-1">
-                    <span className="font-bold text-brand-text">{t.symbol}</span>
-                    <div className="text-right">
-                      <span className="text-gray-200">${t.price.toLocaleString()}</span>
-                      <span className="text-emerald-400 font-bold ml-2">+{t.change24h.toFixed(2)}%</span>
+                {topMovers.length === 0 ? (
+                  <div className="py-2 text-center text-xs text-gray-500 font-sans">--</div>
+                ) : (
+                  topMovers.map((t) => (
+                    <div key={t.symbol} className="flex justify-between items-center py-1">
+                      <span className="font-bold text-brand-text">{t.symbol}</span>
+                      <div className="text-right">
+                        <span className="text-gray-200">
+                          {typeof t.price === "number" && Number.isFinite(t.price)
+                            ? `$${t.price.toLocaleString()}`
+                            : "--"}
+                        </span>
+                        <span className={`font-bold ml-2 ${
+                          typeof t.change24h === "number" && Number.isFinite(t.change24h)
+                            ? (t.change24h >= 0 ? "text-emerald-400" : "text-rose-500")
+                            : "text-gray-400"
+                        }`}>
+                          {typeof t.change24h === "number" && Number.isFinite(t.change24h)
+                            ? `${t.change24h >= 0 ? "+" : ""}${t.change24h.toFixed(2)}%`
+                            : "--"}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
 
@@ -252,18 +245,33 @@ export default function GeneralDashboard({
                 <TrendingDown className="w-3 h-3" /> Top Decliners
               </span>
               <div className="space-y-2 text-xs font-mono">
-                {bottomMovers.map((t) => (
-                  <div key={t.symbol} className="flex justify-between items-center py-1">
-                    <span className="font-bold text-brand-text">{t.symbol}</span>
-                    <div className="text-right">
-                      <span className="text-gray-200">${t.price.toLocaleString()}</span>
-                      <span className="text-rose-500 font-bold ml-2">{t.change24h.toFixed(2)}%</span>
+                {bottomMovers.length === 0 ? (
+                  <div className="py-2 text-center text-xs text-gray-500 font-sans">--</div>
+                ) : (
+                  bottomMovers.map((t) => (
+                    <div key={t.symbol} className="flex justify-between items-center py-1">
+                      <span className="font-bold text-brand-text">{t.symbol}</span>
+                      <div className="text-right">
+                        <span className="text-gray-200">
+                          {typeof t.price === "number" && Number.isFinite(t.price)
+                            ? `$${t.price.toLocaleString()}`
+                            : "--"}
+                        </span>
+                        <span className={`font-bold ml-2 ${
+                          typeof t.change24h === "number" && Number.isFinite(t.change24h)
+                            ? (t.change24h >= 0 ? "text-emerald-400" : "text-rose-500")
+                            : "text-gray-400"
+                        }`}>
+                          {typeof t.change24h === "number" && Number.isFinite(t.change24h)
+                            ? `${t.change24h >= 0 ? "+" : ""}${t.change24h.toFixed(2)}%`
+                            : "--"}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
-
           </div>
 
         </div>

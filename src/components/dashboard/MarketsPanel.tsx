@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "motion/react";
 import { 
   ChevronDown, 
@@ -28,6 +29,8 @@ import {
   Coins
 } from "lucide-react";
 import { TokenMetadata, ActiveTab, Position, OpenOrder, TradeHistoryItem, getPerpLeverageFormatted } from "../../types";
+import { getSpotAssetData } from "../../lib/hyperliquid";
+import { useLiveAssetCtxs, useLivePrices } from "../../providers/WebSocketProvider";
 
 import TVChart from "../trading/TVChart";
 import OrderBook from "../trading/OrderBook";
@@ -36,7 +39,6 @@ import TradingDashboardTabs from "../trading/TradingDashboardTabs";
 import MarketSelector from "../trading/MarketSelector";
 import ClosePositionModal from "../trading/ClosePositionModal";
 import OrderForm, { OrderOptions } from "../trading/OrderForm";
-import { MarketRegistryService } from "../../lib/exchange/MarketRegistry";
 
 interface MarketsPanelProps {
   tokens: TokenMetadata[];
@@ -49,6 +51,7 @@ interface MarketsPanelProps {
   positions?: Position[];
   openOrders?: OpenOrder[];
   tradeHistory?: TradeHistoryItem[];
+  fundingHistory?: any[];
   onCancelOrder?: (id: string) => void;
   onClosePosition?: (id: string) => void;
   onModifyOrder?: (id: string, newPrice: number, newSize: number) => void;
@@ -57,26 +60,21 @@ interface MarketsPanelProps {
   tokenBalances?: Record<string, number>;
   walletAddress?: string;
   onConnectWallet?: () => void;
-  onPlaceOrder?: (
-    side: "BUY" | "SELL",
-    price: number,
-    size: number,
-    type: "LIMIT" | "MARKET" | "STOP" | "TP_SL",
-    options: OrderOptions
-  ) => void;
-  builderFeeApproved?: boolean;
-  onRequestApproval?: () => void;
+  setupComplete?: boolean;
+  hasBalance?: boolean;
+  onSetupRequired?: () => void;
 }
 
 export default function MarketsPanel({
   tokens = [],
   onSelectToken,
   setActiveTab,
-  selectedSymbol = "BTC",
+  selectedSymbol = "",
   setSelectedSymbol = () => {},
   positions = [],
   openOrders = [],
   tradeHistory = [],
+  fundingHistory = [],
   onCancelOrder = () => {},
   onClosePosition = () => {},
   onModifyOrder = () => {},
@@ -85,9 +83,9 @@ export default function MarketsPanel({
   tokenBalances,
   walletAddress = "",
   onConnectWallet = () => {},
-  onPlaceOrder = () => {},
-  builderFeeApproved = true,
-  onRequestApproval = () => {},
+  setupComplete = false,
+  hasBalance = false,
+  onSetupRequired = () => {},
 }: MarketsPanelProps) {
   // Navigation tabs inside the terminal
   const [activeCenterTab, setActiveCenterTab] = useState<"CHART" | "ORDER_BOOK" | "TRADES">("CHART");
@@ -150,50 +148,271 @@ export default function MarketsPanel({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isInfoOpen]);
 
-  // Find currently active token safely from live tokens list or MarketRegistry
-  const currentToken: TokenMetadata = React.useMemo(() => {
-    const fromList = tokens.find((t) => t.symbol === selectedSymbol) || tokens[0];
-    if (fromList) return fromList;
-
-    if (selectedSymbol && MarketRegistryService.isReady()) {
-      const m = MarketRegistryService.getMarket(selectedSymbol);
-      if (m && m.priority !== 999 && m.enabled !== false) {
-        return {
-          symbol: m.symbol,
-          name: m.displayName || `${m.symbol}-USDC`,
-          price: 0,
-          change24h: 0,
-          volume24h: 0,
-          high24h: 0,
-          low24h: 0,
-          maxLeverage: m.maxLeverage || 50,
-          category: m.marketType === "SPOT" ? "spot" : "perps",
-          subcategory: "all",
-          fundingRate: 0,
-          openInterest: 0,
-          nextFundingIn: "00:00",
-        };
-      }
-    }
-
-    return {
-      symbol: selectedSymbol || "BTC",
-      name: `${selectedSymbol || "BTC"}-USDC`,
-      price: 0,
-      change24h: 0,
-      volume24h: 0,
-      high24h: 0,
-      low24h: 0,
-      maxLeverage: 50,
-      category: "perps",
-      subcategory: "all",
-      fundingRate: 0,
-      openInterest: 0,
-      nextFundingIn: "00:00",
-    };
+  // Find currently active token safely from live tokens list
+  const currentToken: TokenMetadata | null = React.useMemo(() => {
+    return tokens.find((t) => t.symbol === selectedSymbol) || tokens[0] || null;
   }, [tokens, selectedSymbol]);
 
-  const isCurrentTokenPerp = currentToken.openInterest !== undefined;
+  const chartIsSpot =
+    currentToken?.isSpotOnly ===
+    true;
+
+  const chartMarketCoin =
+    React.useMemo(() => {
+      if (!currentToken) {
+        return "";
+      }
+
+      if (
+        currentToken.isSpotOnly ===
+        true
+      ) {
+        return currentToken
+          .spotSymbol
+          ? String(
+              currentToken
+                .spotSymbol
+            )
+          : "";
+      }
+
+      if (
+        currentToken
+          .displayBaseAsset
+      ) {
+        return String(
+          currentToken
+            .displayBaseAsset
+        );
+      }
+
+      if (
+        currentToken
+          .sourceCoin
+      ) {
+        return String(
+          currentToken
+            .sourceCoin
+        );
+      }
+
+      return "";
+    }, [
+      currentToken,
+    ]);
+
+  const {
+    data:
+      marketsSpotAssetData,
+  } = useQuery({
+    queryKey: [
+      "hl_spot_asset",
+      chartMarketCoin,
+    ],
+
+    queryFn:
+      () =>
+        getSpotAssetData(
+          chartMarketCoin
+        ),
+
+    enabled:
+      chartIsSpot &&
+      !!chartMarketCoin,
+
+    staleTime:
+      10_000,
+
+    refetchInterval:
+      30_000,
+  });
+
+  const marketsLiveCoins =
+    React.useMemo(
+      () => {
+        const coins:
+          string[] = [];
+
+        if (
+          chartIsSpot
+        ) {
+          if (
+            marketsSpotAssetData
+              ?.spotSymbol
+          ) {
+            coins.push(
+              String(
+                marketsSpotAssetData
+                  .spotSymbol
+              )
+            );
+          }
+        } else if (
+          chartMarketCoin
+        ) {
+          coins.push(
+            String(
+              chartMarketCoin
+            )
+          );
+        }
+
+        const uniq: string[] =
+          Array.from(
+            new Set(coins)
+          ).filter(Boolean) as string[];
+
+        uniq.sort();
+
+        return uniq;
+      },
+      [
+        chartIsSpot,
+        chartMarketCoin,
+        marketsSpotAssetData
+          ?.spotSymbol,
+      ],
+    );
+
+  const marketsLivePrices =
+    useLivePrices(
+      marketsLiveCoins
+    );
+
+  const [
+    marketsPriceNow,
+    setMarketsPriceNow,
+  ] =
+    useState(
+      () => Date.now()
+    );
+
+  useEffect(() => {
+    const id =
+      setInterval(
+        () =>
+          setMarketsPriceNow(
+            Date.now()
+          ),
+        2_000,
+      );
+
+    return () =>
+      clearInterval(id);
+  }, []);
+
+  const getFreshMarketsLivePrice =
+    React.useCallback(
+      (
+        coin?:
+          string |
+          null,
+      ) => {
+        if (!coin) {
+          return undefined;
+        }
+
+        const live =
+          marketsLivePrices?.[
+            coin
+          ];
+
+        if (
+          !live?.price ||
+          !live.time
+        ) {
+          return undefined;
+        }
+
+        return (
+          marketsPriceNow -
+            live.time <=
+          10_000
+        )
+          ? live.price
+          : undefined;
+      },
+      [
+        marketsLivePrices,
+        marketsPriceNow,
+      ],
+    );
+
+  const marketsLiveAssetCtxs =
+    useLiveAssetCtxs(
+      !chartIsSpot &&
+      chartMarketCoin
+        ? [
+            chartMarketCoin
+          ]
+        : []
+    );
+
+  const marketsCurrentPrice =
+    React.useMemo(
+      () => {
+        let raw:
+          unknown = "";
+
+        if (
+          chartIsSpot
+        ) {
+          const spotKey =
+            marketsSpotAssetData
+              ?.spotSymbol;
+
+          const liveSpot =
+            getFreshMarketsLivePrice(
+              spotKey
+            );
+
+          raw =
+            liveSpot ??
+            marketsSpotAssetData
+              ?.midPx ??
+            marketsSpotAssetData
+              ?.markPx ??
+            "";
+        } else {
+          raw =
+            marketsLiveAssetCtxs?.[
+              chartMarketCoin
+            ]?.markPx ??
+            getFreshMarketsLivePrice(
+              chartMarketCoin
+            ) ??
+            "";
+        }
+
+        const value =
+          parseFloat(
+            String(raw)
+          );
+
+        return (
+          Number.isFinite(
+            value
+          ) &&
+          value > 0
+        )
+          ? value
+          : null;
+      },
+      [
+        chartIsSpot,
+        chartMarketCoin,
+        marketsSpotAssetData
+          ?.spotSymbol,
+        marketsSpotAssetData
+          ?.midPx,
+        marketsSpotAssetData
+          ?.markPx,
+        marketsLiveAssetCtxs,
+        getFreshMarketsLivePrice,
+      ],
+    );
+
+  const isCurrentTokenPerp = currentToken?.openInterest !== undefined;
 
   // Dynamic coin logo renderer - ONLY Top 10 Major Assets render circular logos.
   // All other assets return null for clean text-only rendering.
@@ -266,9 +485,13 @@ export default function MarketsPanel({
   };
 
   // Switch active token
-  const handleSelectAsset = (symbol: string) => {
+  const handleSelectAsset = (
+    symbol: string,
+    mode: "spot" | "perp"
+  ) => {
     setSelectedSymbol(symbol);
     setIsSelectorOpen(false);
+    onSelectToken(symbol, mode);
   };
 
 
@@ -286,7 +509,7 @@ export default function MarketsPanel({
             id="coin-selector-trigger"
           >
             {/* Logo - ONLY Top 10 Assets */}
-            {renderCoinIcon(currentToken.symbol) && (
+            {currentToken && renderCoinIcon(currentToken.symbol) && (
               <div className="shrink-0">
                 {renderCoinIcon(currentToken.symbol)}
               </div>
@@ -296,12 +519,12 @@ export default function MarketsPanel({
             <div className="text-left">
               <div className="flex items-center gap-1.5">
                 <span className="font-display font-bold text-brand-text text-xs sm:text-sm tracking-tight uppercase leading-none">
-                  {currentToken.name || (isCurrentTokenPerp ? `${currentToken.symbol}-USDC` : currentToken.symbol)}
+                  {currentToken?.name || (currentToken ? (isCurrentTokenPerp ? `${currentToken.symbol}-USDC` : currentToken.symbol) : (selectedSymbol || "--"))}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
               </div>
               <span className="text-[8px] text-gray-500 font-mono font-bold uppercase tracking-wider block leading-none mt-0.5">
-                {isCurrentTokenPerp ? `${getPerpLeverageFormatted(currentToken.symbol, currentToken.maxLeverage)} Perpetual` : "Spot Asset"}
+                {isCurrentTokenPerp ? `${getPerpLeverageFormatted(currentToken?.symbol || "", currentToken?.maxLeverage)} Perpetual` : "Spot Asset"}
               </span>
             </div>
           </div>
@@ -352,7 +575,7 @@ export default function MarketsPanel({
                 >
                   <div className="flex items-center justify-between border-b border-brand-border pb-1.5">
                     <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest font-sans">
-                      {currentToken.symbol} Market Metrics
+                      {currentToken?.symbol || "--"} Market Metrics
                     </span>
                     <span className="text-[9px] font-mono font-bold text-emerald-400 uppercase">
                       Anonymous Liquid L1 Live
@@ -364,7 +587,9 @@ export default function MarketsPanel({
                     <div className="border-b border-brand-border/20 pb-1.5">
                       <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Mark Price</span>
                       <span className="text-success font-extrabold text-sm block mt-0.5">
-                        ${currentToken.price.toLocaleString(undefined, { minimumFractionDigits: currentToken.symbol === "PURR" ? 4 : 2 })}
+                        {typeof marketsCurrentPrice === "number" && Number.isFinite(marketsCurrentPrice)
+                          ? `$${marketsCurrentPrice.toLocaleString(undefined, { minimumFractionDigits: currentToken?.symbol === "PURR" ? 4 : 2 })}` 
+                          : "--"}
                       </span>
                     </div>
 
@@ -372,9 +597,13 @@ export default function MarketsPanel({
                     <div className="border-b border-brand-border/20 pb-1.5">
                       <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Change</span>
                       <span className={`text-xs font-extrabold flex items-center gap-0.5 mt-1 leading-none ${
-                        currentToken.change24h >= 0 ? "text-emerald-400" : "text-rose-500"
+                        typeof currentToken?.change24h === "number" && Number.isFinite(currentToken.change24h)
+                          ? (currentToken.change24h >= 0 ? "text-emerald-400" : "text-rose-500") 
+                          : "text-gray-400"
                       }`}>
-                        {currentToken.change24h >= 0 ? "+" : ""}{currentToken.change24h.toFixed(2)}%
+                        {typeof currentToken?.change24h === "number" && Number.isFinite(currentToken.change24h)
+                          ? `${currentToken.change24h >= 0 ? "+" : ""}${currentToken.change24h.toFixed(2)}%` 
+                          : "--"}
                       </span>
                     </div>
 
@@ -382,7 +611,9 @@ export default function MarketsPanel({
                     <div>
                       <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H High</span>
                       <span className="text-gray-200 font-bold block mt-0.5">
-                        ${currentToken.high24h.toLocaleString(undefined, { minimumFractionDigits: currentToken.symbol === "PURR" ? 3 : 2 })}
+                        {typeof currentToken?.high24h === "number" && Number.isFinite(currentToken.high24h)
+                          ? `$${currentToken.high24h.toLocaleString(undefined, { minimumFractionDigits: currentToken.symbol === "PURR" ? 3 : 2 })}`
+                          : "--"}
                       </span>
                     </div>
 
@@ -390,7 +621,9 @@ export default function MarketsPanel({
                     <div>
                       <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Low</span>
                       <span className="text-gray-200 font-bold block mt-0.5">
-                        ${currentToken.low24h.toLocaleString(undefined, { minimumFractionDigits: currentToken.symbol === "PURR" ? 3 : 2 })}
+                        {typeof currentToken?.low24h === "number" && Number.isFinite(currentToken.low24h)
+                          ? `$${currentToken.low24h.toLocaleString(undefined, { minimumFractionDigits: currentToken.symbol === "PURR" ? 3 : 2 })}`
+                          : "--"}
                       </span>
                     </div>
 
@@ -398,7 +631,7 @@ export default function MarketsPanel({
                     <div>
                       <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Index Price</span>
                       <span className="text-cyan-400 font-bold block mt-0.5">
-                        ${(currentToken.price * 1.0001).toLocaleString(undefined, { minimumFractionDigits: currentToken.symbol === "PURR" ? 4 : 2 })}
+                        --
                       </span>
                     </div>
 
@@ -406,7 +639,7 @@ export default function MarketsPanel({
                     <div>
                       <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Volume</span>
                       <span className="text-gray-200 font-bold block mt-0.5">
-                        {currentToken.volume24h !== undefined && currentToken.volume24h !== null && !isNaN(currentToken.volume24h)
+                        {typeof currentToken?.volume24h === "number" && Number.isFinite(currentToken.volume24h)
                           ? (currentToken.volume24h >= 1_000_000_000
                               ? `$${(currentToken.volume24h / 1_000_000_000).toFixed(1)}B`
                               : currentToken.volume24h >= 1_000_000
@@ -422,12 +655,13 @@ export default function MarketsPanel({
                     <div className="border-t border-brand-border/20 pt-2">
                       <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Funding Rate</span>
                       <span className={`font-bold block mt-0.5 text-xs ${
-                        (currentToken.fundingRate ?? 0) >= 0 ? "text-violet-400" : "text-rose-400"
+                        typeof currentToken?.fundingRate === "number" && Number.isFinite(currentToken.fundingRate)
+                          ? (currentToken.fundingRate >= 0 ? "text-violet-400" : "text-rose-400")
+                          : "text-gray-400"
                       }`}>
-                        {(currentToken.fundingRate ?? 0) >= 0 ? "+" : ""}{(currentToken.fundingRate ?? 0.0012).toFixed(4)}%
-                        <span className="text-[8px] text-gray-500 ml-1 font-normal uppercase">
-                          {(currentToken.fundingRate ?? 0) >= 0 ? "(Long Pays)" : "(Short Pays)"}
-                        </span>
+                        {typeof currentToken?.fundingRate === "number" && Number.isFinite(currentToken.fundingRate)
+                          ? `${currentToken.fundingRate >= 0 ? "+" : ""}${currentToken.fundingRate.toFixed(4)}%`
+                          : "--"}
                       </span>
                     </div>
 
@@ -435,7 +669,7 @@ export default function MarketsPanel({
                     <div className="border-t border-brand-border/20 pt-2">
                       <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Next Funding</span>
                       <span className="text-yellow-500 font-bold block mt-0.5 text-xs">
-                        {currentToken.nextFundingIn ?? "04:00"}
+                        {currentToken?.nextFundingIn ?? "--"}
                       </span>
                     </div>
 
@@ -444,7 +678,9 @@ export default function MarketsPanel({
                       <div className="col-span-2 border-t border-brand-border/20 pt-2">
                         <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Open Interest</span>
                         <span className="text-indigo-400 font-bold block mt-0.5">
-                          {currentToken.openInterest ? `$${(currentToken.openInterest / 1_000_000).toFixed(1)}M` : "$142.5M"}
+                          {typeof currentToken?.openInterest === "number" && Number.isFinite(currentToken.openInterest)
+                            ? `$${(currentToken.openInterest / 1_000_000).toFixed(1)}M`
+                            : "--"}
                         </span>
                       </div>
                     )}
@@ -486,13 +722,15 @@ export default function MarketsPanel({
           <div className="w-full bg-brand-surface border border-brand-border rounded-xl p-0.5 shadow-xl overflow-hidden" id="desktop-main-chart">
             <TVChart 
               symbol={selectedSymbol} 
-              currentPrice={currentToken.price}
-              high24h={currentToken.high24h}
-              low24h={currentToken.low24h}
-              volume24h={currentToken.volume24h}
-              fundingRate={currentToken.fundingRate}
-              openInterest={currentToken.openInterest}
-              change24h={currentToken.change24h}
+              marketCoin={chartMarketCoin}
+              isSpot={chartIsSpot}
+              currentPrice={marketsCurrentPrice}
+              high24h={currentToken?.high24h ?? null}
+              low24h={currentToken?.low24h ?? null}
+              volume24h={currentToken?.volume24h ?? null}
+              fundingRate={currentToken?.fundingRate ?? null}
+              openInterest={currentToken?.openInterest ?? null}
+              change24h={currentToken?.change24h ?? null}
             />
           </div>
 
@@ -504,15 +742,16 @@ export default function MarketsPanel({
             <div className="hidden md:block col-span-12 md:col-span-6 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
               <OrderForm
                 symbol={selectedSymbol}
+                currentToken={currentToken ?? undefined}
                 isPerp={isCurrentTokenPerp}
-                currentPrice={currentToken.price}
+                currentPrice={marketsCurrentPrice}
                 balanceUSDC={balanceUSDC}
                 tokenBalances={tokenBalances}
-                builderFeeApproved={builderFeeApproved}
+                setupComplete={setupComplete}
+                hasBalance={hasBalance}
                 walletAddress={walletAddress}
                 onConnectWallet={onConnectWallet}
-                onPlaceOrder={onPlaceOrder}
-                onRequestApproval={onRequestApproval}
+                onSetupRequired={onSetupRequired}
               />
             </div>
 
@@ -521,14 +760,15 @@ export default function MarketsPanel({
               <div className="bg-brand-surface border border-brand-border rounded-xl p-2.5 shadow-lg">
                 <OrderBook 
                   symbol={selectedSymbol} 
-                  currentPrice={currentToken.price} 
+                  marketCoin={chartMarketCoin}
+                  currentPrice={marketsCurrentPrice} 
                   onSelectPrice={() => {}} 
                 />
               </div>
               <div className="bg-brand-surface border border-brand-border rounded-xl p-2.5 shadow-lg">
                 <RecentTrades 
                   symbol={selectedSymbol} 
-                  currentPrice={currentToken.price} 
+                  currentPrice={marketsCurrentPrice} 
                 />
               </div>
             </div>
@@ -546,6 +786,7 @@ export default function MarketsPanel({
               positions={positions}
               openOrders={openOrders}
               tradeHistory={tradeHistory}
+              fundingHistory={fundingHistory}
               onCancelOrder={onCancelOrder}
               onClosePosition={onClosePosition}
               onSelectToken={(s) => onSelectToken(s, "spot")}
@@ -562,22 +803,24 @@ export default function MarketsPanel({
             <div className="col-span-12 md:col-span-6 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
               <OrderBook 
                 symbol={selectedSymbol} 
-                currentPrice={currentToken.price} 
+                marketCoin={chartMarketCoin}
+                currentPrice={marketsCurrentPrice} 
                 onSelectPrice={() => {}} 
               />
             </div>
             <div className="hidden md:block col-span-12 md:col-span-6 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
               <OrderForm
                 symbol={selectedSymbol}
+                currentToken={currentToken ?? undefined}
                 isPerp={isCurrentTokenPerp}
-                currentPrice={currentToken.price}
+                currentPrice={marketsCurrentPrice}
                 balanceUSDC={balanceUSDC}
                 tokenBalances={tokenBalances}
-                builderFeeApproved={builderFeeApproved}
+                setupComplete={setupComplete}
+                hasBalance={hasBalance}
                 walletAddress={walletAddress}
                 onConnectWallet={onConnectWallet}
-                onPlaceOrder={onPlaceOrder}
-                onRequestApproval={onRequestApproval}
+                onSetupRequired={onSetupRequired}
               />
             </div>
           </div>
@@ -591,6 +834,7 @@ export default function MarketsPanel({
               positions={positions}
               openOrders={openOrders}
               tradeHistory={tradeHistory}
+              fundingHistory={fundingHistory}
               onCancelOrder={onCancelOrder}
               onClosePosition={onClosePosition}
               onSelectToken={(s) => onSelectToken(s, "spot")}
@@ -607,21 +851,22 @@ export default function MarketsPanel({
             <div className="col-span-12 md:col-span-6 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
               <RecentTrades 
                 symbol={selectedSymbol} 
-                currentPrice={currentToken.price} 
+                currentPrice={marketsCurrentPrice} 
               />
             </div>
             <div className="hidden md:block col-span-12 md:col-span-6 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
               <OrderForm
                 symbol={selectedSymbol}
+                currentToken={currentToken ?? undefined}
                 isPerp={isCurrentTokenPerp}
-                currentPrice={currentToken.price}
+                currentPrice={marketsCurrentPrice} 
                 balanceUSDC={balanceUSDC}
                 tokenBalances={tokenBalances}
-                builderFeeApproved={builderFeeApproved}
+                setupComplete={setupComplete}
+                hasBalance={hasBalance}
                 walletAddress={walletAddress}
                 onConnectWallet={onConnectWallet}
-                onPlaceOrder={onPlaceOrder}
-                onRequestApproval={onRequestApproval}
+                onSetupRequired={onSetupRequired}
               />
             </div>
           </div>
@@ -635,6 +880,7 @@ export default function MarketsPanel({
               positions={positions}
               openOrders={openOrders}
               tradeHistory={tradeHistory}
+              fundingHistory={fundingHistory}
               onCancelOrder={onCancelOrder}
               onClosePosition={onClosePosition}
               onSelectToken={(s) => onSelectToken(s, "spot")}

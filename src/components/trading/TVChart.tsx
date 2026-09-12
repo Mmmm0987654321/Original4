@@ -3,7 +3,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import {
+  keepPreviousData,
+  useQuery,
+} from "@tanstack/react-query";
+import {
+  fetchCandles,
+} from "../../lib/api";
+import {
+  useLiveCandle,
+} from "../../providers/WebSocketProvider";
 import { 
   TrendingUp, 
   RefreshCw, 
@@ -16,23 +26,22 @@ import {
   Check,
   ChevronDown
 } from "lucide-react";
-import { hyperliquidSDK } from "../../lib/exchange/HyperliquidSDK";
-import { MarketRegistryService } from "../../lib/exchange/MarketRegistry";
 
 interface TVChartProps {
   symbol: string;
+  marketCoin: string;
   isSpot?: boolean;
-  currentPrice: number;
-  high24h?: number;
-  low24h?: number;
-  volume24h?: number;
-  fundingRate?: number;
-  openInterest?: number;
-  change24h?: number;
+  currentPrice: number | null;
+  high24h?: number | null;
+  low24h?: number | null;
+  volume24h?: number | null;
+  fundingRate?: number | null;
+  openInterest?: number | null;
+  change24h?: number | null;
 }
 
 interface Candle {
-  time: string;
+  time: number;
   open: number;
   high: number;
   low: number;
@@ -42,6 +51,7 @@ interface Candle {
 
 function TVChartComponent({ 
   symbol, 
+  marketCoin,
   isSpot,
   currentPrice,
   high24h,
@@ -53,106 +63,547 @@ function TVChartComponent({
 }: TVChartProps) {
   const [interval, setInterval] = useState("15m");
   const [candles, setCandles] = useState<Candle[]>([]);
-  const [chartMode, setChartMode] = useState<"tradingview" | "l1feed">(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("aether_preferred_chart_mode");
-      if (saved === "tradingview" || saved === "l1feed") return saved;
-    }
-    return "tradingview";
-  });
   const [chartType, setChartType] = useState<"candle" | "line">("candle");
   const [hoveredCandle, setHoveredCandle] = useState<Candle | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [isMarketInfoExpanded, setIsMarketInfoExpanded] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const isSpotMarket = isSpot === true || MarketRegistryService.getMarket(symbol).marketType === "SPOT";
+  const isSpotMarket = isSpot === true || symbol.endsWith("-SPOT") || symbol.includes("/");
 
-  // Map our interval states to TradingView widget parameters
-  const getTVInterval = (int: string) => {
-    switch (int) {
-      case "1m": return "1";
-      case "5m": return "5";
-      case "15m": return "15";
-      case "1h": return "60";
-      case "4h": return "240";
-      case "1D": return "D";
-      default: return "15";
-    }
-  };
+  const hlInterval =
+    interval === "1D"
+      ? "1d"
+      : interval;
 
-  // Simulate skeleton loader when swapping tickers
-  useEffect(() => {
-    setIsLoading(true);
-    const timer = setTimeout(() => setIsLoading(false), 300);
-    return () => clearTimeout(timer);
-  }, [symbol, interval, chartMode]);
+  const intervalMsValue =
+    useMemo(() => {
+      const intervalsMs:
+        Record<
+          string,
+          number
+        > = {
+          "1m": 60000,
+          "5m": 300000,
+          "15m": 900000,
+          "1h": 3600000,
+          "4h": 14400000,
+          "1d": 86400000,
+        };
 
-  // Load initial OHLCV snapshot on symbol or interval change
-  useEffect(() => {
-    let active = true;
-    setCandles([]);
-    setIsLoading(true);
+      return (
+        intervalsMs[
+          hlInterval
+        ] ??
+        3600000
+      );
+    }, [
+      hlInterval
+    ]);
 
-    const loadSnapshot = async () => {
-      try {
-        const realCandles = await hyperliquidSDK.fetchCandleSnapshot(symbol, interval, isSpotMarket);
-        if (!active) return;
-        
-        if (realCandles && realCandles.length > 0) {
-          const formatted = realCandles.map((c) => {
-            const d = new Date(c.t);
-            const timeStr = interval === "1D"
-              ? `${d.getMonth() + 1}/${d.getDate()}`
-              : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-            return {
-              time: timeStr,
-              open: c.o,
-              high: c.h,
-              low: c.l,
-              close: c.c,
-              volume: c.v
-            };
-          });
-          setCandles(formatted);
-        } else {
-          setCandles([]);
-        }
-      } catch (err) {
-        console.error("[TVChart] Error fetching candle snapshot:", err);
-        if (active) setCandles([]);
-      } finally {
-        if (active) setIsLoading(false);
-      }
-    };
+  const [
+    historyEndTime,
+    setHistoryEndTime,
+  ] =
+    useState(
+      () => Date.now()
+    );
 
-    loadSnapshot();
+  const liveCandle =
+    useLiveCandle(
+      marketCoin,
+      hlInterval
+    );
 
-    return () => {
-      active = false;
-    };
-  }, [symbol, interval, isSpotMarket]);
+  const shouldRefetchCandles =
+    !liveCandle;
 
-  // Perform incremental candle updates on live price changes without full REST reloads
-  useEffect(() => {
-    if (!currentPrice || currentPrice <= 0) return;
+  const {
+    data:
+      candleData,
+    isLoading:
+      candlesLoading,
+    isPlaceholderData,
+  } =
+    useQuery({
+      queryKey: [
+        "candles",
+        marketCoin,
+        hlInterval,
+        100,
+        historyEndTime,
+      ],
 
-    setCandles((prev) => {
-      if (!prev || prev.length === 0) return prev;
-      const updated = [...prev];
-      const lastIdx = updated.length - 1;
-      const last = { ...updated[lastIdx] };
+      queryFn:
+        () =>
+          fetchCandles(
+            marketCoin,
+            hlInterval,
+            100,
+            undefined,
+            historyEndTime
+          ),
 
-      last.close = currentPrice;
-      if (currentPrice > last.high) last.high = currentPrice;
-      if (currentPrice < last.low) last.low = currentPrice;
+      enabled:
+        !!marketCoin,
 
-      updated[lastIdx] = last;
-      return updated;
+      placeholderData:
+        keepPreviousData,
+
+      refetchInterval:
+        shouldRefetchCandles
+          ? intervalMsValue
+          : false,
+
+      refetchIntervalInBackground:
+        true,
+
+      gcTime:
+        60_000,
     });
-  }, [currentPrice]);
+
+  const lastSyncTimeRef =
+    useRef<number>(
+      Date.now()
+    );
+
+  useEffect(() => {
+    const syncIntervalMs =
+      intervalMsValue * 2;
+
+    const syncTimer =
+      window.setInterval(() => {
+        const now =
+          Date.now();
+
+        if (
+          now -
+            lastSyncTimeRef.current >=
+          syncIntervalMs
+        ) {
+          lastSyncTimeRef.current =
+            now;
+
+          setHistoryEndTime(
+            now
+          );
+        }
+      }, syncIntervalMs);
+
+    return () =>
+      window.clearInterval(
+        syncTimer
+      );
+  }, [
+    intervalMsValue
+  ]);
+
+  useEffect(() => {
+    lastSyncTimeRef.current =
+      Date.now();
+
+    setHistoryEndTime(
+      Date.now()
+    );
+  }, [
+    marketCoin,
+    hlInterval
+  ]);
+
+  const normalizeCandleTime =
+    (
+      raw: unknown
+    ) => {
+      const num =
+        Number(raw);
+
+      if (
+        !Number.isFinite(
+          num
+        )
+      ) {
+        return null;
+      }
+
+      if (
+        num > 1e12
+      ) {
+        return Math.floor(
+          num / 1000
+        );
+      }
+
+      if (
+        num > 1e10
+      ) {
+        return Math.floor(
+          num / 1000
+        );
+      }
+
+      return Math.floor(
+        num
+      );
+    };
+
+  useEffect(() => {
+    if (
+      isPlaceholderData
+    ) {
+      return;
+    }
+
+    const raw =
+      candleData?.candles ??
+      [];
+
+    const mapped =
+      raw
+        .map((c) => {
+          const time =
+            normalizeCandleTime(
+              c?.t
+            );
+
+          const open =
+            parseFloat(
+              String(c?.o ?? "")
+            );
+
+          const high =
+            parseFloat(
+              String(c?.h ?? "")
+            );
+
+          const low =
+            parseFloat(
+              String(c?.l ?? "")
+            );
+
+          const close =
+            parseFloat(
+              String(c?.c ?? "")
+            );
+
+          const volume =
+            parseFloat(
+              String(c?.v ?? "0")
+            );
+
+          if (
+            !Number.isFinite(
+              time ?? NaN
+            ) ||
+            !Number.isFinite(open) ||
+            !Number.isFinite(high) ||
+            !Number.isFinite(low) ||
+            !Number.isFinite(close)
+          ) {
+            return null;
+          }
+
+          return {
+            time:
+              time as number,
+
+            open,
+            high,
+            low,
+            close,
+
+            volume:
+              Number.isFinite(
+                volume
+              )
+                ? volume
+                : 0,
+          };
+        })
+        .filter(
+          (
+            candle
+          ): candle is Candle =>
+            candle !== null
+        );
+
+    setCandles(
+      mapped
+    );
+  }, [
+    candleData?.candles,
+    isPlaceholderData
+  ]);
+
+  useEffect(() => {
+    if (
+      !liveCandle
+    ) {
+      return;
+    }
+
+    const time =
+      normalizeCandleTime(
+        liveCandle.time
+      );
+
+    const open =
+      Number(
+        liveCandle.open
+      );
+
+    const high =
+      Number(
+        liveCandle.high
+      );
+
+    const low =
+      Number(
+        liveCandle.low
+      );
+
+    const close =
+      Number(
+        liveCandle.close
+      );
+
+    const volume =
+      Number(
+        liveCandle.volume
+      );
+
+    if (
+      !Number.isFinite(
+        time ?? NaN
+      ) ||
+      !Number.isFinite(open) ||
+      !Number.isFinite(high) ||
+      !Number.isFinite(low) ||
+      !Number.isFinite(close)
+    ) {
+      return;
+    }
+
+    const nextCandle:
+      Candle = {
+        time:
+          time as number,
+        open,
+        high,
+        low,
+        close,
+        volume:
+          Number.isFinite(
+            volume
+          )
+            ? volume
+            : 0,
+      };
+
+    setCandles(
+      (prev) => {
+        if (
+          prev.length === 0
+        ) {
+          return prev;
+        }
+
+        const last =
+          prev[
+            prev.length - 1
+          ];
+
+        if (
+          nextCandle.time <
+          last.time
+        ) {
+          return prev;
+        }
+
+        if (
+          nextCandle.time ===
+          last.time
+        ) {
+          const merged = {
+            ...last,
+
+            high:
+              Math.max(
+                last.high,
+                nextCandle.high
+              ),
+
+            low:
+              Math.min(
+                last.low,
+                nextCandle.low
+              ),
+
+            close:
+              nextCandle.close,
+
+            volume:
+              Math.max(
+                last.volume,
+                nextCandle.volume
+              ),
+          };
+
+          return [
+            ...prev.slice(
+              0,
+              -1
+            ),
+            merged,
+          ];
+        }
+
+        return [
+          ...prev,
+          nextCandle,
+        ];
+      }
+    );
+  }, [
+    liveCandle
+  ]);
+
+  useEffect(() => {
+    if (
+      typeof currentPrice !==
+        "number" ||
+      !Number.isFinite(
+        currentPrice
+      ) ||
+      currentPrice <= 0
+    ) {
+      return;
+    }
+
+    const intervalSec =
+      Math.max(
+        1,
+        Math.floor(
+          intervalMsValue /
+          1000
+        )
+      );
+
+    const nowSec =
+      Math.floor(
+        Date.now() /
+        1000
+      );
+
+    const barTime =
+      Math.floor(
+        nowSec /
+        intervalSec
+      ) *
+      intervalSec;
+
+    const px =
+      currentPrice;
+
+    setCandles(
+      (prev) => {
+        if (
+          prev.length === 0
+        ) {
+          return prev;
+        }
+
+        const last =
+          prev[
+            prev.length - 1
+          ];
+
+        if (
+          last.time ===
+          barTime
+        ) {
+          const merged:
+            Candle = {
+            ...last,
+
+            open:
+              Number.isFinite(
+                last.open
+              )
+                ? last.open
+                : px,
+
+            high:
+              Number.isFinite(
+                last.high
+              )
+                ? Math.max(
+                    last.high,
+                    px
+                  )
+                : px,
+
+            low:
+              Number.isFinite(
+                last.low
+              )
+                ? Math.min(
+                    last.low,
+                    px
+                  )
+                : px,
+
+            close:
+              px,
+
+            volume:
+              Number.isFinite(
+                last.volume
+              )
+                ? last.volume
+                : 0,
+          };
+
+          return [
+            ...prev.slice(
+              0,
+              -1
+            ),
+            merged,
+          ];
+        }
+
+        if (
+          last.time <
+          barTime
+        ) {
+          return [
+            ...prev,
+
+            {
+              time:
+                barTime,
+              open:
+                px,
+              high:
+                px,
+              low:
+                px,
+              close:
+                px,
+              volume:
+                0,
+            },
+          ];
+        }
+
+        return prev;
+      }
+    );
+  }, [
+    currentPrice,
+    intervalMsValue
+  ]);
 
   const intervals = ["1m", "5m", "15m", "1h", "4h", "1D"];
 
@@ -208,53 +659,30 @@ function TVChartComponent({
   const chartPaddingTop = 20;
   const chartPaddingBottom = 20;
 
+  const hasCandles = Array.isArray(candles) && candles.length > 0;
+
   let minPrice = Infinity;
   let maxPrice = -Infinity;
-  candles.forEach((c) => {
-    if (typeof c.low === "number" && !isNaN(c.low) && c.low < minPrice) minPrice = c.low;
-    if (typeof c.high === "number" && !isNaN(c.high) && c.high > maxPrice) maxPrice = c.high;
-  });
-
-  if (minPrice === Infinity || maxPrice === -Infinity || isNaN(minPrice) || isNaN(maxPrice)) {
-    const base = typeof currentPrice === "number" && !isNaN(currentPrice) && currentPrice > 0 ? currentPrice : 100;
-    minPrice = base * 0.99;
-    maxPrice = base * 1.01;
+  if (hasCandles) {
+    candles.forEach((c) => {
+      if (typeof c.low === "number" && Number.isFinite(c.low) && c.low < minPrice) minPrice = c.low;
+      if (typeof c.high === "number" && Number.isFinite(c.high) && c.high > maxPrice) maxPrice = c.high;
+    });
   }
 
-  const priceRange = (maxPrice - minPrice) || 1;
+  const priceRange = (maxPrice !== -Infinity && minPrice !== Infinity) ? (maxPrice - minPrice || 1) : 1;
   const scaleY = (price: number) => {
     const usableHeight = chartHeight - chartPaddingTop - chartPaddingBottom;
-    const p = typeof price === "number" && !isNaN(price) ? price : (currentPrice || 100);
+    const p = typeof price === "number" && Number.isFinite(price) ? price : minPrice;
     const pct = priceRange === 0 ? 0.5 : (p - minPrice) / priceRange;
     return chartHeight - chartPaddingBottom - pct * usableHeight;
   };
 
-  // Convert canonical Hyperliquid symbol to TradingView exchange symbol for iframe preview
-  const getTVSymbol = (sym: string): string | null => {
-    if (!sym) return "BINANCE:BTCUSDT";
-    const meta = MarketRegistryService.getMarket(sym);
-    const base = meta.baseAsset ? meta.baseAsset.toUpperCase() : sym.toUpperCase().trim().replace("-SPOT", "").replace("SPOT-", "").replace("/USDC", "").replace("-USDC", "");
-    
-    // Check if base is PURR or other native Hyperliquid spot asset with no verified external TV symbol
-    if (base === "PURR" || base.startsWith("@") || (meta.marketType === "SPOT" && !["HYPE", "BTC", "ETH", "SOL"].includes(base))) {
-      return null;
-    }
-
-    if (base === "HYPE") return "BYBIT:HYPEUSDT";
-    
-    const cleanBase = base.replace(/^k/i, "").replace(/^1000/i, "");
-    return `BINANCE:${cleanBase}USDT`;
-  };
-
-  const tvSymbol = getTVSymbol(symbol);
-  const tvInterval = getTVInterval(interval);
-
-  // TradingView Iframe Widget Embed URL
-  const tvEmbedUrl = tvSymbol ? `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_chart&symbol=${encodeURIComponent(tvSymbol)}&interval=${tvInterval}&theme=dark&style=1&timezone=exchange&studies=%5B%5D` : "";
-
   const toggleFullscreen = () => {
     setIsFullscreen(!isFullscreen);
   };
+
+  const displayTicker = symbol.replace("-PERP", "").replace("-SPOT", "").replace("/USDC", "");
 
   return (
     <div 
@@ -278,33 +706,29 @@ function TVChartComponent({
             <span>{isMarketInfoExpanded ? "▲" : "▼"} Market Info</span>
           </button>
 
-          {chartMode === "l1feed" && (
-            <>
-              <div className="flex items-center gap-1">
-                <TrendingUp className="w-3.5 h-3.5 text-success animate-pulse" />
-                <span className="font-display font-bold text-brand-text tracking-tight text-xs">
-                  {MarketRegistryService.getMarket(symbol).displayName || `${MarketRegistryService.getMarket(symbol).baseAsset}/USDC`}
-                </span>
-              </div>
+          <div className="flex items-center gap-1">
+            <TrendingUp className="w-3.5 h-3.5 text-success animate-pulse" />
+            <span className="font-display font-bold text-brand-text tracking-tight text-xs">
+              {displayTicker}/USDC
+            </span>
+          </div>
 
-              {/* Timeframe intervals (only on l1 feed to avoid duplication) */}
-              <div className="flex items-center gap-0.5 bg-black/40 p-0.5 rounded-lg border border-brand-border">
-                {intervals.map((int) => (
-                  <button
-                    key={int}
-                    onClick={() => setInterval(int)}
-                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-semibold tracking-wide transition-all cursor-pointer ${
-                      interval === int 
-                        ? "bg-brand-overlay-active text-success border border-success/40" 
-                        : "text-gray-500 hover:text-brand-text"
-                    }`}
-                  >
-                    {int}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+          {/* Timeframe intervals */}
+          <div className="flex items-center gap-0.5 bg-black/40 p-0.5 rounded-lg border border-brand-border">
+            {intervals.map((int) => (
+              <button
+                key={int}
+                onClick={() => setInterval(int)}
+                className={`px-1.5 py-0.5 rounded-md text-[9px] font-semibold tracking-wide transition-all cursor-pointer ${
+                  interval === int 
+                    ? "bg-brand-overlay-active text-success border border-success/40" 
+                    : "text-gray-500 hover:text-brand-text"
+                }`}
+              >
+                {int}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Right side controls */}
@@ -328,59 +752,23 @@ function TVChartComponent({
             ))}
           </div>
 
-          {/* Interactive Chart Mode Switcher */}
-          <div className="flex items-center gap-0.5 bg-black/50 p-0.5 rounded-lg border border-brand-border select-none">
+          {/* Chart layout toggles */}
+          <div className="flex items-center bg-black/40 rounded-lg p-0.5 border border-brand-border">
             <button
-              type="button"
-              onClick={() => {
-                setChartMode("l1feed");
-                localStorage.setItem("aether_preferred_chart_mode", "l1feed");
-              }}
-              className={`px-2 py-0.5 rounded-md text-[9px] font-bold tracking-wider uppercase transition-all cursor-pointer flex items-center gap-1 ${
-                chartMode === "l1feed"
-                  ? "bg-violet-600 text-white shadow-xs"
-                  : "text-gray-400 hover:text-white"
-              }`}
+              onClick={() => setChartType("candle")}
+              className={`p-1 rounded-md cursor-pointer ${chartType === "candle" ? "bg-brand-overlay-normal text-brand-text" : "text-gray-400"}`}
+              title="Candlestick Chart"
             >
-              <Activity className="w-3 h-3 text-emerald-400" />
-              <span>L1 Feed</span>
+              <BarChart3 className="w-3 h-3" />
             </button>
             <button
-              type="button"
-              onClick={() => {
-                setChartMode("tradingview");
-                localStorage.setItem("aether_preferred_chart_mode", "tradingview");
-              }}
-              className={`px-2 py-0.5 rounded-md text-[9px] font-bold tracking-wider uppercase transition-all cursor-pointer flex items-center gap-1 ${
-                chartMode === "tradingview"
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "text-gray-400 hover:text-white"
-              }`}
+              onClick={() => setChartType("line")}
+              className={`p-1 rounded-md cursor-pointer ${chartType === "line" ? "bg-brand-overlay-normal text-brand-text" : "text-gray-400"}`}
+              title="Smooth Line Chart"
             >
-              <TrendingUp className="w-3 h-3 text-cyan-300" />
-              <span>TradingView</span>
+              <Layers className="w-3 h-3" />
             </button>
           </div>
-
-          {/* L1 Feed layout toggles */}
-          {chartMode === "l1feed" && (
-            <div className="flex items-center bg-black/40 rounded-lg p-0.5 border border-brand-border">
-              <button
-                onClick={() => setChartType("candle")}
-                className={`p-1 rounded-md cursor-pointer ${chartType === "candle" ? "bg-brand-overlay-normal text-brand-text" : "text-gray-400"}`}
-                title="Candlestick Chart"
-              >
-                <BarChart3 className="w-3 h-3" />
-              </button>
-              <button
-                onClick={() => setChartType("line")}
-                className={`p-1 rounded-md cursor-pointer ${chartType === "line" ? "bg-brand-overlay-normal text-brand-text" : "text-gray-400"}`}
-                title="Smooth Line Chart"
-              >
-                <Layers className="w-3 h-3" />
-              </button>
-            </div>
-          )}
 
           {/* Fullscreen toggle */}
           <button 
@@ -395,33 +783,40 @@ function TVChartComponent({
 
       {/* Collapsible Market Info stats bar */}
       {isMarketInfoExpanded && (() => {
-        const meta = MarketRegistryService.getMarket(symbol);
-        const isSpot = meta.marketType === "SPOT";
+        const isSpot = isSpotMarket;
 
         return (
           <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-1.5 bg-brand-surface/60 border border-brand-border rounded-xl p-2 mb-2 text-[9px] sm:text-[10px] font-mono animate-in slide-in-from-top-1 duration-150">
             <div>
               <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">Current Price</span>
               <span className="text-brand-text font-bold">
-                ${currentPrice.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}
+                {typeof currentPrice === "number" && Number.isFinite(currentPrice)
+                  ? `$${currentPrice.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}`
+                  : "--"}
               </span>
             </div>
             <div>
               <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">24h High</span>
               <span className="text-emerald-400 font-semibold">
-                ${(high24h || candles[candles.length - 1]?.high || currentPrice * 1.01).toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}
+                {typeof high24h === "number" && Number.isFinite(high24h) && high24h > 0
+                  ? `$${high24h.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}`
+                  : "--"}
               </span>
             </div>
             <div>
               <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">24h Low</span>
               <span className="text-rose-400 font-semibold">
-                ${(low24h || candles[candles.length - 1]?.low || currentPrice * 0.99).toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}
+                {typeof low24h === "number" && Number.isFinite(low24h) && low24h > 0
+                  ? `$${low24h.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}`
+                  : "--"}
               </span>
             </div>
             <div>
               <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">24h Volume</span>
               <span className="text-gray-300 font-bold">
-                ${volume24h ? `${(volume24h / 1_000_000).toFixed(1)}M` : `${(((candles[candles.length - 1]?.volume || 14500) * currentPrice / 10) / 1_000_000).toFixed(1)}M`}
+                {typeof volume24h === "number" && Number.isFinite(volume24h)
+                  ? (volume24h >= 1_000_000 ? `$${(volume24h / 1_000_000).toFixed(1)}M` : `$${(volume24h / 1_000).toFixed(1)}K`)
+                  : "--"}
               </span>
             </div>
             {!isSpot && (
@@ -429,21 +824,31 @@ function TVChartComponent({
                 <div>
                   <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">Funding Rate</span>
                   <span className="text-success font-bold">
-                    {fundingRate ? `${(fundingRate).toFixed(4)}%` : "0.0012%"}
+                    {typeof fundingRate === "number" && Number.isFinite(fundingRate)
+                      ? `${(fundingRate).toFixed(4)}%`
+                      : "--"}
                   </span>
                 </div>
                 <div>
                   <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">Open Interest</span>
                   <span className="text-gray-300 font-bold">
-                    {openInterest ? `$${(openInterest / 1_000_000).toFixed(1)}M` : "$142.5M"}
+                    {typeof openInterest === "number" && Number.isFinite(openInterest)
+                      ? (openInterest >= 1_000_000 ? `$${(openInterest / 1_000_000).toFixed(1)}M` : `$${(openInterest / 1_000).toFixed(1)}K`)
+                      : "--"}
                   </span>
                 </div>
               </>
             )}
             <div>
               <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">24h Change</span>
-              <span className={`font-bold ${(change24h || 0) >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                {(change24h || 0) >= 0 ? "+" : ""}{(change24h || 0).toFixed(2)}%
+              <span className={`font-bold ${
+                typeof change24h === "number" && Number.isFinite(change24h)
+                  ? (change24h >= 0 ? "text-emerald-400" : "text-rose-400")
+                  : "text-gray-400"
+              }`}>
+                {typeof change24h === "number" && Number.isFinite(change24h)
+                  ? `${change24h >= 0 ? "+" : ""}${change24h.toFixed(2)}%`
+                  : "--"}
               </span>
             </div>
           </div>
@@ -454,39 +859,20 @@ function TVChartComponent({
       <div className="relative w-full flex-grow flex items-center justify-center bg-black/10 rounded-2xl overflow-hidden" style={{ height: `${chartHeight}px` }}>
         
         {/* Skeleton loading state */}
-        {isLoading ? (
+        {candlesLoading ? (
           <div className="absolute inset-0 bg-brand-surface/90 flex flex-col items-center justify-center space-y-3 z-20">
             <Activity className="w-8 h-8 text-accent animate-spin" />
             <span className="text-xs font-mono text-gray-400 uppercase tracking-widest">Compiling contract feeds...</span>
           </div>
-        ) : chartMode === "tradingview" && tvSymbol ? (
-          
-          /* ACTIVE OFFICIAL TRADINGVIEW WIDGET */
-          <iframe
-            key={`${symbol}-${interval}`}
-            src={tvEmbedUrl}
-            title={`${symbol} TradingView Advanced Chart`}
-            width="100%"
-            height="100%"
-            style={{ border: "none" }}
-            referrerPolicy="no-referrer"
-            className="rounded-xl w-full h-full bg-brand-bg"
-          />
+        ) : !hasCandles ? (
+          /* Neutral No-Candle Placeholder */
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-500 font-mono text-xs z-10">
+            <Activity className="w-5 h-5 text-gray-600 mb-1 animate-pulse" />
+            <span>No live candle history available for this market</span>
+          </div>
         ) : (
-          
-          /* CUSTOM LIVE L1 SVG FEED */
+          /* LIVE L1 SVG FEED */
           <div className="relative w-full h-full">
-            {chartMode === "tradingview" && !tvSymbol && (
-              <div className="absolute top-2 right-4 z-10 bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[9px] px-2 py-0.5 rounded-md font-mono flex items-center gap-1.5 shadow-md">
-                <span>TradingView data unavailable — Live Hyperliquid L1 Feed active</span>
-              </div>
-            )}
-            {candles.length === 0 && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-500 font-mono text-xs z-10">
-                <Activity className="w-5 h-5 text-gray-600 mb-1 animate-pulse" />
-                <span>No live candle history available for this market</span>
-              </div>
-            )}
             {hoveredCandle && (
               <div className="absolute top-2 left-4 z-10 flex flex-wrap gap-3 text-[9px] font-mono bg-black/90 border border-brand-border p-2 rounded-xl text-gray-300 shadow-xl">
                 <span>OPEN: <span className="text-brand-text font-bold">${hoveredCandle.open.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}</span></span>
@@ -607,7 +993,7 @@ function TVChartComponent({
               )}
 
               {/* Clean current price line */}
-              {candles.length > 0 && (
+              {candles.length > 0 && typeof currentPrice === "number" && Number.isFinite(currentPrice) && currentPrice > 0 && (
                 <g>
                   <line
                     x1="0"
@@ -655,11 +1041,19 @@ function TVChartComponent({
 
       {/* Footer timeline indicators */}
       <div className="flex justify-between items-center text-[9px] font-mono text-gray-500 border-t border-brand-border pt-2.5 mt-2">
-        <span>{candles[0]?.time || "00:00"}</span>
+        <span>
+          {candles.length > 0
+            ? new Date(candles[0].time * 1000).toISOString().slice(11, 16)
+            : "00:00"}
+        </span>
         <span className="flex items-center gap-1 select-none">
           <Sparkles className="w-3 h-3 text-amber-500 animate-spin" /> Custom Liquidity Synced
         </span>
-        <span>{candles[candles.length - 1]?.time || "00:00"}</span>
+        <span>
+          {candles.length > 0
+            ? new Date(candles[candles.length - 1].time * 1000).toISOString().slice(11, 16)
+            : "00:00"}
+        </span>
       </div>
     </div>
   );

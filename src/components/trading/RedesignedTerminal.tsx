@@ -24,25 +24,47 @@ import {
   Search,
   Star
 } from "lucide-react";
-import { Position, OpenOrder, TradeHistoryItem, TokenMetadata, getMaxLeverageForSymbol, getPerpLeverageFormatted } from "../../types";
+import { Position, OpenOrder, TradeHistoryItem, TokenMetadata, getPerpLeverageFormatted } from "../../types";
+import { useQuery } from "@tanstack/react-query";
+import {
+  useLiveAssetCtxs,
+  useLivePrices,
+  useOrderBook,
+} from "../../providers/WebSocketProvider";
+import {
+  getSpotAssetData,
+  getPerpMarginTiers,
+  type Eip1193Provider,
+  type HyperliquidAbstractionMode,
+  type HyperliquidTradingState,
+  ensureAgentKey,
+  placeOrder,
+  placeReduceOnlyTpslTrigger,
+  getPerpOrderAcceptanceError,
+  isWalletTypedDataSigningError,
+  isPooledAccountMode,
+  getUserFees,
+  getHip3FeeParams,
+  parseFeeRateDecimal,
+  getBuilderFeeTenthsBps,
+  isOrderAvailableHydrated,
+} from "../../lib/hyperliquid";
+import {
+  computeProtocolFeeRates,
+  DEFAULT_PERP_MAKER_RATE,
+  DEFAULT_PERP_TAKER_RATE,
+  parseDeployerFeeScale,
+  resolveBaseFeeRate,
+} from "../../lib/hip3Fees";
+import { SPOT_TOGGLE_WHITELIST } from "../../lib/spotToggleWhitelist";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import TradingDashboardTabs from "./TradingDashboardTabs";
 import MarketSelector from "./MarketSelector";
 import { OrderOptions } from "./OrderForm";
-import { hyperliquidService } from "../../lib/hyperliquid";
 import ShareCardPopup from "./share/ShareCardManager";
 import TVChart from "./TVChart";
 import TopOrderBookView from "./TopOrderBookView";
 import TopTradesView, { LiveTradeItem } from "./TopTradesView";
-import { MarketRegistryService } from "../../lib/exchange/MarketRegistry";
-
-type PlaceOrderResult = {
-  status:
-    | "success"
-    | "error";
-  message: string;
-  orderId?: string;
-};
 
 interface RedesignedTerminalProps {
   symbol: string;
@@ -52,24 +74,40 @@ interface RedesignedTerminalProps {
   balanceUSDC: number;
   walletAddress: string;
   onConnectWallet: () => void;
-  onPlaceOrder: (
-    side: "BUY" | "SELL",
-    price: number,
-    size: number,
-    type: "LIMIT" | "MARKET" | "STOP" | "TP_SL",
-    options: OrderOptions
-  ) => Promise<PlaceOrderResult>;
-  onCancelOrder: (id: string) => void;
-  onClosePosition: (id: string) => void;
-  onCloseAllPositions?: () => void;
-  onModifyOrder: (id: string, newPrice: number, newSize: number) => void;
   positions: Position[];
   openOrders: OpenOrder[];
+  hyperliquidOpenOrders: any[];
   tradeHistory: TradeHistoryItem[];
   orderHistory?: OpenOrder[];
+  fundingHistory?: any[];
   tokenBalances?: Record<string, number>;
   onSelectToken: (symbol: string) => void;
   setIsPerp: (isPerp: boolean) => void;
+  setupComplete: boolean;
+  hasBalance: boolean;
+  onSetupRequired: () => void;
+  getUserWalletProvider: () => Promise<Eip1193Provider>;
+  tradingAddress: `0x${string}` | null;
+  perpInitialMarginAvailableByDex?: Record<string, number>;
+  perpWithdrawableByDex?: Record<string, number>;
+  unifiedSpotTransferableUsd?: number;
+  accountAbstractionMode: HyperliquidAbstractionMode | null;
+  mainDexAvailableUsdc: number;
+  onOrderSuccess: () => void | Promise<void>;
+  onCancelOrder?: (id: string) => Promise<void> | void;
+  onClosePosition?: (position: Position) => Promise<void> | void;
+  withdrawableUsd: number;
+  accountValueUsd: number;
+  hyperliquidPositions: HyperliquidTradingState["positions"];
+  perpCrossAccountValueByDex?: Record<string, number>;
+  perpCrossMaintenanceMarginUsedByDex?: Record<string, number>;
+  spotUsdcBalanceUsd: number;
+  totalIsolatedMarginUsedUsd: number;
+  totalCrossMaintenanceMarginUsedUsd: number;
+  totalCrossInitialMarginUsedUsd: number;
+  totalCrossPositionValueUsd: number;
+  spotUsdcHoldUsd: number;
+  tradingStateReady: boolean;
 }
 
 export default function RedesignedTerminal({
@@ -81,18 +119,62 @@ export default function RedesignedTerminal({
   tokenBalances,
   walletAddress,
   onConnectWallet,
-  onPlaceOrder,
-  onCancelOrder,
-  onClosePosition,
-  onCloseAllPositions,
-  onModifyOrder,
   positions,
   openOrders,
+  hyperliquidOpenOrders,
   tradeHistory,
   orderHistory = [],
+  fundingHistory = [],
   onSelectToken,
-  setIsPerp
+  setIsPerp,
+  setupComplete,
+  hasBalance,
+  onSetupRequired,
+  getUserWalletProvider,
+  tradingAddress,
+  perpInitialMarginAvailableByDex,
+  perpWithdrawableByDex,
+  unifiedSpotTransferableUsd,
+  accountAbstractionMode,
+  mainDexAvailableUsdc,
+  onOrderSuccess,
+  onCancelOrder,
+  onClosePosition,
+  withdrawableUsd,
+  accountValueUsd,
+  hyperliquidPositions,
+  perpCrossAccountValueByDex,
+  perpCrossMaintenanceMarginUsedByDex,
+  spotUsdcBalanceUsd,
+  totalIsolatedMarginUsedUsd,
+  totalCrossMaintenanceMarginUsedUsd,
+  totalCrossInitialMarginUsedUsd,
+  totalCrossPositionValueUsd,
+  spotUsdcHoldUsd,
+  tradingStateReady,
 }: RedesignedTerminalProps) {
+  const perpOrderCoin =
+    String(
+      currentToken?.sourceCoin ||
+      symbol ||
+      ""
+    );
+
+  const perpDexKey =
+    perpOrderCoin.includes(":")
+      ? perpOrderCoin.split(":")[0]
+      : "";
+
+  const targetDexMarginAvailableUsd =
+    perpInitialMarginAvailableByDex?.[
+      perpDexKey
+    ] ?? 0;
+
+  const isHlPooledAccount =
+    isPooledAccountMode(
+      accountAbstractionMode
+    );
+
   const { isFieldHidden, mode } = useTrustShield();
   const hasPassword = typeof window !== "undefined" && !!localStorage.getItem("privacyPasswordHash");
   const fundsUnlocked = typeof window !== "undefined" && (localStorage.getItem("privacy_unlocked") === "true" || sessionStorage.getItem("funds_unlocked") === "true");
@@ -102,6 +184,169 @@ export default function RedesignedTerminal({
   const [orderType, setOrderType] = useState<"LIMIT" | "MARKET" | "STOP" | "SCALE" | "STOP_LIMIT" | "STOP_MARKET" | "TAKE_LIMIT" | "TAKE_MARKET" | "TWAP">("LIMIT");
   const [marginMode, setMarginMode] = useState<"CROSS" | "ISOLATED">("CROSS");
   const [leverage, setLeverage] = useState<number>(20);
+
+  const marginTiersCoin =
+    isPerp
+      ? String(
+          currentToken?.displayBaseAsset ||
+          currentToken?.sourceCoin ||
+          symbol ||
+          ""
+        )
+      : "";
+
+  const {
+    data: marginTiers,
+  } = useQuery({
+    queryKey: [
+      "hl_margin_tiers",
+      marginTiersCoin,
+    ],
+    queryFn: () =>
+      getPerpMarginTiers(
+        marginTiersCoin
+      ),
+    enabled:
+      isPerp &&
+      !!marginTiersCoin,
+    staleTime:
+      5 * 60 * 1000,
+  });
+
+  const maxLeverageFromTiers =
+    useMemo(() => {
+      if (
+        !marginTiers ||
+        marginTiers.length === 0
+      ) {
+        return 0;
+      }
+
+      return Math.max(
+        ...marginTiers.map(
+          (tier) =>
+            Number(
+              tier.maxLeverage
+            ) || 0
+        )
+      );
+    }, [marginTiers]);
+
+  const maxLeverage =
+    Math.max(
+      1,
+      currentToken?.maxLeverage ??
+      0,
+      maxLeverageFromTiers ||
+      0,
+    );
+
+  useEffect(() => {
+    setLeverage(
+      (cur) =>
+        Math.min(
+          Math.max(1, cur),
+          maxLeverage,
+        )
+    );
+  }, [maxLeverage]);
+
+  const { data: userFees } = useQuery({
+    queryKey: [
+      "hl_user_fees",
+      tradingAddress,
+    ],
+    queryFn: () =>
+      getUserFees(
+        tradingAddress!
+      ),
+    enabled:
+      !!tradingAddress,
+    staleTime:
+      60_000,
+  });
+
+  const {
+    data: hip3FeeParams,
+  } = useQuery({
+    queryKey: [
+      "hl_hip3_fee_params",
+      perpOrderCoin,
+    ],
+    queryFn: () =>
+      getHip3FeeParams(
+        perpOrderCoin
+      ),
+    enabled:
+      isPerp &&
+      !!perpOrderCoin &&
+      perpOrderCoin.includes(":"),
+    staleTime:
+      30_000,
+    refetchInterval:
+      60_000,
+  });
+
+  const perpTakerFeeRate =
+    resolveBaseFeeRate(
+      parseFeeRateDecimal(
+        userFees?.userCrossRate
+      ),
+      DEFAULT_PERP_TAKER_RATE
+    );
+
+  const perpMakerFeeRate =
+    resolveBaseFeeRate(
+      parseFeeRateDecimal(
+        userFees?.userAddRate
+      ),
+      DEFAULT_PERP_MAKER_RATE
+    );
+
+  const referralDiscount =
+    parseFeeRateDecimal(
+      (userFees as any)
+        ?.activeReferralDiscount
+    );
+
+  const resolvedDeployerFeeScale =
+    hip3FeeParams
+      ?.deployerFeeScale ??
+    parseDeployerFeeScale(
+      currentToken
+        ?.deployerFeeScale,
+      1
+    );
+
+  const resolvedGrowthMode =
+    hip3FeeParams
+      ?.growthMode ??
+    !!currentToken?.growthMode;
+
+  const protocolFees =
+    computeProtocolFeeRates({
+      takerRate:
+        perpTakerFeeRate,
+
+      makerRate:
+        perpMakerFeeRate,
+
+      activeReferralDiscount:
+        referralDiscount,
+
+      kind:
+        "perp",
+
+      isHip3:
+        isPerp &&
+        !!perpDexKey,
+
+      deployerFeeScale:
+        resolvedDeployerFeeScale,
+
+      growthMode:
+        resolvedGrowthMode,
+    });
   
   const [priceInput, setPriceInput] = useState<string>("");
   const [sizeInput, setSizeInput] = useState<string>("");
@@ -163,65 +408,19 @@ export default function RedesignedTerminal({
 
   // Stream live market trades for the selected symbol with 250ms batching
   useEffect(() => {
-    // Immediately clear live trades on symbol change
     setLiveTrades([]);
     tradesBatchBufferRef.current = [];
-
-    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
-    const maxTrades = isMobile ? 20 : 40;
-
-    const unsubscribe = hyperliquidService.subscribeTrades(symbol, (rawTrades: any[]) => {
-      if (Array.isArray(rawTrades) && rawTrades.length > 0) {
-        const newItems: LiveTradeItem[] = rawTrades.map((t) => {
-          const p = Number(t.px) || currentToken.price;
-          const s = Number(t.sz) || 0.1;
-          const tradeId = t.hash || `${t.time || Date.now()}-${p}-${s}-${Math.random()}`;
-          return {
-            time: new Date(t.time || Date.now()).toLocaleTimeString("en-US", {
-              hour12: false,
-              hour: "2-digit",
-              minute: "2-digit",
-              second: "2-digit",
-            }),
-            side: (t.side === "B" || t.side === "BUY") ? "BUY" : "SELL",
-            price: p,
-            size: s,
-            total: p * s,
-            id: tradeId,
-          };
-        });
-
-        tradesBatchBufferRef.current.push(...newItems);
-      }
-    });
-
-    // 250ms batch window collector interval
-    const batchInterval = setInterval(() => {
-      if (tradesBatchBufferRef.current.length === 0) return;
-
-      const incoming = [...tradesBatchBufferRef.current];
-      tradesBatchBufferRef.current = [];
-
-      setLiveTrades((prev) => {
-        const existingIds = new Set(prev.map((item) => item.id));
-        const uniqueIncoming = incoming.filter((item) => !existingIds.has(item.id));
-
-        if (uniqueIncoming.length === 0) return prev;
-
-        const combined = [...uniqueIncoming, ...prev];
-        return combined.slice(0, maxTrades);
-      });
-    }, 250);
-
-    return () => {
-      unsubscribe();
-      clearInterval(batchInterval);
-      tradesBatchBufferRef.current = [];
-    };
-  }, [symbol, currentToken.price]);
+  }, [symbol]);
 
   // For order placement message/status feedback
   const [placeStatus, setPlaceStatus] = useState<{ type: "success" | "error" | null; message: string }>({ type: null, message: "" });
+  const [
+    isPlacingOrder,
+    setIsPlacingOrder,
+  ] = useState(false);
+
+  const orderSubmitGuardRef =
+    useRef(false);
 
   const tokenDropdownRef = useRef<HTMLDivElement>(null);
   const orderTypeDropdownRef = useRef<HTMLDivElement>(null);
@@ -235,12 +434,13 @@ export default function RedesignedTerminal({
   // Sync sizeUnit with symbol when symbol changes
   useEffect(() => {
     setSizeUnit(symbol);
-    setPriceInput(currentToken.price.toString());
+    setPriceInput("");
     setSizeInput("");
     setSelectedPercentage(0);
+    setReduceOnly(false);
 
     // Dynamic Leverage Clamping:
-    const maxAllowed = getMaxLeverageForSymbol(symbol, currentToken.maxLeverage);
+    const maxAllowed = maxLeverage;
     const savedSymbolLeverage = localStorage.getItem(`leverage_${symbol}`);
     const generalPreference = localStorage.getItem("pref_leverage");
     let chosenLeverage = savedSymbolLeverage 
@@ -252,7 +452,532 @@ export default function RedesignedTerminal({
     }
     setLeverage(chosenLeverage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [symbol]);
+  }, [symbol, isPerp, maxLeverage]);
+
+  const currentHlPosition =
+    useMemo(() => {
+      if (!isPerp) {
+        return null;
+      }
+
+      const normalize =
+        (value?: string) =>
+          (value ?? "")
+            .toLowerCase();
+
+      const candidates = [
+        perpOrderCoin,
+        currentToken?.sourceCoin,
+        symbol,
+      ]
+        .filter(Boolean)
+        .map((value) =>
+          normalize(
+            String(value)
+          )
+        );
+
+      const pos =
+        hyperliquidPositions.find(
+          (row) =>
+            candidates.includes(
+              normalize(
+                String(
+                  row?.coin ?? ""
+                )
+              )
+            )
+        );
+
+      if (!pos) {
+        return null;
+      }
+
+      const rawSize =
+        parseFloat(
+          String(
+            pos?.szi ?? 0
+          )
+        );
+
+      if (
+        !Number.isFinite(rawSize) ||
+        rawSize === 0
+      ) {
+        return null;
+      }
+
+      const side:
+        "long" | "short" =
+        rawSize >= 0
+          ? "long"
+          : "short";
+
+      const entryPx =
+        parseFloat(
+          String(
+            pos?.entryPx ?? 0
+          )
+        );
+
+      const levObj: any =
+        pos?.leverage;
+
+      const leverageValue =
+        typeof levObj === "object" &&
+        levObj?.value != null
+          ? parseFloat(
+              String(
+                levObj.value
+              )
+            )
+          : parseFloat(
+              String(
+                levObj ?? ""
+              )
+            );
+
+      const positionLeverage =
+        Number.isFinite(
+          leverageValue
+        )
+          ? leverageValue
+          : undefined;
+
+      const parsedMarginUsed =
+        parseFloat(
+          String(
+            pos?.marginUsed ?? ""
+          )
+        );
+
+      const marginUsedUsd =
+        Number.isFinite(
+          parsedMarginUsed
+        )
+          ? parsedMarginUsed
+          : undefined;
+
+      const positionValue =
+        parseFloat(
+          String(
+            pos?.positionValue ??
+            ""
+          )
+        );
+
+      const markPx =
+        Number.isFinite(
+          positionValue
+        ) &&
+        positionValue > 0
+          ? Math.abs(
+              positionValue
+            ) /
+            Math.abs(rawSize)
+          : undefined;
+
+      const marginType =
+        pos?.marginType as
+          | "cross"
+          | "isolated"
+          | undefined;
+
+      const parsedLiquidationPx =
+        parseFloat(
+          String(
+            pos?.liquidationPx ??
+            ""
+          )
+        );
+
+      return {
+        entryPx,
+        side,
+        sizeUnits:
+          Math.abs(rawSize),
+        leverage:
+          positionLeverage,
+        marginUsedUsd,
+        markPx,
+        marginType,
+        liquidationPx:
+          Number.isFinite(
+            parsedLiquidationPx
+          ) &&
+          parsedLiquidationPx > 0
+            ? parsedLiquidationPx
+            : undefined,
+      };
+    }, [
+      isPerp,
+      hyperliquidPositions,
+      perpOrderCoin,
+      currentToken?.sourceCoin,
+      symbol,
+    ]);
+
+  const restingOrderLockForCoin =
+    useMemo(() => {
+      if (!isPerp) {
+        return null;
+      }
+
+      const normalize =
+        (value?: string) =>
+          (value ?? "")
+            .toLowerCase();
+
+      const candidates = [
+        perpOrderCoin,
+        currentToken?.sourceCoin,
+        symbol,
+      ]
+        .filter(Boolean)
+        .map((value) =>
+          normalize(
+            String(value)
+          )
+        );
+
+      const matchingOrders =
+        (
+          hyperliquidOpenOrders ??
+          []
+        ).filter(
+          (o: any) => {
+            if (!o) {
+              return false;
+            }
+
+            if (o.reduceOnly) {
+              return false;
+            }
+
+            if (o.isTrigger) {
+              return false;
+            }
+
+            if (
+              o.isPositionTpsl
+            ) {
+              return false;
+            }
+
+            return candidates.includes(
+              normalize(
+                String(
+                  o?.coin ?? ""
+                )
+              )
+            );
+          }
+        );
+
+      if (
+        matchingOrders.length ===
+        0
+      ) {
+        return null;
+      }
+
+      let lockedMarginType:
+        | "cross"
+        | "isolated"
+        | undefined;
+
+      let lockedLeverage:
+        number | undefined;
+
+      for (
+        const o of
+        matchingOrders
+      ) {
+        let mt:
+          | "cross"
+          | "isolated"
+          | undefined;
+
+        if (
+          o?.marginType ===
+            "cross" ||
+          o?.marginType ===
+            "isolated"
+        ) {
+          mt =
+            o.marginType;
+        } else if (
+          o?.isCross === true
+        ) {
+          mt = "cross";
+        } else if (
+          o?.isCross === false
+        ) {
+          mt = "isolated";
+        }
+
+        if (
+          mt &&
+          !lockedMarginType
+        ) {
+          lockedMarginType =
+            mt;
+        }
+
+        const rawLev =
+          o?.leverage;
+
+        let lev:
+          number | undefined;
+
+        if (
+          rawLev != null
+        ) {
+          const parsed =
+            typeof rawLev ===
+              "object"
+              ? parseFloat(
+                  String(
+                    rawLev?.value ??
+                      "0"
+                  )
+                )
+              : parseFloat(
+                  String(
+                    rawLev
+                  )
+                );
+
+          if (
+            Number.isFinite(
+              parsed
+            ) &&
+            parsed > 0
+          ) {
+            lev =
+              Math.round(
+                parsed
+              );
+          }
+        }
+
+        if (
+          lev != null &&
+          lockedLeverage ==
+            null
+        ) {
+          lockedLeverage =
+            lev;
+        }
+
+        if (
+          lockedMarginType &&
+          lockedLeverage !=
+            null
+        ) {
+          break;
+        }
+      }
+
+      if (
+        !lockedMarginType &&
+        lockedLeverage ==
+          null
+      ) {
+        return null;
+      }
+
+      return {
+        marginType:
+          lockedMarginType,
+
+        leverage:
+          lockedLeverage,
+
+        count:
+          matchingOrders.length,
+      };
+    }, [
+      isPerp,
+      hyperliquidOpenOrders,
+      perpOrderCoin,
+      currentToken?.sourceCoin,
+      symbol,
+    ]);
+
+  useEffect(() => {
+    if (!isPerp) {
+      return;
+    }
+
+    const lockedTo =
+      currentHlPosition
+        ?.marginType ??
+      restingOrderLockForCoin
+        ?.marginType;
+
+    if (!lockedTo) {
+      return;
+    }
+
+    const lockedMode =
+      lockedTo === "cross"
+        ? "CROSS"
+        : "ISOLATED";
+
+    if (
+      marginMode !==
+      lockedMode
+    ) {
+      setMarginMode(
+        lockedMode
+      );
+    }
+  }, [
+    isPerp,
+    currentHlPosition
+      ?.marginType,
+    restingOrderLockForCoin
+      ?.marginType,
+    marginMode,
+  ]);
+
+  useEffect(() => {
+    if (!isPerp) {
+      return;
+    }
+
+    let lockedLeverage:
+      number | undefined;
+
+    if (
+      marginMode ===
+        "ISOLATED" &&
+      Number.isFinite(
+        currentHlPosition
+          ?.leverage
+      ) &&
+      (
+        currentHlPosition
+          ?.leverage ??
+        0
+      ) > 0
+    ) {
+      lockedLeverage =
+        Math.max(
+          1,
+          Math.round(
+            currentHlPosition!
+              .leverage!
+          )
+        );
+    } else {
+      const currentMarginType:
+        | "cross"
+        | "isolated" =
+        marginMode ===
+          "CROSS"
+          ? "cross"
+          : "isolated";
+
+      if (
+        restingOrderLockForCoin
+          ?.leverage != null &&
+        restingOrderLockForCoin
+          ?.marginType ===
+          currentMarginType
+      ) {
+        lockedLeverage =
+          Math.max(
+            1,
+            restingOrderLockForCoin
+              .leverage
+          );
+      }
+    }
+
+    if (
+      lockedLeverage &&
+      leverage !==
+        lockedLeverage
+    ) {
+      setLeverage(
+        lockedLeverage
+      );
+    }
+  }, [
+    isPerp,
+    currentHlPosition
+      ?.leverage,
+    restingOrderLockForCoin
+      ?.leverage,
+    restingOrderLockForCoin
+      ?.marginType,
+    marginMode,
+    leverage,
+  ]);
+
+  const lockedMarginType =
+    currentHlPosition
+      ?.marginType ??
+    restingOrderLockForCoin
+      ?.marginType ??
+    null;
+
+  const lockedMarginMode =
+    lockedMarginType ===
+      "cross"
+      ? "CROSS"
+      : lockedMarginType ===
+        "isolated"
+      ? "ISOLATED"
+      : null;
+
+  const currentMarginType =
+    marginMode === "CROSS"
+      ? "cross"
+      : "isolated";
+
+  const isLeverageLocked =
+    !!(
+      isPerp &&
+      (
+        (
+          marginMode ===
+            "ISOLATED" &&
+          Number.isFinite(
+            currentHlPosition
+              ?.leverage
+          ) &&
+          (
+            currentHlPosition
+              ?.leverage ??
+            0
+          ) > 0
+        ) ||
+        (
+          restingOrderLockForCoin
+            ?.leverage != null &&
+          restingOrderLockForCoin
+            ?.marginType ===
+            currentMarginType
+        )
+      )
+    );
+
+  useEffect(() => {
+    if (
+      !isPerp ||
+      !currentHlPosition
+    ) {
+      setReduceOnly(
+        false
+      );
+    }
+  }, [
+    isPerp,
+    currentHlPosition,
+  ]);
 
   // Reset orderType to standard Limit/Market/Scale/TWAP if Spot Mode is toggled
   useEffect(() => {
@@ -297,11 +1022,285 @@ export default function RedesignedTerminal({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const basePrice = orderType === "MARKET" ? currentToken.price : (parseFloat(priceInput) || currentToken.price);
+  const isSpotOnly =
+    currentToken?.isSpotOnly === true;
+
+  const spotPair = useMemo(
+    () =>
+      currentToken?.spotSymbol ||
+      currentToken?.displayBaseAsset ||
+      currentToken?.sourceCoin ||
+      symbol ||
+      "",
+    [
+      currentToken?.spotSymbol,
+      currentToken?.displayBaseAsset,
+      currentToken?.sourceCoin,
+      symbol,
+    ]
+  );
+
+  const {
+    data: spotAssetData,
+  } = useQuery({
+    queryKey: [
+      "hl_spot_asset",
+      spotPair,
+    ],
+    queryFn: () =>
+      getSpotAssetData(spotPair),
+    enabled: !!spotPair,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+  });
+
+  const perpOrderBookCoin =
+    useMemo(
+      () =>
+        String(
+          currentToken
+            .displayBaseAsset ||
+          currentToken
+            .sourceCoin ||
+          symbol ||
+          ""
+        ),
+      [
+        currentToken
+          .displayBaseAsset,
+        currentToken
+          .sourceCoin,
+        symbol,
+      ],
+    );
+
+  const orderBookCoin =
+    useMemo(() => {
+      if (!isPerp) {
+        return (
+          spotAssetData?.spotSymbol ||
+          currentToken?.spotSymbol ||
+          currentToken?.displayBaseAsset ||
+          ""
+        );
+      }
+
+      return perpOrderBookCoin;
+    }, [
+      isPerp,
+      spotAssetData?.spotSymbol,
+      currentToken?.spotSymbol,
+      currentToken?.displayBaseAsset,
+      perpOrderBookCoin,
+    ]);
+
+  const orderBook =
+    useOrderBook(
+      orderBookCoin
+    );
+
+  const liveCoins =
+    useMemo(
+      () => {
+        const coins:
+          string[] = [];
+
+        if (
+          isPerp &&
+          !isSpotOnly &&
+          perpOrderBookCoin
+        ) {
+          coins.push(
+            String(
+              perpOrderBookCoin
+            )
+          );
+        }
+
+        if (
+          !isPerp &&
+          spotAssetData
+            ?.spotSymbol
+        ) {
+          coins.push(
+            String(
+              spotAssetData
+                .spotSymbol
+            )
+          );
+        }
+
+        const uniq =
+          (Array.from(
+            new Set(coins)
+          ).filter(Boolean) as string[]);
+
+        uniq.sort();
+
+        return uniq;
+      },
+      [
+        isPerp,
+        isSpotOnly,
+        perpOrderBookCoin,
+        spotAssetData
+          ?.spotSymbol,
+      ],
+    );
+
+  const livePrices =
+    useLivePrices(
+      liveCoins
+    );
+
+  const [
+    priceNow,
+    setPriceNow,
+  ] = useState(
+    () => Date.now()
+  );
+
+  useEffect(() => {
+    const id =
+      setInterval(
+        () =>
+          setPriceNow(
+            Date.now()
+          ),
+        2_000,
+      );
+
+    return () =>
+      clearInterval(id);
+  }, []);
+
+  const getFreshLivePrice =
+    useCallback(
+      (
+        coin?:
+          string |
+          null,
+      ) => {
+        if (!coin) {
+          return undefined;
+        }
+
+        const live =
+          livePrices?.[
+            coin
+          ];
+
+        if (
+          !live?.price ||
+          !live.time
+        ) {
+          return undefined;
+        }
+
+        return (
+          priceNow -
+            live.time <=
+          10_000
+        )
+          ? live.price
+          : undefined;
+      },
+      [
+        livePrices,
+        priceNow,
+      ],
+    );
+
+  const spotCurrentPrice =
+    useMemo(() => {
+      const spotKey =
+        spotAssetData?.spotSymbol;
+
+      const liveSpot =
+        getFreshLivePrice(
+          spotKey
+        );
+
+      const raw =
+        liveSpot ??
+        spotAssetData?.midPx ??
+        spotAssetData?.markPx ??
+        "";
+
+      const value =
+        parseFloat(
+          String(raw)
+        );
+
+      return (
+        Number.isFinite(
+          value
+        ) &&
+        value > 0
+      )
+        ? value
+        : null;
+    }, [
+      getFreshLivePrice,
+      spotAssetData?.spotSymbol,
+      spotAssetData?.midPx,
+      spotAssetData?.markPx,
+    ]);
+
+  const liveAssetCtxs =
+    useLiveAssetCtxs(
+      isPerp &&
+      !isSpotOnly &&
+      perpOrderBookCoin
+        ? [
+            perpOrderBookCoin
+          ]
+        : []
+    );
+
+  const perpCurrentPrice =
+    useMemo(() => {
+      const raw =
+        liveAssetCtxs?.[
+          perpOrderBookCoin
+        ]?.markPx ??
+        getFreshLivePrice(
+          perpOrderBookCoin
+        ) ??
+        "";
+
+      const value =
+        parseFloat(
+          String(raw)
+        );
+
+      return (
+        Number.isFinite(
+          value
+        ) &&
+        value > 0
+      )
+        ? value
+        : null;
+    }, [
+      liveAssetCtxs,
+      perpOrderBookCoin,
+      getFreshLivePrice,
+    ]);
+
+  const realCurrentPrice =
+    isPerp
+      ? perpCurrentPrice
+      : spotCurrentPrice;
+
+  const validEnteredPrice = parseFloat(priceInput) > 0 ? parseFloat(priceInput) : null;
+  const basePrice = orderType === "MARKET"
+    ? realCurrentPrice
+    : (validEnteredPrice ?? realCurrentPrice);
 
   // Sync TP and SL targets dynamically when basePrice or orderSide changes
   useEffect(() => {
-    if (basePrice <= 0) return;
+    if (basePrice === null || typeof basePrice !== "number" || !Number.isFinite(basePrice) || basePrice <= 0) return;
     
     // Recalculate TP Price if gain value is present
     if (tpGainInput) {
@@ -343,7 +1342,7 @@ export default function RedesignedTerminal({
   const handleTpUnitChange = (newUnit: "%" | "$") => {
     setTpUnit(newUnit);
     const tpVal = parseFloat(tpPriceInput);
-    if (!isNaN(tpVal) && basePrice > 0) {
+    if (!isNaN(tpVal) && basePrice !== null && basePrice > 0) {
       if (newUnit === "%") {
         const pct = orderSide === "BUY"
           ? ((tpVal - basePrice) / basePrice) * 100
@@ -361,7 +1360,7 @@ export default function RedesignedTerminal({
   const handleSlUnitChange = (newUnit: "%" | "$") => {
     setSlUnit(newUnit);
     const slVal = parseFloat(slPriceInput);
-    if (!isNaN(slVal) && basePrice > 0) {
+    if (!isNaN(slVal) && basePrice !== null && basePrice > 0) {
       if (newUnit === "%") {
         const pct = orderSide === "BUY"
           ? ((basePrice - slVal) / basePrice) * 100
@@ -380,55 +1379,139 @@ export default function RedesignedTerminal({
   const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
   const limit = isMobile ? 8 : 14;
 
-  const [asks, setAsks] = useState<{ price: number; size: number; total: number }[]>([]);
-  const [bids, setBids] = useState<{ price: number; size: number; total: number }[]>([]);
+  const {
+    asks,
+    bids,
+  } = useMemo(() => {
+    const rawBids =
+      orderBook?.bids ??
+      [];
+
+    const rawAsks =
+      orderBook?.asks ??
+      [];
+
+    let bidAccum = 0;
+
+    const mappedBids =
+      rawBids
+        .slice(0, limit)
+        .map((b) => {
+          const price =
+            Number(b.px);
+
+          const size =
+            Number(b.sz);
+
+          bidAccum += size;
+
+          return {
+            price,
+            size,
+            total: bidAccum,
+          };
+        });
+
+    let askAccum = 0;
+
+    const mappedAsks =
+      rawAsks
+        .slice(0, limit)
+        .map((a) => {
+          const price =
+            Number(a.px);
+
+          const size =
+            Number(a.sz);
+
+          askAccum += size;
+
+          return {
+            price,
+            size,
+            total: askAccum,
+          };
+        });
+
+    return {
+      bids:
+        mappedBids,
+
+      asks:
+        mappedAsks.reverse(),
+    };
+  }, [
+    orderBook?.bids,
+    orderBook?.asks,
+    limit,
+  ]);
+
   const [activeFlashingPrices, setActiveFlashingPrices] = useState<Record<string, "BUY" | "SELL">>({});
 
-  // Ensure non-spot symbols (Stocks, Forex, Commodities, Indices, Pre-IPO) remain in PERP mode
-  const spotSupported = useMemo(() => MarketRegistryService.hasSpotMarket(symbol), [symbol]);
+  const canToggleSpot = useMemo(() => {
+    if (isSpotOnly) {
+      return true;
+    }
+
+    const base = String(
+      spotAssetData?.baseCoin ||
+      currentToken?.displayBaseAsset ||
+      currentToken?.sourceCoin ||
+      symbol ||
+      ""
+    ).toUpperCase();
+
+    const baseWithoutU =
+      base.startsWith("U") &&
+      base.length > 1
+        ? base.slice(1)
+        : base;
+
+    return (
+      !!spotAssetData?.spotSymbol &&
+      (
+        SPOT_TOGGLE_WHITELIST.has(base) ||
+        SPOT_TOGGLE_WHITELIST.has(
+          baseWithoutU
+        )
+      )
+    );
+  }, [
+    isSpotOnly,
+    spotAssetData?.baseCoin,
+    spotAssetData?.spotSymbol,
+    currentToken?.displayBaseAsset,
+    currentToken?.sourceCoin,
+    symbol,
+  ]);
 
   useEffect(() => {
-    if (!spotSupported && !isPerp) {
+    if (
+      isSpotOnly &&
+      isPerp
+    ) {
+      setIsPerp(false);
+    }
+  }, [
+    isSpotOnly,
+    isPerp,
+    setIsPerp,
+  ]);
+
+  useEffect(() => {
+    if (
+      !isPerp &&
+      !canToggleSpot &&
+      !isSpotOnly
+    ) {
       setIsPerp(true);
     }
-  }, [spotSupported, isPerp, setIsPerp]);
-
-  useEffect(() => {
-    // Reset orderbook levels on symbol change
-    setAsks([]);
-    setBids([]);
-
-    // Subscribe to real-time WS stream
-    const unsubscribe = hyperliquidService.subscribeOrderBook(symbol, (data) => {
-      const rawBids = data.levels[0] || [];
-      const rawAsks = data.levels[1] || [];
-
-      if (rawBids.length > 0 || rawAsks.length > 0) {
-        let bidAccum = 0;
-        const mappedBids = rawBids.slice(0, limit).map((b: any) => {
-          const price = Number(b.px);
-          const size = Number(b.sz);
-          bidAccum += size;
-          return { price, size, total: bidAccum };
-        });
-
-        let askAccum = 0;
-        const mappedAsks = rawAsks.slice(0, limit).map((a: any) => {
-          const price = Number(a.px);
-          const size = Number(a.sz);
-          askAccum += size;
-          return { price, size, total: askAccum };
-        });
-
-        if (mappedBids.length > 0) setBids(mappedBids);
-        if (mappedAsks.length > 0) setAsks(mappedAsks.reverse());
-      }
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [symbol, currentToken.price, limit]);
+  }, [
+    canToggleSpot,
+    isSpotOnly,
+    isPerp,
+    setIsPerp,
+  ]);
 
   // Auto-scroll terminal orderbook asks container to bottom so spread is centered
   useEffect(() => {
@@ -509,7 +1592,270 @@ export default function RedesignedTerminal({
   };
 
   // --- Calculations ---
-  const currentPriceNum = Number(priceInput) || currentToken.price;
+  const isStopOrder =
+    orderType === "STOP_MARKET" ||
+    orderType === "STOP_LIMIT";
+
+  const isTakeOrder =
+    orderType === "TAKE_MARKET" ||
+    orderType === "TAKE_LIMIT";
+
+  const isTriggerOrder =
+    isStopOrder ||
+    isTakeOrder;
+
+  const isLimitStyleTrigger =
+    orderType === "STOP_LIMIT" ||
+    orderType === "TAKE_LIMIT";
+
+  const isMarketStyleTrigger =
+    orderType === "STOP_MARKET" ||
+    orderType === "TAKE_MARKET";
+
+  const isAttachedTpSlParentOrder =
+    isPerp &&
+    !isTriggerOrder &&
+    (
+      orderType === "MARKET" ||
+      orderType === "LIMIT"
+    );
+
+  useEffect(() => {
+    if (
+      isAttachedTpSlParentOrder
+    ) {
+      return;
+    }
+
+    if (isTpSlEnabled) {
+      setIsTpSlEnabled(false);
+    }
+
+    if (tpPriceInput) {
+      setTpPriceInput("");
+    }
+
+    if (slPriceInput) {
+      setSlPriceInput("");
+    }
+
+    if (tpGainInput) {
+      setTpGainInput("");
+    }
+
+    if (slLossInput) {
+      setSlLossInput("");
+    }
+  }, [
+    isAttachedTpSlParentOrder,
+    isTpSlEnabled,
+    tpPriceInput,
+    slPriceInput,
+    tpGainInput,
+    slLossInput,
+  ]);
+
+  const isTakerOrder =
+    orderType === "MARKET" ||
+    orderType === "STOP_MARKET" ||
+    orderType === "TAKE_MARKET";
+
+  const protocolFeeRate =
+    isTakerOrder
+      ? protocolFees.takerRate
+      : protocolFees.makerRate;
+
+  const builderFeeRate =
+    getBuilderFeeTenthsBps() *
+    0.00001;
+
+  const totalFeeRate =
+    protocolFeeRate +
+    builderFeeRate;
+
+  const transferablePerpUsd =
+    useMemo(() => {
+      if (!isPerp) return 0;
+
+      const byDex =
+        perpWithdrawableByDex ??
+        {};
+
+      return Object.entries(
+        byDex
+      ).reduce(
+        (
+          sum,
+          [dex, value]
+        ) => {
+          if (
+            dex ===
+            perpDexKey
+          ) {
+            return sum;
+          }
+
+          const n =
+            typeof value ===
+            "number"
+              ? value
+              : parseFloat(
+                  String(
+                    value ?? ""
+                  )
+                );
+
+          return (
+            sum +
+            (
+              Number.isFinite(n) &&
+              n > 0
+                ? n
+                : 0
+            )
+          );
+        },
+        0
+      );
+    }, [
+      isPerp,
+      perpDexKey,
+      perpWithdrawableByDex,
+    ]);
+
+  const isHip3Order =
+    isPerp &&
+    !!perpDexKey;
+
+  const hlPerpOrderAvailableUsdRaw =
+    (() => {
+      if (!isPerp) {
+        return withdrawableUsd;
+      }
+
+      if (!isHlPooledAccount) {
+        return Number.isFinite(
+          targetDexMarginAvailableUsd
+        )
+          ? Math.max(
+              0,
+              targetDexMarginAvailableUsd
+            ) +
+            transferablePerpUsd
+          : withdrawableUsd;
+      }
+
+      if (isHip3Order) {
+        const targetDexBalance =
+          Number.isFinite(
+            targetDexMarginAvailableUsd
+          )
+            ? Math.max(
+                0,
+                targetDexMarginAvailableUsd
+              )
+            : 0;
+
+        return (
+          (
+            unifiedSpotTransferableUsd ??
+            0
+          ) +
+          targetDexBalance
+        );
+      }
+
+      return withdrawableUsd;
+    })();
+
+  const lastKnownOrderAvailableRef =
+    useRef<number | null>(
+      null
+    );
+
+  const orderAvailableHydrated =
+    isOrderAvailableHydrated({
+      accountAbstractionMode,
+      isHip3Order,
+      spotBalancesHydrated:
+        tradingStateReady,
+    });
+
+  if (
+    orderAvailableHydrated &&
+    Number.isFinite(
+      hlPerpOrderAvailableUsdRaw
+    )
+  ) {
+    lastKnownOrderAvailableRef.current =
+      Math.max(
+        0,
+        hlPerpOrderAvailableUsdRaw
+      );
+  }
+
+  const showOrderAvailableAmount =
+    orderAvailableHydrated ||
+    lastKnownOrderAvailableRef
+      .current != null;
+
+  const availableUsd =
+    orderAvailableHydrated
+      ? hlPerpOrderAvailableUsdRaw
+      : (
+          lastKnownOrderAvailableRef
+            .current ??
+          0
+        );
+
+  const maxUsableMarginUsd =
+    useMemo(() => {
+      const BUFFER_FACTOR =
+        0.995;
+
+      const a =
+        Math.max(
+          0,
+          availableUsd
+        );
+
+      const L =
+        Math.max(
+          1,
+          leverage
+        );
+
+      const denom =
+        1 +
+        totalFeeRate * L;
+
+      if (denom <= 0) {
+        return 0;
+      }
+
+      return Math.max(
+        0,
+        (a / denom) *
+          BUFFER_FACTOR
+      );
+    }, [
+      availableUsd,
+      leverage,
+      totalFeeRate,
+    ]);
+
+  const validEnteredPriceNum = Number(priceInput) > 0 ? Number(priceInput) : null;
+  const currentPriceNum =
+    (
+      orderType === "MARKET" ||
+      orderType === "STOP_MARKET" ||
+      orderType === "TAKE_MARKET"
+    )
+      ? realCurrentPrice
+      : (
+          validEnteredPriceNum ??
+          realCurrentPrice
+        );
   const sizeNum = Number(sizeInput) || 0;
   
   // Real dynamic available balance in terms of active unit
@@ -528,33 +1874,190 @@ export default function RedesignedTerminal({
       availToTradeUnit = symbol;
     }
   } else {
-    availToTradeVal = balanceUSDC;
+    availToTradeVal = availableUsd;
     availToTradeUnit = "USDC";
   }
 
-  const maxAvailableUSDC = !isPerp
-    ? (orderSide === "BUY" ? spotUsdcBal : spotAssetBal * currentPriceNum)
-    : balanceUSDC * leverage;
-  const maxAvailableTokens = currentPriceNum > 0 ? maxAvailableUSDC / currentPriceNum : 0;
-
-  const currentAvailable = sizeUnit === "USDC" ? maxAvailableUSDC : maxAvailableTokens;
-
   // Order value
-  const orderValue = sizeUnit === "USDC" ? sizeNum : sizeNum * currentPriceNum;
+  const orderValue = sizeUnit === "USDC" ? sizeNum : (currentPriceNum !== null ? sizeNum * currentPriceNum : null);
   
-  // Margin required
-  const marginRequired = isPerp ? orderValue / leverage : orderValue;
+  const sizeUsd =
+    typeof orderValue ===
+    "number" &&
+    Number.isFinite(
+      orderValue
+    ) &&
+    orderValue > 0
+      ? orderValue
+      : 0;
 
-  // Liquidation Price calculation
-  const liquidationPrice = (() => {
-    if (!isPerp || sizeNum <= 0 || currentPriceNum <= 0) return null;
-    const directionFactor = orderSide === "BUY" ? 1 : -1;
-    // Simple leveraged liquidation approximation
-    const liqPercent = 1 / leverage;
-    const offset = currentPriceNum * liqPercent * 0.9; // 90% maintenance buffer
-    const liqPrice = orderSide === "BUY" ? currentPriceNum - offset : currentPriceNum + offset;
-    return Math.max(0, liqPrice);
-  })();
+  const marginRequired =
+    !isPerp
+      ? sizeUsd
+      : leverage > 0
+      ? sizeUsd /
+        leverage
+      : 0;
+
+  const estFeeUsd =
+    isPerp &&
+    sizeUsd > 0
+      ? sizeUsd *
+        totalFeeRate
+      : 0;
+
+  const notEnoughMargin =
+    isPerp &&
+    marginRequired +
+      estFeeUsd >
+      availableUsd +
+        1e-9;
+
+  const existingNotional =
+    useMemo(() => {
+      if (
+        !currentHlPosition ||
+        !Number.isFinite(
+          realCurrentPrice
+        ) ||
+        (
+          realCurrentPrice ??
+          0
+        ) <= 0
+      ) {
+        return 0;
+      }
+
+      return (
+        Math.abs(
+          currentHlPosition
+            .sizeUnits
+        ) *
+        (
+          realCurrentPrice as
+            number
+        )
+      );
+    }, [
+      currentHlPosition,
+      realCurrentPrice,
+    ]);
+
+  const reduceOnlyEligibleLong =
+    isPerp &&
+    existingNotional > 0 &&
+    currentHlPosition
+      ?.side === "short" &&
+    Number.isFinite(
+      sizeUsd
+    ) &&
+    sizeUsd > 0 &&
+    sizeUsd <=
+      existingNotional +
+        1e-9;
+
+  const reduceOnlyEligibleShort =
+    isPerp &&
+    existingNotional > 0 &&
+    currentHlPosition
+      ?.side === "long" &&
+    Number.isFinite(
+      sizeUsd
+    ) &&
+    sizeUsd > 0 &&
+    sizeUsd <=
+      existingNotional +
+        1e-9;
+
+  const roAvailable =
+    isPerp &&
+    !!currentHlPosition;
+
+  const roTooLarge =
+    reduceOnly &&
+    existingNotional > 0 &&
+    sizeUsd >
+      existingNotional +
+        1e-9;
+
+  const roDisablesLong =
+    reduceOnly &&
+    (
+      currentHlPosition
+        ?.side === "long" ||
+      roTooLarge
+    );
+
+  const roDisablesShort =
+    reduceOnly &&
+    (
+      currentHlPosition
+        ?.side === "short" ||
+      roTooLarge
+    );
+
+  const PERP_MIN_USABLE_USD =
+    1;
+
+  const noPerpBudget =
+    isPerp &&
+    showOrderAvailableAmount &&
+    Number.isFinite(
+      availableUsd
+    ) &&
+    availableUsd <
+      PERP_MIN_USABLE_USD;
+
+  const notEnoughMarginLongEffective =
+    (
+      notEnoughMargin &&
+      !reduceOnlyEligibleLong
+    ) ||
+    (
+      noPerpBudget &&
+      !reduceOnlyEligibleLong
+    );
+
+  const notEnoughMarginShortEffective =
+    (
+      notEnoughMargin &&
+      !reduceOnlyEligibleShort
+    ) ||
+    (
+      noPerpBudget &&
+      !reduceOnlyEligibleShort
+    );
+
+  const currentTradeSide:
+    "long" | "short" =
+    orderSide === "BUY"
+      ? "long"
+      : "short";
+
+  const reduceOnlyEligible =
+    currentTradeSide ===
+      "long"
+      ? reduceOnlyEligibleLong
+      : reduceOnlyEligibleShort;
+
+  const notEnoughMarginEffectiveSide =
+    currentTradeSide ===
+      "long"
+      ? notEnoughMarginLongEffective
+      : notEnoughMarginShortEffective;
+
+  const currentRoDisabled =
+    currentTradeSide ===
+      "long"
+      ? roDisablesLong
+      : roDisablesShort;
+
+  const reduceOnlyEffective =
+    reduceOnly ||
+    reduceOnlyEligible;
+
+  // Liquidation Price calculation (unavailable without backend margin data)
+  const liquidationPrice = null;
 
   const isAdvancedOrderType = orderType === "SCALE" || orderType === "TWAP" || orderType === "STOP_LIMIT" || orderType === "STOP_MARKET" || orderType === "TAKE_LIMIT" || orderType === "TAKE_MARKET";
 
@@ -572,22 +2075,60 @@ export default function RedesignedTerminal({
         if (sizeUnit === "USDC") {
           setSizeInput(usdcToSpend.toFixed(2));
         } else {
-          setSizeInput((usdcToSpend / currentPriceNum).toFixed(symbol === "PURR" ? 1 : 4));
+          if (currentPriceNum !== null && currentPriceNum > 0) {
+            setSizeInput((usdcToSpend / currentPriceNum).toFixed(symbol === "PURR" ? 1 : 4));
+          }
         }
       } else {
         const tokensToSell = spotAssetBal * (pct / 100);
         if (sizeUnit === symbol) {
           setSizeInput(tokensToSell.toFixed(symbol === "PURR" ? 1 : 4));
         } else {
-          setSizeInput((tokensToSell * currentPriceNum).toFixed(2));
+          if (currentPriceNum !== null && currentPriceNum > 0) {
+            setSizeInput((tokensToSell * currentPriceNum).toFixed(2));
+          }
         }
       }
     } else {
-      const marginToUse = (balanceUSDC * leverage) * (pct / 100);
-      if (sizeUnit === "USDC") {
-        setSizeInput(marginToUse.toFixed(2));
-      } else {
-        setSizeInput((marginToUse / currentPriceNum).toFixed(symbol === "PURR" ? 1 : 4));
+      if (
+        !showOrderAvailableAmount
+      ) {
+        return;
+      }
+
+      const basis =
+        maxUsableMarginUsd *
+        (pct / 100);
+
+      const nextSizeUsd =
+        basis *
+        Math.max(
+          1,
+          leverage
+        );
+
+      if (
+        sizeUnit === "USDC"
+      ) {
+        setSizeInput(
+          nextSizeUsd > 0
+            ? nextSizeUsd.toFixed(2)
+            : ""
+        );
+      } else if (
+        currentPriceNum !== null &&
+        currentPriceNum > 0
+      ) {
+        setSizeInput(
+          (
+            nextSizeUsd /
+            currentPriceNum
+          ).toFixed(
+            symbol === "PURR"
+              ? 1
+              : 4
+          )
+        );
       }
     }
   };
@@ -637,290 +2178,582 @@ export default function RedesignedTerminal({
   const scaleDistribution = getScaleDistribution();
 
   // --- Submit Order Execution ---
-  const handleSubmitOrder = async (e: React.FormEvent) => {
+  const handleSubmitOrder = async (
+    e: React.FormEvent
+  ) => {
     e.preventDefault();
-    setPlaceStatus({ type: null, message: "" });
 
-    if (!MarketRegistryService.isReady()) {
-      setPlaceStatus({
-        type: "error",
-        message: "Loading Live Market Registry... Please wait a moment before placing orders."
-      });
-      return;
-    }
-
-    const marketMeta = MarketRegistryService.getMarket(symbol);
-    if (!marketMeta.enabled) {
-      setPlaceStatus({
-        type: "error",
-        message: `Order Rejected: Market '${symbol}' is not active on Hyperliquid exchange.`
-      });
-      return;
-    }
-
-    if (isLockedMode) {
-      setPlaceStatus({
-        type: "error",
-        message: "Your Funds Portal is locked. Enter your privacy password in the Portfolio tab to unlock and authorize trading."
-      });
-      return;
-    }
+    setPlaceStatus({
+      type: null,
+      message: "",
+    });
 
     if (!walletAddress) {
       onConnectWallet();
       return;
     }
 
-    if (sizeNum <= 0) {
-      setPlaceStatus({ type: "error", message: "Please enter a valid size." });
+    if (
+      hasBalance &&
+      !setupComplete
+    ) {
+      onSetupRequired();
       return;
     }
 
-    if (orderType === "TWAP") {
-      if (isHoursInvalid || isMinutesInvalid) {
-        setPlaceStatus({ type: "error", message: "Please enter a valid duration (0-24 hours, 0-59 minutes)." });
-        return;
-      }
-      if (hoursNum === 0 && minutesNum === 0) {
-        setPlaceStatus({ type: "error", message: "Duration cannot be 0." });
-        return;
-      }
+    const isSupportedPerpOrder =
+      isPerp &&
+      (
+        orderType === "MARKET" ||
+        (
+          orderType === "LIMIT" &&
+          tif === "GTC"
+        ) ||
+        orderType ===
+          "STOP_MARKET" ||
+        orderType ===
+          "STOP_LIMIT" ||
+        orderType ===
+          "TAKE_MARKET" ||
+        orderType ===
+          "TAKE_LIMIT"
+      );
+
+    if (!isSupportedPerpOrder) {
+      return;
     }
 
-    const calculatedSizeInTokens = sizeUnit === "USDC" ? sizeNum / currentPriceNum : sizeNum;
-    const finalSizeStr = Number(calculatedSizeInTokens.toFixed(symbol === "PURR" ? 2 : 5));
+    if (
+      orderSubmitGuardRef.current ||
+      isPlacingOrder
+    ) {
+      return;
+    }
 
-    const finalPrice = orderType === "MARKET" ? currentPriceNum : (parseFloat(priceInput) || currentPriceNum);
+    const submittedLimitPx =
+      (
+        orderType === "LIMIT" ||
+        orderType ===
+          "STOP_LIMIT" ||
+        orderType ===
+          "TAKE_LIMIT"
+      )
+        ? Number(priceInput)
+        : undefined;
 
-    // Block immediate taker execution on ALO orders
-    if (orderType === "LIMIT" && tif === "ALO") {
-      const enteredPriceNum = parseFloat(priceInput) || 0;
-      if (enteredPriceNum > 0) {
-        const wouldExecute = orderSide === "BUY" ? enteredPriceNum >= currentPriceNum : enteredPriceNum <= currentPriceNum;
-        if (wouldExecute) {
-          setPlaceStatus({ type: "error", message: "This order would immediately execute and ALO orders cannot take liquidity." });
+    const submittedTriggerPx =
+      isStopOrder
+        ? Number(
+            stopTriggerPrice
+          )
+        : isTakeOrder
+        ? Number(
+            takeTriggerPrice
+          )
+        : undefined;
+
+    if (
+      (
+        orderType === "LIMIT" ||
+        isLimitStyleTrigger
+      ) &&
+      (
+        !Number.isFinite(
+          submittedLimitPx
+        ) ||
+        (
+          submittedLimitPx ??
+          0
+        ) <= 0
+      )
+    ) {
+      setPlaceStatus({
+        type: "error",
+        message:
+          "Enter a limit price",
+      });
+
+      return;
+    }
+
+    if (
+      isTriggerOrder &&
+      (
+        !Number.isFinite(
+          submittedTriggerPx
+        ) ||
+        (
+          submittedTriggerPx ??
+          0
+        ) <= 0
+      )
+    ) {
+      setPlaceStatus({
+        type: "error",
+        message:
+          "Enter a stop price",
+      });
+
+      return;
+    }
+
+    if (
+      isTriggerOrder &&
+      Number.isFinite(
+        realCurrentPrice
+      ) &&
+      (
+        realCurrentPrice ??
+        0
+      ) > 0
+    ) {
+      const triggerPx =
+        submittedTriggerPx as number;
+
+      const referencePx =
+        realCurrentPrice as number;
+
+      if (isStopOrder) {
+        if (
+          orderSide === "BUY" &&
+          triggerPx <=
+            referencePx
+        ) {
+          setPlaceStatus({
+            type: "error",
+            message:
+              "For long stop orders, trigger must be above current price.",
+          });
+
+          return;
+        }
+
+        if (
+          orderSide === "SELL" &&
+          triggerPx >=
+            referencePx
+        ) {
+          setPlaceStatus({
+            type: "error",
+            message:
+              "For short stop orders, trigger must be below current price.",
+          });
+
+          return;
+        }
+      }
+
+      if (isTakeOrder) {
+        if (
+          orderSide === "BUY" &&
+          triggerPx >=
+            referencePx
+        ) {
+          setPlaceStatus({
+            type: "error",
+            message:
+              "For long take orders, trigger must be below current price.",
+          });
+
+          return;
+        }
+
+        if (
+          orderSide === "SELL" &&
+          triggerPx <=
+            referencePx
+        ) {
+          setPlaceStatus({
+            type: "error",
+            message:
+              "For short take orders, trigger must be above current price.",
+          });
+
           return;
         }
       }
     }
 
-    // Handle each orderType broadcast
-    if (orderType === "LIMIT") {
-      const result =
-        await onPlaceOrder(
-          orderSide,
-          finalPrice,
-          finalSizeStr,
-          (
-            isTpSlEnabled &&
-            (
-              tpPriceInput ||
-              slPriceInput
-            )
-          )
-            ? "TP_SL"
-            : "LIMIT",
-          {
-            leverage:
-              isPerp
-                ? leverage
-                : undefined,
-            marginMode:
-              isPerp
-                ? marginMode
-                : undefined,
-            reduceOnly:
-              isPerp
-                ? reduceOnly
-                : false,
-            timeInForce:
-              tif as
-                | "GTC"
-                | "IOC"
-                | "ALO",
-            tpPrice:
-              isTpSlEnabled &&
-              tpPriceInput
-                ? parseFloat(
-                    tpPriceInput
-                  )
-                : undefined,
-            slPrice:
-              isTpSlEnabled &&
-              slPriceInput
-                ? parseFloat(
-                    slPriceInput
-                  )
-                : undefined,
-          }
-        );
+    if (
+      reduceOnly &&
+      roTooLarge
+    ) {
+      setPlaceStatus({
+        type: "error",
+        message:
+          "Reduce Only Too Large",
+      });
+
+      return;
+    }
+
+    if (
+      reduceOnly &&
+      currentHlPosition &&
+      currentTradeSide ===
+        currentHlPosition.side
+    ) {
+      return;
+    }
+
+    if (
+      notEnoughMarginEffectiveSide
+    ) {
+      setPlaceStatus({
+        type: "error",
+        message:
+          "Margin insufficient",
+      });
+
+      return;
+    }
+
+    const submittedTpPx =
+      Number(
+        tpPriceInput
+      );
+
+    const submittedSlPx =
+      Number(
+        slPriceInput
+      );
+
+    const hasAttachedTp =
+      isAttachedTpSlParentOrder &&
+      isTpSlEnabled &&
+      Number.isFinite(
+        submittedTpPx
+      ) &&
+      submittedTpPx > 0;
+
+    const hasAttachedSl =
+      isAttachedTpSlParentOrder &&
+      isTpSlEnabled &&
+      Number.isFinite(
+        submittedSlPx
+      ) &&
+      submittedSlPx > 0;
+
+    const attachedTpSlEntryPx =
+      orderType === "LIMIT" &&
+      Number.isFinite(
+        submittedLimitPx
+      ) &&
+      (
+        submittedLimitPx ??
+        0
+      ) > 0
+        ? submittedLimitPx as number
+        : (
+            realCurrentPrice ??
+            0
+          );
+
+    try {
+      orderSubmitGuardRef.current =
+        true;
+
+      setIsPlacingOrder(true);
+
+      const {
+        agentPrivateKey,
+        agentAddress,
+      } =
+        await ensureAgentKey();
 
       if (
-        result.status !==
-        "success"
+        !agentPrivateKey ||
+        !agentAddress
       ) {
         setPlaceStatus({
           type: "error",
           message:
-            result.message ||
-            "Order submission failed.",
+            "Agent key not ready",
         });
-
         return;
       }
 
-      setPlaceStatus({
-        type: "success",
-        message:
-          result.message ||
-          `Limit Order submitted successfully: ${orderSide} ${calculatedSizeInTokens.toFixed(4)} ${symbol} @ $${finalPrice}`,
-      });
-    } else if (orderType === "MARKET") {
-      const result = await onPlaceOrder(
-        orderSide,
-        currentPriceNum,
-        finalSizeStr,
-        (isTpSlEnabled && (tpPriceInput || slPriceInput)) ? "TP_SL" : "MARKET",
-        {
-          leverage: isPerp ? leverage : undefined,
-          marginMode:
-            isPerp
-              ? marginMode
+      const isHip3 =
+        perpOrderCoin.includes(":");
+
+      const getFreshProvider =
+        async () =>
+          await getUserWalletProvider()
+            .catch(() => undefined);
+
+      const hyperliquidOrderType:
+        | "market"
+        | "limit"
+        | "stop_market"
+        | "stop_limit"
+        | "take_market"
+        | "take_limit" =
+        orderType === "MARKET"
+          ? "market"
+          : orderType === "LIMIT"
+          ? "limit"
+          : orderType ===
+            "STOP_MARKET"
+          ? "stop_market"
+          : orderType ===
+            "STOP_LIMIT"
+          ? "stop_limit"
+          : orderType ===
+            "TAKE_MARKET"
+          ? "take_market"
+          : "take_limit";
+
+      const submitPerpOrder = (
+        provider:
+          Eip1193Provider |
+          undefined
+      ) =>
+        placeOrder({
+          agentPrivateKey:
+            agentPrivateKey as
+              `0x${string}`,
+
+          symbol:
+            perpOrderCoin,
+
+          side:
+            orderSide === "BUY"
+              ? "long"
+              : "short",
+
+          orderType:
+            hyperliquidOrderType,
+
+          sizeUsd,
+
+          oraclePx:
+            realCurrentPrice ?? 0,
+
+          referencePx:
+            realCurrentPrice ??
+            undefined,
+
+          limitPx:
+            (
+              orderType === "LIMIT" ||
+              isLimitStyleTrigger
+            )
+              ? submittedLimitPx
               : undefined,
-          reduceOnly: isPerp ? reduceOnly : false,
-          timeInForce: tif as "GTC" | "IOC" | "ALO",
-          tpPrice: isTpSlEnabled && tpPriceInput ? parseFloat(tpPriceInput) : undefined,
-          slPrice: isTpSlEnabled && slPriceInput ? parseFloat(slPriceInput) : undefined,
-        }
-      );
 
-      if (result.status !== "success") {
+          triggerPx:
+            isTriggerOrder
+              ? submittedTriggerPx
+              : undefined,
+
+          reduceOnly:
+            reduceOnlyEffective,
+
+          leverage,
+
+          isCross:
+            marginMode === "CROSS",
+
+          userWalletProvider:
+            provider,
+
+          userAddress:
+            tradingAddress ??
+            undefined,
+
+          targetDexMarginAvailableUsd,
+
+          perpWithdrawableByDex,
+
+          unifiedSpotPoolFreeUsd:
+            isHlPooledAccount
+              ? unifiedSpotTransferableUsd
+              : undefined,
+
+          accountAbstractionMode:
+            accountAbstractionMode ??
+            null,
+
+          mainDexAvailableUsdc,
+        });
+
+      const provider =
+        await getFreshProvider();
+
+      let result: any;
+
+      try {
+        result =
+          await submitPerpOrder(
+            provider
+          );
+      } catch (err: any) {
+        if (
+          !isHip3 ||
+          !isWalletTypedDataSigningError(
+            err
+          )
+        ) {
+          throw err;
+        }
+
+        await new Promise(
+          (resolve) =>
+            setTimeout(
+              resolve,
+              350
+            )
+        );
+
+        const refreshedProvider =
+          await getFreshProvider();
+
+        try {
+          result =
+            await submitPerpOrder(
+              refreshedProvider ??
+              provider
+            );
+        } catch (
+          retryErr: any
+        ) {
+          if (
+            isWalletTypedDataSigningError(
+              retryErr
+            )
+          ) {
+            throw new Error(
+              "Wallet signer is reconnecting. Please try again in a moment."
+            );
+          }
+
+          throw retryErr;
+        }
+      }
+
+      const acceptanceError =
+        getPerpOrderAcceptanceError(
+          result
+        );
+
+      if (acceptanceError) {
         setPlaceStatus({
           type: "error",
           message:
-            result.message ||
-            "Order submission failed.",
+            acceptanceError,
         });
+
         return;
+      }
+
+      if (isTriggerOrder) {
+        setStopTriggerPrice("");
+        setTakeTriggerPrice("");
+      }
+
+      if (
+        isAttachedTpSlParentOrder
+      ) {
+        setIsTpSlEnabled(false);
+        setTpPriceInput("");
+        setSlPriceInput("");
+        setTpGainInput("");
+        setSlLossInput("");
       }
 
       setPlaceStatus({
         type: "success",
         message:
-          result.message ||
-          `Market Order submitted successfully: ${orderSide} ${calculatedSizeInTokens.toFixed(4)} ${symbol} @ MARKET`,
+          "Your order was submitted successfully.",
       });
-    } else if (orderType === "SCALE") {
+
+      if (hasAttachedTp || hasAttachedSl) {
+        try {
+          if (hasAttachedTp) {
+            await placeReduceOnlyTpslTrigger({
+              agentPrivateKey:
+                agentPrivateKey as
+                  `0x${string}`,
+
+              symbol:
+                perpOrderCoin,
+
+              entrySide:
+                orderSide === "BUY"
+                  ? "long"
+                  : "short",
+
+              sizeUsd,
+
+              oraclePx:
+                attachedTpSlEntryPx,
+
+              triggerPx:
+                submittedTpPx,
+
+              tpsl:
+                "tp",
+            });
+          }
+
+          if (hasAttachedSl) {
+            await placeReduceOnlyTpslTrigger({
+              agentPrivateKey:
+                agentPrivateKey as
+                  `0x${string}`,
+
+              symbol:
+                perpOrderCoin,
+
+              entrySide:
+                orderSide === "BUY"
+                  ? "long"
+                  : "short",
+
+              sizeUsd,
+
+              oraclePx:
+                attachedTpSlEntryPx,
+
+              triggerPx:
+                submittedSlPx,
+
+              tpsl:
+                "sl",
+            });
+          }
+        } catch (e: any) {
+          setPlaceStatus({
+            type: "error",
+            message:
+              e?.message
+                ? String(
+                    e.message
+                  )
+                : "Failed to set TP/SL",
+          });
+        }
+      }
+
+      await Promise.resolve(
+        onOrderSuccess()
+      );
+    } catch (err: any) {
       setPlaceStatus({
         type: "error",
         message:
-          "Scale Order Rejected: Real SCALE execution is not enabled yet. No order was submitted.",
+          err?.message
+            ? String(
+                err.message
+              )
+            : "Order failed",
       });
-      return;
-    } else if (orderType === "STOP_LIMIT") {
-      const result = await onPlaceOrder(orderSide, finalPrice, finalSizeStr, "STOP", {
-        leverage: isPerp ? leverage : undefined,
-        marginMode:
-          isPerp
-            ? marginMode
-            : undefined,
-        stopPrice: Number(stopTriggerPrice) || currentPriceNum,
-        reduceOnly,
-      });
+    } finally {
+      setIsPlacingOrder(false);
 
-      if (result.status !== "success") {
-        setPlaceStatus({
-          type: "error",
-          message:
-            result.message ||
-            "Order submission failed.",
-        });
-        return;
-      }
-
-      setPlaceStatus({ type: "success", message: `Stop Limit Order submitted successfully: Trigger @ $${stopTriggerPrice || currentPriceNum}, Limit @ $${finalPrice}` });
-    } else if (orderType === "STOP_MARKET") {
-      const result = await onPlaceOrder(orderSide, currentPriceNum, finalSizeStr, "STOP", {
-        leverage: isPerp ? leverage : undefined,
-        marginMode:
-          isPerp
-            ? marginMode
-            : undefined,
-        stopPrice: Number(stopTriggerPrice) || currentPriceNum,
-        reduceOnly,
-      });
-
-      if (result.status !== "success") {
-        setPlaceStatus({
-          type: "error",
-          message:
-            result.message ||
-            "Order submission failed.",
-        });
-        return;
-      }
-
-      setPlaceStatus({ type: "success", message: `Stop Market Order submitted successfully: Trigger @ $${stopTriggerPrice || currentPriceNum}` });
-    } else if (orderType === "TAKE_LIMIT") {
-      const result = await onPlaceOrder(orderSide, finalPrice, finalSizeStr, "TP_SL", {
-        leverage: isPerp ? leverage : undefined,
-        marginMode:
-          isPerp
-            ? marginMode
-            : undefined,
-        tpPrice: Number(takeTriggerPrice) || currentPriceNum,
-        reduceOnly,
-      });
-
-      if (result.status !== "success") {
-        setPlaceStatus({
-          type: "error",
-          message:
-            result.message ||
-            "Order submission failed.",
-        });
-        return;
-      }
-
-      setPlaceStatus({ type: "success", message: `Take Profit Limit submitted successfully: Trigger @ $${takeTriggerPrice || currentPriceNum}, Limit @ $${finalPrice}` });
-    } else if (orderType === "TAKE_MARKET") {
-      const result = await onPlaceOrder(orderSide, currentPriceNum, finalSizeStr, "TP_SL", {
-        leverage: isPerp ? leverage : undefined,
-        marginMode:
-          isPerp
-            ? marginMode
-            : undefined,
-        tpPrice: Number(takeTriggerPrice) || currentPriceNum,
-        reduceOnly,
-      });
-
-      if (result.status !== "success") {
-        setPlaceStatus({
-          type: "error",
-          message:
-            result.message ||
-            "Order submission failed.",
-        });
-        return;
-      }
-
-      setPlaceStatus({ type: "success", message: `Take Profit Market submitted successfully: Trigger @ $${takeTriggerPrice || currentPriceNum}` });
-    } else if (orderType === "TWAP") {
-      setPlaceStatus({
-        type: "error",
-        message:
-          "TWAP Order Rejected: Real TWAP execution is not enabled yet. No order was submitted.",
-      });
-      return;
+      orderSubmitGuardRef.current =
+        false;
     }
-
-    setSizeInput("");
-    setSelectedPercentage(0);
-    setTpPriceInput("");
-    setSlPriceInput("");
-    setTpGainInput("");
-    setSlLossInput("");
-    setTimeout(() => setPlaceStatus({ type: null, message: "" }), 5000);
   };
 
   // --- Positions Sort and Filters ---
@@ -969,8 +2802,12 @@ export default function RedesignedTerminal({
       const bal = tokenBalances?.[tok.symbol] || 0;
       if (bal <= 0) return;
 
-      const valUSD = bal * tok.price;
-      totalValue += valUSD;
+      const isRealTokPrice = typeof tok.price === "number" && Number.isFinite(tok.price);
+      const tokPrice = isRealTokPrice ? tok.price : null;
+      const valUSD = isRealTokPrice ? bal * tok.price : null;
+      if (valUSD !== null) {
+        totalValue += valUSD;
+      }
       
       let color = "bg-gradient-to-tr from-cyan-500 to-indigo-600";
       if (tok.symbol === "BTC") color = "bg-[#f7931a]";
@@ -983,7 +2820,7 @@ export default function RedesignedTerminal({
         symbol: tok.symbol,
         name: tok.name,
         balance: bal,
-        price: tok.price,
+        price: tokPrice,
         valueUSD: valUSD,
         color
       });
@@ -991,7 +2828,7 @@ export default function RedesignedTerminal({
 
     return {
       items: list,
-      totalValue: totalValue || 1 // Avoid division by zero
+      totalValue
     };
   }, [balanceUSDC, tokenBalances, tokens]);
 
@@ -1025,7 +2862,7 @@ export default function RedesignedTerminal({
               <div>
                 <div className="flex items-center gap-1">
                   <span className="font-display font-bold text-sm md:text-lg tracking-tight leading-none text-brand-text">
-                    {MarketRegistryService.getMarket(symbol).displayName || (isPerp ? `${MarketRegistryService.getMarket(symbol).baseAsset}-USDC` : MarketRegistryService.getMarket(symbol).baseAsset)}
+                    {currentToken.name || symbol}
                   </span>
                   <ChevronDown className="w-3.5 h-3.5 text-brand-muted" />
                 </div>
@@ -1046,7 +2883,15 @@ export default function RedesignedTerminal({
                 <MarketSelector
                   tokens={tokens}
                   selectedSymbol={symbol}
-                  onSelectToken={onSelectToken}
+                  onSelectToken={(sym, mode) => {
+                    onSelectToken(sym);
+                    setIsPerp(mode === "perp");
+                  }}
+                  initialCategory={
+                    isPerp
+                      ? "perps"
+                      : "spot"
+                  }
                   onClose={() => setShowTokenDropdown(false)}
                 />
               </div>
@@ -1057,15 +2902,28 @@ export default function RedesignedTerminal({
         {/* Dynamic Price & Change Display (Extremely compact) */}
         <div className="flex flex-col text-center mx-auto">
           <span className="font-mono font-bold text-xs md:text-base tracking-tight text-brand-text leading-none">
-            {currentToken.price.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}
+            {typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 
+              ? realCurrentPrice.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 }) 
+              : "--"}
           </span>
-          <span className={`text-[9px] md:text-xs font-mono font-semibold mt-0.5 leading-none ${currentToken.change24h >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-            {currentToken.change24h >= 0 ? "+" : ""}{currentToken.change24h.toFixed(2)}%
+          <span className={`text-[9px] md:text-xs font-mono font-semibold mt-0.5 leading-none ${
+            typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 && typeof currentToken.change24h === "number" && Number.isFinite(currentToken.change24h)
+              ? (currentToken.change24h >= 0 ? "text-emerald-400" : "text-rose-400")
+              : "text-brand-muted"
+          }`}>
+            {typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 && typeof currentToken.change24h === "number" && Number.isFinite(currentToken.change24h)
+              ? `${currentToken.change24h >= 0 ? "+" : ""}${currentToken.change24h.toFixed(2)}%` 
+              : "--"}
           </span>
         </div>
 
-        {/* Perp/Spot Toggle Switch or Static Perp Badge */}
-        {spotSupported ? (
+        {/* Perp/Spot Toggle Switch or Static Perp/Spot Badge */}
+        {isSpotOnly ? (
+          <div className="flex items-center gap-1 shrink-0 px-2 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[#18c29c] font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-wider select-none">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#18c29c]" />
+            <span>SPOT</span>
+          </div>
+        ) : canToggleSpot ? (
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider hidden sm:inline">
               {isPerp ? "Perp" : "Spot"}
@@ -1074,15 +2932,7 @@ export default function RedesignedTerminal({
               type="button"
               onClick={() => {
                 const nextPerp = !isPerp;
-                if (nextPerp) {
-                  const perpSym = MarketRegistryService.getPerpSymbol(symbol);
-                  onSelectToken(perpSym);
-                  setIsPerp(true);
-                } else {
-                  const spotSym = MarketRegistryService.getSpotSymbol(symbol);
-                  onSelectToken(spotSym);
-                  setIsPerp(false);
-                }
+                setIsPerp(nextPerp);
               }}
               className={`w-8 h-4.5 rounded-full p-0.5 transition-colors duration-200 outline-none focus:outline-none ${
                 isPerp ? "bg-[#18c29c]" : "bg-gray-700"
@@ -1161,7 +3011,9 @@ export default function RedesignedTerminal({
         {topViewMode === "chart" && (
           <TVChart
             symbol={symbol}
-            currentPrice={currentToken.price}
+            marketCoin={orderBookCoin}
+            isSpot={!isPerp}
+            currentPrice={realCurrentPrice}
             high24h={currentToken.high24h}
             low24h={currentToken.low24h}
             volume24h={currentToken.volume24h}
@@ -1174,7 +3026,10 @@ export default function RedesignedTerminal({
         {topViewMode === "orderbook" && (
           <TopOrderBookView
             symbol={symbol}
-            currentToken={currentToken}
+            currentToken={{
+              ...currentToken,
+              price: realCurrentPrice,
+            }}
             asks={asks}
             bids={bids}
             onSelectPrice={(p) => setPriceInput(p.toString())}
@@ -1283,21 +3138,33 @@ export default function RedesignedTerminal({
                   </button>
                   {showMarginDropdown && (
                     <div className="absolute left-0 mt-1 w-24 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-0.5">
-                      {(["CROSS", "ISOLATED"] as const).map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => {
-                            setMarginMode(m);
-                            setShowMarginDropdown(false);
-                          }}
-                          className={`w-full text-left px-2 py-1 text-[10px] rounded transition-colors font-bold ${
-                            marginMode === m ? "text-cyan-400 bg-brand-overlay-normal" : "text-gray-400 hover:text-brand-text"
-                          }`}
-                        >
-                          {m}
-                        </button>
-                      ))}
+                      {(["CROSS", "ISOLATED"] as const).map((m) => {
+                        const isOptionDisabled = !!(
+                          lockedMarginMode &&
+                          m !== lockedMarginMode
+                        );
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            disabled={isOptionDisabled}
+                            onClick={() => {
+                              if (isOptionDisabled) return;
+                              setMarginMode(m);
+                              setShowMarginDropdown(false);
+                            }}
+                            className={`w-full text-left px-2 py-1 text-[10px] rounded transition-colors font-bold ${
+                              marginMode === m
+                                ? "text-cyan-400 bg-brand-overlay-normal"
+                                : isOptionDisabled
+                                ? "text-gray-600 cursor-not-allowed opacity-50"
+                                : "text-gray-400 hover:text-brand-text cursor-pointer"
+                            }`}
+                          >
+                            {m}
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -1308,13 +3175,20 @@ export default function RedesignedTerminal({
                 <div className="relative shrink-0" ref={leverageDropdownRef}>
                   <button
                     type="button"
-                    onClick={() => setShowLeverageDropdown(!showLeverageDropdown)}
-                    className="flex items-center gap-1 px-1.5 py-1 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border rounded-lg text-gray-300 font-bold hover:text-brand-text transition-colors"
+                    disabled={isLeverageLocked}
+                    onClick={() => {
+                      if (!isLeverageLocked) {
+                        setShowLeverageDropdown(!showLeverageDropdown);
+                      }
+                    }}
+                    className={`flex items-center gap-1 px-1.5 py-1 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border rounded-lg text-gray-300 font-bold hover:text-brand-text transition-colors ${
+                      isLeverageLocked ? "opacity-60 cursor-not-allowed" : ""
+                    }`}
                   >
                     <span className="text-[10px]">{leverage}x</span>
                     <ChevronDown className="w-3 h-3 text-gray-500" />
                   </button>
-                  {showLeverageDropdown && (
+                  {showLeverageDropdown && !isLeverageLocked && (
                     <div className="absolute left-0 mt-1 w-44 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-2.5 space-y-2">
                       <div className="flex justify-between items-center text-[9px] font-bold text-gray-400 font-mono">
                         <span>Leverage Factor</span>
@@ -1323,36 +3197,40 @@ export default function RedesignedTerminal({
                       <input
                         type="range"
                         min="1"
-                        max={getMaxLeverageForSymbol(symbol, currentToken.maxLeverage)}
+                        max={maxLeverage}
                         value={leverage}
+                        disabled={isLeverageLocked}
                         onChange={(e) => {
+                          if (isLeverageLocked) return;
                           const val = parseInt(e.target.value);
                           setLeverage(val);
                           localStorage.setItem(`leverage_${symbol}`, val.toString());
                         }}
-                        className="w-full h-1 bg-brand-overlay-normal rounded cursor-pointer accent-accent"
+                        className="w-full h-1 bg-brand-overlay-normal rounded cursor-pointer accent-accent disabled:opacity-50 disabled:cursor-not-allowed"
                       />
                       <div className="flex justify-between text-[8px] text-gray-500 font-mono">
                         <span>1x</span>
-                        <span>{getMaxLeverageForSymbol(symbol, currentToken.maxLeverage)}x Max</span>
+                        <span>{maxLeverage}x Max</span>
                       </div>
                       <div className="grid grid-cols-4 gap-1">
-                        {[2, 5, 10, getMaxLeverageForSymbol(symbol, currentToken.maxLeverage)].filter((v, i, self) => self.indexOf(v) === i && v <= getMaxLeverageForSymbol(symbol, currentToken.maxLeverage)).map((l) => (
+                        {[2, 5, 10, maxLeverage].filter((v, i, self) => self.indexOf(v) === i && v <= maxLeverage).map((l) => (
                           <button
                             key={l}
                             type="button"
+                            disabled={isLeverageLocked}
                             onClick={() => {
+                              if (isLeverageLocked) return;
                               setLeverage(l);
                               localStorage.setItem(`leverage_${symbol}`, l.toString());
                               setShowLeverageDropdown(false);
                             }}
-                            className={`py-0.5 rounded text-[8px] text-center font-bold border ${
+                            className={`py-0.5 rounded text-[8px] text-center font-bold border disabled:opacity-50 disabled:cursor-not-allowed ${
                               leverage === l 
                                 ? "bg-accent/10 border-accent text-accent" 
                                 : "bg-brand-overlay-subtle border-brand-border text-gray-400 hover:text-brand-text"
                             }`}
                           >
-                            {l === getMaxLeverageForSymbol(symbol, currentToken.maxLeverage) ? "Max" : `${l}x`}
+                            {l === maxLeverage ? "Max" : `${l}x`}
                           </button>
                         ))}
                       </div>
@@ -1394,6 +3272,8 @@ export default function RedesignedTerminal({
               <span className="font-mono text-gray-300">
                 {isFieldHidden("balance")
                   ? `•••• ${availToTradeUnit}`
+                  : isPerp && !showOrderAvailableAmount
+                  ? "--"
                   : `${availToTradeVal.toLocaleString(undefined, { minimumFractionDigits: availToTradeUnit === "USDC" ? 2 : 2, maximumFractionDigits: availToTradeUnit === "USDC" ? 2 : 4 })} ${availToTradeUnit}`}
               </span>
             </div>
@@ -1428,7 +3308,11 @@ export default function RedesignedTerminal({
                   {orderType !== "MARKET" && (
                     <button
                       type="button"
-                      onClick={() => setPriceInput(currentToken.price.toString())}
+                      onClick={() => {
+                        if (typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0) {
+                          setPriceInput(realCurrentPrice.toString());
+                        }
+                      }}
                       className="px-1.5 py-0.5 rounded bg-accent/10 text-accent text-[8px] md:text-[9px] font-black uppercase hover:bg-accent/20 transition-colors shrink-0 cursor-pointer"
                     >
                       Mid
@@ -1507,7 +3391,7 @@ export default function RedesignedTerminal({
                       value={scaleLowerPrice}
                       onChange={(e) => setScaleLowerPrice(e.target.value)}
                       className="bg-transparent text-right flex-grow font-mono font-bold outline-none text-brand-text min-w-0 text-[10px] md:text-xs"
-                      placeholder={(currentToken.price * 0.98).toFixed(1)}
+                      placeholder={typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 ? (realCurrentPrice * 0.98).toFixed(1) : "--"}
                     />
                   </div>
                   <div className="flex items-center bg-brand-bg border border-brand-border hover:border-brand-border rounded-lg px-2 py-1 md:py-1.5 focus-within:border-cyan-500/50 transition-all gap-1">
@@ -1520,7 +3404,7 @@ export default function RedesignedTerminal({
                       value={scaleUpperPrice}
                       onChange={(e) => setScaleUpperPrice(e.target.value)}
                       className="bg-transparent text-right flex-grow font-mono font-bold outline-none text-brand-text min-w-0 text-[10px] md:text-xs"
-                      placeholder={(currentToken.price * 1.02).toFixed(1)}
+                      placeholder={typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 ? (realCurrentPrice * 1.02).toFixed(1) : "--"}
                     />
                   </div>
                 </div>
@@ -1605,7 +3489,7 @@ export default function RedesignedTerminal({
                       }
                     }}
                     className="bg-transparent text-right flex-grow font-mono font-bold outline-none text-[#18c29c] min-w-0 text-[11px] md:text-xs"
-                    placeholder={currentToken.price.toString()}
+                    placeholder={typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 ? realCurrentPrice.toString() : "--"}
                   />
                   <span className="text-[8px] text-cyan-400 font-bold uppercase select-none">USDC</span>
                 </div>
@@ -1628,7 +3512,11 @@ export default function RedesignedTerminal({
                   />
                   <button
                     type="button"
-                    onClick={() => setPriceInput(currentToken.price.toString())}
+                    onClick={() => {
+                      if (typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0) {
+                        setPriceInput(realCurrentPrice.toString());
+                      }
+                    }}
                     className="px-1.5 py-0.5 rounded bg-accent/10 text-accent text-[8px] md:text-[9px] font-black uppercase hover:bg-accent/20 transition-colors shrink-0 cursor-pointer"
                   >
                     Mid
@@ -1683,7 +3571,7 @@ export default function RedesignedTerminal({
                       }
                     }}
                     className="bg-transparent text-right flex-grow font-mono font-bold outline-none text-[#18c29c] min-w-0 text-[11px] md:text-xs"
-                    placeholder={currentToken.price.toString()}
+                    placeholder={typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 ? realCurrentPrice.toString() : "--"}
                   />
                   <span className="text-[8px] text-cyan-400 font-bold uppercase select-none">USDC</span>
                 </div>
@@ -1825,12 +3713,16 @@ export default function RedesignedTerminal({
 
                   {isPerp && (
                     <div className="space-y-1 bg-brand-surface/20 p-2 rounded-lg border border-brand-border/30">
-                      <label className="flex items-center gap-2 cursor-pointer text-gray-300 hover:text-brand-text transition-colors text-[10px] md:text-xs font-bold">
+                      <label className={`flex items-center gap-2 text-[10px] md:text-xs font-bold ${roAvailable ? "cursor-pointer text-gray-300 hover:text-brand-text transition-colors" : "opacity-50 cursor-not-allowed text-gray-500"}`}>
                         <input
                           type="checkbox"
+                          disabled={!roAvailable}
                           checked={reduceOnly}
-                          onChange={(e) => setReduceOnly(e.target.checked)}
-                          className="rounded border-brand-border bg-brand-bg text-cyan-500 focus:ring-0 cursor-pointer w-3.5 h-3.5"
+                          onChange={(e) => {
+                            if (!roAvailable) return;
+                            setReduceOnly(e.target.checked);
+                          }}
+                          className="rounded border-brand-border bg-brand-bg text-cyan-500 focus:ring-0 cursor-pointer disabled:cursor-not-allowed w-3.5 h-3.5"
                         />
                         <span>Reduce Only</span>
                       </label>
@@ -1864,19 +3756,30 @@ export default function RedesignedTerminal({
             </div>
 
             {/* Options block (Reduce Only, Take Profit, Stop Loss, TIF) */}
-            {isPerp && (orderType === "LIMIT" || orderType === "MARKET") && (
+            {isAttachedTpSlParentOrder && (
               <div className="space-y-3 pt-2.5 px-0.5 border-t border-brand-border/35">
                 <div className="flex items-center justify-between">
                   {/* Reduce Only checkbox */}
-                  <label className="flex items-center gap-1.5 cursor-pointer text-gray-300 hover:text-brand-text transition-colors text-[10px] md:text-xs font-semibold">
-                    <input
-                      type="checkbox"
-                      checked={reduceOnly}
-                      onChange={(e) => setReduceOnly(e.target.checked)}
-                      className="rounded border-brand-border bg-brand-bg text-cyan-500 focus:ring-0 cursor-pointer w-3 h-3"
-                    />
-                    <span>Reduce Only</span>
-                  </label>
+                  {roAvailable ? (
+                    <div className="flex flex-col gap-0.5">
+                      <label className="flex items-center gap-1.5 cursor-pointer text-gray-300 hover:text-brand-text transition-colors text-[10px] md:text-xs font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={reduceOnly}
+                          onChange={(e) => setReduceOnly(e.target.checked)}
+                          className="rounded border-brand-border bg-brand-bg text-cyan-500 focus:ring-0 cursor-pointer w-3 h-3"
+                        />
+                        <span>Reduce Only</span>
+                      </label>
+                      {roTooLarge && (
+                        <span className="text-[9px] text-rose-500 font-mono font-bold">
+                          Reduce Only Too Large
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div />
+                  )}
 
                   {/* TIF Selector */}
                   {orderType === "LIMIT" && (
@@ -2172,7 +4075,9 @@ export default function RedesignedTerminal({
               <div className="flex justify-between text-gray-500 font-bold">
                 <span>Order Value</span>
                 <span className="text-gray-300 font-semibold">
-                  {orderValue > 0 ? `$${orderValue.toLocaleString(undefined, { minimumFractionDigits: 1 })}` : "N/A"}
+                  {typeof orderValue === "number" && Number.isFinite(orderValue) && orderValue > 0
+                    ? `$${orderValue.toLocaleString(undefined, { minimumFractionDigits: 1 })}`
+                    : "--"}
                 </span>
               </div>
               {isPerp && (
@@ -2187,9 +4092,10 @@ export default function RedesignedTerminal({
 
             {/* Real-time ALO Execution Warning */}
             {(() => {
-              const enteredPriceNum = parseFloat(priceInput) || 0;
-              const wouldAloImmediatelyExecute = orderType === "LIMIT" && tif === "ALO" && enteredPriceNum > 0 && (
-                orderSide === "BUY" ? enteredPriceNum >= currentPriceNum : enteredPriceNum <= currentPriceNum
+              const enteredPriceNum = parseFloat(priceInput);
+              const validEntered = !isNaN(enteredPriceNum) && enteredPriceNum > 0 ? enteredPriceNum : null;
+              const wouldAloImmediatelyExecute = orderType === "LIMIT" && tif === "ALO" && validEntered !== null && realCurrentPrice !== null && (
+                orderSide === "BUY" ? validEntered >= realCurrentPrice : validEntered <= realCurrentPrice
               );
               return wouldAloImmediatelyExecute ? (
                 <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 mb-2 text-[9px] md:text-[10px] text-amber-400 font-medium leading-normal animate-fadeIn flex items-start gap-1">
@@ -2203,9 +4109,14 @@ export default function RedesignedTerminal({
             <button
               type="submit"
               disabled={(() => {
-                const enteredPriceNum = parseFloat(priceInput) || 0;
-                return orderType === "LIMIT" && tif === "ALO" && enteredPriceNum > 0 && (
-                  orderSide === "BUY" ? enteredPriceNum >= currentPriceNum : enteredPriceNum <= currentPriceNum
+                if (isPlacingOrder) return true;
+                if (isPerp && sizeUsd <= 0) return true;
+                if (isPerp && notEnoughMarginEffectiveSide) return true;
+                if (isPerp && currentRoDisabled) return true;
+                const enteredPriceNum = parseFloat(priceInput);
+                const validEntered = !isNaN(enteredPriceNum) && enteredPriceNum > 0 ? enteredPriceNum : null;
+                return orderType === "LIMIT" && tif === "ALO" && validEntered !== null && realCurrentPrice !== null && (
+                  orderSide === "BUY" ? validEntered >= realCurrentPrice : validEntered <= realCurrentPrice
                 );
               })()}
               className={`w-full py-2 rounded-lg text-[10px] md:text-xs font-display font-black uppercase tracking-wider transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
@@ -2214,7 +4125,11 @@ export default function RedesignedTerminal({
                   : "bg-[#f25c5c] hover:bg-[#e05252] text-brand-text shadow-md shadow-[#f25c5c]/10"
               }`}
             >
-              Place {orderSide === "BUY" ? (isPerp ? "Long" : "Buy") : (isPerp ? "Short" : "Sell")}
+              {isPlacingOrder
+                ? "Submitting..."
+                : isPerp && notEnoughMarginEffectiveSide
+                ? "Margin insufficient"
+                : `Place ${orderSide === "BUY" ? (isPerp ? "Long" : "Buy") : (isPerp ? "Short" : "Sell")}`}
             </button>
           </form>
         </div>
@@ -2260,7 +4175,9 @@ export default function RedesignedTerminal({
             {/* SPREAD / LAST VALUED PRICE MIDDLE BLOCK */}
             <div className="border-y border-brand-border py-1 my-0.5 text-center flex flex-col items-center justify-center bg-brand-bg/50 rounded-lg flex-shrink-0" id="orderbook-spread-row">
               <span className="font-mono font-bold text-xs md:text-base text-[#18c29c] leading-none">
-                ${currentToken.price.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}
+                {typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 
+                  ? `$${realCurrentPrice.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}`
+                  : "--"}
               </span>
               <span className="text-[7px] md:text-[9px] font-bold text-gray-500 uppercase tracking-widest mt-0.5">
                 Mark Price
@@ -2345,344 +4262,12 @@ export default function RedesignedTerminal({
         openOrders={openOrders}
         tradeHistory={tradeHistory}
         orderHistory={orderHistory}
+        fundingHistory={fundingHistory}
         onCancelOrder={onCancelOrder}
         onClosePosition={onClosePosition}
-        onCloseAllPositions={onCloseAllPositions}
         onSelectToken={onSelectToken}
         walletConnected={!!walletAddress}
       />
-      {/* DELETED SECTION START */}
-
-
-
-        {/* Dynamic Inner Tab View Table */}
-        {false && (
-        <div className="p-2 md:p-3 min-h-[110px] overflow-x-auto">
-          
-          {/* TAB 1: BALANCES */}
-          {activeBottomTab === "BALANCES" && (
-            <table className="w-full text-left border-collapse min-w-[450px]">
-              <thead>
-                <tr className="text-[9px] md:text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-1">
-                  <th className="py-1">Asset</th>
-                  <th className="py-1">Balance</th>
-                  <th className="py-1">Value (USD)</th>
-                  <th className="py-1 text-right">Allocation</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/3 text-[10px] md:text-xs font-mono text-gray-300">
-                {dynamicBalances.items.map((item) => {
-                  const allocPercent = (item.valueUSD / dynamicBalances.totalValue) * 100;
-                  return (
-                    <tr key={item.symbol} className="hover:bg-brand-overlay-subtle transition-colors">
-                      <td className="py-1.5 font-bold text-brand-text flex items-center gap-1.5">
-                        <span className={`w-2 h-2 rounded-full ${item.color}`} /> {item.symbol}
-                      </td>
-                      <td className="py-1.5 font-semibold">
-                        {item.symbol === "USDC" 
-                          ? item.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-                          : item.balance.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}
-                      </td>
-                      <td className="py-1.5">
-                        ${item.valueUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </td>
-                      <td className="py-1.5 text-right text-gray-400">
-                        {allocPercent.toFixed(1)}%
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-
-          {/* TAB 2: POSITIONS */}
-          {activeBottomTab === "POSITIONS" && (
-            filteredPositions.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-4 text-gray-500 text-center">
-                <Layers className="w-6 h-6 text-brand-text/5 mb-1" />
-                <p className="text-[10px]">No active positions held.</p>
-              </div>
-            ) : (
-              <table className="w-full text-left border-collapse min-w-[500px]">
-                <thead>
-                  <tr className="text-[9px] md:text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-1">
-                    <th className="py-1">Symbol</th>
-                    <th className="py-1">Type</th>
-                    <th className="py-1">Size</th>
-                    <th className="py-1">Entry/Mark</th>
-                    <th className="py-1">Liq. Price</th>
-                    <th className="py-1 text-right">Unrealized PnL</th>
-                    <th className="py-1 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/3 text-[10px] md:text-xs font-mono text-gray-300">
-                  {sortedPositions.map((pos) => {
-                    const isLong = pos.type === "LONG";
-                    const isExpanded = expandedPositionIds[pos.id];
-                    return (
-                      <React.Fragment key={pos.id}>
-                        <tr 
-                          onClick={() => {
-                            setExpandedPositionIds(prev => ({
-                              ...prev,
-                              [pos.id]: !prev[pos.id]
-                            }));
-                          }}
-                          className="hover:bg-brand-overlay-subtle transition-colors cursor-pointer"
-                        >
-                          <td className="py-1.5 font-bold text-brand-text flex items-center gap-1">
-                            <ChevronDown className={`w-3 h-3 text-gray-500 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
-                            <span>{pos.symbol}</span>
-                          </td>
-                          <td className="py-1.5">
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isLong ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
-                              {pos.type}
-                            </span>
-                          </td>
-                          <td className="py-1.5">{pos.size} {pos.symbol}</td>
-                          <td className="py-1.5">
-                            ${pos.entryPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })} / 
-                            <span className="text-gray-400 ml-1">${pos.markPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
-                          </td>
-                          <td className="py-1.5 text-rose-400">
-                            {pos.liqPrice > 0 ? `$${pos.liqPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}` : "None"}
-                          </td>
-                          <td className={`py-1.5 text-right font-bold ${pos.unrealizedPnl >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                            {pos.unrealizedPnl >= 0 ? "+" : ""}${pos.unrealizedPnl.toFixed(2)} ({pos.unrealizedPnlPercent >= 0 ? "+" : ""}{pos.unrealizedPnlPercent.toFixed(1)}%)
-                          </td>
-                          <td className="py-1.5 text-right" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                onClick={() => onSelectToken(pos.symbol)}
-                                className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-cyan-500/10 hover:bg-cyan-500 hover:text-white border border-cyan-500/20 text-cyan-400 transition-all cursor-pointer"
-                              >
-                                Trade
-                              </button>
-                              {!isFieldHidden("sharePosition") && (
-                                <button
-                                  onClick={() => setSelectedSharePosition(pos)}
-                                  className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-violet-500/10 hover:bg-violet-500 hover:text-white border border-violet-500/20 text-violet-400 transition-all cursor-pointer"
-                                >
-                                  Share
-                                </button>
-                              )}
-                              <button
-                                onClick={() => onClosePosition(pos.id)}
-                                className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-rose-500/10 hover:bg-rose-500 hover:text-white border border-rose-500/20 text-rose-400 transition-all cursor-pointer"
-                              >
-                                Close
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                        {isExpanded && (
-                          <tr className="bg-brand-bg/30">
-                            <td colSpan={7} className="px-3.5 py-2 text-[9px] md:text-[10px] text-gray-400 font-mono border-l-2 border-violet-500">
-                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-2">
-                                <div>
-                                  <span className="text-gray-500">Margin Mode:</span>{" "}
-                                  <span className="font-bold text-gray-300">CROSS 20x Leverage</span>
-                                </div>
-                                <div>
-                                  <span className="text-gray-500">Collateral / Margin:</span>{" "}
-                                  <span className="font-bold text-emerald-400">${((pos.size * pos.entryPrice) / 20).toFixed(2)} USDC</span>
-                                </div>
-                                <div>
-                                  <span className="text-gray-500">Est. Funding Fee:</span>{" "}
-                                  <span className="font-bold text-gray-300">${(pos.size * pos.entryPrice * 0.0012).toFixed(4)} USDC (0.0012% rate)</span>
-                                </div>
-                                <div>
-                                  <span className="text-gray-500">Open Position Time:</span>{" "}
-                                  <span className="font-bold text-gray-300">Just now</span>
-                                </div>
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )
-          )}
-
-          {/* TAB 3: OPEN ORDERS */}
-          {activeBottomTab === "OPEN_ORDERS" && (
-            filteredOrders.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-4 text-gray-500 text-center">
-                <Layers className="w-6 h-6 text-brand-text/5 mb-1" />
-                <p className="text-[10px]">No open limit orders pending.</p>
-              </div>
-            ) : (
-              <table className="w-full text-left border-collapse min-w-[500px]">
-                <thead>
-                  <tr className="text-[9px] md:text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-1">
-                    <th className="py-1">Symbol</th>
-                    <th className="py-1">Side</th>
-                    <th className="py-1">Price</th>
-                    <th className="py-1">Size</th>
-                    <th className="py-1">Filled</th>
-                    <th className="py-1 text-right">Timestamp</th>
-                    <th className="py-1 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/3 text-[10px] md:text-xs font-mono text-gray-300">
-                  {filteredOrders.map((ord) => {
-                    const isBuy = ord.side === "BUY";
-                    return (
-                      <tr key={ord.id} className="hover:bg-brand-overlay-subtle transition-colors">
-                        <td className="py-1.5 font-bold text-brand-text">{ord.symbol}</td>
-                        <td className="py-1.5">
-                          <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
-                            {ord.side}
-                          </span>
-                        </td>
-                        <td className="py-1.5">${ord.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                        <td className="py-1.5">{ord.size} {ord.symbol}</td>
-                        <td className="py-1.5 text-gray-400">{ord.filled.toFixed(1)}%</td>
-                        <td className="py-1.5 text-right text-gray-400 text-[10px]">{ord.timestamp}</td>
-                        <td className="py-1.5 text-right">
-                          <button
-                            onClick={() => onCancelOrder(ord.id)}
-                            className="p-0.5 rounded text-gray-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                            title="Cancel Order"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 inline" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )
-          )}
-
-          {/* TAB 4: ORDER_HISTORY */}
-          {activeBottomTab === "ORDER_HISTORY" && (
-            (!orderHistory || orderHistory.length === 0) ? (
-              <div className="flex flex-col items-center justify-center py-6 text-gray-500 text-center">
-                <p className="text-[10px] font-mono">No order history</p>
-              </div>
-            ) : (
-              <table className="w-full text-left border-collapse min-w-[500px]">
-                <thead>
-                  <tr className="text-[9px] md:text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-1">
-                    <th className="py-1">Symbol</th>
-                    <th className="py-1">Side</th>
-                    <th className="py-1">Price</th>
-                    <th className="py-1">Size</th>
-                    <th className="py-1">Status</th>
-                    <th className="py-1 text-right">Time</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/3 text-[10px] md:text-xs font-mono text-gray-300">
-                  {orderHistory.map((ord) => (
-                    <tr key={ord.id} className="hover:bg-brand-overlay-subtle transition-colors">
-                      <td className="py-1.5 font-bold text-brand-text">{ord.symbol}</td>
-                      <td className={`py-1.5 font-bold ${ord.side === "BUY" ? "text-emerald-400" : "text-rose-400"}`}>{ord.side}</td>
-                      <td className="py-1.5 font-semibold">${ord.price.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
-                      <td className="py-1.5 font-semibold">{ord.size}</td>
-                      <td className="py-1.5"><span className="text-emerald-400 font-bold bg-emerald-500/10 px-1 py-0.2 rounded text-[8px]">{ord.status}</span></td>
-                      <td className="py-1.5 text-right text-gray-500">{ord.timestamp}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )
-          )}
-
-          {/* TAB 5: TRADE_HISTORY */}
-          {activeBottomTab === "TRADE_HISTORY" && (
-            (!walletAddress || tradeHistory.length === 0) ? (
-              <div className="flex flex-col items-center justify-center py-6 text-gray-500 text-center">
-                <p className="text-[10px] font-mono">No historical trades found for this address.</p>
-              </div>
-            ) : (
-              <table className="w-full text-left border-collapse min-w-[500px]">
-                <thead>
-                  <tr className="text-[9px] md:text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-1">
-                    <th className="py-1">ID</th>
-                    <th className="py-1">Symbol</th>
-                    <th className="py-1">Side</th>
-                    <th className="py-1">Price</th>
-                    <th className="py-1">Size</th>
-                    <th className="py-1">Value</th>
-                    <th className="py-1 text-right">Timestamp</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/3 text-[10px] md:text-xs font-mono text-gray-300">
-                  {tradeHistory.slice(0, 10).map((hist) => {
-                    const isBuy = hist.side === "BUY" || hist.side === "LONG";
-                    return (
-                      <tr key={hist.id} className="hover:bg-brand-overlay-subtle transition-colors">
-                        <td className="py-1 text-gray-500 text-[9px]">{hist.id.slice(0, 6)}</td>
-                        <td className="py-1 font-bold text-brand-text">{hist.symbol}</td>
-                        <td className="py-1">
-                          <span className={`px-1 py-0.5 rounded text-[8px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
-                            {hist.side}
-                          </span>
-                        </td>
-                        <td className="py-1">${hist.price.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
-                        <td className="py-1">{hist.size} {hist.symbol}</td>
-                        <td className="py-1">${hist.value.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
-                        <td className="py-1 text-right text-gray-500 text-[9px]">{hist.timestamp}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )
-          )}
-
-          {/* TAB 6: FUNDING_HISTORY */}
-          {activeBottomTab === "FUNDING_HISTORY" && (
-            <div className="flex flex-col items-center justify-center py-6 text-gray-500 text-center">
-              <p className="text-[10px] font-mono">No funding records</p>
-            </div>
-          )}
-
-          {/* TAB 7: TWAP_HISTORY */}
-          {activeBottomTab === "TWAP_HISTORY" && (
-            openOrders.filter(o => o.type === "TWAP").length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-6 text-gray-500 text-center">
-                <p className="text-[10px] font-mono">No TWAP orders</p>
-              </div>
-            ) : (
-              <table className="w-full text-left border-collapse min-w-[400px]">
-                <thead>
-                  <tr className="text-[9px] md:text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-1">
-                    <th className="py-1">Symbol</th>
-                    <th className="py-1">Side</th>
-                    <th className="py-1">Progress</th>
-                    <th className="py-1">Filled Amount</th>
-                    <th className="py-1 text-right">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/3 text-[10px] md:text-xs font-mono text-gray-300">
-                  {openOrders.filter(o => o.type === "TWAP").map((o) => {
-                    const filledAmt = o.size * (o.filled / 100);
-                    return (
-                      <tr key={o.id} className="hover:bg-brand-overlay-subtle transition-colors">
-                        <td className="py-1.5 font-bold text-brand-text">{o.symbol}</td>
-                        <td className={`py-1.5 font-bold ${o.side === "BUY" ? "text-emerald-400" : "text-rose-400"}`}>{o.side}</td>
-                        <td className="py-1.5 font-semibold">{o.filled}%</td>
-                        <td className="py-1.5 font-semibold">{filledAmt.toFixed(4)} / {o.size.toFixed(4)} {o.symbol}</td>
-                        <td className={`py-1.5 text-right font-bold ${o.status === "FILLED" ? "text-gray-500" : "text-emerald-400"}`}>
-                          {o.status === "FILLED" ? "FINISHED" : "RUNNING"}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )
-          )}
-
-        </div>
-      )}
 
       {/* SHARE POSITION CARD MODAL */}
       {selectedSharePosition && (

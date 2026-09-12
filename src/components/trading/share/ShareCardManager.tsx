@@ -93,7 +93,7 @@ export default function ShareCardPopup({
     leverage: positionData?.leverage || 20,
     unrealizedPnl: positionData?.unrealizedPnl ?? 1479.38,
     unrealizedPnlPercent: positionData?.unrealizedPnlPercent ?? 25.95,
-    walletAddress: formatWalletAddress(walletAddress || positionData?.walletAddress || "0x7a8c4bd4f3a7c6f0123c5e8b1b22e11a2f3d9999"),
+    walletAddress: formatWalletAddress(walletAddress || positionData?.walletAddress || ""),
     username: positionData?.username || "Trader_Hyper",
     date: currentDate,
     time: currentTime,

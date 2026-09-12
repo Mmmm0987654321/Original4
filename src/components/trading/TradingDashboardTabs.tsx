@@ -22,9 +22,6 @@ import {
   Share2
 } from "lucide-react";
 import { Position, OpenOrder, TradeHistoryItem, TokenMetadata } from "../../types";
-import { MarketRegistryService } from "../../lib/exchange/MarketRegistry";
-import { PortfolioManager } from "../../lib/exchange/PortfolioManager";
-import { tradingEngine } from "../../lib/tradingEngine";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import TpSlModal from "./TpSlModal";
 import LeverageModal from "./LeverageModal";
@@ -42,8 +39,9 @@ interface TradingDashboardTabsProps {
   openOrders: OpenOrder[];
   tradeHistory: TradeHistoryItem[];
   orderHistory?: OpenOrder[];
-  onCancelOrder: (id: string) => void;
-  onClosePosition: (id: string) => void;
+  fundingHistory?: any[];
+  onCancelOrder?: (id: string) => void;
+  onClosePosition?: (position: Position) => Promise<void> | void;
   onCloseAllPositions?: () => void;
   onSelectToken: (symbol: string) => void;
   walletConnected?: boolean;
@@ -59,9 +57,10 @@ export default function TradingDashboardTabs({
   openOrders,
   tradeHistory,
   orderHistory = [],
-  onCancelOrder,
+  fundingHistory = [],
+  onCancelOrder = () => {},
   onClosePosition,
-  onCloseAllPositions,
+  onCloseAllPositions = () => {},
   onSelectToken,
   walletConnected = false,
 }: TradingDashboardTabsProps) {
@@ -101,12 +100,12 @@ export default function TradingDashboardTabs({
   const [activeBottomTab, setActiveBottomTab] = useState<
     "BALANCES" | "POSITIONS" | "OPEN_ORDERS" | "ORDER_HISTORY" | "TRADE_HISTORY" | "FUNDING_HISTORY" | "TWAP_HISTORY"
   >(() => {
-    const isSpot = MarketRegistryService.getMarket(symbol).marketType === "SPOT" || currentToken?.category === "spot";
+    const isSpot = symbol.endsWith("-SPOT") || currentToken?.category === "spot";
     return isSpot ? "BALANCES" : "POSITIONS";
   });
 
   useEffect(() => {
-    const isSpot = MarketRegistryService.getMarket(symbol).marketType === "SPOT" || currentToken?.category === "spot";
+    const isSpot = symbol.endsWith("-SPOT") || currentToken?.category === "spot";
     if (isSpot) {
       setActiveBottomTab("BALANCES");
     } else {
@@ -152,31 +151,7 @@ export default function TradingDashboardTabs({
   const [refreshingSections, setRefreshingSections] = useState<Record<string, boolean>>({});
 
   const handleRefreshSection = (tab: typeof activeBottomTab) => {
-    if (refreshingSections[tab]) return;
-
-    setRefreshingSections(prev => ({ ...prev, [tab]: true }));
-
-    const tabNames: Record<typeof activeBottomTab, string> = {
-      BALANCES: "Balances",
-      POSITIONS: "Positions",
-      OPEN_ORDERS: "Open Orders",
-      ORDER_HISTORY: "Order History",
-      TRADE_HISTORY: "Trade History",
-      FUNDING_HISTORY: "Funding History",
-      TWAP_HISTORY: "TWAP History"
-    };
-
-    setTimeout(() => {
-      setRefreshingSections(prev => ({ ...prev, [tab]: false }));
-
-      window.dispatchEvent(new CustomEvent("trading-notification", {
-        detail: {
-          title: `${tabNames[tab]} Refreshed`,
-          description: `Live decentralized stream for ${tabNames[tab]} updated successfully.`,
-          type: "success"
-        }
-      }));
-    }, 1000);
+    // Disconnected (pure frontend shell)
   };
 
   const handleOpenTpSlModal = (pos: Position) => {
@@ -185,7 +160,6 @@ export default function TradingDashboardTabs({
 
   const handleSaveTpSl = async (tpPrice: number | null, slPrice: number | null) => {
     if (!selectedTpSlPosition) return;
-    await tradingEngine.updatePositionTpSl(selectedTpSlPosition.id, tpPrice, slPrice);
     setSelectedTpSlPosition(null);
   };
 
@@ -197,9 +171,6 @@ export default function TradingDashboardTabs({
 
   const handleConfirmRemoveTpSl = async () => {
     if (!positionForTpSlRemoval) return;
-    const finalTp = removeTpChecked ? null : (positionForTpSlRemoval.tpPrice || null);
-    const finalSl = removeSlChecked ? null : (positionForTpSlRemoval.slPrice || null);
-    await tradingEngine.updatePositionTpSl(positionForTpSlRemoval.id, finalTp, finalSl);
     setPositionForTpSlRemoval(null);
   };
 
@@ -209,39 +180,11 @@ export default function TradingDashboardTabs({
 
   const handleSaveLeverage = async (leverage: number) => {
     if (!selectedLeveragePosition) return;
-    await tradingEngine.updatePositionLeverage(selectedLeveragePosition.id, leverage);
     setSelectedLeveragePosition(null);
   };
 
   const handleConfirmCloseAll = async () => {
-    // 1. Cancel all open orders
-    if (openOrders && openOrders.length > 0) {
-      const ordersToCancel = [...openOrders];
-      for (const order of ordersToCancel) {
-        onCancelOrder(order.id);
-      }
-    }
-
-    // 2. Close all active perpetual positions
-    if (onCloseAllPositions) {
-      await onCloseAllPositions();
-    } else {
-      const activePositions = [...positions];
-      for (const p of activePositions) {
-        await tradingEngine.closePosition(p.id, p.markPrice, p.size);
-      }
-    }
-
-    // Dispatch custom event for notifications if orders were cancelled
-    if (openOrders && openOrders.length > 0) {
-      window.dispatchEvent(new CustomEvent("trading-notification", {
-        detail: {
-          title: "Orders & Positions Cleared",
-          description: "Cancelled all pending orders and triggered market close for all positions.",
-          type: "success"
-        }
-      }));
-    }
+    // Disconnected (pure frontend shell)
   };
 
   const sortDropdownRef = useRef<HTMLDivElement>(null);
@@ -324,8 +267,12 @@ export default function TradingDashboardTabs({
       // Filter: Only show token if its balance is greater than 0
       if (bal <= 0) return;
 
-      const valUSD = bal * tok.price;
-      totalValue += valUSD;
+      const isRealPrice = typeof tok.price === "number" && Number.isFinite(tok.price);
+      const price = isRealPrice ? tok.price : null;
+      const valUSD = isRealPrice ? bal * tok.price : null;
+      if (valUSD !== null) {
+        totalValue += valUSD;
+      }
       
       let bgColor = "#2a2e3f";
       if (tok.symbol === "BTC") bgColor = "#f7931a";
@@ -338,7 +285,7 @@ export default function TradingDashboardTabs({
         symbol: tok.symbol,
         name: tok.name,
         balance: bal,
-        price: tok.price,
+        price,
         valueUSD: valUSD,
         color: `bg-[${bgColor}]`,
         bgColor
@@ -347,7 +294,7 @@ export default function TradingDashboardTabs({
 
     return {
       items: list,
-      totalValue: totalValue || 1 // Avoid division by zero
+      totalValue
     };
   }, [balanceUSDC, tokenBalances, tokens]);
 
@@ -367,30 +314,153 @@ export default function TradingDashboardTabs({
     }));
   }, [walletConnected, orderHistory]);
 
-  // Funding History data (returns empty array when no real logs exist)
+  // Funding History data derived from real user funding query
   const fundingHistoryData = useMemo(() => {
-    if (!walletConnected) return [];
-    return [] as Array<{ id: string; symbol: string; rate: number; payment: number; time: string; total: number }>;
-  }, [walletConnected]);
+    if (
+      !walletConnected ||
+      !Array.isArray(fundingHistory) ||
+      fundingHistory.length === 0
+    ) {
+      return [];
+    }
+
+    const safeNum = (value: any) => {
+      const n =
+        typeof value === 'number'
+          ? value
+          : parseFloat(
+              String(value ?? ''),
+            );
+
+      return Number.isFinite(n)
+        ? n
+        : NaN;
+    };
+
+    const normalizeTimeMs =
+      (value: any) => {
+        const raw =
+          safeNum(value);
+
+        if (!Number.isFinite(raw)) {
+          return NaN;
+        }
+
+        return raw < 1e12
+          ? raw * 1000
+          : raw;
+      };
+
+    return fundingHistory
+      .map((f: any, index: number) => {
+        const coin = String(
+          f?.coin ??
+          f?.symbol ??
+          f?.asset ??
+          f?.market ??
+          ''
+        );
+
+        if (!coin) {
+          return null;
+        }
+
+        const timeMs =
+          normalizeTimeMs(
+            f?.time ??
+            f?.timestamp,
+          );
+
+        if (!Number.isFinite(timeMs)) {
+          return null;
+        }
+
+        const payment =
+          safeNum(
+            f?.funding ??
+            f?.fundingUsd ??
+            f?.amount ??
+            f?.delta ??
+            f?.pnl ??
+            f?.fundingPayment ??
+            f?.usd ??
+            f?.value,
+          );
+
+        if (!Number.isFinite(payment)) {
+          return null;
+        }
+
+        const id = String(
+          f?.hash ??
+          f?.id ??
+          `${coin}:${timeMs}:${index}`
+        );
+
+        return {
+          id,
+          symbol: coin,
+          payment,
+          time:
+            new Date(timeMs)
+              .toLocaleString(),
+          timestampMs: timeMs,
+          rate: null,
+          total: null,
+        };
+      })
+      .filter(
+        (item) =>
+          item !== null,
+      )
+      .sort(
+        (a, b) =>
+          b!.timestampMs -
+          a!.timestampMs,
+      );
+  }, [walletConnected, fundingHistory]);
 
   // TWAP History data derived strictly from active/past TWAP orders
   const twapHistoryData = useMemo(() => {
-    if (!walletConnected) return [];
+    if (!walletConnected) {
+      return [];
+    }
+
     return openOrders
-      .filter(o => o.type === "TWAP")
-      .map(o => ({
-        id: o.id,
-        symbol: o.symbol,
-        side: o.side,
-        progress: o.filled,
-        duration: "1h",
-        remainingTime: o.status === "FILLED" ? "0m" : "42m",
-        filledAmt: o.size * (o.filled / 100),
-        size: o.size,
-        avgPrice: o.price,
-        status: o.status === "FILLED" ? "FINISHED" : "RUNNING",
-        time: o.timestamp
-      }));
+      .filter(
+        (o) =>
+          o.type === "TWAP" &&
+          typeof o.filled === 'number'
+      )
+      .map((o) => {
+        const filledVal =
+          o.filled as number;
+
+        return {
+          id: o.id,
+          symbol: o.symbol,
+          side: o.side,
+          progress:
+            `${filledVal.toFixed(1)}%`,
+          progressPct:
+            filledVal,
+          duration: "--",
+          remainingTime: "--",
+          filledAmt:
+            o.size *
+            (filledVal / 100),
+          size:
+            o.size,
+          avgPrice:
+            o.price,
+          status:
+            o.status === "FILLED"
+              ? "FINISHED"
+              : "RUNNING",
+          time:
+            o.timestamp,
+        };
+      });
   }, [walletConnected, openOrders]);
 
   return (
@@ -534,7 +604,8 @@ export default function TradingDashboardTabs({
             {/* Mobile Card View */}
             <div className="block md:hidden flex flex-col gap-3 w-full max-h-[360px] overflow-y-auto pr-1">
               {dynamicBalances.items.map((item) => {
-                const allocPercent = (item.valueUSD / dynamicBalances.totalValue) * 100;
+                const hasValueUSD = typeof item.valueUSD === "number" && Number.isFinite(item.valueUSD);
+                const allocPercent = hasValueUSD && dynamicBalances.totalValue > 0 ? (item.valueUSD / dynamicBalances.totalValue) * 100 : null;
                 let locked = 0;
                 if (item.symbol === "USDC") {
                   locked = openOrders.filter(o => o.side === "BUY").reduce((sum, o) => sum + (o.price * o.size), 0);
@@ -562,11 +633,17 @@ export default function TradingDashboardTabs({
                       </div>
                       <div className="text-right">
                         <div className="text-brand-text font-bold text-[12px]">
-                          ${item.valueUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {hasValueUSD ? `$${item.valueUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "--"}
                         </div>
-                        <span className="text-[9px] font-bold text-brand-primary bg-brand-primary/10 px-1.5 py-0.2 rounded border border-brand-primary/15">
-                          {allocPercent.toFixed(1)}% Alloc
-                        </span>
+                        {allocPercent !== null ? (
+                          <span className="text-[9px] font-bold text-brand-primary bg-brand-primary/10 px-1.5 py-0.2 rounded border border-brand-primary/15">
+                            {allocPercent.toFixed(1)}% Alloc
+                          </span>
+                        ) : (
+                          <span className="text-[9px] font-bold text-brand-muted bg-brand-overlay-normal px-1.5 py-0.2 rounded border border-brand-border">
+                            --
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="grid grid-cols-3 gap-2 text-[10px] text-brand-sub font-mono">
@@ -609,7 +686,8 @@ export default function TradingDashboardTabs({
                 </thead>
                 <tbody className="divide-y divide-brand-divider/30 text-brand-sub">
                   {dynamicBalances.items.map((item) => {
-                    const allocPercent = (item.valueUSD / dynamicBalances.totalValue) * 100;
+                    const hasValueUSD = typeof item.valueUSD === "number" && Number.isFinite(item.valueUSD);
+                    const allocPercent = hasValueUSD && dynamicBalances.totalValue > 0 ? (item.valueUSD / dynamicBalances.totalValue) * 100 : null;
                     let locked = 0;
                     if (item.symbol === "USDC") {
                       locked = openOrders.filter(o => o.side === "BUY").reduce((sum, o) => sum + (o.price * o.size), 0);
@@ -644,15 +722,21 @@ export default function TradingDashboardTabs({
                           {item.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
                         </td>
                         <td className="py-2.5 font-bold text-brand-text">
-                          ${item.valueUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {hasValueUSD ? `$${item.valueUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "--"}
                         </td>
                         <td className="py-2.5 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <span className="text-brand-sub">{allocPercent.toFixed(1)}%</span>
-                            <div className="w-16 h-1.5 bg-brand-overlay-normal rounded-full overflow-hidden hidden sm:block">
-                              <div className="h-full bg-brand-primary" style={{ width: `${allocPercent}%` }} />
+                          {allocPercent !== null ? (
+                            <div className="flex items-center justify-end gap-2">
+                              <span className="text-brand-sub">{allocPercent.toFixed(1)}%</span>
+                              <div className="w-16 h-1.5 bg-brand-overlay-normal rounded-full overflow-hidden hidden sm:block">
+                                <div className="h-full bg-brand-primary" style={{ width: `${allocPercent}%` }} />
+                              </div>
                             </div>
-                          </div>
+                          ) : (
+                            <div className="flex items-center justify-end gap-2">
+                              <span className="text-brand-muted">--</span>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );
@@ -675,11 +759,7 @@ export default function TradingDashboardTabs({
               {sortedPositions.map((pos) => {
                 const isLong = pos.type === "LONG";
                 const positionValue = pos.size * pos.markPrice;
-                
-                // Real-world calculations matching major trading platforms
-                const mmRate = 0.01; // 1% Maintenance Margin Requirement
-                const collateral = pos.margin + pos.unrealizedPnl;
-                const marginRatio = collateral > 0 ? (positionValue * mmRate / collateral) * 100 : 100;
+                const marginRatio = pos.marginRatio !== undefined ? pos.marginRatio : 0;
                 const isExpanded = expandedPositionIds[pos.id] !== false;
 
                 // Static background colors for token logo dot to prevent dynamic visual pollution
@@ -717,7 +797,7 @@ export default function TradingDashboardTabs({
                           {pos.type}
                         </span>
                         <span className="text-[9px] text-brand-muted font-bold bg-brand-overlay-subtle px-1.5 py-0.2 rounded border border-brand-border/30">
-                          Cross {pos.leverage}x
+                          {pos.marginType === 'isolated' ? 'Isolated' : pos.marginType === 'cross' ? 'Cross' : '--'} {Number.isFinite(pos.leverage) && pos.leverage > 0 ? `${pos.leverage}x` : '--'}
                         </span>
                       </div>
 
@@ -807,7 +887,9 @@ export default function TradingDashboardTabs({
                             <div className="flex flex-col">
                               <span className="text-brand-muted uppercase text-[8px] sm:text-[9px] font-bold tracking-wider">Mark Price</span>
                               <span className="font-bold text-brand-text text-[11px] sm:text-[12px] mt-0.5 leading-tight">
-                                ${pos.markPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}
+                                {Number.isFinite(pos.markPrice) && pos.markPrice > 0
+                                  ? `$${pos.markPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}`
+                                  : "--"}
                               </span>
                             </div>
 
@@ -916,12 +998,23 @@ export default function TradingDashboardTabs({
               <div className="block md:hidden flex flex-col gap-3 w-full max-h-[360px] overflow-y-auto pr-1">
                 {filteredOrders.map((ord) => {
                   const isBuy = ord.side === "BUY";
-                  const remainingSize = ord.size * (1 - ord.filled / 100);
+                  const filledDisplay =
+                    typeof ord.filled === 'number' &&
+                    Number.isFinite(ord.filled)
+                      ? `${ord.filled.toFixed(1)}%`
+                      : '--';
+
+                  const remainingDisplay =
+                    typeof ord.remainingSize === 'number' &&
+                    Number.isFinite(ord.remainingSize)
+                      ? `${ord.remainingSize.toFixed(4)} ${ord.symbol}`
+                      : '--';
+
                   return (
                     <div key={ord.id} className="bg-brand-card border border-brand-border/60 hover:border-violet-500/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md">
                       <div className="flex items-center justify-between border-b border-brand-border/30 pb-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-[12px] text-brand-text">{ord.symbol}-PERP</span>
+                          <span className="font-bold text-[12px] text-brand-text">{ord.symbol}{ord.isSpot ? "-SPOT" : "-PERP"}</span>
                           <span className={`px-1.5 py-0.2 rounded text-[8px] font-black tracking-wider ${
                             isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
                           }`}>
@@ -951,7 +1044,7 @@ export default function TradingDashboardTabs({
                         <div>
                           <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Filled / Remaining</span>
                           <span className="font-semibold text-gray-300">
-                            {ord.filled.toFixed(1)}% / {remainingSize.toFixed(4)}
+                            {filledDisplay} / {remainingDisplay}
                           </span>
                         </div>
                         <div>
@@ -987,10 +1080,21 @@ export default function TradingDashboardTabs({
                   <tbody className="divide-y divide-white/3 text-gray-300">
                     {filteredOrders.map((ord) => {
                       const isBuy = ord.side === "BUY";
-                      const remainingSize = ord.size * (1 - ord.filled / 100);
+                      const filledDisplay =
+                        typeof ord.filled === 'number' &&
+                        Number.isFinite(ord.filled)
+                          ? `${ord.filled.toFixed(1)}%`
+                          : '--';
+
+                      const remainingDisplay =
+                        typeof ord.remainingSize === 'number' &&
+                        Number.isFinite(ord.remainingSize)
+                          ? `${ord.remainingSize.toFixed(4)} ${ord.symbol}`
+                          : '--';
+
                       return (
                         <tr key={ord.id} className="hover:bg-brand-overlay-subtle transition-colors">
-                          <td className="py-2.5 font-bold text-white">{ord.symbol}-PERP</td>
+                          <td className="py-2.5 font-bold text-white">{ord.symbol}{ord.isSpot ? "-SPOT" : "-PERP"}</td>
                           <td className="py-2.5">
                             <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"}`}>
                               {ord.side}
@@ -1000,9 +1104,9 @@ export default function TradingDashboardTabs({
                             <span className="text-[10px] text-gray-400">{ord.type}</span>
                           </td>
                           <td className="py-2.5 font-semibold">${ord.price.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
-                          <td className="py-2.5">{ord.filled} / {ord.size} {ord.symbol}</td>
-                          <td className="py-2.5 text-gray-400">{ord.filled.toFixed(1)}%</td>
-                          <td className="py-2.5 text-gray-400">{remainingSize.toFixed(4)} {ord.symbol}</td>
+                          <td className="py-2.5">{ord.size} {ord.symbol}</td>
+                          <td className="py-2.5 text-gray-400">{filledDisplay}</td>
+                          <td className="py-2.5 text-gray-400">{remainingDisplay}</td>
                           <td className="py-2.5">
                             <span className="text-[9px] font-bold text-cyan-400 bg-cyan-400/10 px-1.5 py-0.2 rounded border border-cyan-400/20">
                               {ord.status}
@@ -1141,12 +1245,11 @@ export default function TradingDashboardTabs({
               <div className="block md:hidden flex flex-col gap-3 w-full max-h-[360px] overflow-y-auto pr-1">
                 {tradeHistory.slice(0, 15).map((hist) => {
                   const isBuy = hist.side === "BUY" || hist.side === "LONG";
-                  const feeVal = hist.fee || hist.value * 0.0005;
+                  const feeVal = hist.fee;
                   
-                  // Calculate realistic display values for PNL and ROI if not already on the object
                   const hasPnl = hist.pnl !== undefined;
-                  const displayPnl = hasPnl ? hist.pnl! : (hist.side === "SELL" || hist.side === "SHORT" ? (hist.value * 0.032) : 0);
-                  const displayRoi = hasPnl ? hist.pnlPercent! : (hist.side === "SELL" || hist.side === "SHORT" ? 15.4 : 0);
+                  const displayPnl = hasPnl ? hist.pnl! : 0;
+                  const displayRoi = hasPnl ? hist.pnlPercent! : 0;
 
                   return (
                     <div key={hist.id} className="bg-[#11121a]/95 border border-brand-border/60 hover:border-violet-500/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md">
@@ -1220,10 +1323,10 @@ export default function TradingDashboardTabs({
                   <tbody className="divide-y divide-white/3 text-gray-300">
                     {tradeHistory.slice(0, 15).map((hist) => {
                       const isBuy = hist.side === "BUY" || hist.side === "LONG";
-                      const feeVal = hist.fee || hist.value * 0.0005;
+                      const feeVal = hist.fee;
                       const hasPnl = hist.pnl !== undefined;
-                      const displayPnl = hasPnl ? hist.pnl! : (hist.side === "SELL" || hist.side === "SHORT" ? (hist.value * 0.032) : 0);
-                      const displayRoi = hasPnl ? hist.pnlPercent! : (hist.side === "SELL" || hist.side === "SHORT" ? 15.4 : 0);
+                      const displayPnl = hasPnl ? hist.pnl! : 0;
+                      const displayRoi = hasPnl ? hist.pnlPercent! : 0;
 
                       return (
                         <tr key={hist.id} className="hover:bg-brand-overlay-subtle transition-colors">
@@ -1277,14 +1380,14 @@ export default function TradingDashboardTabs({
                       <div className="grid grid-cols-2 gap-2 text-[10px] text-gray-400 font-mono">
                         <div>
                           <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Funding Rate</span>
-                          <span className={`font-semibold ${f.rate >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                            {(f.rate >= 0 ? "+" : "") + (f.rate * 100).toFixed(4)}%
+                          <span className="font-semibold text-gray-400">
+                            --
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Payment Received</span>
+                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Funding Payment</span>
                           <span className={`font-bold ${isPositive ? "text-emerald-400" : "text-rose-400"}`}>
-                            {isPositive ? "+" : ""}${Math.abs(f.payment).toFixed(2)} USDC
+                            {isPositive ? "+" : "-"}${Math.abs(f.payment).toFixed(4)} USDC
                           </span>
                         </div>
                       </div>
@@ -1309,21 +1412,20 @@ export default function TradingDashboardTabs({
                   <tbody className="divide-y divide-white/3 text-gray-300">
                     {fundingHistoryData.map((f) => {
                       const isPositive = f.payment >= 0;
-                      const annualized = f.rate * 24 * 365 * 100;
                       return (
                         <tr key={f.id} className="hover:bg-brand-overlay-subtle transition-colors">
                           <td className="py-2.5 font-bold text-white">{f.symbol}-PERP</td>
-                          <td className={`py-2.5 font-semibold ${f.rate >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                            {(f.rate >= 0 ? "+" : "") + (f.rate * 100).toFixed(4)}%
+                          <td className="py-2.5 font-semibold text-gray-400">
+                            --
                           </td>
-                          <td className={`py-2.5 text-xs ${f.rate >= 0 ? "text-emerald-500/80" : "text-rose-500/80"}`}>
-                            {annualized.toFixed(2)}%
+                          <td className="py-2.5 text-xs text-gray-400">
+                            --
                           </td>
                           <td className={`py-2.5 font-bold ${isPositive ? "text-emerald-400" : "text-rose-400"}`}>
-                            {isPositive ? "+" : ""}${Math.abs(f.payment).toFixed(4)} USDC
+                            {isPositive ? "+" : "-"}${Math.abs(f.payment).toFixed(4)} USDC
                           </td>
-                          <td className={`py-2.5 text-xs font-semibold ${f.total >= 0 ? "text-emerald-400/70" : "text-rose-400/70"}`}>
-                            {f.total >= 0 ? "+" : ""}${f.total.toFixed(2)}
+                          <td className="py-2.5 text-xs font-semibold text-gray-400">
+                            --
                           </td>
                           <td className="py-2.5 text-right text-gray-500">{f.time}</td>
                         </tr>
@@ -1371,14 +1473,14 @@ export default function TradingDashboardTabs({
                         <div>
                           <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Progress</span>
                           <span className="font-bold text-white flex items-center gap-1.5">
-                            {o.progress}%
+                            {o.progress}
                             <span className="text-gray-500 text-[8.5px]">({o.duration})</span>
                           </span>
                         </div>
                         <div>
                           <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Filled Amount</span>
                           <span className="font-semibold text-white">
-                            {o.filledAmt.toFixed(4)} / {o.size.toFixed(4)} {o.symbol}
+                            {o.filledAmt !== null ? o.filledAmt.toFixed(4) : "--"} / {o.size.toFixed(4)} {o.symbol}
                           </span>
                         </div>
                         <div>
@@ -1424,15 +1526,15 @@ export default function TradingDashboardTabs({
                           </td>
                           <td className="py-2.5">
                             <div className="flex items-center gap-2">
-                              <span>{o.progress}%</span>
+                              <span>{o.progress}</span>
                               <div className="w-12 h-1 bg-[#212433] rounded-full overflow-hidden">
-                                <div className="h-full bg-violet-500" style={{ width: `${o.progress}%` }} />
+                                <div className="h-full bg-violet-500" style={{ width: `${o.progressPct}%` }} />
                               </div>
                             </div>
                           </td>
                           <td className="py-2.5">{o.duration}</td>
                           <td className="py-2.5 text-gray-400">{o.remainingTime}</td>
-                          <td className="py-2.5 font-semibold">{o.filledAmt.toFixed(4)} / {o.size.toFixed(4)} {o.symbol}</td>
+                          <td className="py-2.5 font-semibold">{o.filledAmt !== null ? o.filledAmt.toFixed(4) : "--"} / {o.size.toFixed(4)} {o.symbol}</td>
                           <td className="py-2.5 font-semibold">${o.avgPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
                           <td className="py-2.5 text-right">
                             <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase ${
@@ -1477,6 +1579,11 @@ export default function TradingDashboardTabs({
         <ClosePositionModal
           position={positions.find(p => p.id === selectedClosePosition.id) || selectedClosePosition}
           onClose={() => setSelectedClosePosition(null)}
+          onConfirmSuccess={() => {
+            if (onClosePosition) {
+              return onClosePosition(selectedClosePosition);
+            }
+          }}
         />
       )}
 

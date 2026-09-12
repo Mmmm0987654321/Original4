@@ -4,26 +4,15 @@
  */
 
 import React, { useState } from "react";
-import { motion } from "motion/react";
 import { 
   Briefcase, 
   Activity, 
   Coins, 
   TrendingUp, 
-  TrendingDown, 
-  Cpu, 
   UserPlus, 
-  Wallet, 
   Zap, 
   Layers, 
-  ArrowUpRight, 
-  ArrowDownRight, 
   LineChart, 
-  BookOpen, 
-  Network,
-  Clock,
-  ShieldAlert,
-  HelpCircle,
   Copy,
   Check
 } from "lucide-react";
@@ -34,8 +23,7 @@ interface LandingPageProps {
   tokens: TokenMetadata[];
   setActiveTab: (tab: ActiveTab) => void;
   walletConnected: boolean;
-  onConnectWallet: (type: "MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom", simulate?: boolean, customAddress?: string) => void;
-
+  onConnectWallet: (type: "MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom") => void;
   onDisconnectWallet: () => void;
   walletAddress: string;
   balanceUSDC: number;
@@ -53,11 +41,10 @@ export default function LandingPage({
   setSubLegalTab,
 }: LandingPageProps) {
   const [selectedWallet, setSelectedWallet] = useState<"MetaMask" | "Rabby" | "WalletConnect" | "Phantom">("MetaMask");
-  const [isSimulating, setIsSimulating] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const handleConnect = () => {
-    onConnectWallet(selectedWallet, isSimulating);
+    onConnectWallet(selectedWallet);
   };
 
   const handleCopyCode = () => {
@@ -84,7 +71,7 @@ export default function LandingPage({
               Redefining Crypto Trading on <span className="text-brand-primary font-bold bg-gradient-to-r from-[#2DE0C4] to-[#18C8B2] bg-clip-text text-transparent">Anonymous Liquid Network</span>
             </h1>
             <p className="text-xs text-gray-400 max-w-xl leading-relaxed">
-              Experience the absolute performance of sub-second settlement, fully transparent pricing, and instant liquidity execution without gas fees. Connect your secure Web3 wallet to begin.
+              Experience sub-second settlement, fully transparent pricing, and instant liquidity execution. Connect your secure Web3 wallet to begin.
             </p>
           </div>
           
@@ -130,22 +117,13 @@ export default function LandingPage({
                     Connect
                   </button>
                 </div>
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input 
-                    type="checkbox" 
-                    checked={isSimulating} 
-                    onChange={(e) => setIsSimulating(e.target.checked)}
-                    className="accent-brand-primary rounded" 
-                  />
-                  <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Simulate with sandbox funds</span>
-                </label>
               </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* CORE REDESIGNED HOME DASHBOARD CARDS */}
+      {/* DASHBOARD CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2" id="home-dashboard-grid-cards">
         
         {/* CARD 1: PORTFOLIO */}
@@ -155,7 +133,7 @@ export default function LandingPage({
             <div>
               <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Total Portfolio Equity</span>
               <h3 className="font-display text-2xl font-black text-brand-text mt-1">
-                ${walletConnected ? (balanceUSDC + 12450.75).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "17,450.75"}
+                ${walletConnected ? balanceUSDC.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}
               </h3>
             </div>
             <div className="p-2 rounded-xl bg-brand-overlay-subtle text-brand-primary">
@@ -164,74 +142,17 @@ export default function LandingPage({
           </div>
           <div className="flex items-center justify-between border-t border-brand-border pt-3 mt-4 text-[11px]">
             <span className="text-gray-500">Margin Account Health</span>
-            <span className="text-brand-profit font-mono font-bold">99.8% Strong</span>
+            <span className="text-brand-profit font-mono font-bold">{walletConnected ? "100.0%" : "--"}</span>
           </div>
         </div>
 
-        {/* CARD 2: 24H VOLUME */}
-        <div className="bg-brand-surface border border-brand-border rounded-xl p-3.5 relative overflow-hidden flex flex-col justify-between h-36 group hover:border-brand-primary/15 transition-all">
-          <div className="flex justify-between items-start">
-            <div>
-              <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Your 24H Trading Volume</span>
-              <h3 className="font-display text-2xl font-black text-brand-text mt-1">
-                ${walletConnected ? (48190.50).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}
-              </h3>
-            </div>
-            <div className="p-2 rounded-xl bg-brand-overlay-subtle text-brand-accent">
-              <Activity className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-center justify-between border-t border-brand-border pt-3 mt-4 text-[11px]">
-            <span className="text-gray-500">Protocol Total 24h Vol</span>
-            <span className="text-brand-primary font-mono font-bold">$1,284,591,041</span>
-          </div>
-        </div>
-
-        {/* CARD 3: TODAY'S PNL */}
-        <div className="bg-brand-surface border border-brand-border rounded-xl p-3.5 relative overflow-hidden flex flex-col justify-between h-36 group hover:border-brand-primary/15 transition-all">
-          <div className="flex justify-between items-start">
-            <div>
-              <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Today's Realized PNL</span>
-              <h3 className={`font-display text-2xl font-black mt-1 ${walletConnected ? "text-brand-profit" : "text-gray-400"}`}>
-                {walletConnected ? "+$1,245.80" : "$0.00"}
-              </h3>
-            </div>
-            <div className="p-2 rounded-xl bg-brand-overlay-subtle text-brand-profit">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-center justify-between border-t border-brand-border pt-3 mt-4 text-[11px]">
-            <span className="text-gray-500">Net Return ROI</span>
-            <span className="text-brand-profit font-mono font-bold">{walletConnected ? "+10.01%" : "0.00%"}</span>
-          </div>
-        </div>
-
-        {/* CARD 4: OPEN POSITIONS */}
-        <div className="bg-brand-surface border border-brand-border rounded-xl p-3.5 relative overflow-hidden flex flex-col justify-between h-36 group hover:border-brand-primary/15 transition-all">
-          <div className="flex justify-between items-start">
-            <div>
-              <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Open Position Count</span>
-              <h3 className="font-display text-2xl font-black text-brand-text mt-1">
-                {walletConnected ? "2 Active" : "0 Contracts"}
-              </h3>
-            </div>
-            <div className="p-2 rounded-xl bg-brand-overlay-subtle text-indigo-400">
-              <Layers className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-center justify-between border-t border-brand-border pt-3 mt-4 text-[11px]">
-            <span className="text-gray-500">Initial Collateral Margin</span>
-            <span className="text-gray-300 font-mono">{walletConnected ? "$1,500.00 USDC" : "$0.00"}</span>
-          </div>
-        </div>
-
-        {/* CARD 5: AVAILABLE BALANCE */}
+        {/* CARD 2: AVAILABLE BALANCE */}
         <div className="bg-brand-surface border border-brand-border rounded-xl p-3.5 relative overflow-hidden flex flex-col justify-between h-36 group hover:border-brand-primary/15 transition-all">
           <div className="flex justify-between items-start">
             <div>
               <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Available Liquid Capital</span>
               <h3 className="font-display text-2xl font-black text-brand-primary mt-1">
-                ${balanceUSDC.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                ${walletConnected ? balanceUSDC.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}
               </h3>
             </div>
             <div className="p-2 rounded-xl bg-brand-overlay-subtle text-brand-accent">
@@ -239,18 +160,18 @@ export default function LandingPage({
             </div>
           </div>
           <div className="flex items-center justify-between border-t border-brand-border pt-3 mt-4 text-[11px]">
-            <span className="text-gray-500">Node Clearing Type</span>
-            <span className="text-gray-400 font-mono">Arbitrum EVM Sync</span>
+            <span className="text-gray-500">Asset</span>
+            <span className="text-gray-400 font-mono">USDC</span>
           </div>
         </div>
 
-        {/* CARD 6: REFERRAL EARNINGS */}
+        {/* CARD 3: REFERRAL REBATES */}
         <div className="bg-brand-surface border border-brand-border rounded-xl p-3.5 relative overflow-hidden flex flex-col justify-between h-36 group hover:border-brand-primary/15 transition-all">
           <div className="flex justify-between items-start">
             <div>
-              <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Referral & Builder Rebates</span>
+              <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Referral Rebates</span>
               <h3 className="font-display text-2xl font-black text-brand-text mt-1">
-                ${walletConnected ? "482.40" : "120.50"}
+                $0.00
               </h3>
             </div>
             <div className="p-2 rounded-xl bg-brand-overlay-subtle text-violet-400">
@@ -258,38 +179,25 @@ export default function LandingPage({
             </div>
           </div>
           <div className="flex items-center justify-between border-t border-brand-border pt-3 mt-4 text-[11px]">
-            <span className="text-gray-500">Rebate Tier Rate</span>
-            <span className="text-violet-400 font-mono font-bold">40% Revenue Share</span>
+            <span className="text-gray-500">Status</span>
+            <span className="text-violet-400 font-mono font-bold">Active</span>
           </div>
         </div>
 
-        {/* CARD 7: RECENT ACTIVITY */}
-        <div className="md:col-span-2 bg-brand-surface border border-brand-border rounded-xl p-3.5 flex flex-col justify-between h-36 group hover:border-brand-primary/15 transition-all">
+        {/* CARD 4: EXPLORE MARKETS */}
+        <div className="bg-brand-surface border border-brand-border rounded-xl p-3.5 flex flex-col justify-between h-36 group hover:border-brand-primary/15 transition-all">
           <div>
-            <div className="flex justify-between items-center mb-2.5">
-              <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Node Consensus Activity</span>
-              <span className="w-2 h-2 rounded-full bg-brand-profit animate-pulse" />
+            <div className="flex justify-between items-center mb-1">
+              <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Markets Desk</span>
+              <LineChart className="w-4 h-4 text-brand-primary" />
             </div>
-            <div className="space-y-1.5 text-xs">
-              <div className="flex justify-between items-center text-gray-400">
-                <span className="font-mono">Order execution filled on BTC-PERP</span>
-                <span className="text-[10px] text-gray-500 font-mono">Just now</span>
-              </div>
-              <div className="flex justify-between items-center text-gray-400">
-                <span className="font-mono">Oracle clearing checkpoint verified</span>
-                <span className="text-[10px] text-gray-500 font-mono">2m ago</span>
-              </div>
-              <div className="flex justify-between items-center text-gray-400">
-                <span className="font-mono">Gasless fee rebated for transaction 0x82...1b</span>
-                <span className="text-[10px] text-gray-500 font-mono">10m ago</span>
-              </div>
-            </div>
+            <p className="text-xs text-gray-400">View real-time orderbooks, spot rates, and perpetual contracts.</p>
           </div>
           <button 
-            onClick={() => setActiveTab(ActiveTab.TradeHistory)}
-            className="text-[10px] text-brand-primary hover:text-brand-text font-bold uppercase tracking-widest text-left mt-2 cursor-pointer"
+            onClick={() => setActiveTab(ActiveTab.Markets)}
+            className="text-[10px] text-brand-primary hover:text-brand-text font-bold uppercase tracking-widest text-left cursor-pointer"
           >
-            Audit full ledger &rarr;
+            Explore all markets &rarr;
           </button>
         </div>
 
@@ -303,7 +211,7 @@ export default function LandingPage({
               <span className="text-[10px] font-mono text-brand-primary uppercase tracking-widest font-bold">Step into the Markets</span>
               <h3 className="font-display text-lg font-bold text-brand-text uppercase tracking-wider">Explore Trade Desks</h3>
               <p className="text-xs text-gray-400">
-                Instantly browse perpetual prices, spot rates, and high-yield prediction markets without connecting a wallet first.
+                Browse perpetual and spot orderbooks without connecting a wallet first.
               </p>
             </div>
             <div className="p-3 rounded-2xl bg-brand-primary/5 text-brand-primary">
@@ -332,7 +240,7 @@ export default function LandingPage({
               <span className="text-[10px] font-mono text-violet-400 uppercase tracking-widest font-bold">Community Rebate Protocol</span>
               <h3 className="font-display text-lg font-bold text-brand-text uppercase tracking-wider">Generate Referral Link</h3>
               <p className="text-xs text-gray-400">
-                Earn real-time revenue share up to 40% on all referrals. Share your link and monitor analytics dynamically.
+                Earn real-time revenue share on all referrals. Share your link to start earning.
               </p>
             </div>
             <div className="p-3 rounded-2xl bg-violet-500/5 text-violet-400">

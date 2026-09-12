@@ -5,12 +5,14 @@
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { ArrowDown, ArrowUp, Loader2 } from "lucide-react";
-import { hyperliquidService } from "../../lib/hyperliquid";
-import { MarketRegistryService } from "../../lib/exchange/MarketRegistry";
+import {
+  useOrderBook,
+} from "../../providers/WebSocketProvider";
 
 interface OrderBookProps {
   symbol: string;
-  currentPrice: number;
+  marketCoin: string;
+  currentPrice: number | null;
   onSelectPrice: (price: number) => void;
 }
 
@@ -20,27 +22,156 @@ interface OrderBookRow {
   total: number;
 }
 
-function OrderBookComponent({ symbol, currentPrice, onSelectPrice }: OrderBookProps) {
+function OrderBookComponent({
+  symbol,
+  marketCoin,
+  currentPrice,
+  onSelectPrice
+}: OrderBookProps) {
   const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
   const limit = isMobile ? 8 : 14;
 
-  const [bids, setBids] = useState<OrderBookRow[]>([]);
-  const [asks, setAsks] = useState<OrderBookRow[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const orderBook =
+    useOrderBook(
+      marketCoin
+    );
+
+  const [
+    throttledBook,
+    setThrottledBook
+  ] =
+    useState(
+      orderBook
+    );
+
+  const latestBookRef =
+    useRef(
+      orderBook
+    );
+
+  useEffect(() => {
+    latestBookRef.current =
+      orderBook;
+  }, [
+    orderBook
+  ]);
+
+  useEffect(() => {
+    const id =
+      setInterval(() => {
+        setThrottledBook(
+          latestBookRef.current
+        );
+      }, 250);
+
+    return () =>
+      clearInterval(id);
+  }, []);
+
   const [tickSize, setTickSize] = useState(0.1);
   const [flashType, setFlashType] = useState<"up" | "down" | null>(null);
 
   const l2AsksRef = useRef<HTMLDivElement>(null);
-  const prevPriceRef = useRef<number>(currentPrice);
+  const prevPriceRef = useRef<number | null>(currentPrice);
   const hasAutoScrolledRef = useRef<boolean>(false);
 
-  // Clear book on symbol change
   useEffect(() => {
-    setAsks([]);
-    setBids([]);
-    setIsLoading(true);
-    hasAutoScrolledRef.current = false;
-  }, [symbol, limit]);
+    hasAutoScrolledRef.current =
+      false;
+  }, [
+    marketCoin,
+    limit
+  ]);
+
+  const {
+    bids,
+    asks,
+  } =
+    useMemo(() => {
+      const rawBids =
+        (
+          throttledBook?.bids ??
+          []
+        ).slice(
+          0,
+          limit
+        );
+
+      const rawAsks =
+        (
+          throttledBook?.asks ??
+          []
+        ).slice(
+          0,
+          limit
+        );
+
+      let bidAccum = 0;
+
+      const mappedBids =
+        rawBids.map(
+          (level) => {
+            const price =
+              Number(
+                level.px
+              );
+
+            const size =
+              Number(
+                level.sz
+              );
+
+            bidAccum +=
+              size;
+
+            return {
+              price,
+              size,
+              total:
+                bidAccum,
+            };
+          }
+        );
+
+      let askAccum = 0;
+
+      const mappedAsks =
+        rawAsks.map(
+          (level) => {
+            const price =
+              Number(
+                level.px
+              );
+
+            const size =
+              Number(
+                level.sz
+              );
+
+            askAccum +=
+              size;
+
+            return {
+              price,
+              size,
+              total:
+                askAccum,
+            };
+          }
+        );
+
+      return {
+        bids:
+          mappedBids,
+
+        asks:
+          mappedAsks.reverse(),
+      };
+    }, [
+      throttledBook?.bids,
+      throttledBook?.asks,
+      limit,
+    ]);
 
   useEffect(() => {
     if (asks.length > 0 && !hasAutoScrolledRef.current && l2AsksRef.current) {
@@ -49,46 +180,10 @@ function OrderBookComponent({ symbol, currentPrice, onSelectPrice }: OrderBookPr
     }
   }, [asks]);
 
-  // Subscribe to real-time L2 orderbook from official Hyperliquid nodes
-  useEffect(() => {
-    hasAutoScrolledRef.current = false;
-
-    const unsubscribe = hyperliquidService.subscribeOrderBook(symbol, (data) => {
-      const rawBids = data.levels[0] || [];
-      const rawAsks = data.levels[1] || [];
-
-      if (rawBids.length > 0 || rawAsks.length > 0) {
-        setIsLoading(false);
-        let bidAccum = 0;
-        const mappedBids = rawBids.slice(0, limit).map((b) => {
-          const price = Number(b.px);
-          const size = Number(b.sz);
-          bidAccum += size;
-          return { price, size, total: bidAccum };
-        });
-
-        let askAccum = 0;
-        const mappedAsks = rawAsks.slice(0, limit).map((a) => {
-          const price = Number(a.px);
-          const size = Number(a.sz);
-          askAccum += size;
-          return { price, size, total: askAccum };
-        });
-
-        if (mappedBids.length > 0) setBids(mappedBids);
-        if (mappedAsks.length > 0) setAsks(mappedAsks.reverse());
-      }
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [symbol, tickSize, limit]);
-
   // Flash color indicators on real price movement
   useEffect(() => {
     if (!currentPrice || currentPrice === prevPriceRef.current) return;
-    const isUp = currentPrice > prevPriceRef.current;
+    const isUp = typeof prevPriceRef.current === "number" && currentPrice > prevPriceRef.current;
     prevPriceRef.current = currentPrice;
     setFlashType(isUp ? "up" : "down");
     const timeout = setTimeout(() => setFlashType(null), 300);
@@ -112,7 +207,8 @@ function OrderBookComponent({ symbol, currentPrice, onSelectPrice }: OrderBookPr
 
   const { spread, percent } = calculateSpread();
 
-  const formattedPrice = (price: number) => {
+  const formattedPrice = (price: number | null) => {
+    if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) return "--";
     return price.toLocaleString(undefined, {
       minimumFractionDigits: symbol === "PURR" ? 4 : 2,
       maximumFractionDigits: symbol === "PURR" ? 4 : 2,
@@ -135,7 +231,6 @@ function OrderBookComponent({ symbol, currentPrice, onSelectPrice }: OrderBookPr
         <div className="flex items-center justify-between border-b border-brand-border pb-2.5 mb-2 flex-shrink-0 select-none">
           <div className="flex items-center gap-1.5">
             <span className="font-display font-bold text-brand-text text-xs sm:text-sm uppercase tracking-wider">L2 Book</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" title="Connected to Anonymous Liquid WebSockets" />
           </div>
           <select
             value={tickSize}
@@ -151,7 +246,7 @@ function OrderBookComponent({ symbol, currentPrice, onSelectPrice }: OrderBookPr
         {/* Labels header */}
         <div className="grid grid-cols-3 text-[10px] font-mono text-gray-500 font-bold mb-1 px-1.5 uppercase flex-shrink-0 select-none">
           <span>Price (USDC)</span>
-          <span className="text-right">Size ({MarketRegistryService.getMarket(symbol).baseAsset})</span>
+          <span className="text-right">Size ({symbol.replace("-PERP", "").replace("-SPOT", "")})</span>
           <span className="text-right">Total</span>
         </div>
 
@@ -198,7 +293,7 @@ function OrderBookComponent({ symbol, currentPrice, onSelectPrice }: OrderBookPr
                 ) : (
                   <ArrowUp className="w-3.5 h-3.5 text-emerald-400" />
                 )}
-                <span>${formattedPrice(currentPrice)}</span>
+                <span>{typeof currentPrice === "number" && Number.isFinite(currentPrice) && currentPrice > 0 ? `$${formattedPrice(currentPrice)}` : "--"}</span>
               </div>
               <span className="text-[9px] text-gray-500 font-semibold uppercase">
                 {spread > 0 ? `Spread: $${spread.toFixed(2)} (${percent.toFixed(2)}%)` : "Spread: --"}

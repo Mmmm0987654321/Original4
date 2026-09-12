@@ -4,7 +4,38 @@
  */
 
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { StorageAdapter, TrustShieldMode } from "./exchange/StorageAdapter";
+export type TrustShieldMode = "STANDARD" | "PRIVATE" | "ANONYMOUS";
+
+const StorageAdapter = {
+  getMode: (): TrustShieldMode => {
+    if (typeof window === "undefined") return "STANDARD";
+    return (localStorage.getItem("aether_trust_shield_mode") as TrustShieldMode) || "STANDARD";
+  },
+  setMode: (mode: TrustShieldMode) => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("aether_trust_shield_mode", mode);
+    }
+  },
+  getPopupSeen: (): boolean => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("aether_trust_shield_popup_seen") === "true";
+  },
+  setPopupSeen: (seen: boolean) => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("aether_trust_shield_popup_seen", seen ? "true" : "false");
+    }
+  },
+  getHidePortfolioPrivate: (): boolean => {
+    if (typeof window === "undefined") return true;
+    const val = localStorage.getItem("aether_trust_shield_hide_portfolio");
+    return val === null ? true : val === "true";
+  },
+  setHidePortfolioPrivate: (hide: boolean) => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("aether_trust_shield_hide_portfolio", hide ? "true" : "false");
+    }
+  }
+};
 
 interface TrustShieldContextProps {
   mode: TrustShieldMode;
@@ -185,5 +216,3 @@ export const useTrustShield = () => {
   }
   return context;
 };
-
-export type { TrustShieldMode };

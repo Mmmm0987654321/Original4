@@ -25,7 +25,6 @@ import {
   HelpCircle,
   Check,
   AlertCircle,
-  Cpu,
   Search,
   Sun,
   Moon,
@@ -35,8 +34,7 @@ import {
   Trophy
 } from "lucide-react";
 import { ActiveTab, TokenMetadata, UserSettings } from "../../types";
-import { web3Manager, NETWORKS } from "../../lib/web3";
-import { useLanguage, LANGUAGES, LanguageCode } from "../../lib/LanguageContext";
+import { useLanguage } from "../../lib/LanguageContext";
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -45,8 +43,7 @@ interface NavbarProps {
   walletAddress: string;
   walletType: "MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom" | null;
   balanceUSDC: number;
-  onConnectWallet: (type: "MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom", simulate?: boolean, customAddress?: string) => void;
-
+  onConnectWallet: (type: "MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom") => void;
   onDisconnectWallet: () => void;
   topTokens: TokenMetadata[];
   onOpenSettings: () => void;
@@ -96,44 +93,14 @@ export default function Navbar({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const currentTheme = userSettings?.theme || "dark";
-  const [pingMs, setPingMs] = useState(14);
   const searchRef = useRef<HTMLDivElement>(null);
-  const langRef = useRef<HTMLDivElement>(null);
-  const langRefMobile = useRef<HTMLDivElement>(null);
-  const { language: currentLanguage, setLanguage: setCurrentLanguage, t } = useLanguage();
-  const [langDropdownOpen, setLangDropdownOpen] = useState(false);
-  const [langDropdownOpenMobile, setLangDropdownOpenMobile] = useState(false);
-  const [customAddressInput, setCustomAddressInput] = useState("");
-  
-  // Simulated installs
-  const [installations, setInstallations] = useState({
-    MetaMask: true,
-    Rabby: false,
-    Phantom: true,
-    WalletConnect: true,
-  });
-
-  const [connectionError, setConnectionError] = useState<string | null>(null);
-
-  useEffect(() => {
-    // Generate organic ping variance
-    const interval = setInterval(() => {
-      setPingMs(Math.floor(10 + Math.random() * 8));
-    }, 4000);
-    return () => clearInterval(interval);
-  }, []);
+  const { t } = useLanguage();
 
   // Handle outside click for dropdowns
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
         setSearchFocused(false);
-      }
-      if (langRef.current && !langRef.current.contains(event.target as Node)) {
-        setLangDropdownOpen(false);
-      }
-      if (langRefMobile.current && !langRefMobile.current.contains(event.target as Node)) {
-        setLangDropdownOpenMobile(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -154,22 +121,12 @@ export default function Navbar({
   };
 
   const getNetworkName = (id: number) => {
-    return (NETWORKS as any)[id]?.name || `Chain ${id}`;
+    return `Chain ${id}`;
   };
 
   const handleNavClick = (tab: ActiveTab) => {
     setActiveTab(tab);
     setMobileMenuOpen(false);
-  };
-
-  const handleWalletSelect = async (type: "MetaMask" | "Rabby" | "WalletConnect" | "Phantom", forceSimulate: boolean) => {
-    try {
-      setConnectionError(null);
-      await onConnectWallet(type, forceSimulate);
-      setShowWalletModal(false);
-    } catch (e: any) {
-      setConnectionError(e.message || "Authorization rejected.");
-    }
   };
 
   // Filter token list for search
@@ -213,7 +170,7 @@ export default function Navbar({
           </div>
         </div>
 
-        {/* Premium Search Markets Input (Desktop Only) */}
+        {/* Search Markets Input (Desktop Only) */}
         <div className="hidden md:block relative w-64 max-w-xs" ref={searchRef}>
           <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all ${
             searchFocused 
@@ -255,9 +212,19 @@ export default function Navbar({
                       <span className="text-[10px] text-gray-500 block">{t.name}</span>
                     </div>
                     <div className="text-right font-mono text-xs font-semibold">
-                      <div className="text-brand-text">${t.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
-                      <div className={`text-[10px] ${t.change24h >= 0 ? "text-emerald-400" : "text-rose-500"}`}>
-                        {t.change24h >= 0 ? "+" : ""}{t.change24h.toFixed(2)}%
+                      <div className="text-brand-text">
+                        {typeof t.price === "number" && Number.isFinite(t.price)
+                          ? `$${t.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
+                          : "--"}
+                      </div>
+                      <div className={`text-[10px] ${
+                        typeof t.change24h === "number" && Number.isFinite(t.change24h)
+                          ? (t.change24h >= 0 ? "text-emerald-400" : "text-rose-500")
+                          : "text-gray-400"
+                      }`}>
+                        {typeof t.change24h === "number" && Number.isFinite(t.change24h)
+                          ? `${t.change24h >= 0 ? "+" : ""}${t.change24h.toFixed(2)}%`
+                          : "--"}
                       </div>
                     </div>
                   </button>
@@ -286,7 +253,7 @@ export default function Navbar({
                     : "bg-brand-overlay-subtle border-transparent text-gray-500 cursor-not-allowed"
                 }`}
               >
-                <Globe className={`w-3.5 h-3.5 ${walletConnected ? "text-cyan-400 animate-pulse" : "text-gray-600"}`} />
+                <Globe className={`w-3.5 h-3.5 ${walletConnected ? "text-cyan-400" : "text-gray-600"}`} />
                 <span>{walletConnected ? getNetworkName(chainId) : "Network"}</span>
                 {walletConnected && <ChevronDown className="w-3 h-3 text-gray-500" />}
               </button>
@@ -295,33 +262,16 @@ export default function Navbar({
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setNetworkDropdownOpen(false)} />
                   <div className="absolute right-0 mt-2 w-48 rounded-2xl bg-brand-bg p-1.5 shadow-2xl border border-brand-border z-50 animate-in fade-in slide-in-from-top-3 duration-100">
-                    <p className="text-[9px] text-gray-500 font-bold uppercase tracking-wider px-2.5 py-1.5 border-b border-brand-border select-none">Select Network</p>
-                    {Object.entries(NETWORKS).map(([idStr, net]) => {
-                      const netId = Number(idStr);
-                      return (
-                        <button
-                          key={netId}
-                          onClick={() => {
-                            onSwitchNetwork(netId);
-                            setNetworkDropdownOpen(false);
-                          }}
-                          className={`flex w-full items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold tracking-wide cursor-pointer text-left transition-all ${
-                            chainId === netId 
-                              ? "bg-indigo-600/10 text-indigo-400" 
-                              : "text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal"
-                          }`}
-                        >
-                          <span>{net.name}</span>
-                          {chainId === netId && <Check className="w-3.5 h-3.5 text-indigo-400" />}
-                        </button>
-                      );
-                    })}
+                    <p className="text-[9px] text-gray-500 font-bold uppercase tracking-wider px-2.5 py-1.5 border-b border-brand-border select-none">Current Network</p>
+                    <div className="px-3 py-2 text-xs font-semibold text-gray-300">
+                      Chain {chainId}
+                    </div>
                   </div>
                 </>
               )}
             </div>
 
-            {/* Admin Node Quick Trigger */}
+            {/* Admin Node Trigger */}
             <button
               onClick={() => handleNavClick(ActiveTab.Admin)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all duration-150 cursor-pointer border ${
@@ -348,9 +298,9 @@ export default function Navbar({
             </button>
           </div>
 
-          {/* Core Right Navigation Buttons (Always visible on all screen sizes, in exact requested order: Wallet -> Settings -> Dark Theme -> Language -> Menu) */}
+          {/* Right Navigation Controls */}
           <div className="flex items-center gap-1.5 sm:gap-2.5">
-            {/* 1. 👛 Wallet Button */}
+            {/* 1. Wallet Button */}
             {walletConnected ? (
               <div className="flex items-center gap-1 sm:gap-1.5">
                 <div className="relative shrink-0">
@@ -371,7 +321,7 @@ export default function Navbar({
                       <div className="fixed inset-0 z-40" onClick={() => setWalletDropdownOpen(false)} />
                       <div className="absolute right-0 mt-2 w-48 sm:w-56 rounded-xl sm:rounded-2xl bg-brand-bg p-1.5 sm:p-2 shadow-2xl border border-brand-border z-50 animate-in fade-in slide-in-from-top-3 duration-100">
                         <div className="px-2.5 py-1.5 sm:px-3 sm:py-2 border-b border-brand-border select-none">
-                          <p className="text-[8px] sm:text-[9px] text-gray-400 font-bold tracking-wider uppercase">L1 Ledger Balance</p>
+                          <p className="text-[8px] sm:text-[9px] text-gray-400 font-bold tracking-wider uppercase">Ledger Balance</p>
                           <p className="text-xs sm:text-sm font-bold text-brand-text mt-0.5">
                             <TrustShieldValue
                               fieldKey="portfolio"
@@ -379,7 +329,7 @@ export default function Navbar({
                             />
                           </p>
                           <span className="text-[8px] sm:text-[9px] text-cyan-400 font-mono mt-1 block">
-                            Wallet Client: {walletType}
+                            Wallet: {walletType}
                           </span>
                         </div>
 
@@ -401,7 +351,7 @@ export default function Navbar({
                             className="flex w-full items-center gap-2 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs text-gray-300 hover:text-brand-text hover:bg-brand-overlay-normal transition-all cursor-pointer font-semibold"
                           >
                             <Trophy className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
-                            Airdrop/Point Hub
+                            Points Hub
                           </button>
                         </div>
 
@@ -439,7 +389,7 @@ export default function Navbar({
               </button>
             )}
 
-            {/* 2. ⚙ Settings Button */}
+            {/* 2. Settings Button */}
             <button 
               onClick={onOpenSettings}
               className="p-1.5 sm:p-2 rounded-xl border shadow-md transition-all active:scale-95 cursor-pointer shrink-0 flex items-center justify-center group hover:brightness-125"
@@ -453,7 +403,7 @@ export default function Navbar({
               <Settings className="w-4 h-4 sm:w-4.5 sm:h-4.5 group-hover:scale-110 group-hover:rotate-45 transition-transform" strokeWidth={2.5} />
             </button>
 
-            {/* 3. 🌓 Theme Toggle */}
+            {/* 3. Theme Toggle */}
             <button
               onClick={cycleTheme}
               className="flex items-center justify-center p-1.5 sm:p-2 rounded-xl border shadow-md transition-all active:scale-95 cursor-pointer shrink-0 group hover:brightness-125"
@@ -472,7 +422,7 @@ export default function Navbar({
               )}
             </button>
 
-            {/* 5. ☰ Sidebar Menu Button */}
+            {/* 4. Sidebar Menu Button */}
             <button
               onClick={() => {
                 if (onToggleMobileSidebar) {

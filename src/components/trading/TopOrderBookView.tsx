@@ -27,10 +27,11 @@ export const TopOrderBookView: React.FC<TopOrderBookViewProps> = React.memo(({
   const hasAsks = asks.length > 0;
   const hasBids = bids.length > 0;
 
-  const topAsk = hasAsks ? asks[asks.length - 1]?.price : currentToken.price;
-  const topBid = hasBids ? bids[0]?.price : currentToken.price;
-  const spread = (hasAsks && hasBids) ? Math.max(0, topAsk - topBid) : 0;
-  const spreadPercent = (hasAsks && hasBids && topAsk > 0) ? (spread / topAsk) * 100 : 0;
+  const hasPrice = typeof currentToken.price === "number" && Number.isFinite(currentToken.price);
+  const topAsk = hasAsks ? asks[asks.length - 1]?.price : (hasPrice ? currentToken.price : null);
+  const topBid = hasBids ? bids[0]?.price : (hasPrice ? currentToken.price : null);
+  const spread = (hasAsks && hasBids && topAsk !== null && topBid !== null) ? Math.max(0, topAsk - topBid) : 0;
+  const spreadPercent = (hasAsks && hasBids && topAsk !== null && topAsk > 0) ? (spread / topAsk) * 100 : 0;
 
   const maxAskTotal = asks[0]?.total || 1;
   const maxBidTotal = bids[bids.length - 1]?.total || 1;
@@ -134,7 +135,7 @@ export const TopOrderBookView: React.FC<TopOrderBookViewProps> = React.memo(({
       {/* Bottom Summary Bar */}
       <div className="flex items-center justify-between pt-2.5 border-t border-brand-border text-[11px] sm:text-xs text-brand-sub">
         <div className="flex items-center gap-2">
-          <span>Mark Price: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">${currentToken.price.toFixed(decimals)}</strong></span>
+          <span>Mark Price: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{typeof currentToken.price === "number" && Number.isFinite(currentToken.price) ? `$${currentToken.price.toFixed(decimals)}` : "--"}</strong></span>
         </div>
         <div className="text-[10px] text-brand-muted font-sans">
           Click any price row to fill order price

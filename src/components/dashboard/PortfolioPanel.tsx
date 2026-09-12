@@ -48,10 +48,48 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { TokenMetadata, Position, OpenOrder } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
-import { tradingEngine } from "../../lib/tradingEngine";
-import { web3Manager } from "../../lib/web3";
-import { hyperliquidService, HyperliquidNetwork, HyperliquidToken, HyperliquidAccountStatus, HyperliquidTransaction } from "../../lib/hyperliquidService";
-import { PortfolioManager } from "../../lib/exchange/PortfolioManager";
+import type { PnlTimeseries } from "../../lib/hyperliquid";
+
+export interface HyperliquidNetwork {
+  id: string;
+  name: string;
+  chain: string;
+  icon?: string;
+}
+
+export interface HyperliquidToken {
+  symbol: string;
+  name: string;
+  icon?: string;
+  decimals: number;
+  supportedNetworkIds?: string[];
+}
+
+export interface HyperliquidAccountStatus {
+  isActive: boolean;
+  isActivated?: boolean;
+  userAddress: string;
+  marginSummary: any;
+  crossMarginSummary: any;
+  withdrawable: string;
+}
+
+export interface HyperliquidTransaction {
+  id: string;
+  type: "DEPOSIT" | "WITHDRAWAL" | "TRANSFER" | "WITHDRAW";
+  symbol: string;
+  amount: number;
+  estimatedReceive?: number;
+  fee?: number;
+  status: "SIGNING" | "BROADCASTING" | "CONFIRMED" | "FAILED" | "PENDING";
+  confirmationCount?: number;
+  totalConfirmationsRequired?: number;
+  timestamp: string;
+  hash?: string;
+  txHash?: string;
+  networkId?: string;
+  explorerUrl?: string;
+}
 
 interface PortfolioPanelProps {
   walletConnected: boolean;
@@ -66,6 +104,9 @@ interface PortfolioPanelProps {
   positions?: Position[];
   openOrders?: OpenOrder[];
   onCancelOrder?: (id: string) => void;
+  hlLedger?: any[];
+  pnlTimeseries?: PnlTimeseries | null;
+  lockedOrderMarginUsd?: number;
 }
 
 export default function PortfolioPanel({
@@ -73,39 +114,23 @@ export default function PortfolioPanel({
   walletAddress,
   balanceUSDC,
   realWalletUsdc = 0,
+  onDeposit,
+  onWithdraw,
   positionsCount,
   tokens,
   tokenBalances,
   positions = [],
   openOrders = [],
   onCancelOrder,
+  hlLedger = [],
+  pnlTimeseries = null,
+  lockedOrderMarginUsd = 0,
 }: PortfolioPanelProps) {
   
-  // Account Status State
-  const [accountStatus, setAccountStatus] = useState<HyperliquidAccountStatus | null>(null);
-  const [isCheckingAccountStatus, setIsCheckingAccountStatus] = useState<boolean>(() => !!(walletConnected && walletAddress));
-  const [isOnboarding, setIsOnboarding] = useState<boolean>(false);
-  const [onboardingStep, setOnboardingStep] = useState<"IDLE" | "PROMPTING_SIGN" | "REGISTERING" | "COMPLETED">("IDLE");
-  const [onboardingMessage, setOnboardingMessage] = useState<string>("");
-
   const [
     hyperliquidAccountMode,
     setHyperliquidAccountMode,
-  ] = useState(
-    () =>
-      PortfolioManager.getAccountMode()
-  );
-
-  useEffect(() => {
-    setHyperliquidAccountMode(PortfolioManager.getAccountMode());
-    return PortfolioManager.subscribe(
-      () => {
-        setHyperliquidAccountMode(
-          PortfolioManager.getAccountMode()
-        );
-      }
-    );
-  }, [walletConnected, walletAddress]);
+  ] = useState("Unified");
 
   const hyperliquidAccountModeLabel = "Unified";
 
@@ -212,118 +237,45 @@ export default function PortfolioPanel({
   const [amount, setAmount] = useState<string>("");
   const [destinationAddress, setDestinationAddress] = useState<string>("");
   const [transferDirection, setTransferDirection] = useState<"spot_to_perp" | "perp_to_spot">("spot_to_perp");
+  const [txErrorMessage, setTxErrorMessage] = useState<string | null>(null);
 
-  // Transaction execution updates (EIP-712 Flow simulation)
-  const [liveTx, setLiveTx] = useState<HyperliquidTransaction | null>(null);
-  const [txErrorMessage, setTxErrorMessage] = useState<string>("");
-  const [customHistory, setCustomHistory] = useState<HyperliquidTransaction[]>([]);
-
-  // Fetch networks & tokens dynamically on load
-  useEffect(() => {
-    const fetchConfigs = async () => {
-      const nets = await hyperliquidService.getNetworks();
-      const tks = await hyperliquidService.getTokens();
-      setSupportedNetworks(nets);
-      setSupportedTokens(tks);
-      
-      // Default selections
-      if (nets.length > 0) setSelectedNetwork(nets[0]);
-      if (tks.length > 0) setSelectedToken(tks[0]);
-
-      // Fetch transaction history
-      const hist = await hyperliquidService.getTransactionHistory();
-      setCustomHistory(hist);
-    };
-    fetchConfigs();
-  }, []);
-
-  // Real-time balance refresh state & auto-polling
-  const [isRefreshingBalances, setIsRefreshingBalances] = useState<boolean>(false);
-  const [lastSyncedTime, setLastSyncedTime] = useState<string>("");
-
-  const refreshRealTimeData = async () => {
-    if (!walletAddress) return;
-    setIsRefreshingBalances(true);
-    try {
-      await Promise.all([
-        hyperliquidService.syncRealTimeHyperliquidState(walletAddress),
-        web3Manager.fetchUsdcBalance(walletAddress, 42161).then((bal) => {
-          if (typeof bal === "number") setLocalSpotUsdc(bal);
-        })
-      ]);
-      setLastSyncedTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
-    } catch (err) {
-      console.warn("Error refreshing real-time data:", err);
-    } finally {
-      setIsRefreshingBalances(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!walletConnected || !walletAddress) return;
-    refreshRealTimeData();
-    const interval = setInterval(() => {
-      refreshRealTimeData();
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [walletConnected, walletAddress]);
-
-  // Check Account Status when walletAddress connects/changes
-  useEffect(() => {
-    let isMounted = true;
-    const checkStatus = async () => {
-      if (walletConnected && walletAddress) {
-        setIsCheckingAccountStatus(true);
-        try {
-          const status = await hyperliquidService.checkAccountStatus(walletAddress);
-          if (isMounted) setAccountStatus(status);
-        } catch (err) {
-          console.error("Error checking Hyperliquid account status:", err);
-        } finally {
-          if (isMounted) setIsCheckingAccountStatus(false);
-        }
-      } else {
-        if (isMounted) {
-          setAccountStatus(null);
-          setIsCheckingAccountStatus(false);
-        }
+  const customHistory: HyperliquidTransaction[] = useMemo(() => {
+    if (!Array.isArray(hlLedger) || hlLedger.length === 0) return [];
+    const mapped: HyperliquidTransaction[] = [];
+    hlLedger.forEach((update: any, index: number) => {
+      const delta = update?.delta || {};
+      const rawType = String(delta.type || '').toLowerCase();
+      if (rawType !== 'deposit' && rawType !== 'withdraw' && rawType !== 'withdrawal') {
+        return;
       }
-    };
-    checkStatus();
-    return () => { isMounted = false; };
-  }, [walletConnected, walletAddress]);
+      const type: "DEPOSIT" | "WITHDRAW" = (rawType === 'withdraw' || rawType === 'withdrawal') ? "WITHDRAW" : "DEPOSIT";
+      const amount = Number(delta.usdc ?? 0);
+      const timestampMs = Number(update.time ?? 0);
+      const hash = String(update.hash ?? '');
+      const formattedTimestamp = timestampMs > 0 ? new Date(timestampMs).toLocaleString() : 'N/A';
+
+      mapped.push({
+        id: hash || `${type}:${timestampMs}:${index}`,
+        type,
+        symbol: "USDC",
+        amount,
+        fee: 0,
+        status: "CONFIRMED",
+        timestamp: formattedTimestamp,
+        hash,
+        txHash: hash,
+        networkId: "Hyperliquid",
+      });
+    });
+    return mapped;
+  }, [hlLedger]);
 
   const toggleHideBalances = () => {
     toggleTempReveal("portfolio");
   };
 
-  // --- ONBOARDING ACTIVATION ACTION ---
-  const handleOnboardingActivation = async () => {
-    if (!walletAddress) {
-      alert("Please connect your Web3 wallet first.");
-      return;
-    }
-    setOnboardingStep("PROMPTING_SIGN");
-    setOnboardingMessage("Checking wallet network & requesting EIP-712 activation signature...");
-    
-    try {
-      const result = await hyperliquidService.activateAccount(walletAddress);
-      
-      if (result.status === "success") {
-        setOnboardingStep("COMPLETED");
-        setOnboardingMessage("Account setup & L1 activation successful!");
-        setAccountStatus(result.account);
-        setOnboardingStep("IDLE");
-      } else {
-        setOnboardingStep("IDLE");
-        alert(result.message || "Activation failed. Signature was rejected or wallet disconnected.");
-      }
-    } catch (err: any) {
-      setOnboardingStep("IDLE");
-      console.error(err);
-      alert(err?.message || "An error occurred during wallet activation.");
-    }
-  };
+  // Disconnected action handlers (clean frontend shell)
+  const handleOnboardingActivation = async () => {};
 
   // Copy to clipboard helper
   const handleCopyAddress = (text: string) => {
@@ -333,25 +285,15 @@ export default function PortfolioPanel({
   };
 
   // Filter tokens based on selected network compatibility
-  const currentWithdrawFee = 1.00;
-
   const tokensForSelectedNetwork = useMemo(() => {
     if (!selectedNetwork) return supportedTokens;
     return supportedTokens.filter(t => t.supportedNetworkIds.includes(selectedNetwork.id));
   }, [selectedNetwork, supportedTokens]);
 
-  // Auto-populate withdrawal destination address when modal opens & refresh USDC balance on deposit modal
+  // Auto-populate withdrawal destination address when modal opens
   useEffect(() => {
-    if (activeModal === "DEPOSIT" || activeModal === "WITHDRAW") {
-      setTxErrorMessage("");
-    }
     if (activeModal === "WITHDRAW" && walletAddress && !destinationAddress) {
       setDestinationAddress(walletAddress);
-    }
-    if ((activeModal === "DEPOSIT" || activeModal === "WITHDRAW") && walletAddress) {
-      web3Manager.fetchUsdcBalance(walletAddress, 42161).then((bal) => {
-        if (typeof bal === "number") setLocalSpotUsdc(bal);
-      });
     }
   }, [activeModal, walletAddress, destinationAddress]);
 
@@ -369,39 +311,51 @@ export default function PortfolioPanel({
   const spotUSDC = tokenBalances["USDC"] !== undefined ? tokenBalances["USDC"] : 0;
 
   const spotHoldingsList = useMemo(() => {
-    const assets = ["BTC", "ETH", "SOL", "PURR", "ARB"];
-    return assets.map(symbol => {
-      const quantity = tokenBalances[symbol] || 0;
+    return Object.entries(tokenBalances).map(([symbol, quantity]) => {
       const token = tokens.find(t => t.symbol === symbol);
-      const price = token ? token.price : 0;
+      const price =
+        typeof token?.price === "number" &&
+        Number.isFinite(token.price)
+          ? token.price
+          : null;
       return {
         symbol,
         name: token ? token.name : symbol,
         quantity,
         price,
-        valueUSD: quantity * price
+        valueUSD:
+          price !== null
+            ? quantity * price
+            : null
       };
     });
   }, [tokenBalances, tokens]);
 
   const spotAltcoinsUSDValue = useMemo(() => {
-    return spotHoldingsList.reduce((sum, item) => sum + item.valueUSD, 0);
+    return spotHoldingsList.reduce((sum, item) => {
+      if (typeof item.valueUSD === "number" && Number.isFinite(item.valueUSD)) {
+        return sum + item.valueUSD;
+      }
+      return sum;
+    }, 0);
   }, [spotHoldingsList]);
 
   const totalSpotBalance = spotUSDC + spotAltcoinsUSDValue;
   const perpCashBalance = balanceUSDC;
 
   const perpUnrealizedPnL = useMemo(() => {
-    const engineState = tradingEngine.getState();
-    const currentPositions = engineState.positions || [];
-    return currentPositions.reduce((sum, pos) => {
+    return (positions || []).reduce((sum, pos) => {
       const token = tokens.find(t => t.symbol === pos.symbol);
-      const markPrice = token ? token.price : pos.entryPrice;
+      const markPrice =
+        typeof token?.price === "number" && Number.isFinite(token.price)
+          ? token.price
+          : null;
+      if (markPrice === null) return sum;
       const isLong = pos.type === "LONG";
       const priceDiff = isLong ? markPrice - pos.entryPrice : pos.entryPrice - markPrice;
       return sum + (priceDiff * pos.size);
     }, 0);
-  }, [tokens]);
+  }, [tokens, positions]);
 
   const perpAccountValue =
     balanceUSDC + perpUnrealizedPnL;
@@ -412,20 +366,21 @@ export default function PortfolioPanel({
   const totalPortfolioValue =
     baseUsdcPortfolioValue +
     spotAltcoinsUSDValue;
-  const availablePerpBalance = tradingEngine.getAvailableBalance();
+  const availablePerpBalance = balanceUSDC;
 
   const lockedPositionMargin = useMemo(() => {
-    const engineState = tradingEngine.getState();
-    return (engineState.positions || []).reduce((sum, pos) => sum + pos.margin, 0);
-  }, []);
+    return (positions || []).reduce((sum, pos) => sum + pos.margin, 0);
+  }, [positions]);
 
-  const lockedOrderMargin = useMemo(() => {
-    const engineState = tradingEngine.getState();
-    return (engineState.openOrders || []).reduce((sum, order) => {
-      const orderValue = order.price * order.size;
-      return sum + (orderValue / 10);
-    }, 0);
-  }, []);
+  const lockedOrderMargin =
+    Number.isFinite(
+      lockedOrderMarginUsd,
+    )
+      ? Math.max(
+          0,
+          lockedOrderMarginUsd,
+        )
+      : 0;
 
   const totalLockedBalance = lockedPositionMargin + lockedOrderMargin;
 
@@ -441,202 +396,23 @@ export default function PortfolioPanel({
     return isCurrency ? `${formatted} USDC` : formatted;
   };
 
-  const formatApproxUSD = (val: number) => {
+  const formatApproxUSD = (val: number | null) => {
     if (shouldHideBalances) return "≈ ••••••";
+    if (val === null || typeof val !== "number" || !Number.isFinite(val)) return "--";
     return `≈ ${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
   };
 
-  // Refresh dynamic list of transfers/transactions
-  const updateLocalHistory = async () => {
-    const hist = await hyperliquidService.getTransactionHistory();
-    setCustomHistory(hist);
-  };
-
-  // --- SERVICE LAYER DISPATCHERS ---
-
+  // Disconnected service layer dispatchers
   const handleDepositSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setTxErrorMessage("");
-
-    if (!walletConnected || !walletAddress) {
-      setTxErrorMessage("Please connect a Web3 wallet first to execute deposit.");
-      return;
-    }
-
-    const amt = parseFloat(amount);
-    if (isNaN(amt) || amt <= 0) {
-      setTxErrorMessage("Please enter a valid deposit amount.");
-      return;
-    }
-
-    if (amt < 6) {
-      setTxErrorMessage("Minimum deposit amount is 6 USDC.");
-      return;
-    }
-
-    if (!selectedNetwork || !selectedToken) {
-      setTxErrorMessage("Please select network and token.");
-      return;
-    }
-
-    try {
-      const result = await hyperliquidService.executeDeposit({
-        walletAddress,
-        networkId: selectedNetwork.id,
-        tokenSymbol: selectedToken.symbol,
-        amount: amt,
-        onStateChange: (tx) => {
-          setLiveTx({ ...tx });
-        }
-      });
-
-      if (result.status === "success") {
-        setAmount("");
-        await updateLocalHistory();
-        if (walletAddress) {
-          const freshBal = await web3Manager.fetchUsdcBalance(walletAddress, 42161);
-          if (typeof freshBal === "number") setLocalSpotUsdc(freshBal);
-        }
-      } else {
-        setTxErrorMessage(result.message || "Deposit transaction failed.");
-      }
-    } catch (err: any) {
-      setTxErrorMessage(err?.message || "An unexpected error occurred during deposit.");
-    }
   };
 
   const handleWithdrawalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setTxErrorMessage("");
-
-    if (liveTx && (liveTx.status === "SIGNING" || liveTx.status === "BROADCASTING")) {
-      return;
-    }
-
-    if (!walletConnected || !walletAddress) {
-      setTxErrorMessage("Please connect a Web3 wallet first to execute withdrawal.");
-      return;
-    }
-
-    const amt = parseFloat(amount);
-    if (isNaN(amt) || amt <= 0) {
-      setTxErrorMessage("Please enter a valid withdrawal amount.");
-      return;
-    }
-
-    if (amt < 6) {
-      setTxErrorMessage("Minimum withdrawal amount is 6 USDC.");
-      return;
-    }
-
-    const targetDest = walletAddress;
-    if (!targetDest || !targetDest.startsWith("0x") || targetDest.length !== 42) {
-      setTxErrorMessage("Connected wallet address is invalid or not available.");
-      return;
-    }
-
-    if (!selectedNetwork || !selectedToken) {
-      setTxErrorMessage("Please select network and token.");
-      return;
-    }
-
-    try {
-      const result = await hyperliquidService.executeWithdrawal({
-        walletAddress,
-        networkId: selectedNetwork.id,
-        tokenSymbol: selectedToken.symbol,
-        destinationAddress: targetDest,
-        amount: amt,
-        onStateChange: (tx) => {
-          setLiveTx({ ...tx });
-        }
-      });
-
-      if (result.status === "success") {
-        setAmount("");
-        await updateLocalHistory();
-        if (walletAddress) {
-          const freshBal = await web3Manager.fetchUsdcBalance(walletAddress, 42161);
-          if (typeof freshBal === "number") setLocalSpotUsdc(freshBal);
-        }
-      } else {
-        setTxErrorMessage(result.message || "Withdrawal failed.");
-      }
-    } catch (err: any) {
-      setTxErrorMessage(err?.message || "An unexpected error occurred during withdrawal.");
-    }
   };
 
   const handleTransferSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const amt = parseFloat(amount);
-    if (isNaN(amt) || amt <= 0) {
-      setTxErrorMessage("Please enter a valid transfer amount.");
-      return;
-    }
-
-    if (transferDirection === "spot_to_perp") {
-      if (amt > spotUSDC) {
-        setTxErrorMessage(`Insufficient Spot USDC. Available: $${spotUSDC.toLocaleString(undefined, { minimumFractionDigits: 2 })} USDC`);
-        return;
-      }
-    } else {
-      if (amt > availablePerpBalance) {
-        setTxErrorMessage(`Insufficient Available Perpetual balance. Available Perp: $${availablePerpBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })} USDC`);
-        return;
-      }
-    }
-
-    setTxErrorMessage("");
-    try {
-      // Simulate instantly loading
-      setLiveTx({
-        id: "tx-internal-transfer",
-        type: "TRANSFER",
-        symbol: "USDC",
-        amount: amt,
-        estimatedReceive: amt,
-        fee: 0,
-        status: "BROADCASTING",
-        confirmationCount: 0,
-        totalConfirmationsRequired: 1,
-        timestamp: "Just now"
-      });
-
-      await new Promise(resolve => setTimeout(resolve, 800));
-
-      const response = await hyperliquidService.executeTransfer({
-        amount: amt,
-        direction: transferDirection
-      });
-
-      if (response.status === "success") {
-        setLiveTx({
-          id: "tx-internal-transfer",
-          type: "TRANSFER",
-          symbol: "USDC",
-          amount: amt,
-          estimatedReceive: amt,
-          fee: 0,
-          status: "CONFIRMED",
-          confirmationCount: 1,
-          totalConfirmationsRequired: 1,
-          timestamp: "Just now"
-        });
-        await updateLocalHistory();
-        setTimeout(() => {
-          setActiveModal(null);
-          setAmount("");
-          setLiveTx(null);
-        }, 1200);
-      } else {
-        setTxErrorMessage(response.message);
-        setLiveTx(null);
-      }
-    } catch (err: any) {
-      setTxErrorMessage(err.message || "Transfer failed.");
-      setLiveTx(null);
-    }
   };
 
   // Visual Assets Allocation Chart Data
@@ -651,118 +427,51 @@ export default function PortfolioPanel({
 
   // Capital Growth chart data reflecting verified portfolio valuation
   const performanceHistory = useMemo(() => {
-    return [
-      { date: "Current", val: totalPortfolioValue },
-    ];
-  }, [totalPortfolioValue]);
+    const history =
+      pnlTimeseries?.allTime
+        ?.accountValueHistory;
 
-  // Determine if we should show Loading or Onboarding state instead of dashboard
-  const isCheckingStatus = walletConnected && !!walletAddress && (isCheckingAccountStatus || accountStatus === null);
-  const showOnboarding = walletConnected && accountStatus && !accountStatus.isActivated;
+    if (!Array.isArray(history)) {
+      return [];
+    }
+
+    return history
+      .map(([timestamp, value]) => {
+        const time =
+          Number(timestamp);
+
+        const val =
+          Number(value);
+
+        if (
+          !Number.isFinite(time) ||
+          !Number.isFinite(val)
+        ) {
+          return null;
+        }
+
+        return {
+          date:
+            new Date(time)
+              .toLocaleDateString(),
+          val,
+        };
+      })
+      .filter(
+        (
+          item,
+        ): item is {
+          date: string;
+          val: number;
+        } => item !== null,
+      );
+  }, [pnlTimeseries]);
 
   return (
     <div className="space-y-6 text-brand-text font-sans bg-brand-bg p-1 md:p-4 rounded-3xl" id="funds-dashboard-master">
       
-      {/* LOADING LOCK / ONBOARDING / ACCOUNT ACTIVATION OVERLAY CONTAINER */}
       <AnimatePresence mode="wait">
-        {isCheckingStatus ? (
-          <motion.div 
-            key="account-status-loading"
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -15 }}
-            className="bg-brand-surface border border-brand-border/60 rounded-3xl p-12 text-center max-w-lg mx-auto space-y-4 shadow-2xl relative overflow-hidden my-6"
-            id="hl-status-loading-container"
-          >
-            <div className="absolute -top-10 -right-10 w-40 h-40 bg-accent/10 rounded-full blur-2xl animate-pulse" />
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-brand-overlay-normal flex items-center justify-center text-accent border border-brand-border/40 relative">
-              <Loader2 className="w-7 h-7 animate-spin text-accent" />
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-lg font-bold text-brand-text">Loading Account Status...</h3>
-              <p className="text-xs text-brand-muted max-w-xs mx-auto leading-relaxed font-mono">
-                Verifying Hyperliquid L1 clearinghouse account state and wallet activation.
-              </p>
-            </div>
-          </motion.div>
-        ) : showOnboarding ? (
-          <motion.div 
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -15 }}
-            className="bg-brand-surface border border-brand-border/60 rounded-3xl p-8 text-center max-w-2xl mx-auto space-y-6 shadow-2xl relative overflow-hidden"
-            id="hl-onboarding-container"
-          >
-            {/* Visual aesthetic backgrounds */}
-            <div className="absolute -top-10 -right-10 w-40 h-40 bg-accent/10 rounded-full blur-2xl" />
-            <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-success/10 rounded-full blur-2xl" />
-            
-            <div className="mx-auto w-16 h-16 rounded-2xl bg-brand-overlay-normal flex items-center justify-center text-brand-primary border border-brand-border/40 relative">
-              <KeyRound className="w-8 h-8 text-accent" />
-              <div className="absolute -top-1 -right-1 w-3 h-3 bg-accent rounded-full animate-ping" />
-              <div className="absolute -top-1 -right-1 w-3 h-3 bg-accent rounded-full" />
-            </div>
-
-            <div className="space-y-2">
-              <span className="text-[10px] font-extrabold text-accent uppercase tracking-widest font-mono bg-accent/10 px-3 py-1 rounded-full">
-                On-Chain Activation Pending
-              </span>
-              <h2 className="text-2xl font-extrabold text-brand-text tracking-tight">
-                Activate Hyperliquid Account
-              </h2>
-              <p className="text-xs text-brand-muted max-w-md mx-auto leading-relaxed">
-                Your Web3 wallet is connected, but your address is not yet activated on the Hyperliquid L1 clearing house. To deposit, withdraw, or place gasless orders, please initialize your secure session account below.
-              </p>
-            </div>
-
-            {/* Simulated prompt message details */}
-            {onboardingStep !== "IDLE" ? (
-              <div className="bg-brand-bg border border-brand-border/40 p-4 rounded-2xl space-y-3 font-mono text-xs max-w-sm mx-auto">
-                <Loader2 className="w-6 h-6 text-accent animate-spin mx-auto" />
-                <p className="text-brand-text font-bold uppercase tracking-wider text-[10px]">
-                  {onboardingStep === "PROMPTING_SIGN" ? "MetaMask Signature" : "Arbitrum L1 Broadcast"}
-                </p>
-                <p className="text-[11px] text-brand-muted">
-                  {onboardingMessage}
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-lg mx-auto text-left text-xs font-mono border-t border-b border-brand-border/30 py-4 my-2">
-                <div className="flex gap-2 items-start">
-                  <Sparkles className="w-4 h-4 text-success flex-shrink-0 mt-0.5" />
-                  <div>
-                    <span className="text-brand-text font-bold block">Gasless Trading</span>
-                    <span className="text-brand-muted text-[11px]">Authorize our application to place trades without gas prompts.</span>
-                  </div>
-                </div>
-                <div className="flex gap-2 items-start">
-                  <ShieldAlert className="w-4 h-4 text-accent flex-shrink-0 mt-0.5" />
-                  <div>
-                    <span className="text-brand-text font-bold block">Secure Escrow Contracts</span>
-                    <span className="text-brand-muted text-[11px]">Funds remain completely non-custodial under Hyperliquid contracts.</span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="pt-2">
-              <button
-                disabled={onboardingStep !== "IDLE"}
-                onClick={handleOnboardingActivation}
-                className="w-full max-w-sm py-4 bg-accent hover:opacity-90 disabled:bg-brand-overlay-normal text-brand-bg font-black text-sm uppercase tracking-wider rounded-2xl transition-all shadow-lg hover:shadow-indigo-500/10 cursor-pointer active:scale-[0.98] flex items-center justify-center gap-2"
-              >
-                {onboardingStep === "IDLE" ? (
-                  <>
-                    <span>Initialize & Activate Account</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                ) : (
-                  <span>Signing On-Chain Voucher...</span>
-                )}
-              </button>
-            </div>
-          </motion.div>
-        ) : isLocked ? (
+        {isLocked ? (
           <motion.div 
             key="dashboard-locked"
             initial={{ opacity: 0, y: 15 }}
@@ -889,8 +598,6 @@ export default function PortfolioPanel({
                     setShowFundsUnlockPopup(true);
                     return;
                   }
-                  setTxErrorMessage("");
-                  setLiveTx(null);
                   setActiveModal("WITHDRAW");
                 }}
                 className="flex-1 py-2.5 md:py-3.5 px-3 md:px-6 rounded-xl md:rounded-2xl bg-success hover:opacity-90 text-brand-bg font-extrabold text-[10px] sm:text-xs md:text-sm uppercase tracking-wider transition-all duration-200 shadow-md flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer active:scale-[0.98] whitespace-nowrap text-center"
@@ -907,8 +614,6 @@ export default function PortfolioPanel({
                     setShowFundsUnlockPopup(true);
                     return;
                   }
-                  setTxErrorMessage("");
-                  setLiveTx(null);
                   setActiveModal("DEPOSIT");
                 }}
                 className="flex-1 py-2.5 md:py-3.5 px-3 md:px-6 rounded-xl md:rounded-2xl bg-accent hover:opacity-90 text-brand-bg font-extrabold text-[10px] sm:text-xs md:text-sm uppercase tracking-wider transition-all duration-200 shadow-md flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer active:scale-[0.98] whitespace-nowrap text-center"
@@ -1369,7 +1074,11 @@ export default function PortfolioPanel({
                                 <td className="py-2.5 px-3 text-brand-muted uppercase">{ord.type}</td>
                                 <td className="py-2.5 px-3 text-right font-bold">${ord.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
                                 <td className="py-2.5 px-3 text-right">{ord.size}</td>
-                                <td className="py-2.5 px-3 text-right">{ord.filled.toFixed(1)}%</td>
+                                <td className="py-2.5 px-3 text-right">
+                                  {typeof ord.filled === "number"
+                                    ? `${ord.filled.toFixed(1)}%`
+                                    : "--"}
+                                </td>
                                 <td className="py-2.5 px-3 text-center">
                                   <button
                                     onClick={() => onCancelOrder?.(ord.id)}
@@ -1553,7 +1262,7 @@ export default function PortfolioPanel({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="absolute inset-0" 
-              onClick={() => { if (!liveTx || liveTx.status === "CONFIRMED" || liveTx.status === "FAILED" || liveTx.status === "PENDING") setActiveModal(null); }} 
+              onClick={() => setActiveModal(null)} 
             />
 
             {/* Dialog Panel */}
@@ -1564,181 +1273,18 @@ export default function PortfolioPanel({
               transition={{ type: "spring", duration: 0.25 }}
               className="relative bg-brand-surface border border-brand-border rounded-2xl max-w-[390px] sm:max-w-[520px] md:max-w-[620px] lg:max-w-[700px] w-full p-4 sm:p-7 shadow-2xl flex flex-col max-h-[88vh] md:max-h-[92vh] overflow-hidden"
             >
-              {/* Close Icon (disabled if transaction is in progress) */}
-              {(!liveTx || liveTx.status === "CONFIRMED" || liveTx.status === "FAILED" || liveTx.status === "PENDING") && (
-                <button 
-                  onClick={() => setActiveModal(null)}
-                  className="absolute top-3.5 right-3.5 p-1 rounded-lg text-brand-muted hover:text-brand-text hover:bg-brand-overlay-normal cursor-pointer z-10"
-                  id="modal-close-btn"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
+              {/* Close Icon */}
+              <button 
+                onClick={() => setActiveModal(null)}
+                className="absolute top-3.5 right-3.5 p-1 rounded-lg text-brand-muted hover:text-brand-text hover:bg-brand-overlay-normal cursor-pointer z-10"
+                id="modal-close-btn"
+              >
+                <X className="w-4 h-4" />
+              </button>
 
               {/* Scrollable Modal Container */}
               <div className="overflow-y-auto pr-0.5 space-y-3.5 scrollbar-thin flex-1 max-h-full">
 
-              {/* ASYNCHRONOUS INTERACTIVE MOCK TRANSACTION PROCESS */}
-              {liveTx ? (
-                <div className="py-2 flex flex-col items-center justify-center text-center space-y-3" id="tx-progress-panel">
-                  
-                  {liveTx.status === "SIGNING" && (
-                    <>
-                      <Loader2 className="w-8 h-8 text-accent animate-spin" />
-                      <div className="space-y-1">
-                        <span className="text-[8px] text-yellow-500 font-bold uppercase tracking-widest font-mono bg-yellow-500/10 px-2 py-0.5 rounded">
-                          STEP 1/3: Wallet signature
-                        </span>
-                        <h4 className="text-sm font-extrabold text-brand-text">
-                          Approving Secure Session...
-                        </h4>
-                        <p className="text-[10px] text-brand-muted max-w-xs mx-auto leading-relaxed font-mono">
-                          Please approve the signature request inside MetaMask.
-                        </p>
-                      </div>
-                    </>
-                  )}
-
-                  {liveTx.status === "BROADCASTING" && (
-                    <>
-                      <Loader2 className="w-8 h-8 text-success animate-spin" />
-                      <div className="space-y-1">
-                        <span className="text-[8px] text-accent font-bold uppercase tracking-widest font-mono bg-accent/10 px-2 py-0.5 rounded">
-                          STEP 2/3: L1 transmission
-                        </span>
-                        <h4 className="text-sm font-extrabold text-brand-text">
-                          Broadcasting Transaction...
-                        </h4>
-                        <p className="text-[10px] text-brand-muted max-w-xs mx-auto leading-relaxed font-mono">
-                          Submitting secure signed voucher to Anonymous Liquid L1 clearing nodes.
-                        </p>
-                      </div>
-                    </>
-                  )}
-
-                  {liveTx.status === "PENDING" && (
-                    <>
-                      <div className="w-8 h-8 rounded-full border-2 border-brand-primary border-t-transparent animate-spin flex items-center justify-center" />
-                      <div className="space-y-1">
-                        <span className="text-[8px] text-brand-primary font-bold uppercase tracking-widest font-mono bg-brand-overlay-normal px-2 py-0.5 rounded">
-                          {liveTx.type === "WITHDRAW" ? "STEP 3/3: Request Submitted" : "STEP 3/3: Awaiting block"}
-                        </span>
-                        <h4 className="text-sm font-extrabold text-brand-text">
-                          {liveTx.type === "WITHDRAW" ? "Withdrawal Processing" : "Clearing Ledger..."}
-                        </h4>
-                        <p className="text-[10px] text-brand-muted max-w-xs mx-auto leading-relaxed font-mono">
-                          {liveTx.type === "WITHDRAW"
-                            ? "Withdrawal request submitted successfully to Hyperliquid Mainnet. Processing is pending."
-                            : "Awaiting block confirmation on Arbitrum Mainnet..."}
-                        </p>
-                        <div className="pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLiveTx(null);
-                              setActiveModal(null);
-                            }}
-                            className="px-4 py-1 bg-brand-overlay-normal hover:bg-brand-overlay-hover text-brand-text font-bold text-xs rounded-xl transition-all cursor-pointer border border-brand-border"
-                          >
-                            Done
-                          </button>
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  {liveTx.status === "CONFIRMED" && (
-                    <>
-                      <div className="w-10 h-10 rounded-full bg-success/10 text-success flex items-center justify-center border border-success/20 animate-bounce">
-                        <CheckCircle2 className="w-5 h-5" />
-                      </div>
-                      <div className="space-y-1">
-                        <h4 className="text-sm font-extrabold text-brand-text">
-                          Transaction Confirmed!
-                        </h4>
-                        <p className="text-[10px] text-success font-bold font-mono">
-                          Bridge successfully synchronized.
-                        </p>
-                        
-                        {/* Summary details */}
-                        <div className="bg-brand-bg border border-brand-border p-2 rounded-xl font-mono text-[10px] text-left space-y-1 max-w-xs mx-auto mt-1.5 w-full">
-                          <div className="flex justify-between">
-                            <span className="text-brand-muted">Amount:</span>
-                            <span className="text-brand-text font-bold">{liveTx.amount} {liveTx.symbol}</span>
-                          </div>
-                          {liveTx.txHash && (
-                            <div className="flex justify-between items-center">
-                              <span className="text-brand-muted">Tx Hash:</span>
-                              <a 
-                                href={`https://arbiscan.io/tx/${liveTx.txHash}`} 
-                                target="_blank" 
-                                rel="noopener noreferrer" 
-                                className="text-accent font-bold truncate max-w-[130px] hover:underline flex items-center gap-1"
-                              >
-                                {liveTx.txHash.slice(0, 10)}... ↗
-                              </a>
-                            </div>
-                          )}
-                          <div className="flex justify-between">
-                            <span className="text-brand-muted">Status:</span>
-                            <span className="text-success font-bold">100% Confirmed</span>
-                          </div>
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  {liveTx.status === "FAILED" && (
-                    <>
-                      <div className="w-10 h-10 rounded-full bg-rose-500/10 text-rose-500 flex items-center justify-center border border-rose-500/20 animate-pulse">
-                        <AlertTriangle className="w-5 h-5" />
-                      </div>
-                      <div className="space-y-2 w-full">
-                        <h4 className="text-sm font-extrabold text-brand-text">
-                          Transaction Not Complete
-                        </h4>
-                        <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs p-3 rounded-xl max-w-sm mx-auto font-mono text-center leading-relaxed">
-                          {txErrorMessage || "Transaction is not complete because minimum deposit amount is 0.2 USDC or signature was rejected."}
-                        </div>
-                        <div className="pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLiveTx(null);
-                            }}
-                            className="px-5 py-2 bg-rose-500 hover:bg-rose-400 active:scale-95 text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-md inline-flex items-center gap-1"
-                          >
-                            Try Again
-                          </button>
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  {/* Progress slider (only when active) */}
-                  {liveTx.status !== "FAILED" && (
-                    <div className="w-full max-w-xs h-1 bg-brand-bg rounded-full overflow-hidden relative">
-                      <motion.div 
-                        className="absolute top-0 bottom-0 left-0 bg-gradient-to-r from-accent to-success"
-                        initial={{ width: "10%" }}
-                        animate={{ 
-                          width: liveTx.status === "SIGNING" ? "30%" 
-                               : liveTx.status === "BROADCASTING" ? "65%"
-                               : liveTx.status === "PENDING" ? "85%"
-                               : "100%"
-                        }}
-                        transition={{ duration: 1 }}
-                      />
-                    </div>
-                  )}
-
-                  <p className="text-[9px] text-brand-muted font-mono tracking-wider">
-                    ID: <span className="text-brand-text font-semibold">{liveTx.id}</span>
-                  </p>
-
-                </div>
-              ) : (
-                <>
                    {/* --- COMPACT DEPOSIT FORM --- */}
                    {activeModal === "DEPOSIT" && (
                      <div className="space-y-3.5" id="hl-deposit-form">
@@ -1761,21 +1307,12 @@ export default function PortfolioPanel({
                              {walletConnected && walletAddress ? `Connected: ${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}` : "⚠️ Wallet Not Connected"}
                            </span>
                          </div>
-                         <button
-                           type="button"
-                           onClick={async () => {
-                             await web3Manager.switchNetwork(42161);
-                             if (walletAddress) {
-                               const freshBal = await web3Manager.fetchUsdcBalance(walletAddress, 42161);
-                               if (typeof freshBal === "number") setLocalSpotUsdc(freshBal);
-                             }
-                           }}
-                           className="text-[9px] px-2 py-0.5 rounded bg-accent/10 hover:bg-accent/20 text-accent font-bold border border-accent/40 cursor-pointer flex items-center gap-1 transition-all"
-                           title="Click to switch wallet network to Arbitrum One"
+                         <div
+                           className="text-[9px] px-2 py-0.5 rounded bg-accent/10 text-accent font-bold border border-accent/40 flex items-center gap-1"
                          >
                            <span>Arbitrum (42161)</span>
                            <RefreshCw className="w-2.5 h-2.5" />
-                         </button>
+                         </div>
                        </div>
 
                        {txErrorMessage && (
@@ -1817,10 +1354,10 @@ export default function PortfolioPanel({
                                      key={t.symbol}
                                      type="button"
                                      onClick={() => setSelectedToken(t)}
-                                     className={`flex-1 py-1.5 px-2 rounded-lg text-[10px] font-mono font-bold border transition-all flex items-center justify-between cursor-pointer ${selectedToken?.symbol === t.symbol ? "bg-brand-bg border-accent text-brand-text" : "bg-brand-bg border-brand-border/40 text-brand-muted hover:border-brand-text"}`}
+                                     className={`flex-1 py-1.5 px-2 rounded-lg text-[10px] font-mono font-bold border transition-all flex items-center justify-center cursor-pointer ${selectedToken?.symbol === t.symbol ? "bg-brand-bg border-accent text-brand-text" : "bg-brand-bg border-brand-border/40 text-brand-muted hover:border-brand-text"}`}
                                    >
                                      <span>{t.symbol}</span>
-                                     <span className="text-[8px] text-brand-muted font-sans font-normal">Min: 6</span>
+                                     
                                    </button>
                                  ))}
                                </div>
@@ -1842,7 +1379,7 @@ export default function PortfolioPanel({
                                    setAmount(e.target.value);
                                    setTxErrorMessage("");
                                  }}
-                                 placeholder="Min 6 USDC"
+                                 placeholder="0.00"
                                  className="w-full bg-brand-bg border border-brand-border rounded-lg px-2.5 py-1.5 text-xs font-mono text-brand-text focus:outline-none focus:border-accent pr-12"
                                  autoFocus
                                  required
@@ -1871,12 +1408,12 @@ export default function PortfolioPanel({
                            <div className="border border-brand-border/40 bg-brand-bg/40 rounded-xl p-2.5 font-mono text-[10px] space-y-1">
                              <div className="flex justify-between text-brand-muted">
                                <span>Deposit Fee:</span>
-                               <span className="text-success font-bold">0.00 USDC (Free)</span>
+                               <span className="text-brand-text font-bold">--</span>
                              </div>
                              <div className="flex justify-between text-brand-text font-bold border-t border-brand-border/10 pt-1">
                                <span>Est. Receive:</span>
                                <span className="text-success font-bold">
-                                 {amount && parseFloat(amount) >= 6 ? `${parseFloat(amount).toFixed(2)}` : "0.00"} {selectedToken?.symbol || "USDC"}
+                                 {amount && parseFloat(amount) > 0 ? `${parseFloat(amount).toFixed(2)}` : "--"} {selectedToken?.symbol || "USDC"}
                                </span>
                              </div>
                            </div>
@@ -1884,7 +1421,7 @@ export default function PortfolioPanel({
                            {/* SUBMIT BUTTON */}
                            <button
                              type="submit"
-                             disabled={Boolean(!amount || parseFloat(amount) < 6 || (liveTx && (liveTx.status === "SIGNING" || liveTx.status === "BROADCASTING")))}
+                             disabled={Boolean(!amount || parseFloat(amount) <= 0)}
                              className="w-full py-2.5 bg-accent hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed text-brand-bg font-black text-xs uppercase tracking-wider rounded-lg transition-all shadow-md active:scale-98 cursor-pointer text-center flex items-center justify-center gap-1.5"
                            >
                              <span>Execute Deposit</span>
@@ -1917,21 +1454,12 @@ export default function PortfolioPanel({
                              {walletConnected && walletAddress ? `Connected: ${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}` : "⚠️ Wallet Not Connected"}
                            </span>
                          </div>
-                         <button
-                           type="button"
-                           onClick={async () => {
-                             await web3Manager.switchNetwork(42161);
-                             if (walletAddress) {
-                               const freshBal = await web3Manager.fetchUsdcBalance(walletAddress, 42161);
-                               if (typeof freshBal === "number") setLocalSpotUsdc(freshBal);
-                             }
-                           }}
-                           className="text-[9px] px-2 py-0.5 rounded bg-success/10 hover:bg-success/20 text-success font-bold border border-success/40 cursor-pointer flex items-center gap-1 transition-all"
-                           title="Click to switch wallet network to Arbitrum One"
+                         <div
+                           className="text-[9px] px-2 py-0.5 rounded bg-success/10 text-success font-bold border border-success/40 flex items-center gap-1"
                          >
                            <span>Arbitrum (42161)</span>
                            <RefreshCw className="w-2.5 h-2.5" />
-                         </button>
+                         </div>
                        </div>
 
                        {txErrorMessage && (
@@ -2014,7 +1542,7 @@ export default function PortfolioPanel({
                                setAmount(e.target.value);
                                setTxErrorMessage("");
                              }}
-                             placeholder="Min 6 USDC"
+                             placeholder="0.00"
                              className="w-full bg-brand-bg border border-brand-border rounded-lg px-2.5 py-1.5 text-xs font-mono text-brand-text focus:outline-none focus:border-success pr-12"
                              required
                            />
@@ -2042,12 +1570,12 @@ export default function PortfolioPanel({
                        <div className="border border-brand-border/40 bg-brand-bg/40 rounded-xl p-2.5 font-mono text-[10px] space-y-1">
                          <div className="flex justify-between text-brand-muted">
                            <span>Withdrawal Fee:</span>
-                           <span className="text-brand-text font-semibold">1.00 USDC</span>
+                           <span className="text-brand-text font-semibold">--</span>
                          </div>
                          <div className="flex justify-between text-brand-text font-bold border-t border-brand-border/10 pt-1">
                            <span>Est. Receive:</span>
                            <span className="text-success font-bold">
-                             {amount && parseFloat(amount) >= 6 ? `${Math.max(0, parseFloat(amount) - 1.00).toFixed(2)}` : "0.00"} {selectedToken?.symbol || "USDC"}
+                             {amount && parseFloat(amount) > 0 ? `${parseFloat(amount).toFixed(2)}` : "--"} {selectedToken?.symbol || "USDC"}
                            </span>
                          </div>
                        </div>
@@ -2055,10 +1583,10 @@ export default function PortfolioPanel({
                        {/* SUBMIT */}
                        <button
                          type="submit"
-                         disabled={Boolean(!amount || parseFloat(amount) < 6 || (liveTx && (liveTx.status === "SIGNING" || liveTx.status === "BROADCASTING")))}
+                         disabled={Boolean(!amount || parseFloat(amount) <= 0)}
                          className="w-full py-2.5 bg-success hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed text-brand-bg font-black text-xs uppercase tracking-wider rounded-lg transition-all shadow-md active:scale-98 cursor-pointer text-center flex items-center justify-center"
                        >
-                         {liveTx && (liveTx.status === "SIGNING" || liveTx.status === "BROADCASTING") ? "Processing..." : "Confirm Escrow Release"}
+                         "Confirm Escrow Release"
                        </button>
 
                      </form>
@@ -2179,8 +1707,6 @@ export default function PortfolioPanel({
                       </button>
                     </form>
                   )}
-                </>
-              )}
 
               </div> {/* Close scrollable inner container */}
             </motion.div>

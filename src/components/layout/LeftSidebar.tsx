@@ -340,7 +340,6 @@ export default function LeftSidebar({
               <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
                 {watchlist.map((symbol) => {
                   const token = tokens.find((t) => t.symbol === symbol);
-                  const isUp = token ? token.change24h >= 0 : true;
                   const cleanSym = symbol.replace("-SPOT", "").replace("SPOT-", "").replace("-USDC", "").replace("/USDC", "").toUpperCase();
                   const isTop10 = ["BTC", "ETH", "SOL", "HYPE", "XRP", "AVAX", "SUI", "ARB", "OP", "ONDO"].includes(cleanSym);
 
@@ -369,10 +368,18 @@ export default function LeftSidebar({
                       <div className="flex items-center gap-3">
                         <div className="text-right">
                           <div className="text-xs font-mono text-brand-text font-bold">
-                            {token ? `$${token.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""}
+                            {token && typeof token.price === "number" && Number.isFinite(token.price)
+                              ? `$${token.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                              : "--"}
                           </div>
-                          <div className={`text-[9px] font-mono font-bold ${isUp ? "text-[#00E878]" : "text-[#FF5C7A]"}`}>
-                            {token ? `${isUp ? "+" : ""}${token.change24h.toFixed(2)}%` : ""}
+                          <div className={`text-[9px] font-mono font-bold ${
+                            token && typeof token.change24h === "number" && Number.isFinite(token.change24h)
+                              ? (token.change24h >= 0 ? "text-[#00E878]" : "text-[#FF5C7A]")
+                              : "text-gray-400"
+                          }`}>
+                            {token && typeof token.change24h === "number" && Number.isFinite(token.change24h)
+                              ? `${token.change24h >= 0 ? "+" : ""}${token.change24h.toFixed(2)}%`
+                              : "--"}
                           </div>
                         </div>
                         <button

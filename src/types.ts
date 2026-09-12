@@ -3,8 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { MarketRegistryService } from "./lib/exchange/MarketRegistry";
-
 export enum ActiveTab {
   Landing = "landing",
   Introduction = "introduction",
@@ -37,35 +35,49 @@ export function getMaxLeverageForSymbol(symbol: string, maxLeverageFromMeta?: nu
   if (typeof maxLeverageFromMeta === "number" && maxLeverageFromMeta > 0) {
     return maxLeverageFromMeta;
   }
-  if (!symbol) return 50;
-  const meta = MarketRegistryService.getMarket(symbol);
-  if (meta && typeof meta.maxLeverage === "number" && meta.maxLeverage > 0) {
-    return meta.maxLeverage;
-  }
-  return 50;
+  return 0;
 }
 
 export function getPerpLeverageFormatted(symbol: string, maxLeverageFromMeta?: number): string {
   const lev = getMaxLeverageForSymbol(symbol, maxLeverageFromMeta);
-  return `${lev}x`;
+  return lev > 0 ? `${lev}x` : "--";
 }
 
 export interface TokenMetadata {
   symbol: string;
   name: string;
-  price: number;
-  change24h: number;
-  volume24h: number;
-  openInterest?: number; // Perpetuals only
-  fundingRate?: number; // Perpetuals only
+  price: number | null;
+  change24h: number | null;
+  volume24h: number | null;
+  openInterest?: number | null;
+  fundingRate?: number | null;
   nextFundingIn?: string; // Perpetuals only
-  high24h: number;
-  low24h: number;
+  high24h: number | null;
+  low24h: number | null;
   maxLeverage?: number;
   category?: "perps" | "spot" | "stocks" | "commodities" | "indices" | "forex" | "pre_ipo";
-  subcategory?: "all" | "ai" | "defi" | "gaming" | "layer 1" | "layer 2" | "memes";
+  subcategory?:
+    | "all"
+    | "crypto"
+    | "stocks"
+    | "commodities"
+    | "forex"
+    | "indices"
+    | "ai"
+    | "defi"
+    | "gaming"
+    | "layer 1"
+    | "layer 2"
+    | "memes";
   fullName?: string;
   displayBaseAsset?: string;
+  sourceCoin?: string;
+  szDecimals?: number;
+  isSpotOnly?: boolean;
+  hasSpot?: boolean;
+  spotSymbol?: string | null;
+  growthMode?: boolean | null;
+  deployerFeeScale?: number | null;
 }
 
 export interface Position {
@@ -83,26 +95,47 @@ export interface Position {
   isSpot?: boolean;
   fees?: number;
   funding?: number;
+  marginRatio?: number;
+  realizedPnl?: number;
   status?: "OPEN" | "CLOSED";
   openTime?: string;
   closeTime?: string;
   tpPrice?: number | null;
   slPrice?: number | null;
+  sourceCoin?: string;
+  rawSzi?: string;
+  marginType?: "cross" | "isolated";
 }
 
 export interface OpenOrder {
   id: string;
   symbol: string;
-  type: "LIMIT" | "STOP_MARKET" | "TAKE_PROFIT" | "STOP_LIMIT" | "TAKE_LIMIT" | "SCALE" | "TWAP";
+  type:
+    | "LIMIT"
+    | "STOP_MARKET"
+    | "TAKE_PROFIT"
+    | "STOP_LIMIT"
+    | "TAKE_LIMIT"
+    | "SCALE"
+    | "TWAP"
+    | "TRIGGER"
+    | "UNKNOWN";
   side: "BUY" | "SELL";
   price: number;
   size: number;
-  filled: number;
+  filled?: number;
+  remainingSize?: number;
   status: "OPEN" | "PARTIAL" | "CANCELLED" | "FILLED";
   timestamp: string;
   timestampMs?: number;
   reduceOnly?: boolean;
   timeInForce?: "GTC" | "IOC" | "ALO";
+  sourceCoin?: string;
+  isSpot?: boolean;
+  dex?: string;
+  oid?: number;
+  cloid?: string | null;
+  triggerPrice?: number;
 }
 
 export interface TradeHistoryItem {

@@ -29,9 +29,7 @@ import {
   LogOut,
   Sparkles,
   Clock,
-  Trophy,
-  Camera,
-  Upload
+  Trophy
 } from "lucide-react";
 import { UserProfile, UserSettings, PriceAlert, TokenMetadata, Position, OpenOrder, TradeHistoryItem } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
@@ -72,9 +70,9 @@ interface ProfilePanelProps {
   positions: Position[];
   openOrders: OpenOrder[];
   tradeHistory: TradeHistoryItem[];
-  onCancelOrder: (id: string) => void;
-  onClosePosition: (id: string) => void;
-  onModifyOrder: (id: string, newPrice: number, newSize: number) => void;
+  onCancelOrder?: (id: string) => void;
+  onClosePosition?: (id: string) => void;
+  onModifyOrder?: (id: string, newPrice: number, newSize: number) => void;
   onOpenPoints?: () => void;
 }
 
@@ -108,9 +106,9 @@ export default function ProfilePanel({
   positions,
   openOrders,
   tradeHistory,
-  onCancelOrder,
-  onClosePosition,
-  onModifyOrder,
+  onCancelOrder = () => {},
+  onClosePosition = () => {},
+  onModifyOrder = () => {},
   onOpenPoints,
 }: ProfilePanelProps) {
   const [activeProfileTab, setActiveProfileTab] = useState<
@@ -135,34 +133,6 @@ export default function ProfilePanel({
   const [dispName, setDispName] = useState(profile.displayName || "Pro Trader #888");
   const [emailStr, setEmailStr] = useState(profile.email);
   const [phishCode, setPhishCode] = useState(profile.antiPhishingCode);
-
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
-  const [customAvatarUrl, setCustomAvatarUrl] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("user_profile_custom_avatar") || "";
-    }
-    return "";
-  });
-
-  const handleCustomImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 3 * 1024 * 1024) {
-        alert("Please select an image smaller than 3MB.");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64 = reader.result as string;
-        setCustomAvatarUrl(base64);
-        localStorage.setItem("user_profile_custom_avatar", base64);
-        onUpdateProfile({ avatarId: 99 });
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const avatars = [1, 2, 3, 4, 5, 6];
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -238,12 +208,8 @@ export default function ProfilePanel({
         <div className="glass-panel rounded-xl p-4 text-center space-y-2 relative overflow-hidden">
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-violet-500 to-indigo-500" />
           
-          <div className="relative mx-auto w-20 h-20 rounded-full border border-violet-500/20 bg-violet-950/10 flex items-center justify-center text-3xl select-none overflow-hidden">
-            {profile.avatarId === 99 && customAvatarUrl ? (
-              <img src={customAvatarUrl} alt="User Avatar" className="w-full h-full object-cover rounded-full" />
-            ) : (
-              profile.avatarId === 1 ? "🦁" : profile.avatarId === 2 ? "🦊" : profile.avatarId === 3 ? "🐼" : profile.avatarId === 4 ? "🐨" : profile.avatarId === 5 ? "🐙" : "🦄"
-            )}
+          <div className="relative mx-auto w-20 h-20 rounded-full border border-violet-500/20 bg-violet-950/10 flex items-center justify-center select-none overflow-hidden text-violet-400">
+            <User className="w-10 h-10" />
           </div>
 
           <div>
@@ -535,55 +501,6 @@ export default function ProfilePanel({
               <p className="text-xs text-gray-400 mt-1">Configure your personal visual settings, choose display names, and language locale.</p>
             </div>
 
-            {/* Choose avatar */}
-            <div className="space-y-2">
-              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Choose Profile Avatar</label>
-              <input 
-                type="file" 
-                ref={fileInputRef} 
-                onChange={handleCustomImageUpload} 
-                accept="image/*" 
-                className="hidden" 
-              />
-              <div className="flex gap-2.5 flex-wrap items-center">
-                {avatars.map((av) => (
-                  <button
-                    key={av}
-                    type="button"
-                    onClick={() => onUpdateProfile({ avatarId: av })}
-                    className={`w-12 h-12 rounded-xl bg-brand-overlay-subtle hover:bg-brand-overlay-normal text-2xl transition-all border flex items-center justify-center cursor-pointer select-none ${
-                      profile.avatarId === av ? "border-violet-500 bg-violet-600/10 shadow-lg" : "border-brand-border"
-                    }`}
-                  >
-                    {av === 1 ? "🦁" : av === 2 ? "🦊" : av === 3 ? "🐼" : av === 4 ? "🐨" : av === 5 ? "🐙" : "🦄"}
-                  </button>
-                ))}
-
-                {/* Custom Image Upload Button */}
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  title="Upload Custom Photo"
-                  className={`w-12 h-12 rounded-xl border-2 flex items-center justify-center transition-all cursor-pointer overflow-hidden ${
-                    profile.avatarId === 99
-                      ? "border-violet-500 bg-violet-600/10 shadow-lg"
-                      : "border-dashed border-brand-border bg-brand-overlay-subtle hover:border-violet-400"
-                  }`}
-                >
-                  {customAvatarUrl ? (
-                    <img src={customAvatarUrl} alt="Custom Avatar" className="w-full h-full object-cover" />
-                  ) : (
-                    <Camera className="w-5 h-5 text-gray-400 hover:text-violet-400" />
-                  )}
-                </button>
-              </div>
-              {profile.avatarId === 99 && (
-                <p className="text-[10px] text-gray-400 font-mono mt-1">
-                  Custom profile photo uploaded (Saved locally).
-                </p>
-              )}
-            </div>
-
             {/* Profile fields Form */}
             <form onSubmit={handleSaveProfile} className="space-y-4">
               <div className="space-y-1">
@@ -663,6 +580,40 @@ export default function ProfilePanel({
                   />
                 </div>
               </div>
+
+              {/* Instructions & Guidelines for Website Upgrades & Notifications */}
+              <div className="bg-brand-surface/60 border border-brand-border rounded-xl p-4 space-y-3">
+                <h5 className="text-xs font-bold text-brand-text flex items-center gap-2">
+                  <Sparkles className="w-3.5 h-3.5 text-violet-400" />
+                  Website Upgrade & System Notification Instructions
+                </h5>
+                <div className="space-y-2 text-[11px] text-gray-400 leading-relaxed font-normal">
+                  <div className="flex items-start gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-violet-400 mt-1.5 shrink-0" />
+                    <p>
+                      <strong className="text-brand-text font-semibold">Scheduled Maintenance:</strong> Maintenance and system upgrades are announced in advance. Active positions and orders remain secure on-chain during upgrades.
+                    </p>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-violet-400 mt-1.5 shrink-0" />
+                    <p>
+                      <strong className="text-brand-text font-semibold">Real-Time Feature Rollouts:</strong> When new exchange features, perpetual markets, or protocol enhancements go live, an in-app banner and bell notification will notify you instantly.
+                    </p>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-violet-400 mt-1.5 shrink-0" />
+                    <p>
+                      <strong className="text-brand-text font-semibold">Security & Protocol Bulletins:</strong> Critical security advisories, risk management adjustments, and node status reports will be delivered through priority popups.
+                    </p>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-violet-400 mt-1.5 shrink-0" />
+                    <p>
+                      <strong className="text-brand-text font-semibold">Notification Controls:</strong> Toggle the switch above to enable or mute automatic popups and audio chimes for non-critical system updates.
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -705,7 +656,9 @@ export default function ProfilePanel({
                           </div>
                           <span className="text-[10px] text-gray-500 block truncate">{token.name}</span>
                           <span className="text-xs font-mono font-bold text-brand-text block mt-1">
-                            ${token.price.toLocaleString(undefined, { minimumFractionDigits: token.symbol === "PURR" ? 4 : 2 })}
+                            {typeof token.price === "number" && Number.isFinite(token.price)
+                              ? `$${token.price.toLocaleString(undefined, { minimumFractionDigits: token.symbol === "PURR" ? 4 : 2 })}`
+                              : "--"}
                           </span>
                         </div>
 

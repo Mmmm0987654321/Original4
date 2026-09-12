@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import { X, AlertCircle, LogOut, Wallet, Globe, Monitor, Mail, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { X, AlertCircle, LogOut, Wallet, Globe, CheckCircle2, Loader2 } from 'lucide-react';
 import { WalletState } from '../../lib/web3';
-import { appKit } from '../../lib/wagmi';
 
 interface WalletConnectModalProps {
   isOpen: boolean;
   onClose: () => void;
   walletState: WalletState;
-  onConnect: (walletType: any, isSimulated?: boolean, customAddr?: string) => Promise<any>;
-  onDisconnect: () => void;
+  onConnect: () => Promise<void>;
+  onDisconnect: () => Promise<void> | void;
+  isAwaitingSignature?: boolean;
+  connecting?: boolean;
 }
 
 export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
@@ -17,52 +18,35 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
   walletState,
   onConnect,
   onDisconnect,
+  isAwaitingSignature = false,
+  connecting = false,
 }) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [readOnlyAddr, setReadOnlyAddr] = useState('');
-  const [connecting, setConnecting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
 
   if (!isOpen) return null;
 
-  const hasInjectedProvider = typeof window !== 'undefined' && !!(window as any).ethereum;
+  const displayError = errorMsg || walletState.error;
 
   const handleOpenAppKit = async () => {
     setErrorMsg(null);
     try {
-      onClose();
-      await appKit.open();
+      await onConnect();
     } catch (err: any) {
-      console.warn('AppKit modal error:', err);
-      try {
-        await onConnect('WalletConnect');
-      } catch (wcErr: any) {
-        setErrorMsg(wcErr?.message || 'Could not launch wallet modal.');
-      }
+      setErrorMsg(err?.message || "Connection failed");
     }
   };
 
-  const handleDirectConnect = async (walletType: string) => {
+  const handleDisconnect = async () => {
     setErrorMsg(null);
-    setConnecting(true);
+    setDisconnecting(true);
     try {
-      await onConnect(walletType as any);
+      await onDisconnect();
       onClose();
     } catch (err: any) {
-      console.warn('Direct connect error:', err);
-      setErrorMsg(err?.message || 'Wallet connection was cancelled or rejected.');
+      setErrorMsg(err?.message || "Disconnect failed");
     } finally {
-      setConnecting(false);
-    }
-  };
-
-  const handleEmailLogin = async () => {
-    setErrorMsg(null);
-    try {
-      onClose();
-      await appKit.open({ view: 'Connect' });
-    } catch (err: any) {
-      console.warn('Email login error:', err);
-      setErrorMsg(err?.message || 'Could not launch email login.');
+      setDisconnecting(false);
     }
   };
 
@@ -90,10 +74,10 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
           </button>
         </div>
 
-        {errorMsg && (
+        {displayError && (
           <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl text-xs flex items-start gap-2 text-left">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span className="leading-snug text-[11px]">{errorMsg}</span>
+            <span className="leading-snug text-[11px]">{displayError}</span>
           </div>
         )}
 
@@ -102,20 +86,26 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
           <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl space-y-3 text-left">
             <div className="space-y-1">
               <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Connected ({walletState.walletType})
+                <CheckCircle2 className="w-3.5 h-3.5" /> Connected ({walletState.walletType || "WalletConnect"})
               </span>
               <p className="text-xs font-mono text-white font-bold truncate">
                 {walletState.address}
               </p>
             </div>
             <button
-              onClick={() => {
-                onDisconnect();
-                onClose();
-              }}
-              className="w-full py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-bold text-xs uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-rose-500/30"
+              onClick={handleDisconnect}
+              disabled={disconnecting}
+              className="w-full py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-bold text-xs uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-rose-500/30 disabled:opacity-50"
             >
-              <LogOut className="w-3.5 h-3.5" /> Disconnect Wallet
+              {disconnecting ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Disconnecting...
+                </>
+              ) : (
+                <>
+                  <LogOut className="w-3.5 h-3.5" /> Disconnect Wallet
+                </>
+              )}
             </button>
           </div>
         ) : (
@@ -127,71 +117,33 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
               className="w-full py-3.5 px-4 bg-gradient-to-r from-sky-600 to-indigo-600 hover:brightness-110 text-white font-bold text-sm rounded-xl shadow-lg shadow-sky-600/20 transition-all flex items-center gap-3 cursor-pointer border border-sky-400/30 active:scale-[0.99] disabled:opacity-50"
             >
               <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
-                <Globe className="w-4 h-4 text-sky-200 animate-pulse" />
+                {connecting ? (
+                  <Loader2 className="w-4 h-4 text-sky-200 animate-spin" />
+                ) : (
+                  <Globe className="w-4 h-4 text-sky-200 animate-pulse" />
+                )}
               </div>
               <div className="text-left">
-                <span className="block text-sm font-bold leading-tight">Connect Any Wallet</span>
-                <span className="block text-[10px] text-sky-100 font-normal">Trust Wallet, MetaMask, OKX & 300+</span>
+                <span className="block text-sm font-bold leading-tight">
+                  {connecting ? "Connecting Wallet..." : "Connect Any Wallet"}
+                </span>
+                <span className="block text-[10px] text-sky-100 font-normal">
+                  Trust Wallet, MetaMask, OKX & 300+
+                </span>
               </div>
             </button>
 
-            {/* OPTION 2: INJECTED BROWSER EXTENSION */}
-            {hasInjectedProvider && (
-              <button
-                onClick={() => handleDirectConnect('Injected')}
-                disabled={connecting}
-                className="w-full py-3.5 px-4 bg-[#1a2332] hover:bg-[#232d3f] border border-slate-700/60 rounded-xl transition-all flex items-center gap-3 text-white font-semibold text-sm cursor-pointer disabled:opacity-50 active:scale-[0.99]"
-              >
-                <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
-                <span>Browser Extension Wallet</span>
-              </button>
+            {/* STATUS MESSAGE DURING CONNECTION */}
+            {connecting && (
+              <div className="p-3 bg-sky-500/10 border border-sky-500/20 text-sky-300 rounded-xl text-xs flex items-center gap-2 text-left animate-pulse">
+                <Loader2 className="w-4 h-4 shrink-0 animate-spin text-sky-400" />
+                <span className="leading-snug text-[11px]">
+                  {isAwaitingSignature
+                    ? "Confirm the sign-in request in your wallet"
+                    : "Connecting Wallet..."}
+                </span>
+              </div>
             )}
-
-            {/* OPTION 3: EMAIL & PASSKEY */}
-            <button
-              onClick={handleEmailLogin}
-              className="w-full py-3.5 px-4 bg-[#1a2332] hover:bg-[#232d3f] border border-slate-700/60 rounded-xl transition-all flex items-center gap-3 text-white font-semibold text-sm cursor-pointer active:scale-[0.99]"
-            >
-              <Mail className="w-5 h-5 text-amber-400 shrink-0" />
-              <span>Log in with Email / Passkey</span>
-            </button>
-
-            {/* READ-ONLY COLLAPSIBLE */}
-            <div className="pt-2 border-t border-slate-800/80">
-              <details className="group text-left">
-                <summary className="text-[10px] font-bold text-slate-500 uppercase tracking-wider cursor-pointer hover:text-slate-300 flex items-center justify-between list-none">
-                  <span>Enter Custom Address (Read-Only)</span>
-                  <span className="text-[9px] text-slate-400 group-open:rotate-180 transition-transform">▼</span>
-                </summary>
-                <div className="pt-2 space-y-2">
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="0x... EVM Address"
-                      value={readOnlyAddr}
-                      onChange={(e) => setReadOnlyAddr(e.target.value)}
-                      className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-sky-500 text-white placeholder:text-slate-600"
-                    />
-                    <button
-                      onClick={async () => {
-                        if (readOnlyAddr.trim()) {
-                          try {
-                            setErrorMsg(null);
-                            await onConnect('ReadOnly', false, readOnlyAddr.trim());
-                            onClose();
-                          } catch (err: any) {
-                            setErrorMsg(err.message || 'Sync failed');
-                          }
-                        }
-                      }}
-                      className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-bold rounded-xl uppercase tracking-wider cursor-pointer whitespace-nowrap transition-all"
-                    >
-                      Connect
-                    </button>
-                  </div>
-                </div>
-              </details>
-            </div>
           </div>
         )}
 

@@ -22,8 +22,7 @@ export default function LeverageModal({ position, onClose, onSave }: LeverageMod
 
   const presets = [1, 2, 5, 10, 20, maxAllowed].filter((v, i, self) => self.indexOf(v) === i && v <= maxAllowed);
 
-  const positionValue = position.size * position.markPrice;
-  const estimatedMargin = positionValue / leverage;
+  const positionValue = position?.size && position?.markPrice ? position.size * position.markPrice : 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[2px] font-sans px-4">
@@ -103,16 +102,11 @@ export default function LeverageModal({ position, onClose, onSave }: LeverageMod
         <div className="bg-brand-surface rounded-xl p-3 border border-brand-border space-y-1.5 text-[11px] font-mono mb-5">
           <div className="flex justify-between items-center text-brand-sub">
             <span>Required Margin:</span>
-            <span className="text-brand-text font-bold">${estimatedMargin.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC</span>
+            <span className="text-brand-text font-bold">--</span>
           </div>
           <div className="flex justify-between items-center text-brand-sub">
             <span>Liquidation Price:</span>
-            <span className="text-rose-400 font-bold">
-              ${(position.type === "LONG" 
-                ? position.entryPrice * (1 - 1 / leverage) * 1.02 
-                : position.entryPrice * (1 + 1 / leverage) * 0.98
-              ).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })}
-            </span>
+            <span className="text-rose-400 font-bold">--</span>
           </div>
           <p className="text-[9px] text-brand-muted italic text-center mt-1 pt-1 border-t border-brand-border/40">
             Note: Higher leverage increases your liquidation risk.

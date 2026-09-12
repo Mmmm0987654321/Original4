@@ -4,21 +4,31 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Search, Star, X, Loader2, ChevronDown, Check } from "lucide-react";
+import { Search, Star, X, ChevronDown, Check } from "lucide-react";
 import { TokenMetadata, getPerpLeverageFormatted } from "../../types";
 import {
-  MarketRegistryService,
-  MarketMetadata,
-  TOP_10_LOGO_SYMBOLS,
-  extractBaseSymbol,
-} from "../../lib/exchange/MarketRegistry";
-import { MarketDataManager } from "../../lib/exchange/MarketDataManager";
+  HOME_SPOT_MARKET_ORDER,
+  HOME_SPOT_WHITELIST,
+} from "../../lib/homeSpotMarkets";
+
+export const TOP_10_LOGO_SYMBOLS = new Set([
+  "BTC", "ETH", "SOL", "HYPE", "BNB", "XRP", "DOGE", "AVAX", "SUI", "LINK"
+]);
+
+export function extractBaseSymbol(sym: string): string {
+  if (!sym) return "";
+  return sym.replace("-PERP", "").replace("-SPOT", "").replace("/USDC", "").toUpperCase();
+}
 
 interface MarketSelectorProps {
   tokens: TokenMetadata[];
   selectedSymbol: string;
-  onSelectToken: (symbol: string) => void;
+  onSelectToken: (
+    symbol: string,
+    mode: "spot" | "perp"
+  ) => void;
   onClose: () => void;
+  initialCategory?: MainCategory;
 }
 
 // First row category IDs - Restricted strictly to PERPETUAL and SPOT markets
@@ -48,14 +58,8 @@ export const SORT_OPTIONS: { id: SortOption; label: string }[] = [
   { id: "symbol_desc", label: "Z → A" },
 ];
 
-export function getDisplaySymbol(tok: TokenMetadata, meta: MarketMetadata): string {
-  if (meta.isSpot || meta.marketType === "SPOT") {
-    return meta.displayName || tok.name || tok.symbol;
-  }
-  if (meta.dex && meta.dex !== "default") {
-    return meta.baseAsset || tok.symbol;
-  }
-  return meta.displayName?.replace("-USDC", "").replace("-", " ") || tok.symbol;
+export function getDisplaySymbol(tok: TokenMetadata): string {
+  return tok.name || tok.symbol;
 }
 
 const CATEGORIES: { id: MainCategory; name: string }[] = [
@@ -82,65 +86,15 @@ export function getBaseSymbol(sym: string): string {
   return extractBaseSymbol(sym);
 }
 
-export function tokenMatchesSubcategory(sym: string, sub: PerpSubcategory): boolean {
+export function tokenMatchesSubcategory(tok: TokenMetadata, sub: PerpSubcategory): boolean {
   if (sub === "all") return true;
-  const meta = MarketRegistryService.getMarket(sym);
-  const cat = (meta.category || "").toUpperCase().trim();
-  const mType = (meta.marketType || "").toUpperCase().trim();
-
-  if (sub === "crypto") {
-    return (
-      cat !== "STOCKS" &&
-      cat !== "COMMODITIES" &&
-      cat !== "FOREX" &&
-      cat !== "INDICES" &&
-      mType !== "STOCKS" &&
-      mType !== "COMMODITIES" &&
-      mType !== "FOREX" &&
-      mType !== "INDICES"
-    );
-  }
-  if (sub === "stocks") {
-    return cat === "STOCKS" || mType === "STOCKS";
-  }
-  if (sub === "commodities") {
-    return cat === "COMMODITIES" || mType === "COMMODITIES";
-  }
-  if (sub === "forex") {
-    return cat === "FOREX" || mType === "FOREX";
-  }
-  if (sub === "indices") {
-    return cat === "INDICES" || mType === "INDICES";
-  }
-  const normalizedSub = sub.replace(/\s+/g, "").toUpperCase();
-  const normalizedMetaCat = cat.replace(/\s+/g, "").toUpperCase();
-  return normalizedMetaCat === normalizedSub;
+  const tokenSub = (tok.subcategory || "").toLowerCase().trim();
+  return tokenSub === sub.toLowerCase().trim();
 }
 
 export function classifyToken(token: TokenMetadata): { category: MainCategory; subcategory: PerpSubcategory } {
-  const meta = MarketRegistryService.getMarket(token.symbol);
-  const isSpot = meta.isSpot || meta.marketType === "SPOT";
-  const mainCat: MainCategory = isSpot ? "spot" : "perps";
-
-  let perpSub: PerpSubcategory = "all";
-  if (!isSpot) {
-    const cat = (meta.category || "").toUpperCase().trim();
-    switch (cat) {
-      case "STOCKS": perpSub = "stocks"; break;
-      case "COMMODITIES": perpSub = "commodities"; break;
-      case "FOREX": perpSub = "forex"; break;
-      case "INDICES": perpSub = "indices"; break;
-      case "AI": perpSub = "ai"; break;
-      case "DEFI": perpSub = "defi"; break;
-      case "GAMING": perpSub = "gaming"; break;
-      case "LAYER1": perpSub = "layer 1"; break;
-      case "LAYER2": perpSub = "layer 2"; break;
-      case "MEMES": perpSub = "memes"; break;
-      default: perpSub = "crypto"; break;
-    }
-  }
-
-  return { category: mainCat, subcategory: perpSub };
+  const mainCat: MainCategory = token.category === "spot" ? "spot" : "perps";
+  return { category: mainCat, subcategory: (token.subcategory as PerpSubcategory) || "all" };
 }
 
 function renderTop10Logo(sym: string, displayBase?: string) {
@@ -220,13 +174,32 @@ export default function MarketSelector({
   selectedSymbol,
   onSelectToken,
   onClose,
+  initialCategory,
 }: MarketSelectorProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState<MainCategory>("perps");
+  const [activeCategory, setActiveCategory] = useState<MainCategory>(
+    initialCategory ?? "perps"
+  );
   const [activeSubcategory, setActiveSubcategory] = useState<PerpSubcategory>("all");
   const [sortMode, setSortMode] = useState<SortOption>("default");
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const sortMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (initialCategory) {
+      setActiveCategory(initialCategory);
+    }
+  }, [initialCategory]);
+
+  const getSourceMarketSymbol = (
+    tok: TokenMetadata
+  ): string =>
+    String(
+      tok.displayBaseAsset ||
+      tok.sourceCoin ||
+      extractBaseSymbol(tok.symbol) ||
+      ""
+    ).toUpperCase();
 
   const [favorites, setFavorites] = useState<string[]>(() => {
     try {
@@ -270,136 +243,60 @@ export default function MarketSelector({
     );
   };
 
-  const isRegistryReady = MarketRegistryService.isReady();
-
-  // Combine passed tokens with Central Dynamic Market Registry
+  // Combine passed tokens
   const combinedTokens = useMemo(() => {
-    if (!isRegistryReady) {
-      return [];
-    }
-    const map = new Map<string, TokenMetadata>();
-    const seenSpotPairIndices = new Set<number>();
+    return tokens || [];
+  }, [tokens]);
 
-    // 1. Load active props tokens from live REST API
-    (tokens || []).forEach((t) => {
-      if (t && t.symbol) {
-        const meta = MarketRegistryService.getMarket(t.symbol);
-        if (meta.marketType === "SPOT") {
-          const spotMeta = MarketRegistryService.getSpotMarket(t.symbol);
-          if (spotMeta) {
-            if (seenSpotPairIndices.has(spotMeta.pairIndex)) {
-              return; // skip duplicate alias
-            }
-            seenSpotPairIndices.add(spotMeta.pairIndex);
-            map.set(spotMeta.symbol.toUpperCase(), {
-              ...t,
-              symbol: spotMeta.symbol,
-              name: spotMeta.displayName,
-              category: "spot",
-              fullName: spotMeta.fullName || undefined,
-              displayBaseAsset: spotMeta.displayBaseAsset,
-            });
-            return;
-          }
-        }
-        map.set(t.symbol.toUpperCase(), {
-          ...t,
-          fullName: meta.fullName || undefined,
-          displayBaseAsset: meta.displayBaseAsset,
-        });
-      }
-    });
-
-    // 2. Hydrate missing markets directly from live MarketRegistry Service
-    const registryMarkets = MarketRegistryService.getAllMarkets();
-    registryMarkets.forEach((m) => {
-      if (m.marketType === "SPOT") {
-        const spotMeta = MarketRegistryService.getSpotMarket(m.symbol);
-        if (spotMeta) {
-          if (seenSpotPairIndices.has(spotMeta.pairIndex)) {
-            return; // skip duplicate alias
-          }
-          seenSpotPairIndices.add(spotMeta.pairIndex);
-        }
-      }
-      const upperSym = m.symbol.toUpperCase();
-      if (!map.has(upperSym)) {
-        const livePx = MarketDataManager.getPrice(m.symbol) || 0;
-        map.set(upperSym, {
-          symbol: m.symbol,
-          name: m.displayName,
-          price: livePx,
-          change24h: 0,
-          volume24h: m.dayNtlVlm !== undefined ? m.dayNtlVlm : (undefined as any),
-          high24h: livePx,
-          low24h: livePx,
-          maxLeverage: m.maxLeverage || 50,
-          category: m.marketType === "SPOT" ? "spot" : "perps",
-          subcategory: m.category ? (m.category.toLowerCase() as any) : "all",
-          fullName: m.fullName || undefined,
-          displayBaseAsset: m.displayBaseAsset,
-        });
-      }
-    });
-
-    return Array.from(map.values());
-  }, [tokens, isRegistryReady]);
-
-  // Dynamic filtering strictly driven by MarketRegistryService
+  // Dynamic filtering strictly driven by tokens list
   const filteredTokens = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    const seenSpotPairIndicesInFilter = new Set<number>();
 
     // 1. Initial Filtering
     const baseFiltered = combinedTokens.filter((tok) => {
-      const meta: MarketMetadata = MarketRegistryService.getMarket(tok.symbol);
-
-      if (!meta.enabled) {
-        return false;
-      }
-
-      // Canonical deduplication for Spot
-      if (meta.marketType === "SPOT") {
-        const spotMeta = MarketRegistryService.getSpotMarket(tok.symbol);
-        if (spotMeta) {
-          if (seenSpotPairIndicesInFilter.has(spotMeta.pairIndex)) {
-            return false;
-          }
-          seenSpotPairIndicesInFilter.add(spotMeta.pairIndex);
-        }
-      }
-
       // 1. Favorites filter
-      if (showFavoritesOnly && !favorites.includes(tok.symbol) && !favorites.includes(meta.baseAsset)) {
+      if (showFavoritesOnly && !favorites.includes(tok.symbol)) {
         return false;
       }
 
-      // 2. Search query filter (matches symbol, displayName, baseAsset, displayBaseAsset, fullName, coinIdentifier, dex)
+      // 2. Search query filter
       if (q) {
         const matchSymbol = tok.symbol.toLowerCase().includes(q);
-        const matchDisplay = meta.displayName.toLowerCase().includes(q);
-        const matchBase = meta.baseAsset.toLowerCase().includes(q);
-        const matchDisplayBase = meta.displayBaseAsset ? meta.displayBaseAsset.toLowerCase().includes(q) : false;
-        const matchFullName = meta.fullName ? meta.fullName.toLowerCase().includes(q) : false;
-        const matchCoinId = meta.coinIdentifier ? meta.coinIdentifier.toLowerCase().includes(q) : false;
-        const matchDex = meta.dex ? meta.dex.toLowerCase().includes(q) : false;
-        const matchDexFull = meta.dexFullName ? meta.dexFullName.toLowerCase().includes(q) : false;
-        if (!matchSymbol && !matchDisplay && !matchBase && !matchDisplayBase && !matchFullName && !matchCoinId && !matchDex && !matchDexFull) {
+        const matchName = (tok.name || "").toLowerCase().includes(q);
+        if (!matchSymbol && !matchName) {
           return false;
         }
       }
 
       // 3. Category filter (Strictly PERPS vs SPOT)
-      const isSpotMarket = meta.isSpot || meta.marketType === "SPOT";
+      const sourceMarketSymbol =
+        getSourceMarketSymbol(tok);
+
       if (activeCategory === "spot") {
-        if (!isSpotMarket) return false;
+        const isHomeSpotAsset =
+          (
+            tok.hasSpot === true ||
+            tok.isSpotOnly === true
+          ) &&
+          HOME_SPOT_WHITELIST.has(
+            sourceMarketSymbol
+          );
+
+        if (!isHomeSpotAsset) {
+          return false;
+        }
       } else {
-        if (isSpotMarket) return false;
+        if (
+          tok.isSpotOnly === true ||
+          tok.category === "spot"
+        ) {
+          return false;
+        }
       }
 
       // 4. Subcategory filter (For PERPS tab)
       if (activeCategory === "perps" && activeSubcategory !== "all") {
-        if (!tokenMatchesSubcategory(tok.symbol, activeSubcategory)) {
+        if (!tokenMatchesSubcategory(tok, activeSubcategory)) {
           return false;
         }
       }
@@ -407,42 +304,41 @@ export default function MarketSelector({
       return true;
     });
 
-    // 2. User-Facing Preferred Listing Deduplication for Stocks subcategory
-    let processedTokens = baseFiltered;
-    if (activeCategory === "perps" && activeSubcategory === "stocks") {
-      const byBaseAsset = new Map<string, TokenMetadata[]>();
-      for (const tok of baseFiltered) {
-        const meta = MarketRegistryService.getMarket(tok.symbol);
-        const baseKey = (meta.baseAsset || tok.symbol).toUpperCase().trim();
-        if (!byBaseAsset.has(baseKey)) {
-          byBaseAsset.set(baseKey, []);
-        }
-        byBaseAsset.get(baseKey)!.push(tok);
-      }
+    // 2. Sorting based on selected sortMode (Non-mutating copy)
+    return [...baseFiltered].sort((a, b) => {
+      if (
+        activeCategory === "spot" &&
+        sortMode === "default"
+      ) {
+        const rankMap = new Map(
+          HOME_SPOT_MARKET_ORDER.map(
+            (symbol, index) => [
+              symbol.toUpperCase(),
+              index,
+            ]
+          )
+        );
 
-      processedTokens = [];
-      for (const [, candidates] of byBaseAsset.entries()) {
-        if (candidates.length === 1) {
-          processedTokens.push(candidates[0]);
-        } else {
-          // Select highest volume listing; fallback to lowest wireAssetId / stable ordering
-          const sorted = [...candidates].sort((a, b) => {
-            const volA = typeof a.volume24h === "number" && !isNaN(a.volume24h) ? a.volume24h : 0;
-            const volB = typeof b.volume24h === "number" && !isNaN(b.volume24h) ? b.volume24h : 0;
-            if (volB !== volA) return volB - volA;
-            const metaA = MarketRegistryService.getMarket(a.symbol);
-            const metaB = MarketRegistryService.getMarket(b.symbol);
-            return (metaA.wireAssetId || 0) - (metaB.wireAssetId || 0);
-          });
-          processedTokens.push(sorted[0]);
-        }
-      }
-    }
+        const aSymbol =
+          getSourceMarketSymbol(a);
 
-    // 3. Sorting based on selected sortMode (Non-mutating copy)
-    return [...processedTokens].sort((a, b) => {
-      const metaA = MarketRegistryService.getMarket(a.symbol);
-      const metaB = MarketRegistryService.getMarket(b.symbol);
+        const bSymbol =
+          getSourceMarketSymbol(b);
+
+        const aRank =
+          rankMap.get(aSymbol) ??
+          Number.MAX_SAFE_INTEGER;
+
+        const bRank =
+          rankMap.get(bSymbol) ??
+          Number.MAX_SAFE_INTEGER;
+
+        if (aRank !== bRank) {
+          return aRank - bRank;
+        }
+
+        return aSymbol.localeCompare(bSymbol);
+      }
 
       if (sortMode === "volume_desc") {
         const getVol = (tok: TokenMetadata): number | null => {
@@ -461,52 +357,35 @@ export default function MarketSelector({
         } else if (volA === null && volB !== null) {
           return 1;
         }
-        // Stable deterministic tie-breaker for equal or missing volume
-        return (metaA.wireAssetId || 0) - (metaB.wireAssetId || 0) || a.symbol.localeCompare(b.symbol);
+        return a.symbol.localeCompare(b.symbol);
       }
 
       if (sortMode === "symbol_asc") {
-        const symA = getDisplaySymbol(a, metaA).toUpperCase();
-        const symB = getDisplaySymbol(b, metaB).toUpperCase();
+        const symA = getDisplaySymbol(a).toUpperCase();
+        const symB = getDisplaySymbol(b).toUpperCase();
         const cmp = symA.localeCompare(symB);
         if (cmp !== 0) return cmp;
         return a.symbol.localeCompare(b.symbol);
       }
 
       if (sortMode === "symbol_desc") {
-        const symA = getDisplaySymbol(a, metaA).toUpperCase();
-        const symB = getDisplaySymbol(b, metaB).toUpperCase();
+        const symA = getDisplaySymbol(a).toUpperCase();
+        const symB = getDisplaySymbol(b).toUpperCase();
         const cmp = symB.localeCompare(symA);
         if (cmp !== 0) return cmp;
-        return b.symbol.localeCompare(a.symbol);
+        return a.symbol.localeCompare(b.symbol);
       }
 
-      // Default sorting:
-      // A. Default / Core Hyperliquid DEX first, Builder DEXs second
-      const isDefaultA = !metaA.dex || metaA.dex === "default" || metaA.dexIndex === 0;
-      const isDefaultB = !metaB.dex || metaB.dex === "default" || metaB.dexIndex === 0;
-
-      if (isDefaultA && !isDefaultB) return -1;
-      if (!isDefaultA && isDefaultB) return 1;
-
-      // Within each DEX group:
-      if (metaA.logo && !metaB.logo) return -1;
-      if (!metaA.logo && metaB.logo) return 1;
-
-      if (metaA.priority !== metaB.priority) {
-        return metaA.priority - metaB.priority;
-      }
-
-      return (b.volume24h || 0) - (a.volume24h || 0);
+      return (b.volume24h ?? 0) - (a.volume24h ?? 0);
     });
   }, [combinedTokens, searchQuery, activeCategory, activeSubcategory, showFavoritesOnly, favorites, sortMode]);
 
   const formatVolume = (vol: number | undefined | null) => {
     if (vol === undefined || vol === null || isNaN(vol) || vol < 0) return "--";
     if (vol === 0) return "$0";
-    if (vol >= 1000000000) return `$${(vol / 1000000000).toFixed(1)}B`;
-    if (vol >= 1000000) return `$${(vol / 1000000).toFixed(1)}M`;
-    if (vol >= 1000) return `$${(vol / 1000).toFixed(1)}K`;
+    if (vol >= 1000000000) return `${(vol / 1000000000).toFixed(1)}B`;
+    if (vol >= 1000000) return `${(vol / 1000000).toFixed(1)}M`;
+    if (vol >= 1000) return `${(vol / 1000).toFixed(1)}K`;
     return `$${vol.toFixed(0)}`;
   };
 
@@ -596,14 +475,6 @@ export default function MarketSelector({
         </div>
       )}
 
-      {/* Registry Loading State Banner */}
-      {!isRegistryReady && (
-        <div className="flex items-center justify-center gap-2 py-3 px-2 bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-indigo-400 text-xs font-mono">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          <span>Loading Live Market Registry...</span>
-        </div>
-      )}
-
       {/* Market table header */}
       <div className="grid grid-cols-12 text-[8px] font-black tracking-wider text-brand-muted uppercase px-1 border-b border-brand-border/40 pb-1 mt-0.5 relative select-none">
         <div className="col-span-6 text-left relative" ref={sortMenuRef}>
@@ -661,29 +532,31 @@ export default function MarketSelector({
       <div className="max-h-[260px] overflow-y-auto space-y-0.5 scrollbar-thin pr-0.5">
         {filteredTokens.length === 0 ? (
           <div className="py-12 text-center text-brand-muted text-[10px] font-mono">
-            {isRegistryReady ? "No live markets available in this section." : "Initializing live markets..."}
+            No live markets available in this section.
           </div>
         ) : (
           filteredTokens.map((tok) => {
-            const meta = MarketRegistryService.getMarket(tok.symbol);
-            const isFavorite = favorites.includes(tok.symbol) || favorites.includes(meta.baseAsset);
+            const isFavorite = favorites.includes(tok.symbol);
             const isCurrent = tok.symbol === selectedSymbol;
             const formattedVol = formatVolume(tok.volume24h);
+            const coinIcon = renderTop10Logo(tok.symbol);
+            const isSpot =
+              activeCategory === "spot";
 
-            const coinIcon = meta.logo ? renderTop10Logo(tok.symbol, meta.displayBaseAsset) : null;
-            const fullName = meta.displayName;
-
-            if (!meta.isSpot) {
-              const leverage = getPerpLeverageFormatted(tok.symbol, tok.maxLeverage || meta.maxLeverage);
-              const isBuilderDex = !!(meta.dex && meta.dex !== "default");
-              const displayTicker = isBuilderDex ? meta.baseAsset : meta.displayName.replace("-USDC", "").replace("-", " ");
-              const dexBadge = isBuilderDex ? (meta.dexFullName || meta.dex.toUpperCase()) : null;
+            if (!isSpot) {
+              const leverage = getPerpLeverageFormatted(tok.symbol, tok.maxLeverage);
+              const displayTicker = tok.name || tok.symbol;
 
               return (
                 <div
                   key={tok.symbol}
                   onClick={() => {
-                    onSelectToken(tok.symbol);
+                    onSelectToken(
+                      tok.symbol,
+                      (activeCategory as string) === "spot"
+                        ? "spot"
+                        : "perp"
+                    );
                     onClose();
                   }}
                   className={`grid grid-cols-12 items-center px-1.5 py-1.5 rounded-lg transition-all cursor-pointer group text-left ${
@@ -714,11 +587,6 @@ export default function MarketSelector({
                         <span className="text-[11px] font-bold tracking-tight leading-snug text-brand-text whitespace-nowrap uppercase">
                           {displayTicker}
                         </span>
-                        {dexBadge && (
-                          <span className="text-[7.5px] font-extrabold uppercase px-1 py-0.2 rounded bg-purple-500/15 text-purple-400 border border-purple-500/25 shrink-0">
-                            {dexBadge}
-                          </span>
-                        )}
                       </div>
                       <span className="text-[9px] font-mono text-cyan-500 dark:text-cyan-400 font-medium leading-none mt-0.5">
                         {leverage} Perp
@@ -727,8 +595,8 @@ export default function MarketSelector({
                   </div>
 
                   <div className="col-span-3 text-right font-mono text-[10px] font-bold text-brand-text">
-                    {tok.price > 0
-                      ? `$${tok.price.toLocaleString(undefined, { minimumFractionDigits: tok.price < 1 ? 4 : (tok.price >= 1000 ? 0 : 2) })}`
+                    {typeof tok.price === "number" && Number.isFinite(tok.price) && tok.price > 0
+                      ? `${tok.price.toLocaleString(undefined, { minimumFractionDigits: tok.price < 1 ? 4 : (tok.price >= 1000 ? 0 : 2) })}`
                       : "--"}
                   </div>
 
@@ -744,7 +612,12 @@ export default function MarketSelector({
               <div
                 key={tok.symbol}
                 onClick={() => {
-                  onSelectToken(tok.symbol);
+                  onSelectToken(
+                    tok.symbol,
+                    activeCategory === "spot"
+                      ? "spot"
+                      : "perp"
+                  );
                   onClose();
                 }}
                 className={`grid grid-cols-12 items-center px-1.5 py-1.5 rounded-lg transition-all cursor-pointer group text-left ${
@@ -772,24 +645,19 @@ export default function MarketSelector({
 
                   <div className="flex flex-col min-w-0 ml-0.5">
                     <span className="text-[11px] font-bold tracking-tight leading-snug text-brand-text whitespace-nowrap uppercase">
-                      {fullName}
+                      {tok.name || tok.symbol}
                     </span>
                     <div className="flex items-center gap-1 mt-0.5 min-w-0">
                       <span className="text-[8px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1 py-0.2 rounded w-fit leading-none shrink-0">
                         Spot
                       </span>
-                      {meta.fullName && (
-                        <span className="text-[8.5px] text-brand-muted truncate max-w-[110px] sm:max-w-[150px]" title={meta.fullName}>
-                          {meta.fullName}
-                        </span>
-                      )}
                     </div>
                   </div>
                 </div>
 
                 <div className="col-span-3 text-right font-mono text-[10px] font-bold text-brand-text">
-                  {tok.price > 0
-                    ? `$${tok.price.toLocaleString(undefined, { minimumFractionDigits: tok.price < 1 ? 4 : 2 })}`
+                  {typeof tok.price === "number" && Number.isFinite(tok.price) && tok.price > 0
+                    ? `${tok.price.toLocaleString(undefined, { minimumFractionDigits: tok.price < 1 ? 4 : 2 })}`
                     : "--"}
                 </div>
 

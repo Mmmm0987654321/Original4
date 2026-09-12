@@ -86,42 +86,29 @@ export default function DeveloperCenter() {
 
     try {
       if (selectedEndpoint === "TICKERS") {
-        const { APILayer } = await import("../../lib/exchange/APILayer");
-        const markets = await APILayer.fetchMarkets();
-        const tickerData = markets.length > 0 
-          ? markets.slice(0, 5).map((m) => ({
-              symbol: `${m.symbol}/USDC`,
-              price: m.price,
-              change24h: m.change24h,
-              volume24h: m.volume24h,
-              oracle: "Hyperliquid L1",
-              status: "LIVE"
-            }))
-          : [
-              { symbol: "BTC/USDC", price: 0, status: "AWAITING_SYNC" },
-              { symbol: "ETH/USDC", price: 0, status: "AWAITING_SYNC" },
-              { symbol: "SOL/USDC", price: 0, status: "AWAITING_SYNC" }
-            ];
+        const tickerData = [
+          { symbol: "BTC/USDC", price: 0, status: "AWAITING_SYNC" },
+          { symbol: "ETH/USDC", price: 0, status: "AWAITING_SYNC" },
+          { symbol: "SOL/USDC", price: 0, status: "AWAITING_SYNC" }
+        ];
 
         setPlaygroundResponse({
           status: "success",
           timestamp: Date.now(),
           endpoint: "/v1/tickers",
-          source: "hyperliquid-nodes",
+          source: "nodes",
           data: tickerData
         });
       } else if (selectedEndpoint === "BALANCE") {
-        const { PortfolioManager } = await import("../../lib/exchange/PortfolioManager");
-        const balances = PortfolioManager.getBalances();
         setPlaygroundResponse({
           status: "success",
           timestamp: Date.now(),
           endpoint: "/v1/balance",
           collateral_type: "USDC",
           balance: {
-            total_usdc: balances.balanceUSDC,
-            token_balances: balances.tokenBalances,
-            mode: PortfolioManager.getAccountMode()
+            total_usdc: 0,
+            token_balances: {},
+            mode: "PERPETUAL_CROSS"
           }
         });
       } else {

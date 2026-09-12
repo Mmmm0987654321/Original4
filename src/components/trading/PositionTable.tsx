@@ -8,7 +8,6 @@ import { Position, OpenOrder, TradeHistoryItem } from "../../types";
 import { Trash2, AlertCircle, RefreshCw, Layers, Edit2, Check, X, Eye, Lock } from "lucide-react";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import { TrustShieldValue } from "../common/TrustShieldValue";
-import { tradingEngine } from "../../lib/tradingEngine";
 import TpSlModal from "./TpSlModal";
 import LeverageModal from "./LeverageModal";
 import ClosePositionModal from "./ClosePositionModal";
@@ -18,9 +17,9 @@ interface PositionTableProps {
   positions: Position[];
   openOrders: OpenOrder[];
   tradeHistory: TradeHistoryItem[];
-  onCancelOrder: (id: string) => void;
-  onClosePosition: (id: string) => void;
-  onModifyOrder: (id: string, newPrice: number, newSize: number) => void;
+  onCancelOrder?: (id: string) => Promise<void> | void;
+  onClosePosition?: (position: Position) => Promise<void> | void;
+  onModifyOrder?: (id: string, newPrice: number, newSize: number) => Promise<void> | void;
   initialTab?: "POSITIONS" | "OPEN_ORDERS" | "HISTORY";
 }
 
@@ -29,9 +28,9 @@ export default function PositionTable({
   positions,
   openOrders,
   tradeHistory,
-  onCancelOrder,
+  onCancelOrder = () => {},
   onClosePosition,
-  onModifyOrder,
+  onModifyOrder = () => {},
   initialTab = "POSITIONS",
 }: PositionTableProps) {
   const [activeSubTab, setActiveSubTab] = useState<"POSITIONS" | "OPEN_ORDERS" | "HISTORY">(initialTab);
@@ -74,7 +73,6 @@ export default function PositionTable({
 
   const handleSaveTpSl = async (tpPrice: number | null, slPrice: number | null) => {
     if (!selectedTpSlPosition) return;
-    await tradingEngine.updatePositionTpSl(selectedTpSlPosition.id, tpPrice, slPrice);
     setSelectedTpSlPosition(null);
   };
 
@@ -84,7 +82,6 @@ export default function PositionTable({
 
   const handleSaveLeverage = async (leverage: number) => {
     if (!selectedLeveragePosition) return;
-    await tradingEngine.updatePositionLeverage(selectedLeveragePosition.id, leverage);
     setSelectedLeveragePosition(null);
   };
 
@@ -102,24 +99,45 @@ export default function PositionTable({
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [editPrice, setEditPrice] = useState("");
   const [editSize, setEditSize] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const startEditing = (ord: OpenOrder) => {
+    if (ord.type !== "LIMIT" || ord.triggerPrice) return;
     setEditingOrderId(ord.id);
     setEditPrice(ord.price.toString());
     setEditSize(ord.size.toString());
+    setEditError(null);
   };
 
   const cancelEditing = () => {
+    if (editSaving) return;
     setEditingOrderId(null);
+    setEditError(null);
   };
 
-  const saveEdit = (id: string) => {
+  const saveEdit = async (id: string) => {
     const p = parseFloat(editPrice);
     const s = parseFloat(editSize);
-    if (!isNaN(p) && p > 0 && !isNaN(s) && s > 0) {
-      onModifyOrder(id, p, s);
+    if (isNaN(p) || p <= 0) {
+      setEditError("Price must be greater than 0");
+      return;
     }
-    setEditingOrderId(null);
+    if (isNaN(s) || s <= 0) {
+      setEditError("Size must be greater than 0");
+      return;
+    }
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      await onModifyOrder(id, p, s);
+      setEditingOrderId(null);
+      setEditError(null);
+    } catch (err: any) {
+      setEditError(err?.message ? String(err.message) : "Failed to modify order");
+    } finally {
+      setEditSaving(false);
+    }
   };
 
   return (
@@ -190,11 +208,8 @@ export default function PositionTable({
                 const isLong = pos.type === "LONG";
                 const positionValue = pos.size * pos.markPrice;
                 
-                // Real-world calculations matching major trading platforms
-                const realizedPnl = -(pos.fees || (positionValue * 0.0005));
-                const mmRate = 0.01; // 1% Maintenance Margin Requirement
-                const collateral = pos.margin + pos.unrealizedPnl;
-                const marginRatio = collateral > 0 ? (positionValue * mmRate / collateral) * 100 : 100;
+                const realizedPnl = pos.realizedPnl !== undefined ? pos.realizedPnl : (pos.fees ? -pos.fees : null);
+                const marginRatio = pos.marginRatio;
 
                 return (
                   <div 
@@ -217,7 +232,7 @@ export default function PositionTable({
                           {pos.type}
                         </span>
                         <span className="text-[9px] text-gray-500 font-bold bg-white/[0.03] px-1.5 py-0.2 rounded border border-white/[0.04]">
-                          Cross {pos.leverage}x
+                          {pos.marginType === 'isolated' ? 'Isolated' : pos.marginType === 'cross' ? 'Cross' : '--'} {Number.isFinite(pos.leverage) && pos.leverage > 0 ? `${pos.leverage}x` : '--'}
                         </span>
                       </div>
                       
@@ -250,16 +265,20 @@ export default function PositionTable({
                       <div>
                         <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Margin Ratio</span>
                         <span className={`font-bold ${
-                          marginRatio > 80 ? "text-rose-400 animate-pulse" : marginRatio > 50 ? "text-amber-400" : "text-emerald-400"
+                          marginRatio !== undefined ? (marginRatio > 80 ? "text-rose-400 animate-pulse" : marginRatio > 50 ? "text-amber-400" : "text-emerald-400") : "text-gray-400"
                         }`}>
-                          {marginRatio.toFixed(2)}%
+                          {marginRatio !== undefined ? `${marginRatio.toFixed(2)}%` : "--"}
                         </span>
                       </div>
 
                       <div>
                         <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Realized PNL</span>
-                        <span className={`font-semibold ${realizedPnl >= 0 ? "text-emerald-400" : "text-rose-400/80"}`}>
-                          <TrustShieldValue fieldKey="pnl" value={`${realizedPnl >= 0 ? "+" : ""}${realizedPnl.toFixed(2)} USDC`} />
+                        <span className={`font-semibold ${realizedPnl !== null ? (realizedPnl >= 0 ? "text-emerald-400" : "text-rose-400/80") : "text-gray-400"}`}>
+                          {realizedPnl !== null ? (
+                            <TrustShieldValue fieldKey="pnl" value={`${realizedPnl >= 0 ? "+" : ""}${realizedPnl.toFixed(2)} USDC`} />
+                          ) : (
+                            "--"
+                          )}
                         </span>
                       </div>
 
@@ -273,7 +292,11 @@ export default function PositionTable({
                       <div>
                         <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Mark Price</span>
                         <span className="font-semibold text-gray-300">
-                          $<TrustShieldValue fieldKey="markPrice" value={pos.markPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })} />
+                          {Number.isFinite(pos.markPrice) && pos.markPrice > 0 ? (
+                            <>$<TrustShieldValue fieldKey="markPrice" value={pos.markPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })} /></>
+                          ) : (
+                            "--"
+                          )}
                         </span>
                       </div>
 
@@ -356,88 +379,104 @@ export default function PositionTable({
                 {openOrders.map((ord) => {
                   const isBuy = ord.side === "BUY";
                   const isEditing = editingOrderId === ord.id;
+                  const isModifiable = ord.type === "LIMIT" && !ord.triggerPrice;
                   return (
-                    <tr key={ord.id} className="hover:bg-brand-overlay-subtle transition-colors">
-                      <td className="py-3 font-semibold text-brand-text">{ord.symbol}</td>
-                      <td className="py-3 text-gray-400">{ord.type}</td>
-                      <td className="py-3">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
-                          {ord.side}
-                        </span>
-                      </td>
-                      
-                      {/* Price column - editable */}
-                      <td className="py-3 text-gray-300">
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            value={editPrice}
-                            onChange={(e) => setEditPrice(e.target.value)}
-                            className="bg-brand-overlay-normal border border-brand-border rounded px-1.5 py-0.5 text-brand-text font-mono w-24 text-xs focus:outline-none focus:border-violet-500"
-                          />
-                        ) : (
-                          `$${ord.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-                        )}
-                      </td>
+                    <React.Fragment key={ord.id}>
+                      <tr className="hover:bg-brand-overlay-subtle transition-colors">
+                        <td className="py-3 font-semibold text-brand-text">{ord.symbol}</td>
+                        <td className="py-3 text-gray-400">{ord.type}</td>
+                        <td className="py-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
+                            {ord.side}
+                          </span>
+                        </td>
+                        
+                        {/* Price column - editable */}
+                        <td className="py-3 text-gray-300">
+                          {isEditing ? (
+                            <input
+                              type="number"
+                              disabled={editSaving}
+                              value={editPrice}
+                              onChange={(e) => setEditPrice(e.target.value)}
+                              className="bg-brand-overlay-normal border border-brand-border rounded px-1.5 py-0.5 text-brand-text font-mono w-24 text-xs focus:outline-none focus:border-violet-500 disabled:opacity-50"
+                            />
+                          ) : (
+                            `$${ord.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
+                          )}
+                        </td>
 
-                      {/* Size column - editable */}
-                      <td className="py-3 text-gray-300">
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            value={editSize}
-                            onChange={(e) => setEditSize(e.target.value)}
-                            className="bg-brand-overlay-normal border border-brand-border rounded px-1.5 py-0.5 text-brand-text font-mono w-20 text-xs focus:outline-none focus:border-violet-500"
-                          />
-                        ) : (
-                          `${ord.size} ${ord.symbol}`
-                        )}
-                      </td>
+                        {/* Size column - editable */}
+                        <td className="py-3 text-gray-300">
+                          {isEditing ? (
+                            <input
+                              type="number"
+                              disabled={editSaving}
+                              value={editSize}
+                              onChange={(e) => setEditSize(e.target.value)}
+                              className="bg-brand-overlay-normal border border-brand-border rounded px-1.5 py-0.5 text-brand-text font-mono w-20 text-xs focus:outline-none focus:border-violet-500 disabled:opacity-50"
+                            />
+                          ) : (
+                            `${ord.size} ${ord.symbol}`
+                          )}
+                        </td>
 
-                      <td className="py-3 text-gray-400">{ord.filled}%</td>
-                      <td className="py-3 text-gray-300">
-                        <span className="px-2 py-0.5 bg-yellow-500/10 text-yellow-500 text-[10px] rounded font-semibold border border-yellow-500/5">
-                          {ord.status}
-                        </span>
-                      </td>
-                      <td className="py-3 text-right">
-                        {isEditing ? (
-                          <div className="flex gap-1 justify-end">
-                            <button
-                              onClick={() => saveEdit(ord.id)}
-                              className="p-1.5 rounded bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white-absolute transition-all cursor-pointer"
-                              title="Save Changes"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={cancelEditing}
-                              className="p-1.5 rounded bg-brand-overlay-subtle text-gray-400 hover:text-brand-text transition-all cursor-pointer"
-                              title="Cancel Edit"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex gap-1 justify-end">
-                            <button
-                              onClick={() => startEditing(ord)}
-                              className="p-1.5 rounded bg-brand-overlay-subtle hover:bg-brand-overlay-normal text-gray-400 hover:text-brand-text transition-all cursor-pointer"
-                              title="Modify Order"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => onCancelOrder(ord.id)}
-                              className="p-1.5 rounded bg-brand-overlay-subtle hover:bg-rose-500/10 text-gray-400 hover:text-rose-400 transition-all cursor-pointer"
-                              title="Cancel Order"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
+                        <td className="py-3 text-gray-400">{typeof ord.filled === "number" ? `${ord.filled.toFixed(1)}%` : "--"}</td>
+                        <td className="py-3 text-gray-300">
+                          <span className="px-2 py-0.5 bg-yellow-500/10 text-yellow-500 text-[10px] rounded font-semibold border border-yellow-500/5">
+                            {ord.status}
+                          </span>
+                        </td>
+                        <td className="py-3 text-right">
+                          {isEditing ? (
+                            <div className="flex gap-1 justify-end items-center">
+                              <button
+                                onClick={() => saveEdit(ord.id)}
+                                disabled={editSaving}
+                                className="p-1.5 rounded bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white-absolute transition-all cursor-pointer disabled:opacity-50"
+                                title="Save Changes"
+                              >
+                                {editSaving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                              </button>
+                              <button
+                                onClick={cancelEditing}
+                                disabled={editSaving}
+                                className="p-1.5 rounded bg-brand-overlay-subtle text-gray-400 hover:text-brand-text transition-all cursor-pointer disabled:opacity-50"
+                                title="Cancel Edit"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex gap-1 justify-end">
+                              {isModifiable && (
+                                <button
+                                  onClick={() => startEditing(ord)}
+                                  className="p-1.5 rounded bg-brand-overlay-subtle hover:bg-brand-overlay-normal text-gray-400 hover:text-brand-text transition-all cursor-pointer"
+                                  title="Modify Order"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                onClick={() => onCancelOrder(ord.id)}
+                                className="p-1.5 rounded bg-brand-overlay-subtle hover:bg-rose-500/10 text-gray-400 hover:text-rose-400 transition-all cursor-pointer"
+                                title="Cancel Order"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                      {isEditing && editError && (
+                        <tr>
+                          <td colSpan={8} className="py-1 px-2 text-right text-[11px] text-rose-400 bg-rose-500/10">
+                            {editError}
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
                   );
                 })}
               </tbody>
@@ -515,6 +554,11 @@ export default function PositionTable({
         <ClosePositionModal
           position={positions.find(p => p.id === selectedClosePosition.id) || selectedClosePosition}
           onClose={() => setSelectedClosePosition(null)}
+          onConfirmSuccess={() => {
+            if (onClosePosition) {
+              return onClosePosition(selectedClosePosition);
+            }
+          }}
         />
       )}
     </div>

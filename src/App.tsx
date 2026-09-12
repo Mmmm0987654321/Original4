@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { 
   ActiveTab, 
   TokenMetadata, 
@@ -19,14 +20,6 @@ import {
   AdminErrorLog,
   SystemAnnouncement
 } from "./types";
-import { web3Manager } from "./lib/web3";
-import { hyperliquidService } from "./lib/hyperliquid";
-import { tradingEngine } from "./lib/tradingEngine";
-import { PortfolioManager } from "./lib/exchange/PortfolioManager";
-import { MarketRegistryService } from "./lib/exchange/MarketRegistry";
-import { MarketDataManager } from "./lib/exchange/MarketDataManager";
-import { builderService } from "./lib/backend/BuilderService";
-import { hyperliquidExchangeClient } from "./lib/exchange/HyperliquidExchangeClient";
 
 // Import custom components
 import Navbar from "./components/layout/Navbar";
@@ -60,6 +53,46 @@ import { WalletConnectModal } from "./components/common/WalletConnectModal";
 import { useTrustShield } from "./lib/TrustShieldManager";
 import { TrustShieldPopup } from "./components/common/TrustShieldPopup";
 import { 
+  getCryptoAssetsFromHyperliquid,
+  getRwaAssetsFromHyperliquid,
+  getUserFills,
+  getSpotClearinghouseState,
+  getSpotSymbolMap,
+  getUserDepositWithdrawalHistory,
+  getOpenOrders,
+  getUserFunding,
+  getHistoricalPnlTimeseries,
+  estimateRestingOrdersInitMarginUsd,
+  type PnlTimeseries,
+  type Eip1193Provider,
+  clearTradingSetupState,
+  getHyperliquidTradingState,
+  isBuilderFeeApproved,
+  isPooledAccountMode,
+  isTradingSetupComplete,
+  markTradingSetupComplete,
+  ensureAgentKey,
+  cancelOpenOrder,
+  modifyOpenOrder,
+  marketClosePosition,
+  isRateLimitError,
+} from "./lib/hyperliquid";
+import {
+  arbitrum,
+  mainnet,
+} from "@reown/appkit/networks";
+import {
+  useAppKit,
+  useAppKitAccount,
+  useAppKitProvider,
+  useAppKitNetwork,
+  useAppKitState,
+  useDisconnect,
+} from "@reown/appkit/react";
+import { useLoginWithSiwe, usePrivy } from "@privy-io/react-auth";
+import { getAddress, stringToHex, recoverMessageAddress } from "viem";
+import { hip3DisplaySymbol } from "./lib/hip3Dexes";
+import { 
   TrendingUp, 
   ArrowRight, 
   ShieldCheck, 
@@ -90,53 +123,6 @@ import {
 interface ConnectionRequiredProps {
   tabName: string;
   onConnect: () => void;
-}
-
-function MarketRegistryLoadingGuard({ 
-  status, 
-  error, 
-  onRetry 
-}: { 
-  status: "loading" | "error"; 
-  error: string | null; 
-  onRetry: () => void; 
-}) {
-  if (status === "error") {
-    return (
-      <div className="flex flex-col items-center justify-center py-24 px-4 text-center max-w-md mx-auto" id="market-registry-error-guard">
-        <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center mb-5 text-rose-400">
-          <AlertCircle className="w-7 h-7" />
-        </div>
-        <h2 className="text-base font-black text-brand-text uppercase tracking-wider mb-2">Market Registry Unavailable</h2>
-        <p className="text-xs text-gray-400 leading-relaxed mb-6">
-          {error || "Unable to establish connection to Hyperliquid node metadata. Trading engine and live feeds are safely locked."}
-        </p>
-        <button
-          onClick={onRetry}
-          className="px-5 py-2.5 bg-brand-surface hover:bg-brand-overlay-subtle border border-brand-border text-brand-text font-bold text-[10px] uppercase tracking-wider rounded-xl shadow-md cursor-pointer active:scale-98 transition-all flex items-center gap-2"
-        >
-          <Activity className="w-3.5 h-3.5 text-indigo-400 animate-spin" />
-          Retry Connection
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col items-center justify-center py-28 px-4 text-center max-w-sm mx-auto" id="market-registry-loading-guard">
-      <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mb-5 text-indigo-400 relative">
-        <Activity className="w-7 h-7 animate-pulse" />
-        <span className="absolute top-1 right-1 flex h-2.5 w-2.5">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-500"></span>
-        </span>
-      </div>
-      <h2 className="text-sm font-black text-brand-text uppercase tracking-wider mb-1.5">Loading Live Market Registry...</h2>
-      <p className="text-[11px] text-gray-500 font-mono tracking-tight">
-        Connecting to Hyperliquid validator network & synchronizing market universes
-      </p>
-    </div>
-  );
 }
 
 function ConnectionRequired({ tabName, onConnect }: ConnectionRequiredProps) {
@@ -178,6 +164,33 @@ function PrivateModeBlockedMessage() {
 export default function App() {
   // Global States
   const { mode, popupSeen } = useTrustShield();
+  const {
+    data: cryptoData,
+    isLoading: cryptoLoading,
+    isFetched: cryptoFetched,
+    isFetching: cryptoFetching,
+    isError: cryptoError,
+    error: cryptoErrorMsg,
+    refetch: refetchCrypto,
+    isRefetching: isRefetchingCrypto,
+  } = useQuery({
+    queryKey: ['crypto-assets'],
+    queryFn: getCryptoAssetsFromHyperliquid,
+    retry: 3,
+    retryDelay: (attempt) =>
+      Math.min(1000 * 2 ** attempt, 8000),
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: false,
+    refetchInterval: 30_000,
+  });
+
+  const {
+    data: rwaData,
+  } = useQuery({
+    queryKey: ['assets'],
+    queryFn: getRwaAssetsFromHyperliquid,
+    refetchInterval: 30_000,
+  });
   const [showTrustShieldPopup, setShowTrustShieldPopup] = useState(false);
   const orderSubmissionInFlightRef =
     useRef(false);
@@ -185,44 +198,538 @@ export default function App() {
   const [walletAddress, setWalletAddress] = useState("");
   const [walletType, setWalletType] = useState<"MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom" | null>(null);
 
+  // Official Reown Hooks
+  const { open } = useAppKit();
+  const { disconnect } = useDisconnect();
+  const { address: appKitAddress, isConnected: appKitConnected, status: appKitStatus } = useAppKitAccount({
+    namespace: "eip155",
+  });
+  const { open: appKitModalOpen } = useAppKitState();
+  const { walletProvider } = useAppKitProvider<Eip1193Provider>("eip155");
+  const { chainId: appKitChainId, switchNetwork } = useAppKitNetwork();
+
+  // Official Privy SIWE Hooks
+  const {
+    generateSiweMessage,
+    loginWithSiwe,
+    state: siweState,
+  } = useLoginWithSiwe();
+
+  const {
+    ready: privyReady,
+    authenticated: privyAuthenticated,
+    user: privyUser,
+    logout: privyLogout,
+  } = usePrivy();
+
+  const [walletConnectPending, setWalletConnectPending] = useState(false);
+  const connectInFlightRef = useRef(false);
+  const pendingUserConnectRef = useRef(false);
+  const appKitModalSeenRef = useRef(false);
+  const [isAwaitingSignature, setIsAwaitingSignature] = useState(false);
+
+  // Synchronize chainId from the REAL useAppKitNetwork().chainId when it is a valid numeric EVM chain
+  useEffect(() => {
+    if (appKitChainId && typeof appKitChainId === 'number' && Number.isFinite(appKitChainId)) {
+      setChainId(appKitChainId);
+    } else if (appKitChainId && typeof appKitChainId === 'string') {
+      const parsed = parseInt(appKitChainId, 10);
+      if (!Number.isNaN(parsed) && Number.isFinite(parsed)) {
+        setChainId(parsed);
+      }
+    }
+  }, [appKitChainId]);
+
+  // Detect Reown modal cancellation
+  useEffect(() => {
+    if (appKitModalOpen) {
+      if (pendingUserConnectRef.current) {
+        appKitModalSeenRef.current = true;
+      }
+    } else {
+      if (
+        pendingUserConnectRef.current &&
+        appKitModalSeenRef.current &&
+        !appKitConnected &&
+        appKitStatus === "disconnected" &&
+        !connectInFlightRef.current
+      ) {
+        pendingUserConnectRef.current = false;
+        setWalletConnectPending(false);
+        setWalletModalError("Wallet connection cancelled");
+        appKitModalSeenRef.current = false;
+      }
+    }
+  }, [appKitModalOpen, appKitConnected, appKitStatus]);
+
+  // Session restoration:
+  // walletConnected may be restored/kept true ONLY when ALL are true:
+  // privyReady, privyAuthenticated, appKitConnected, valid appKitAddress, matching Privy linked wallet.
+  // Otherwise authenticated trading state must be false.
+  useEffect(() => {
+    if (!privyReady) return;
+
+    if (privyAuthenticated && appKitConnected && appKitAddress) {
+      try {
+        const normalizedAppKit = getAddress(appKitAddress);
+        const linkedWalletAddresses: string[] = [];
+        for (const acc of privyUser?.linkedAccounts || []) {
+          if (acc.type === "wallet" && typeof acc.address === "string" && acc.address) {
+            try {
+              linkedWalletAddresses.push(getAddress(acc.address).toLowerCase());
+            } catch {
+              // Ignore invalid address formats
+            }
+          }
+        }
+
+        const isMatch = linkedWalletAddresses.includes(
+          normalizedAppKit.toLowerCase(),
+        );
+
+        if (isMatch) {
+          if (!walletConnected || walletAddress !== normalizedAppKit) {
+            setWalletConnected(true);
+            setWalletAddress(normalizedAppKit);
+            setWalletType("WalletConnect");
+          }
+        } else {
+          if (walletConnected) {
+            setWalletConnected(false);
+            setWalletAddress("");
+            setWalletType(null);
+          }
+          setWalletModalError(
+            "Authenticated wallet does not match the connected wallet. Please reconnect.",
+          );
+        }
+      } catch {
+        if (walletConnected) {
+          setWalletConnected(false);
+          setWalletAddress("");
+          setWalletType(null);
+        }
+      }
+    } else {
+      if (walletConnected) {
+        setWalletConnected(false);
+        setWalletAddress("");
+        setWalletType(null);
+      }
+    }
+  }, [
+    privyReady,
+    privyAuthenticated,
+    appKitConnected,
+    appKitAddress,
+    privyUser?.linkedAccounts,
+    walletConnected,
+    walletAddress,
+  ]);
+
+  // SIWE Authentication flow after Reown connects
+  useEffect(() => {
+    if (
+      !appKitConnected ||
+      !appKitAddress ||
+      !walletProvider ||
+      !pendingUserConnectRef.current ||
+      connectInFlightRef.current ||
+      privyAuthenticated
+    ) {
+      return;
+    }
+
+    const runAuthFlow = async () => {
+      connectInFlightRef.current = true;
+      setWalletModalError(null);
+
+      try {
+        const normalizedAddress = getAddress(appKitAddress);
+
+        const accounts = (await walletProvider.request({
+          method: "eth_accounts",
+        })) as string[];
+
+        const firstAccount = accounts && accounts.length > 0 ? accounts[0] : null;
+        if (!firstAccount) {
+          throw new Error("No accounts returned from wallet provider.");
+        }
+
+        const normalizedFirst = getAddress(firstAccount);
+        if (normalizedFirst.toLowerCase() !== normalizedAddress.toLowerCase()) {
+          throw new Error("Connected wallet account changed. Please reconnect your wallet and try again.");
+        }
+
+        const message = await generateSiweMessage({
+          address: normalizedAddress,
+          chainId: "eip155:42161",
+        });
+
+        if (!message) {
+          throw new Error("Failed to generate sign-in message.");
+        }
+
+        setIsAwaitingSignature(true);
+        const hexMessage = stringToHex(message);
+        let signature: `0x${string}`;
+        try {
+          signature = (await walletProvider.request({
+            method: "personal_sign",
+            params: [hexMessage, normalizedAddress],
+          })) as `0x${string}`;
+        } finally {
+          setIsAwaitingSignature(false);
+        }
+
+        if (!signature) {
+          throw new Error("Signature was not provided.");
+        }
+
+        const recoveredAddress = await recoverMessageAddress({
+          message,
+          signature,
+        });
+
+        if (recoveredAddress.toLowerCase() !== normalizedAddress.toLowerCase()) {
+          throw new Error("Local signature verification failed: recovered address mismatch.");
+        }
+
+        await loginWithSiwe({
+          signature,
+          message,
+        });
+
+        setWalletConnected(true);
+        setWalletAddress(normalizedAddress);
+        setWalletType("WalletConnect");
+        setWalletModalError(null);
+        setShowWalletModal(false);
+        pendingUserConnectRef.current = false;
+        setWalletConnectPending(false);
+        appKitModalSeenRef.current = false;
+
+        if (!popupSeen) {
+          setShowTrustShieldPopup(true);
+        }
+      } catch (err: any) {
+        console.error("[WalletConnect] SIWE Authentication error:", err);
+        const errorMsg =
+          err?.message ||
+          err?.shortMessage ||
+          (typeof err === "string" ? err : "Authentication failed");
+        setWalletModalError(errorMsg);
+        pendingUserConnectRef.current = false;
+        setWalletConnectPending(false);
+        appKitModalSeenRef.current = false;
+      } finally {
+        connectInFlightRef.current = false;
+        setIsAwaitingSignature(false);
+      }
+    };
+
+    runAuthFlow();
+  }, [
+    appKitConnected,
+    appKitAddress,
+    walletProvider,
+    privyAuthenticated,
+    generateSiweMessage,
+    loginWithSiwe,
+    popupSeen,
+  ]);
+
+  const readOnlyHlAddress =
+    walletConnected &&
+    /^0x[a-fA-F0-9]{40}$/.test(walletAddress)
+      ? (walletAddress as `0x${string}`)
+      : null;
+
+  const normalizedTradingAddress =
+    walletConnected && walletAddress
+      ? (() => {
+          try {
+            return getAddress(walletAddress);
+          } catch {
+            return null;
+          }
+        })()
+      : null;
+
+  const {
+    data: hyperliquidTradingState,
+    isLoading: hyperliquidTradingStateLoading,
+    refetch: refetchHyperliquidTradingState,
+  } = useQuery({
+    queryKey: ["hl_trading_state", normalizedTradingAddress],
+    queryFn: () => getHyperliquidTradingState(normalizedTradingAddress!),
+    enabled: walletConnected && !!normalizedTradingAddress,
+    staleTime: 5_000,
+    refetchInterval: 30_000,
+  });
+
+  const hyperliquidTradingStateReady =
+    !hyperliquidTradingStateLoading && !!hyperliquidTradingState;
+
+  // Real Read-Only Hyperliquid Queries
+  const {
+    data: userFillsData,
+    refetch: refetchUserFills,
+  } = useQuery({
+    queryKey: ['hl_user_fills_history', readOnlyHlAddress],
+    queryFn: () => getUserFills(readOnlyHlAddress!),
+    enabled: !!readOnlyHlAddress,
+    refetchInterval: 15_000,
+  });
+
+  const { data: spotClearinghouseState } = useQuery({
+    queryKey: ['hl_spot_state', readOnlyHlAddress],
+    queryFn: () => getSpotClearinghouseState(readOnlyHlAddress!),
+    enabled: !!readOnlyHlAddress,
+    staleTime: 5_000,
+    refetchInterval: 8_000,
+  });
+
+  const { data: spotSymbolMap } = useQuery({
+    queryKey: ['hl_spot_symbol_map'],
+    queryFn: () => getSpotSymbolMap(),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const { data: hlLedger = [] } = useQuery({
+    queryKey: ['hl_deposit_withdraw_history', readOnlyHlAddress],
+    queryFn: () =>
+      getUserDepositWithdrawalHistory(readOnlyHlAddress!),
+    enabled: !!readOnlyHlAddress,
+    refetchInterval: 30_000,
+  });
+
+  const {
+    data: rawOpenOrders,
+    refetch: refetchOpenOrders,
+  } = useQuery({
+    queryKey: ['hl_open_orders', readOnlyHlAddress],
+    queryFn: () => getOpenOrders(readOnlyHlAddress!),
+    enabled: !!readOnlyHlAddress,
+    staleTime: 5_000,
+    refetchInterval: 8_000,
+  });
+
+  const { data: userFundingData = [] } = useQuery({
+    queryKey: ['hl_user_funding', readOnlyHlAddress],
+    queryFn: () => getUserFunding(readOnlyHlAddress!),
+    enabled: !!readOnlyHlAddress,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+  const { data: pnlTimeseries } = useQuery({
+    queryKey: ['hl_pnl_timeseries', readOnlyHlAddress],
+    queryFn: () =>
+      getHistoricalPnlTimeseries(readOnlyHlAddress!),
+    enabled: !!readOnlyHlAddress,
+    refetchInterval: 60_000,
+  });
+
   const [chainId, setChainId] = useState(42161);
   const [balanceUSDC, setBalanceUSDC] = useState(0.00); // Real balance from wallet/account
 
-  const [builderFeeApproved, setBuilderFeeApproved] = useState<boolean>(false);
+  const [tradingSetupComplete, setTradingSetupComplete] = useState(false);
+  const [tradingSetupDismissed, setTradingSetupDismissed] = useState(false);
+  const [tradingSetupBusy, setTradingSetupBusy] = useState(false);
 
-  const verifyOnChainBuilderApproval = async (
-    targetAddress?: string
-  ): Promise<boolean | null> => {
-    try {
-      if (typeof window === "undefined") return false;
-      const rawAddr = targetAddress || walletAddress || "";
-      const addrKey = rawAddr.trim().toLowerCase();
-      if (!addrKey || !/^0x[a-fA-F0-9]{40}$/.test(addrKey)) return false;
+  // Local setup cache restore
+  useEffect(() => {
+    if (!walletConnected || !normalizedTradingAddress) {
+      setTradingSetupComplete(false);
+      return;
+    }
 
-      const builder = builderService.getBuilderPayload();
-      if (!builder || !builder.b || typeof builder.f !== "number") {
-        return false;
-      }
+    let mounted = true;
 
-      const infoClient = hyperliquidExchangeClient.getInfoClient();
-      const approvedFee = await infoClient.maxBuilderFee({
-        user: addrKey as `0x${string}`,
-        builder: builder.b.toLowerCase() as `0x${string}`,
+    isTradingSetupComplete()
+      .then((complete) => {
+        if (mounted) {
+          setTradingSetupComplete(complete);
+        }
+      })
+      .catch(() => {
+        /* source intentionally ignores cache-read errors */
       });
 
-      if (typeof approvedFee === "number" && approvedFee >= builder.f) {
-        return true;
-      } else {
-        return false;
-      }
-    } catch (err) {
-      console.warn("On-chain builder fee verification failed:", err);
-      return null;
+    return () => {
+      mounted = false;
+    };
+  }, [walletConnected, normalizedTradingAddress]);
+
+  // Authoritative setup verification (all 3 conditions)
+  useEffect(() => {
+    if (!walletConnected || !normalizedTradingAddress) {
+      setTradingSetupComplete(false);
+      return;
     }
-  };
-  const [showBuilderFeePopup, setShowBuilderFeePopup] = useState(false);
-  const [builderFeeDeclined, setBuilderFeeDeclined] = useState(false);
-  const [selectedSymbol, setSelectedSymbol] = useState("BTC");
+
+    if (!hyperliquidTradingStateReady) {
+      return;
+    }
+
+    if (!hyperliquidTradingState?.isAgentActive) {
+      setTradingSetupComplete(false);
+      return;
+    }
+
+    if (hyperliquidTradingState.accountAbstractionMode == null) {
+      return;
+    }
+
+    let aborted = false;
+
+    void (async () => {
+      try {
+        const approved = await isBuilderFeeApproved(normalizedTradingAddress);
+
+        if (aborted) return;
+
+        if (
+          approved &&
+          isPooledAccountMode(hyperliquidTradingState.accountAbstractionMode)
+        ) {
+          setTradingSetupComplete(true);
+
+          markTradingSetupComplete().catch(() => {
+            /* source intentionally ignores cache-write errors */
+          });
+        } else {
+          setTradingSetupComplete(false);
+        }
+      } catch {
+        // PRIMARY source:
+        // network failure leaves current setup state unchanged.
+      }
+    })();
+
+    return () => {
+      aborted = true;
+    };
+  }, [
+    walletConnected,
+    normalizedTradingAddress,
+    hyperliquidTradingStateReady,
+    hyperliquidTradingState?.isAgentActive,
+    hyperliquidTradingState?.accountAbstractionMode,
+  ]);
+
+  // Reset setup modal state on wallet change
+  useEffect(() => {
+    setTradingSetupDismissed(false);
+    setTradingSetupBusy(false);
+  }, [normalizedTradingAddress]);
+
+  // Source-equivalent external modal visibility
+  const showTradingSetup =
+    walletConnected &&
+    !!normalizedTradingAddress &&
+    (tradingSetupBusy ||
+      (hyperliquidTradingStateReady &&
+        !!hyperliquidTradingState?.hasBalance)) &&
+    !tradingSetupComplete &&
+    !tradingSetupDismissed;
+
+  const requestTradingSetup = useCallback(() => {
+    setTradingSetupDismissed(false);
+  }, []);
+
+  const getTradingSetupProvider = useCallback(async (): Promise<Eip1193Provider> => {
+    if (
+      !appKitConnected ||
+      !walletProvider ||
+      !normalizedTradingAddress
+    ) {
+      throw new Error(
+        "Wallet session expired. Reconnect your wallet and try again."
+      );
+    }
+
+    const accounts = (await walletProvider.request({
+      method: "eth_accounts",
+    })) as string[] | undefined;
+
+    const first = accounts?.[0];
+
+    if (!first) {
+      throw new Error(
+        "Wallet session expired. Reconnect your wallet and try again."
+      );
+    }
+
+    const signer = getAddress(first);
+
+    if (
+      signer.toLowerCase() !==
+      normalizedTradingAddress.toLowerCase()
+    ) {
+      throw new Error(
+        "Connected wallet account changed. Please reconnect your wallet and try again."
+      );
+    }
+
+    return walletProvider;
+  }, [appKitConnected, walletProvider, normalizedTradingAddress]);
+
+  const HL_SIGNING_CHAIN_ALIGN_TIMEOUT_MS = 6_000;
+  const HL_SIGNING_CHAIN_SETTLE_MS = 750;
+
+  const ensureTradingSigningChain = useCallback(async (): Promise<void> => {
+    if (!appKitConnected) {
+      return;
+    }
+
+    try {
+      const switched = await Promise.race([
+        Promise.resolve(switchNetwork(arbitrum)).then(() => true),
+        new Promise<boolean>((resolve) => {
+          setTimeout(() => resolve(false), HL_SIGNING_CHAIN_ALIGN_TIMEOUT_MS);
+        }),
+      ]);
+
+      if (switched) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, HL_SIGNING_CHAIN_SETTLE_MS)
+        );
+      }
+    } catch {
+      // PRIMARY behavior:
+      // chain alignment is best-effort.
+      // Existing EIP-712 mismatch backstop
+      // inside withUserSignedExchange remains authoritative.
+    }
+  }, [appKitConnected, switchNetwork]);
+
+  const handleTradingSetupComplete = useCallback(() => {
+    setTradingSetupComplete(true);
+    setTradingSetupDismissed(false);
+    setTradingSetupBusy(false);
+
+    void refetchHyperliquidTradingState();
+  }, [refetchHyperliquidTradingState]);
+
+  const handleTradingSetupClose = useCallback(() => {
+    setTradingSetupBusy(false);
+    setTradingSetupDismissed(true);
+  }, []);
+
+  const handlePerpOrderSuccess = useCallback(async () => {
+    await Promise.all([
+      refetchHyperliquidTradingState(),
+      refetchOpenOrders(),
+      refetchUserFills(),
+    ]);
+  }, [
+    refetchHyperliquidTradingState,
+    refetchOpenOrders,
+    refetchUserFills,
+  ]);
+  const [selectedSymbol, setSelectedSymbol] = useState("");
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("anon_active_tab");
@@ -281,31 +788,6 @@ export default function App() {
   const [showWalletModal, setShowWalletModal] = useState(false);
   const [customAddressInput, setCustomAddressInput] = useState("");
   const [walletModalError, setWalletModalError] = useState<string | null>(null);
-  const [wcProjectId, setWcProjectId] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      return (localStorage.getItem("walletconnect_project_id") || (import.meta as any).env?.VITE_WALLETCONNECT_PROJECT_ID || "da6cf464ee664b177f4d22d3a69cb1d1").trim();
-    }
-    return "da6cf464ee664b177f4d22d3a69cb1d1";
-  });
-
-  // Consent/Remember wallet preference state
-  const [rememberWallet, setRememberWallet] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("remember_wallet_connection");
-      if (saved === null) {
-        return true; // Default to true so user connection is remembered by default
-      }
-      return saved === "true";
-    }
-    return true;
-  });
-
-  // Sync rememberWallet state to localStorage
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem("remember_wallet_connection", rememberWallet ? "true" : "false");
-    }
-  }, [rememberWallet]);
 
   // User Profile, Settings, Alerts, & Searches State (Phase 3 requirements)
   const [userProfile, setUserProfile] = useState<UserProfile>(() => {
@@ -369,40 +851,348 @@ export default function App() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [showNotificationsDropdown, setShowNotificationsDropdown] = useState(false);
 
-  // Token Market Stats - Loaded dynamically from Central Market Registry
+  // Token Market Stats
   const [tokens, setTokens] = useState<TokenMetadata[]>([]);
-  const [registryStatus, setRegistryStatus] = useState<"loading" | "ready" | "error">(
-    () => (MarketRegistryService.isReady() ? "ready" : "loading")
-  );
+
+  useEffect(() => {
+    const cryptoAssets =
+      Array.isArray(
+        cryptoData?.assets
+      )
+        ? cryptoData.assets
+        : [];
+
+    const rwaAssets =
+      Array.isArray(
+        rwaData?.assets
+      )
+        ? rwaData.assets
+        : [];
+
+    if (cryptoAssets.length === 0 && rwaAssets.length === 0) {
+      return;
+    }
+
+    const parseNullableSourceNumber = (
+      value: string | null,
+    ): number | null => {
+      if (value === null) {
+        return null;
+      }
+
+      const parsed = parseFloat(value);
+
+      return Number.isFinite(parsed)
+        ? parsed
+        : null;
+    };
+
+    const mappedCryptoTokens: TokenMetadata[] =
+      cryptoAssets.map((asset) => {
+        const price =
+          parseNullableSourceNumber(asset.markPx);
+
+        const volume24h =
+          parseNullableSourceNumber(asset.dayNtlVlm);
+
+        const rawOpenInterest =
+          parseNullableSourceNumber(asset.openInterest);
+
+        const rawFunding =
+          parseNullableSourceNumber(asset.funding);
+
+        const openInterest =
+          rawOpenInterest !== null &&
+          price !== null
+            ? rawOpenInterest * price
+            : null;
+
+        const fundingRate =
+          rawFunding !== null
+            ? rawFunding * 100
+            : null;
+
+        const isSpotOnly =
+          asset.isSpotOnly === true;
+
+        return {
+          sourceCoin: asset.coin,
+          symbol: isSpotOnly
+            ? `${asset.symbol}-SPOT`
+            : asset.symbol,
+          name: asset.symbol,
+          fullName: asset.name,
+          displayBaseAsset: asset.symbol,
+
+          price,
+
+          change24h:
+            typeof asset.change24h === "number" &&
+            Number.isFinite(asset.change24h)
+              ? asset.change24h
+              : null,
+
+          volume24h,
+
+          openInterest:
+            isSpotOnly
+              ? null
+              : openInterest,
+
+          fundingRate:
+            isSpotOnly
+              ? null
+              : fundingRate,
+
+          high24h: null,
+          low24h: null,
+
+          maxLeverage: asset.maxLeverage,
+
+          category:
+            isSpotOnly
+              ? "spot"
+              : "perps",
+
+          subcategory:
+            isSpotOnly
+              ? "all"
+              : "crypto",
+
+          szDecimals: asset.szDecimals,
+          isSpotOnly,
+          hasSpot: asset.hasSpot === true,
+          spotSymbol:
+            asset.spotSymbol ?? null,
+        };
+      });
+
+    const mappedRwaTokens: TokenMetadata[] =
+      rwaAssets.map((asset) => {
+        const price =
+          parseNullableSourceNumber(
+            asset.markPx
+          );
+
+        const volume24h =
+          parseNullableSourceNumber(
+            asset.dayNtlVlm
+          );
+
+        const rawOpenInterest =
+          parseNullableSourceNumber(
+            asset.openInterest
+          );
+
+        const rawFunding =
+          parseNullableSourceNumber(
+            asset.funding
+          );
+
+        const openInterest =
+          rawOpenInterest !== null &&
+          price !== null
+            ? rawOpenInterest * price
+            : null;
+
+        const fundingRate =
+          rawFunding !== null
+            ? rawFunding * 100
+            : null;
+
+        const subcategory:
+          TokenMetadata["subcategory"] =
+          asset.category === "stock"
+            ? "stocks"
+            : asset.category === "commodity"
+            ? "commodities"
+            : asset.category === "forex"
+            ? "forex"
+            : asset.category === "index"
+            ? "indices"
+            : "all";
+
+        return {
+          sourceCoin:
+            asset.coin,
+
+          symbol:
+            asset.isSpotOnly === true
+              ? `${asset.symbol}-SPOT`
+              : asset.symbol,
+
+          name:
+            asset.symbol,
+
+          fullName:
+            asset.name,
+
+          displayBaseAsset:
+            asset.isSpotOnly === true
+              ? asset.symbol
+              : asset.coin,
+
+          price,
+
+          change24h:
+            typeof asset.change24h ===
+            "number" &&
+            Number.isFinite(
+              asset.change24h
+            )
+              ? asset.change24h
+              : null,
+
+          volume24h,
+
+          openInterest:
+            asset.isSpotOnly === true
+              ? null
+              : openInterest,
+
+          fundingRate:
+            asset.isSpotOnly === true
+              ? null
+              : fundingRate,
+
+          high24h:
+            null,
+
+          low24h:
+            null,
+
+          maxLeverage:
+            asset.maxLeverage,
+
+          category:
+            asset.isSpotOnly === true
+              ? "spot"
+              : "perps",
+
+          subcategory:
+            asset.isSpotOnly === true
+              ? "all"
+              : subcategory,
+
+          szDecimals:
+            asset.szDecimals,
+
+          isSpotOnly:
+            asset.isSpotOnly === true,
+
+          hasSpot:
+            asset.hasSpot === true,
+
+          spotSymbol:
+            asset.spotSymbol ?? null,
+
+          growthMode:
+            asset.growthMode ?? null,
+
+          deployerFeeScale:
+            asset.deployerFeeScale ?? null,
+        };
+      });
+
+    const mappedTokens:
+      TokenMetadata[] = [
+      ...mappedCryptoTokens,
+      ...mappedRwaTokens,
+    ];
+
+    setTokens(mappedTokens);
+
+    setSelectedSymbol((current) =>
+      current ||
+      mappedTokens[0]?.symbol ||
+      ""
+    );
+  }, [cryptoData, rwaData]);
+  const [registryStatus, setRegistryStatus] = useState<"loading" | "ready" | "error">("loading");
   const [registryError, setRegistryError] = useState<string | null>(null);
 
-  // Current selected active token metadata derived strictly from live tokens array or live MarketRegistry
+  // Current selected active token metadata
   const currentToken: TokenMetadata | null = React.useMemo(() => {
-    if (registryStatus !== "ready") return null;
+    return tokens.find((t) => t.symbol === selectedSymbol) || tokens[0] || null;
+  }, [tokens, selectedSymbol]);
 
-    const fromList = tokens.find((t) => t.symbol === selectedSymbol) || tokens[0];
-    if (fromList) return fromList;
-
-    const m = MarketRegistryService.getMarket(selectedSymbol);
-    if (m && m.priority !== 999 && m.enabled !== false) {
-      return {
-        symbol: m.symbol,
-        name: m.displayName || (m.marketType === "SPOT" ? m.baseAsset : `${m.symbol}-USDC`),
-        price: MarketDataManager.getPrice(m.symbol) || 0,
-        change24h: 0,
-        volume24h: 0,
-        high24h: 0,
-        low24h: 0,
-        maxLeverage: m.maxLeverage || 50,
-        category: m.marketType === "SPOT" ? "spot" : "perps",
-        subcategory: "all",
-      };
+  // Real Hyperliquid Perpetual Positions derived strictly from trading state
+  const positions: Position[] = useMemo(() => {
+    if (!hyperliquidTradingState?.positions || !Array.isArray(hyperliquidTradingState.positions)) {
+      return [];
     }
-    return null;
-  }, [tokens, selectedSymbol, registryStatus]);
 
-  // User Positions and Open Orders State
-  const [positions, setPositions] = useState<Position[]>([]);
+    return hyperliquidTradingState.positions
+      .map((row: any): Position | null => {
+        const rawCoin = row?.coin ? String(row.coin).trim() : "";
+        if (!rawCoin) return null;
+
+        const sziNum = parseFloat(String(row?.szi ?? "0"));
+        if (!Number.isFinite(sziNum) || sziNum === 0) return null;
+
+        const isLong = sziNum > 0;
+        const size = Math.abs(sziNum);
+        const entryPrice = parseFloat(String(row?.entryPx ?? "0")) || 0;
+        const liqPrice = row?.liquidationPx != null ? parseFloat(String(row.liquidationPx)) || 0 : 0;
+        const unrealizedPnl = parseFloat(String(row?.unrealizedPnl ?? "0")) || 0;
+        const roe = parseFloat(String(row?.returnOnEquity ?? "0")) || 0;
+        const unrealizedPnlPercent = roe * 100;
+
+        const positionValueNum = row?.positionValue != null ? parseFloat(String(row.positionValue)) : NaN;
+        const marginUsedNum = row?.marginUsed != null ? parseFloat(String(row.marginUsed)) : NaN;
+
+        // Mark price derivation: abs(positionValue) / abs(szi) when valid
+        const markPrice =
+          Number.isFinite(positionValueNum) &&
+          Math.abs(positionValueNum) > 0 &&
+          size > 0
+            ? Math.abs(positionValueNum) / size
+            : 0;
+
+        // Leverage derivation
+        let leverage = 0;
+        const rawLev = row?.leverage;
+        if (rawLev != null) {
+          if (typeof rawLev === "object" && rawLev?.value != null) {
+            leverage = parseFloat(String(rawLev.value)) || 0;
+          } else {
+            leverage = parseFloat(String(rawLev)) || 0;
+          }
+        }
+        if ((!leverage || !Number.isFinite(leverage) || leverage <= 0) &&
+            Number.isFinite(positionValueNum) && Math.abs(positionValueNum) > 0 &&
+            Number.isFinite(marginUsedNum) && marginUsedNum > 0) {
+          leverage = Math.abs(positionValueNum) / marginUsedNum;
+        }
+
+        const marginType: "cross" | "isolated" = row?.marginType === "isolated" ? "isolated" : "cross";
+        const margin = Number.isFinite(marginUsedNum) ? marginUsedNum : 0;
+
+        const displaySymbol = hip3DisplaySymbol(rawCoin);
+
+        return {
+          id: rawCoin,
+          symbol: displaySymbol,
+          type: isLong ? "LONG" : "SHORT",
+          leverage:
+            Number.isFinite(leverage) && leverage > 0
+              ? Math.max(1, Math.round(leverage))
+              : 0,
+          size,
+          entryPrice,
+          markPrice,
+          liqPrice,
+          margin,
+          unrealizedPnl,
+          unrealizedPnlPercent,
+          sourceCoin: rawCoin,
+          rawSzi: String(row.szi),
+          marginType,
+          status: "OPEN",
+        };
+      })
+      .filter((p): p is Position => p !== null);
+  }, [hyperliquidTradingState?.positions]);
   const [openOrders, setOpenOrders] = useState<OpenOrder[]>([]);
   const [tradeHistory, setTradeHistory] = useState<TradeHistoryItem[]>([]);
   const [orderHistory, setOrderHistory] = useState<OpenOrder[]>([]);
@@ -410,101 +1200,534 @@ export default function App() {
     USDC: 0,
   });
 
+  // Synchronize openOrders with real open orders query
+  useEffect(() => {
+    if (!readOnlyHlAddress || !Array.isArray(rawOpenOrders)) {
+      setOpenOrders([]);
+      return;
+    }
+
+    const mappedOrders = rawOpenOrders
+      .map((row: any, index: number): OpenOrder | null => {
+        const raw = row as any;
+
+        const order =
+          raw?.order ??
+          raw?.o ??
+          raw;
+
+        const rawCoin = String(
+          order?.coin ??
+          raw?.coin ??
+          ''
+        );
+
+        if (!rawCoin) {
+          return null;
+        }
+
+        let displaySymbol = rawCoin;
+
+        if (
+          rawCoin.startsWith('@') &&
+          spotSymbolMap?.bySymbol?.[rawCoin]?.baseCoin
+        ) {
+          displaySymbol =
+            spotSymbolMap.bySymbol[rawCoin].baseCoin;
+        } else {
+          displaySymbol =
+            hip3DisplaySymbol(rawCoin);
+        }
+
+        const isSpotOrder =
+          rawCoin.startsWith('@') ||
+          !!(
+            order?.isSpot ??
+            raw?.isSpot
+          );
+
+        const rawDex =
+          typeof raw?._dex === 'string'
+            ? raw._dex
+            : '';
+
+        const rawSide =
+          order?.side ??
+          raw?.side;
+
+        const side: "BUY" | "SELL" =
+          rawSide === 'B'
+            ? 'BUY'
+            : 'SELL';
+
+        const rawLimitPrice =
+          order?.limitPx ??
+          order?.orderType?.limitPx ??
+          order?.limitPrice ??
+          order?.p ??
+          order?.px ??
+          order?.price ??
+          raw?.limitPx ??
+          raw?.p ??
+          raw?.order?.limitPx ??
+          raw?.order?.p;
+
+        const limitPriceNumber =
+          Number(rawLimitPrice);
+
+        const limitPrice =
+          Number.isFinite(limitPriceNumber)
+            ? limitPriceNumber
+            : null;
+
+        const orderTpsl =
+          order?.tpsl ??
+          raw?.tpsl;
+
+        const rawTriggerPrice =
+          order?.triggerPx ??
+          raw?.triggerPx;
+
+        const triggerPriceNumber =
+          Number(rawTriggerPrice);
+
+        const triggerPrice =
+          Number.isFinite(triggerPriceNumber)
+            ? triggerPriceNumber
+            : null;
+
+        const orderTypeRaw =
+          order?.orderType ??
+          raw?.orderType;
+
+        const isTriggerFlag =
+          (
+            order?.isTrigger ??
+            raw?.isTrigger
+          ) === true ||
+          (
+            triggerPrice !== null &&
+            triggerPrice > 0
+          ) ||
+          (
+            typeof orderTypeRaw === 'object' &&
+            orderTypeRaw?.trigger != null
+          );
+
+        const price =
+          isTriggerFlag &&
+          triggerPrice !== null
+            ? triggerPrice
+            : limitPrice;
+
+        if (price === null) {
+          return null;
+        }
+
+        let type: OpenOrder["type"] =
+          "UNKNOWN";
+
+        if (orderTpsl === 'tp') {
+          type = "TAKE_PROFIT";
+        } else if (orderTpsl === 'sl') {
+          type = "STOP_MARKET";
+        } else if (isTriggerFlag) {
+          type = "TRIGGER";
+        } else if (
+          typeof orderTypeRaw === 'string' &&
+          orderTypeRaw.toLowerCase().includes('twap')
+        ) {
+          type = "TWAP";
+        } else if (
+          typeof orderTypeRaw === 'string' &&
+          orderTypeRaw.toLowerCase().includes('limit')
+        ) {
+          type = "LIMIT";
+        } else if (
+          typeof orderTypeRaw === 'object' &&
+          orderTypeRaw?.limit
+        ) {
+          type = "LIMIT";
+        }
+
+        const remainingRaw = Number(
+          order?.sz ??
+          raw?.sz
+        );
+
+        const originalRaw = Number(
+          order?.origSz ??
+          raw?.origSz
+        );
+
+        const remainingSize =
+          Number.isFinite(remainingRaw)
+            ? Math.abs(remainingRaw)
+            : undefined;
+
+        const originalSize =
+          Number.isFinite(originalRaw) &&
+          Math.abs(originalRaw) > 0
+            ? Math.abs(originalRaw)
+            : undefined;
+
+        const size =
+          originalSize ??
+          remainingSize;
+
+        if (size === undefined) {
+          return null;
+        }
+
+        let filled:
+          number | undefined;
+
+        if (
+          originalSize !== undefined &&
+          remainingSize !== undefined &&
+          originalSize > 0
+        ) {
+          filled =
+            Math.max(
+              0,
+              Math.min(
+                100,
+                (
+                  (
+                    originalSize -
+                    remainingSize
+                  ) /
+                  originalSize
+                ) *
+                  100,
+              ),
+            );
+        }
+
+        const oidNumber =
+          Number(
+            raw?.oid ??
+            order?.oid
+          );
+
+        const oid =
+          Number.isFinite(oidNumber)
+            ? oidNumber
+            : undefined;
+
+        const cloidRaw =
+          order?.cloid ??
+          order?.c ??
+          raw?.cloid ??
+          raw?.c ??
+          null;
+
+        const cloid =
+          cloidRaw != null
+            ? String(cloidRaw)
+            : null;
+
+        const rawTimestamp =
+          Number(
+            order?.timestamp ??
+            raw?.timestamp ??
+            order?.time ??
+            raw?.time ??
+            0
+          );
+
+        const timestampMs =
+          Number.isFinite(rawTimestamp)
+            ? rawTimestamp
+            : 0;
+
+        const timestamp =
+          timestampMs > 0
+            ? new Date(
+                timestampMs,
+              ).toLocaleString()
+            : '--';
+
+        const reduceOnly =
+          !!(
+            order?.reduceOnly ??
+            order?.isReduce ??
+            order?.r ??
+            order?.orderType
+              ?.reduceOnly ??
+            order?.t?.reduceOnly
+          );
+
+        const rawTif =
+          order?.tif ??
+          order?.t?.limit?.tif ??
+          raw?.tif ??
+          raw?.t?.limit?.tif;
+
+        let timeInForce:
+          "GTC" |
+          "IOC" |
+          "ALO" |
+          undefined;
+
+        const tif =
+          String(
+            rawTif ?? ''
+          ).toLowerCase();
+
+        if (tif === 'gtc') {
+          timeInForce = 'GTC';
+        } else if (tif === 'ioc') {
+          timeInForce = 'IOC';
+        } else if (tif === 'alo') {
+          timeInForce = 'ALO';
+        }
+
+        const id =
+          oid !== undefined
+            ? String(oid)
+            : cloid
+              ? cloid
+              : `${rawCoin}:${timestampMs}:${index}`;
+
+        return {
+          id,
+          oid,
+          cloid,
+          sourceCoin: rawCoin,
+          symbol: displaySymbol,
+          isSpot: isSpotOrder,
+          dex:
+            rawDex || undefined,
+          type,
+          side,
+          price,
+          size,
+          remainingSize,
+          filled,
+          status: "OPEN",
+          timestamp,
+          timestampMs,
+          reduceOnly,
+          timeInForce,
+          triggerPrice:
+            triggerPrice ??
+            undefined,
+        };
+      })
+      .filter(
+        (row): row is OpenOrder =>
+          row !== null,
+      );
+
+    setOpenOrders(mappedOrders);
+  }, [readOnlyHlAddress, rawOpenOrders, spotSymbolMap]);
+
+  const lockedOrderMarginUsd = useMemo(
+    () =>
+      estimateRestingOrdersInitMarginUsd(
+        Array.isArray(rawOpenOrders) ? rawOpenOrders : [],
+      ),
+    [rawOpenOrders],
+  );
+
+  // PART B: Synchronize tradeHistory with real user fills query
+  useEffect(() => {
+    if (!readOnlyHlAddress || !Array.isArray(userFillsData) || userFillsData.length === 0) {
+      setTradeHistory([]);
+      return;
+    }
+
+    const sortedFills = [...userFillsData].sort((a: any, b: any) => {
+      const timeA = Number(a.time ?? a.timestamp ?? 0);
+      const timeB = Number(b.time ?? b.timestamp ?? 0);
+      return timeB - timeA;
+    });
+
+    const mapped: TradeHistoryItem[] = sortedFills.map((fill: any, index: number) => {
+      const rawCoin = String(
+        fill.coin ??
+        fill.symbol ??
+        fill.asset ??
+        ''
+      );
+
+      let displayCoin = rawCoin;
+
+      if (
+        rawCoin.startsWith('@') &&
+        spotSymbolMap?.bySymbol?.[rawCoin]?.baseCoin
+      ) {
+        displayCoin =
+          spotSymbolMap.bySymbol[rawCoin].baseCoin;
+      }
+
+      const sideRaw = String(
+        fill.side ??
+        fill.dir ??
+        fill.orderSide ??
+        ''
+      ).toLowerCase();
+
+      const side: "BUY" | "SELL" =
+        sideRaw === 'b' ||
+        sideRaw === 'buy' ||
+        sideRaw === 'long'
+          ? 'BUY'
+          : 'SELL';
+
+      const rawPrice = Number(
+        fill.px ??
+        fill.price ??
+        fill.fillPx
+      );
+
+      const price =
+        Number.isFinite(rawPrice)
+          ? rawPrice
+          : 0;
+
+      const rawSize = Number(
+        fill.sz ??
+        fill.size ??
+        fill.qty
+      );
+
+      const size =
+        Number.isFinite(rawSize)
+          ? rawSize
+          : 0;
+
+      const value = Math.abs(price * size);
+
+      const rawFee = Number(
+        fill.fee ??
+        fill.fees
+      );
+
+      let fee =
+        Number.isFinite(rawFee)
+          ? rawFee
+          : 0;
+
+      const isSpotFill = rawCoin.startsWith('@');
+
+      if (
+        isSpotFill &&
+        fill.feeToken &&
+        fill.feeToken !== 'USDC'
+      ) {
+        fee = fee * price;
+      }
+
+      const rawPnl = Number(
+        fill.pnl ??
+        fill.realizedPnl ??
+        fill.pnlUsd ??
+        fill.closedPnl
+      );
+
+      const pnl =
+        Number.isFinite(rawPnl)
+          ? rawPnl - fee
+          : -fee;
+
+      const rawTime = Number(
+        fill.time ??
+        fill.timestamp ??
+        0
+      );
+
+      const timestampMs =
+        Number.isFinite(rawTime)
+          ? rawTime
+          : 0;
+
+      const timestamp =
+        timestampMs > 0
+          ? new Date(timestampMs).toLocaleString()
+          : 'N/A';
+
+      const id = String(
+        fill.oid ??
+        fill.tid ??
+        `${rawCoin}:${timestampMs}:${index}`
+      );
+
+      return {
+        id,
+        symbol: displayCoin,
+        side,
+        price,
+        size,
+        value,
+        fee,
+        timestamp,
+        timestampMs,
+        pnl,
+        isSpot: isSpotFill,
+      };
+    });
+
+    setTradeHistory(mapped);
+  }, [readOnlyHlAddress, userFillsData, spotSymbolMap]);
+
+  // PART C: Synchronize tokenBalances with real spot clearinghouse state query
+  useEffect(() => {
+    if (!readOnlyHlAddress || !spotClearinghouseState?.balances || !Array.isArray(spotClearinghouseState.balances) || spotClearinghouseState.balances.length === 0) {
+      setTokenBalances({ USDC: 0 });
+      return;
+    }
+
+    const balances: Record<string, number> = {
+      USDC: 0,
+    };
+
+    for (const balance of spotClearinghouseState.balances) {
+      const rawTotal = Number(
+        balance?.total ?? 0
+      );
+
+      const total =
+        Number.isFinite(rawTotal)
+          ? rawTotal
+          : 0;
+
+      let symbol = '';
+
+      const rawCoin =
+        String(balance?.coin ?? '').trim();
+
+      if (rawCoin) {
+        symbol = rawCoin.toUpperCase();
+      } else if (
+        balance?.token != null &&
+        spotSymbolMap?.byToken?.[
+          String(balance.token)
+        ]
+      ) {
+        symbol =
+          spotSymbolMap.byToken[
+            String(balance.token)
+          ];
+      }
+
+      if (!symbol) {
+        continue;
+      }
+
+      balances[symbol] = total;
+    }
+
+    setTokenBalances(balances);
+  }, [readOnlyHlAddress, spotClearinghouseState, spotSymbolMap]);
+
   // Top Leaderboard Traders Seed data
   const leaderboardTraders: LeaderboardTrader[] = [];
 
   // Function to initialize or reload market registry safely
   const handleReloadMarkets = async () => {
-    try {
-      setRegistryStatus("loading");
-      setRegistryError(null);
-      await MarketRegistryService.initialize();
-      setRegistryStatus("ready");
-      const list = await hyperliquidService.fetchMarkets();
-      if (list && list.length > 0) {
-        setTokens(list);
-      }
-    } catch (err: any) {
-      console.error("Failed to initialize Market Registry in App:", err);
-      setRegistryStatus("error");
-      setRegistryError(err?.message || "Failed to initialize market registry from Hyperliquid");
-    }
   };
-
-  // Load official Hyperliquid markets on mount & subscribe to WebSockets
-  useEffect(() => {
-    let mounted = true;
-
-    const loadMarkets = async () => {
-      try {
-        setRegistryStatus("loading");
-        setRegistryError(null);
-        await MarketRegistryService.initialize();
-        if (!mounted) return;
-        setRegistryStatus("ready");
-        const list = await hyperliquidService.fetchMarkets();
-        if (mounted && list && list.length > 0) {
-          setTokens(list);
-        }
-      } catch (err: any) {
-        console.error("Failed to initialize Market Registry in App:", err);
-        if (mounted) {
-          setRegistryStatus("error");
-          setRegistryError(err?.message || "Failed to initialize market registry from Hyperliquid");
-        }
-      }
-    };
-
-    loadMarkets();
-
-    // Subscribe to continuous live price feed via WebSocket
-    const unsubscribeTokens = hyperliquidService.subscribeToTokens((updatedList) => {
-      if (mounted) setTokens(updatedList);
-    });
-
-    // Subscribe to Web3 session states
-    const unsubscribeWeb3 = web3Manager.subscribe(async (state) => {
-      setWalletConnected(state.connected);
-      setWalletAddress(state.address);
-      setWalletType(state.walletType);
-      setChainId(state.chainId);
-
-      if (state.connected && state.address && state.walletType !== 'ReadOnly') {
-        const targetAddr = state.address;
-        const result = await verifyOnChainBuilderApproval(targetAddr);
-        
-        // Guard against race conditions / stale wallet address change during async check
-        const currentAccount = web3Manager.getConnectedAccount();
-        if (
-          !currentAccount ||
-          !currentAccount.isConnected ||
-          !currentAccount.address ||
-          currentAccount.address.toLowerCase() !== targetAddr.toLowerCase()
-        ) {
-          return;
-        }
-
-        if (result === true) {
-          setBuilderFeeApproved(true);
-          setShowBuilderFeePopup(false);
-        } else if (result === false) {
-          setBuilderFeeApproved(false);
-          setShowBuilderFeePopup(true);
-        } else {
-          // Verification failed / API error - fail closed, do not mark approved
-          setBuilderFeeApproved(false);
-          setShowBuilderFeePopup(false);
-        }
-      } else {
-        setShowBuilderFeePopup(false);
-      }
-    });
-
-    return () => {
-      unsubscribeWeb3();
-      if (typeof unsubscribeTokens === "function") unsubscribeTokens();
-    };
-  }, []);
 
   // Redirect away from Markets on desktop/laptop/tablet (including when toggling Desktop Site on mobile), or away from Profile in Anonymous mode
   useEffect(() => {
@@ -616,232 +1839,63 @@ export default function App() {
   const [nativeEthBalance, setNativeEthBalance] = useState<string>("0.0000");
   const [realWalletUsdc, setRealWalletUsdc] = useState<number>(0);
 
-  useEffect(() => {
-    let isMounted = true;
-    if (!walletConnected || !walletAddress) {
-      setNativeEthBalance("0.0000");
-      setRealWalletUsdc(0);
-      return;
+  const handleConnectWallet = async () => {
+    if (pendingUserConnectRef.current || connectInFlightRef.current) return;
+    pendingUserConnectRef.current = true;
+    setWalletConnectPending(true);
+    setWalletModalError(null);
+    appKitModalSeenRef.current = false;
+    try {
+      await open({
+        view: "Connect",
+        namespace: "eip155",
+      });
+    } catch (err: any) {
+      pendingUserConnectRef.current = false;
+      setWalletConnectPending(false);
+      appKitModalSeenRef.current = false;
+      setWalletModalError(err?.message || "Failed to open wallet selector");
     }
+  };
 
-    const loadRealBalances = async () => {
-      try {
-        const balances =
-          await web3Manager.fetchWalletBalances(
-            walletAddress
-          );
+  const handleDisconnectWallet = async () => {
+    setWalletConnectPending(false);
+    pendingUserConnectRef.current = false;
+    connectInFlightRef.current = false;
+    appKitModalSeenRef.current = false;
 
-        if (isMounted) {
-          setNativeEthBalance(
-            balances.nativeEth
-          );
-          setRealWalletUsdc(
-            balances.usdc
-          );
-        }
-      } catch (walletBalanceError) {
-        console.warn(
-          "Error fetching connected wallet Arbitrum balances:",
-          walletBalanceError
-        );
-      }
+    // Disconnect must NOT ignore agent-clear failure
+    await clearTradingSetupState();
 
-      try {
-        await hyperliquidService
-          .syncRealTimeHyperliquidState(
-            walletAddress
-          );
-      } catch (hyperliquidSyncError) {
-        console.warn(
-          "Error syncing Hyperliquid account state:",
-          hyperliquidSyncError
-        );
-      }
-    };
-
-    loadRealBalances();
-    const interval = setInterval(loadRealBalances, 4000); // Poll every 4s for blockchain balance ticks
-
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, [walletConnected, walletAddress, chainId]);
-
-  // Sync Simulation Trading Engine state when wallet is connected
-  useEffect(() => {
-    if (!walletConnected || !walletAddress) {
-      tradingEngine.clearAccountState();
-      setBalanceUSDC(0);
-      setPositions([]);
-      setOpenOrders([]);
-      setTradeHistory([]);
-      setOrderHistory([]);
-      setTokenBalances({});
-      return;
-    }
-
-    const unsubscribe = tradingEngine.subscribe((engineState) => {
-      setBalanceUSDC(engineState.balanceUSDC);
-      setPositions(engineState.positions);
-      setOpenOrders(engineState.openOrders);
-      setTradeHistory(engineState.tradeHistory);
-      if (engineState.orderHistory) {
-        setOrderHistory(engineState.orderHistory);
-      }
-      if (engineState.tokenBalances) {
-        setTokenBalances(engineState.tokenBalances);
-      }
+    await disconnect({
+      namespace: "eip155",
+    }).catch(() => {
+      // External wallet disconnect failure is intentionally ignored.
     });
 
-    return () => unsubscribe();
-  }, [walletConnected, walletAddress]);
+    setWalletConnected(false);
+    setWalletAddress("");
+    setWalletType(null);
+    setTradingSetupComplete(false);
+    setTradingSetupDismissed(false);
+    setTradingSetupBusy(false);
+    setWalletConnectPending(false);
+    setShowWalletModal(false);
 
-  // Sync position Unrealized PnL, monitor STOP orders, and trigger TP/SL limits based on live price ticks
-  useEffect(() => {
-    if (walletConnected && walletAddress && tokens.length > 0) {
-      tradingEngine.updateLivePrices(tokens, addNotification);
-    }
-  }, [tokens, walletConnected, walletAddress]);
-
-  // Wallet Connection Actions via web3Manager
-  const handleConnectWallet = async (type: "MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly", simulate: boolean = false, customAddress?: string) => {
-    try {
-      const state = await web3Manager.connect(type, false, customAddress);
-      
-      if (type !== "ReadOnly" && state.address) {
-        const targetAddr = state.address;
-        const result = await verifyOnChainBuilderApproval(targetAddr);
-        const currentAccount = web3Manager.getConnectedAccount();
-        if (
-          currentAccount &&
-          currentAccount.isConnected &&
-          currentAccount.address &&
-          currentAccount.address.toLowerCase() === targetAddr.toLowerCase()
-        ) {
-          if (result === true) {
-            setBuilderFeeApproved(true);
-            setShowBuilderFeePopup(false);
-          } else if (result === false) {
-            setBuilderFeeApproved(false);
-            setShowBuilderFeePopup(true); // Mandatory EIP-712 signature modal pops up on initial wallet connection
-          } else {
-            // Verification failed
-            setBuilderFeeApproved(false);
-            setShowBuilderFeePopup(false);
-            addNotification(
-              "Builder Fee Verification Warning",
-              "Unable to verify on-chain builder fee authorization. Trading remains protected and locked until verified.",
-              "warning"
-            );
-          }
-        }
-      }
-      setBuilderFeeDeclined(false);
-      
-      // Reset and enforce local funds lock on new wallet connection
-      localStorage.removeItem("privacy_unlocked");
-      sessionStorage.removeItem("funds_unlocked");
-
-      // Auto-set session expiry based on saved or default duration
-      const savedDurationStr = localStorage.getItem("trading_session_duration") || "8";
-      const durationHours = parseInt(savedDurationStr);
-      const expiryTime = Date.now() + durationHours * 60 * 60 * 1000;
-      localStorage.setItem("trading_session_expiry", expiryTime.toString());
-
-      addNotification(
-        `Wallet Connected`,
-        `Successfully linked your ${type} address ${state.address.slice(0, 6)}... to Anonymous Liquid L1 clearing nodes.`,
-        "success"
-      );
-    } catch (e: any) {
-      const isCancelled = e?.message?.toLowerCase().includes('cancelled') || e?.message?.toLowerCase().includes('rejected') || e?.message?.toLowerCase().includes('reset');
-      if (!isCancelled) {
-        addNotification("Wallet Auth Failed", e.message || "Failed to establish decentralized connection.", "error");
-      }
-      return null;
-    }
+    await privyLogout();
   };
-
-  const handleDisconnectWallet = () => {
-    web3Manager.disconnect();
-    setRememberWallet(false);
-    setBuilderFeeApproved(false);
-    setShowBuilderFeePopup(false);
-    setBuilderFeeDeclined(false);
-    setPositions([]);
-    setOpenOrders([]);
-    localStorage.removeItem("privacy_unlocked");
-    sessionStorage.removeItem("funds_unlocked");
-    localStorage.removeItem("trading_session_expiry");
-    addNotification("Wallet Disconnected", "Safe clearance disconnection completed.", "info");
-  };
-
-  // Always lock funds upon page load/refresh (requires entering password to access funds again)
-  useEffect(() => {
-    localStorage.removeItem("privacy_unlocked");
-    sessionStorage.removeItem("funds_unlocked");
-  }, []);
-
-  // Monitor trading session active duration expiry in the background
-  useEffect(() => {
-    if (!walletConnected) return;
-
-    const checkSessionExpiry = () => {
-      const expiryStr = localStorage.getItem("trading_session_expiry");
-      if (expiryStr) {
-        const expiry = parseInt(expiryStr);
-        if (Date.now() > expiry) {
-          handleDisconnectWallet();
-          addNotification(
-            "Session Expired",
-            "Your trading session duration has ended. Wallet automatically disconnected.",
-            "info"
-          );
-        }
-      }
-    };
-
-    // Run immediate check
-    checkSessionExpiry();
-
-    const interval = setInterval(checkSessionExpiry, 5000);
-    return () => clearInterval(interval);
-  }, [walletConnected]);
 
   const handleSwitchNetwork = async (newId: number) => {
-    const ok = await web3Manager.switchNetwork(newId);
-    if (ok) {
-      addNotification("Network Switched", `Swapped clearance settlement to Chain ID ${newId}`, "success");
-    } else {
-      addNotification("Network Error", "Switching gateway request rejected or failed.", "error");
-    }
-  };
+    const network =
+      newId === 42161
+        ? arbitrum
+        : newId === 1
+          ? mainnet
+          : null;
 
-  const handleApproveBuilderFee = async () => {
-    const verified = await verifyOnChainBuilderApproval(walletAddress);
-    if (verified === true) {
-      setBuilderFeeApproved(true);
-      setShowBuilderFeePopup(false);
-      setBuilderFeeDeclined(false);
-      addNotification(
-        "Wallet Authorized",
-        "EIP-712 security signature verified. High-frequency trading enabled.",
-        "success"
-      );
-    } else {
-      setBuilderFeeApproved(false);
-      addNotification(
-        "Authorization Incomplete",
-        "On-chain builder approval was not detected or insufficient. Please try again.",
-        "warning"
-      );
-    }
-  };
+    if (!network) return;
 
-  const handleRejectBuilderFee = () => {
-    setBuilderFeeApproved(false);
-    setShowBuilderFeePopup(false);
+    await switchNetwork(network);
   };
 
   // Helper notification adder
@@ -856,6 +1910,190 @@ export default function App() {
     setNotifications((prev) => [newNotif, ...prev]);
   };
 
+  // Real Open-Order Cancel Handler
+  const handleCancelOpenOrder = useCallback(async (id: string) => {
+    const order = openOrders.find((o) => o.id === id);
+    if (!order) {
+      addNotification("Cancel Failed", "Order not found.", "error");
+      return;
+    }
+
+    if (!order.sourceCoin || typeof order.oid !== "number") {
+      addNotification("Cancel Failed", "Order missing valid source coin or order ID.", "error");
+      return;
+    }
+
+    try {
+      const { agentPrivateKey } = await ensureAgentKey();
+      if (!agentPrivateKey) {
+        throw new Error("No agent private key available");
+      }
+
+      await cancelOpenOrder({
+        agentPrivateKey: agentPrivateKey as `0x${string}`,
+        symbol: order.sourceCoin,
+        oid: order.oid,
+      });
+
+      addNotification("Order Cancelled", `Order #${order.oid} for ${order.symbol} has been cancelled.`, "success");
+      await refetchOpenOrders();
+    } catch (err: any) {
+      const msg = err?.message ? String(err.message) : "Failed to cancel order";
+      addNotification("Cancel Failed", msg, "error");
+    }
+  }, [openOrders, refetchOpenOrders]);
+
+  // Real Regular LIMIT Modify Handler
+  const handleModifyOpenOrder = useCallback(async (id: string, newPrice: number, newSize: number) => {
+    const order = openOrders.find((o) => o.id === id);
+    if (!order) {
+      const errorMsg = "Order not found.";
+      addNotification("Modify Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    if (!order.sourceCoin || typeof order.oid !== "number") {
+      const errorMsg = "Order missing valid source coin or order ID.";
+      addNotification("Modify Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    const rawOrder = Array.isArray(rawOpenOrders)
+      ? rawOpenOrders.find((r: any) => Number(r?.oid ?? r?.order?.oid) === order.oid)
+      : null;
+
+    const isRawTrigger =
+      (rawOrder?.isTrigger ?? rawOrder?.order?.isTrigger) === true ||
+      (rawOrder?.triggerPx != null && Number(rawOrder?.triggerPx) > 0) ||
+      (rawOrder?.order?.triggerPx != null && Number(rawOrder?.order?.triggerPx) > 0);
+
+    const isOrderTrigger =
+      order.type === "STOP_MARKET" ||
+      order.type === "TAKE_PROFIT" ||
+      order.type === "STOP_LIMIT" ||
+      order.type === "TAKE_LIMIT" ||
+      order.type === "TRIGGER" ||
+      order.type === "TWAP" ||
+      order.type === "SCALE" ||
+      !!order.triggerPrice;
+
+    if (isRawTrigger || isOrderTrigger || order.type !== "LIMIT") {
+      const errorMsg = "Only regular limit orders can be modified.";
+      addNotification("Modify Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    const rawReduceOnly = !!(
+      rawOrder?.order?.reduceOnly ??
+      rawOrder?.order?.isReduce ??
+      rawOrder?.order?.r ??
+      rawOrder?.reduceOnly ??
+      rawOrder?.isReduce ??
+      rawOrder?.r ??
+      order.reduceOnly
+    );
+
+    const rawCloid =
+      rawOrder?.order?.cloid ??
+      rawOrder?.order?.c ??
+      rawOrder?.cloid ??
+      rawOrder?.c ??
+      order.cloid ??
+      null;
+
+    try {
+      const { agentPrivateKey } = await ensureAgentKey();
+      if (!agentPrivateKey) {
+        throw new Error("No agent private key available");
+      }
+
+      await modifyOpenOrder({
+        agentPrivateKey: agentPrivateKey as `0x${string}`,
+        symbol: order.sourceCoin,
+        oid: order.oid,
+        side: order.side === "BUY" ? "buy" : "sell",
+        sizeUnits: newSize,
+        limitPx: newPrice,
+        reduceOnly: rawReduceOnly,
+        cloid: rawCloid,
+        isTrigger: false,
+      });
+
+      addNotification("Order Modified", `Order #${order.oid} for ${order.symbol} has been updated.`, "success");
+      await refetchOpenOrders();
+    } catch (err: any) {
+      const msg = err?.message ? String(err.message) : "Failed to modify order";
+      addNotification("Modify Failed", msg, "error");
+      throw err;
+    }
+  }, [openOrders, rawOpenOrders, refetchOpenOrders]);
+
+  // Real Perpetual Market Close Position Handler
+  const handleClosePerpPosition = useCallback(async (position: Position): Promise<void> => {
+    if (!walletConnected || !walletAddress) {
+      const errorMsg = "Wallet not connected. Please connect your wallet to close positions.";
+      addNotification("Close Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    const perpSymbol = position.sourceCoin;
+    if (!perpSymbol) {
+      const errorMsg = "Position missing valid source coin.";
+      addNotification("Close Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    const perpSzi = position.rawSzi;
+    if (!perpSzi || perpSzi === "0") {
+      const errorMsg = "Position has invalid size.";
+      addNotification("Close Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    const sziNum = parseFloat(perpSzi);
+    if (!Number.isFinite(sziNum) || sziNum === 0) {
+      const errorMsg = "Position has invalid size.";
+      addNotification("Close Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    const agentKey = await ensureAgentKey();
+    if (!agentKey?.agentPrivateKey) {
+      const errorMsg = "No agent private key available. Please complete trading setup.";
+      addNotification("Close Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    // Retry logic: max 2 attempts, wait 6000ms if isRateLimitError
+    let lastError: any = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await marketClosePosition({
+          agentPrivateKey: agentKey.agentPrivateKey,
+          symbol: perpSymbol,
+          szi: perpSzi,
+          oraclePx: undefined,
+        });
+
+        // Real post-processing
+        await handlePerpOrderSuccess();
+        addNotification("Position Closed", `Closed ${position.symbol} position`, "success");
+        return;
+      } catch (err: any) {
+        lastError = err;
+        if (attempt === 1 && isRateLimitError(err)) {
+          await new Promise((resolve) => setTimeout(resolve, 6000));
+          continue;
+        }
+        break;
+      }
+    }
+
+    const msg = lastError?.message ? String(lastError.message) : "Failed to close position";
+    addNotification("Close Position Failed", msg, "error");
+    throw new Error(msg);
+  }, [walletConnected, walletAddress, handlePerpOrderSuccess]);
+
   // Gasless Price Target Alerts Monitor (Phase 3 User requirement)
   useEffect(() => {
     if (!userSettings.priceAlerts || priceAlerts.length === 0) return;
@@ -864,6 +2102,12 @@ export default function App() {
       if (!alert.isActive) return;
       const tok = tokens.find((t) => t.symbol === alert.symbol);
       if (!tok) return;
+      if (
+        typeof tok.price !== "number" ||
+        !Number.isFinite(tok.price)
+      ) {
+        return;
+      }
 
       const reachedAbove = alert.type === "ABOVE" && tok.price >= alert.targetPrice;
       const reachedBelow = alert.type === "BELOW" && tok.price <= alert.targetPrice;
@@ -913,242 +2157,6 @@ export default function App() {
     });
   }, [tokens, priceAlerts, userSettings.priceAlerts, userSettings.soundEnabled]);
 
-  // Order Placement logic with builder fee and Web3 signing
-  const handlePlaceOrder = async (
-    side: "BUY" | "SELL",
-    price: number,
-    size: number,
-    type: "LIMIT" | "MARKET" | "STOP" | "TP_SL",
-    options: OrderOptions
-  ) => {
-    const hasPassword = typeof window !== "undefined" && !!localStorage.getItem("privacyPasswordHash");
-    const fundsUnlocked = typeof window !== "undefined" && (localStorage.getItem("privacy_unlocked") === "true" || sessionStorage.getItem("funds_unlocked") === "true");
-    const isLockedMode = (mode === "PRIVATE" || mode === "ANONYMOUS") && hasPassword && !fundsUnlocked;
-
-    if (isLockedMode) {
-      addNotification(
-        "Trade Restricted",
-        "Your Funds Portal is locked. Enter your privacy password in the Portfolio tab to unlock and authorize trading.",
-        "error"
-      );
-      return {
-        status: "error" as const,
-        message: "Your Funds Portal is locked. Enter your privacy password in the Portfolio tab to unlock and authorize trading.",
-      };
-    }
-
-    if (!walletConnected) {
-      addNotification("Order Rejected", "Please connect a Web3 wallet first.", "error");
-      return {
-        status: "error" as const,
-        message: "Please connect a Web3 wallet first.",
-      };
-    }
-
-    if (!builderFeeApproved) {
-      addNotification("Verification Required", "Please approve the EIP-712 security signature in your wallet to enable trading.", "warning");
-      setShowBuilderFeePopup(true);
-      return {
-        status: "error" as const,
-        message: "Please approve the EIP-712 security signature in your wallet to enable trading.",
-      };
-    }
-
-    // Inner order submit routing sequence
-    const executeOrderSubmission = async () => {
-      addNotification("Sending Order", `Broadcasting ${side} order for ${size} ${selectedSymbol} to clearing network...`, "info");
-
-      try {
-        const isSpot = activeTab === ActiveTab.Spot;
-        const result = await tradingEngine.placeOrder({
-          symbol: selectedSymbol,
-          side,
-          size,
-          price,
-          isSpot,
-          reduceOnly: !!options.reduceOnly,
-          leverage: options.leverage,
-          marginMode: options.marginMode,
-          stopPrice: options.stopPrice,
-          tpPrice: options.tpPrice,
-          slPrice: options.slPrice,
-          orderType: type,
-          timeInForce: options.postOnly
-            ? "ALO"
-            : options.timeInForce || "GTC"
-        });
-
-        if (result && result.status === "success") {
-          addNotification(
-            "Order Executed Successfully",
-            result.message,
-            "success"
-          );
-          return {
-            status: "success" as const,
-            message:
-              result.message ||
-              "Order submitted successfully.",
-            orderId:
-              result.orderId,
-          };
-        } else {
-          addNotification("Order Execution Failed", result?.message || "Exchange rejected the payload", "error");
-          return {
-            status: "error" as const,
-            message:
-              result?.message ||
-              "Exchange rejected the payload.",
-          };
-        }
-      } catch (err: any) {
-        addNotification("Order Error", err.message || "Network request failed to the backend", "error");
-        return {
-          status: "error" as const,
-          message:
-            err?.message ||
-            "Network request failed to the backend",
-        };
-      }
-    };
-
-    if (walletType === "ReadOnly") {
-      addNotification(
-        "Order Rejected",
-        "Read-only wallets cannot sign or submit Hyperliquid orders.",
-        "error"
-      );
-      return {
-        status: "error" as const,
-        message: "Read-only wallets cannot sign or submit Hyperliquid orders.",
-      };
-    }
-
-    if (
-      orderSubmissionInFlightRef
-        .current
-    ) {
-      addNotification(
-        "Order Pending",
-        "Another order submission is already in progress. Please wait for it to finish.",
-        "warning"
-      );
-      return {
-        status: "error" as const,
-        message: "Another order submission is already in progress. Please wait for it to finish.",
-      };
-    }
-
-    orderSubmissionInFlightRef
-      .current = true;
-
-    try {
-      return await executeOrderSubmission();
-    } finally {
-      orderSubmissionInFlightRef
-        .current = false;
-    }
-
-  };
-
-  const handleCancelOrder = async (id: string) => {
-    addNotification("Cancelling Order", `Requesting cancellation for order #${id}...`, "info");
-
-    try {
-      const result = await tradingEngine.cancelOrder(id);
-
-      if (result && result.status === "success") {
-        addNotification("Order Cancelled", result.message, "warning");
-      } else {
-        addNotification("Cancellation Failed", result?.message || "Exchange rejected the cancellation", "error");
-      }
-    } catch (err: any) {
-      addNotification("Cancellation Error", err.message || "Network request failed to the backend", "error");
-    }
-  };
-
-  const handleModifyOrder = async (
-    id: string,
-    newPrice: number,
-    newSize: number
-  ) => {
-    addNotification(
-      "Modifying Order",
-      `Requesting Hyperliquid modification for order #${id}...`,
-      "info"
-    );
-
-    try {
-      const result =
-        await tradingEngine.modifyOrder(
-          id,
-          newPrice,
-          newSize
-        );
-
-      if (
-        result &&
-        result.status === "success"
-      ) {
-        addNotification(
-          "Order Modified",
-          result.message ||
-            `Order #${id} was modified successfully on Hyperliquid.`,
-          "success"
-        );
-      } else {
-        addNotification(
-          "Modification Failed",
-          result?.message ||
-            "Hyperliquid rejected the order modification.",
-          "error"
-        );
-      }
-    } catch (err: any) {
-      addNotification(
-        "Modification Error",
-        err?.message ||
-          "Network request failed while modifying the Hyperliquid order.",
-        "error"
-      );
-    }
-  };
-
-  const handleClosePosition = async (id: string) => {
-    const pos = positions.find((p) => p.id === id);
-    if (!pos) return;
-
-    addNotification("Closing Position", `Submitting market close order for ${pos.symbol} ${pos.type}...`, "info");
-
-    try {
-      const result = await tradingEngine.closePosition(id);
-
-      if (result && result.status === "success") {
-        addNotification("Position Closed Successfully", result.message, "success");
-      } else {
-        addNotification("Close Position Failed", result?.message || "Exchange rejected the close request", "error");
-      }
-    } catch (err: any) {
-      addNotification("Close Error", err.message || "Network request failed to the backend", "error");
-    }
-  };
-
-  const handleCloseAllPositions = async () => {
-    if (!walletConnected || !walletAddress) return;
-    addNotification("Closing All Positions", "Submitting batch market close orders to clearing nodes...", "info");
-
-    try {
-      const result = await tradingEngine.closeAllPositions();
-      if (result && result.status === "success") {
-        addNotification("All Positions Closed Successfully", result.message, "success");
-      } else {
-        addNotification("Close All Failed", result?.message || "Failed to submit bulk close request", "error");
-      }
-    } catch (err: any) {
-      addNotification("Close All Error", err.message || "Failed to submit bulk close request", "error");
-    }
-  };
-
   const handleSelectTokenFromScreener = (symbol: string, mode: "spot" | "perp") => {
     setSelectedSymbol(symbol);
     setActiveTab(mode === "perp" ? ActiveTab.Perp : ActiveTab.Spot);
@@ -1164,7 +2172,7 @@ export default function App() {
         walletAddress={walletAddress}
         walletType={walletType}
         balanceUSDC={balanceUSDC}
-        onConnectWallet={handleConnectWallet}
+        onConnectWallet={() => setShowWalletModal(true)}
         onDisconnectWallet={handleDisconnectWallet}
         topTokens={tokens.slice(0, 4)}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -1286,7 +2294,7 @@ export default function App() {
               tokens={tokens}
               setActiveTab={setActiveTab}
               walletConnected={walletConnected}
-              onConnectWallet={handleConnectWallet}
+              onConnectWallet={() => setShowWalletModal(true)}
               onDisconnectWallet={handleDisconnectWallet}
               walletAddress={walletAddress}
               balanceUSDC={balanceUSDC}
@@ -1312,68 +2320,161 @@ export default function App() {
 
           {/* MARKETS TABLE SCREEN */}
           {activeTab === ActiveTab.Markets && (
-            registryStatus !== "ready" ? (
-              <MarketRegistryLoadingGuard 
-                status={registryStatus} 
-                error={registryError} 
-                onRetry={handleReloadMarkets} 
-              />
-            ) : (
-              <MarketsPanel 
-                tokens={tokens} 
-                onSelectToken={handleSelectTokenFromScreener} 
-                selectedSymbol={selectedSymbol}
-                setSelectedSymbol={setSelectedSymbol}
-                positions={positions}
-                openOrders={openOrders}
-                tradeHistory={tradeHistory}
-                onCancelOrder={handleCancelOrder}
-                onClosePosition={handleClosePosition}
-                onModifyOrder={handleModifyOrder}
-                balanceUSDC={balanceUSDC}
-                walletConnected={walletConnected}
-                tokenBalances={tokenBalances}
-                walletAddress={walletAddress}
-                onConnectWallet={() => setShowWalletModal(true)}
-                onPlaceOrder={handlePlaceOrder}
-                builderFeeApproved={builderFeeApproved}
-                onRequestApproval={() => setShowBuilderFeePopup(true)}
-              />
-            )
+            <MarketsPanel 
+              tokens={tokens} 
+              onSelectToken={handleSelectTokenFromScreener} 
+              selectedSymbol={selectedSymbol}
+              setSelectedSymbol={setSelectedSymbol}
+              positions={positions}
+              openOrders={openOrders}
+              tradeHistory={tradeHistory}
+              fundingHistory={userFundingData}
+              balanceUSDC={balanceUSDC}
+              walletConnected={walletConnected}
+              tokenBalances={tokenBalances}
+              walletAddress={walletAddress}
+              onConnectWallet={() => setShowWalletModal(true)}
+              setupComplete={
+                tradingSetupComplete
+              }
+              hasBalance={
+                hyperliquidTradingState?.hasBalance ?? false
+              }
+              onSetupRequired={
+                requestTradingSetup
+              }
+            />
           )}
 
           {/* SPOT & PERPETUAL TRADING VIEW TERMINAL */}
-          {(activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp) && (
-            registryStatus !== "ready" || !currentToken ? (
-              <MarketRegistryLoadingGuard 
-                status={registryStatus === "error" ? "error" : "loading"} 
-                error={registryError} 
-                onRetry={handleReloadMarkets} 
-              />
-            ) : (
-              <RedesignedTerminal
-                key="trading-terminal"
-                symbol={selectedSymbol}
-                isPerp={activeTab === ActiveTab.Perp}
-                currentToken={currentToken}
-                tokens={tokens}
-                balanceUSDC={balanceUSDC}
-                tokenBalances={tokenBalances}
-                walletAddress={walletAddress}
-                onConnectWallet={() => setShowWalletModal(true)}
-                onPlaceOrder={handlePlaceOrder}
-                onCancelOrder={handleCancelOrder}
-                onClosePosition={handleClosePosition}
-                onCloseAllPositions={handleCloseAllPositions}
-                onModifyOrder={handleModifyOrder}
-                positions={positions}
-                openOrders={openOrders}
-                tradeHistory={tradeHistory}
-                orderHistory={orderHistory}
-                onSelectToken={(sym) => setSelectedSymbol(sym)}
-                setIsPerp={(val) => setActiveTab(val ? ActiveTab.Perp : ActiveTab.Spot)}
-              />
-            )
+          {(activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp) && currentToken && (
+            <RedesignedTerminal
+              key="trading-terminal"
+              symbol={selectedSymbol}
+              isPerp={activeTab === ActiveTab.Perp}
+              currentToken={currentToken}
+              tokens={tokens}
+              balanceUSDC={balanceUSDC}
+              tokenBalances={tokenBalances}
+              walletAddress={walletAddress}
+              onConnectWallet={() => setShowWalletModal(true)}
+              positions={positions}
+              openOrders={openOrders}
+              hyperliquidOpenOrders={
+                Array.isArray(
+                  rawOpenOrders
+                )
+                  ? rawOpenOrders
+                  : []
+              }
+              tradeHistory={tradeHistory}
+              orderHistory={orderHistory}
+              fundingHistory={userFundingData}
+              setupComplete={
+                tradingSetupComplete
+              }
+              hasBalance={
+                hyperliquidTradingState?.hasBalance ?? false
+              }
+              onSetupRequired={
+                requestTradingSetup
+              }
+              getUserWalletProvider={
+                getTradingSetupProvider
+              }
+              tradingAddress={
+                normalizedTradingAddress
+              }
+              perpInitialMarginAvailableByDex={
+                hyperliquidTradingState
+                  ?.perpInitialMarginAvailableByDex
+              }
+              perpWithdrawableByDex={
+                hyperliquidTradingState
+                  ?.perpWithdrawableByDex
+              }
+              unifiedSpotTransferableUsd={
+                hyperliquidTradingState
+                  ?.unifiedSpotTransferableUsd
+              }
+              accountAbstractionMode={
+                hyperliquidTradingState
+                  ?.accountAbstractionMode ??
+                null
+              }
+              mainDexAvailableUsdc={
+                hyperliquidTradingState
+                  ?.perpWithdrawableByDex?.[""] ??
+                0
+              }
+              onOrderSuccess={
+                handlePerpOrderSuccess
+              }
+              onCancelOrder={
+                handleCancelOpenOrder
+              }
+              onClosePosition={
+                handleClosePerpPosition
+              }
+              withdrawableUsd={
+                hyperliquidTradingState
+                  ?.withdrawableUsd ??
+                0
+              }
+              hyperliquidPositions={
+                hyperliquidTradingState
+                  ?.positions ??
+                []
+              }
+              accountValueUsd={
+                hyperliquidTradingState
+                  ?.accountValueUsd ??
+                0
+              }
+              perpCrossAccountValueByDex={
+                hyperliquidTradingState
+                  ?.perpCrossAccountValueByDex
+              }
+              perpCrossMaintenanceMarginUsedByDex={
+                hyperliquidTradingState
+                  ?.perpCrossMaintenanceMarginUsedByDex
+              }
+              spotUsdcBalanceUsd={
+                hyperliquidTradingState
+                  ?.spotUsdcBalanceUsd ??
+                0
+              }
+              totalIsolatedMarginUsedUsd={
+                hyperliquidTradingState
+                  ?.totalIsolatedMarginUsedUsd ??
+                0
+              }
+              totalCrossMaintenanceMarginUsedUsd={
+                hyperliquidTradingState
+                  ?.totalCrossMaintenanceMarginUsedUsd ??
+                0
+              }
+              totalCrossInitialMarginUsedUsd={
+                hyperliquidTradingState
+                  ?.totalCrossInitialMarginUsedUsd ??
+                0
+              }
+              totalCrossPositionValueUsd={
+                hyperliquidTradingState
+                  ?.totalCrossPositionValueUsd ??
+                0
+              }
+              spotUsdcHoldUsd={
+                hyperliquidTradingState
+                  ?.spotUsdcHoldUsd ??
+                0
+              }
+              tradingStateReady={
+                hyperliquidTradingStateReady
+              }
+              onSelectToken={(sym) => setSelectedSymbol(sym)}
+              setIsPerp={(val) => setActiveTab(val ? ActiveTab.Perp : ActiveTab.Spot)}
+            />
           )}
 
           {/* PORTFOLIO BALANCE SCREEN */}
@@ -1384,18 +2485,16 @@ export default function App() {
                 walletAddress={walletAddress}
                 balanceUSDC={balanceUSDC}
                 realWalletUsdc={realWalletUsdc}
-                onDeposit={() => {
-                  if (walletAddress) hyperliquidService.syncRealTimeHyperliquidState(walletAddress);
-                }}
-                onWithdraw={() => {
-                  if (walletAddress) hyperliquidService.syncRealTimeHyperliquidState(walletAddress);
-                }}
+                onDeposit={() => {}}
+                onWithdraw={() => {}}
                 positionsCount={positions.length}
                 tokens={tokens}
                 tokenBalances={tokenBalances}
                 positions={positions}
                 openOrders={openOrders}
-                onCancelOrder={handleCancelOrder}
+                lockedOrderMarginUsd={lockedOrderMarginUsd}
+                pnlTimeseries={pnlTimeseries}
+                hlLedger={hlLedger}
               />
             ) : (
               <ConnectionRequired tabName="Portfolio" onConnect={() => setShowWalletModal(true)} />
@@ -1446,14 +2545,6 @@ export default function App() {
               }}
               onDeleteAnnouncement={(id) => {
                 setAnnouncements(prev => prev.filter(a => a.id !== id));
-              }}
-              onSimulateActivity={() => {
-                const newAct: AdminActivityLog = { id: Math.random().toString(), address: "0x32A...18", action: "GATEWAY_EVENT", details: "Manual simulator generated clearing check trace successfully.", status: "SUCCESS", timestamp: "Just now" };
-                setAdminActivityLogs(prev => [newAct, ...prev]);
-              }}
-              onSimulateError={() => {
-                const newErr: AdminErrorLog = { id: Math.random().toString(), error: "SimulatedGatewayPingFailure", source: "GATEWAY", severity: "HIGH", timestamp: "Just now" };
-                setAdminErrorLogs(prev => [newErr, ...prev]);
               }}
               onClearLogs={() => {
                 setAdminActivityLogs([]);
@@ -1520,15 +2611,12 @@ export default function App() {
                 balanceUSDC={balanceUSDC}
                 onConnectWallet={() => setShowWalletModal(true)}
                 onDisconnectWallet={handleDisconnectWallet}
-                onAddBalance={(amt) => setBalanceUSDC((prev) => prev + amt)}
-                onDeductBalance={(amt) => setBalanceUSDC((prev) => prev - amt)}
+                onAddBalance={() => {}}
+                onDeductBalance={() => {}}
                 onAddNotification={addNotification}
                 positions={positions}
                 openOrders={openOrders}
                 tradeHistory={tradeHistory}
-                onCancelOrder={handleCancelOrder}
-                onClosePosition={handleClosePosition}
-                onModifyOrder={handleModifyOrder}
                 onOpenPoints={() => setShowPointsModal(true)}
               />
             )
@@ -1547,10 +2635,10 @@ export default function App() {
                   positions={positions}
                   openOrders={openOrders}
                   tradeHistory={tradeHistory}
-                  onCancelOrder={handleCancelOrder}
-                  onClosePosition={handleClosePosition}
-                  onModifyOrder={handleModifyOrder}
                   initialTab="OPEN_ORDERS"
+                  onCancelOrder={handleCancelOpenOrder}
+                  onModifyOrder={handleModifyOpenOrder}
+                  onClosePosition={handleClosePerpPosition}
                 />
               </div>
             ) : (
@@ -1573,10 +2661,8 @@ export default function App() {
                   positions={positions}
                   openOrders={openOrders}
                   tradeHistory={tradeHistory}
-                  onCancelOrder={handleCancelOrder}
-                  onClosePosition={handleClosePosition}
-                  onModifyOrder={handleModifyOrder}
                   initialTab="HISTORY"
+                  onClosePosition={handleClosePerpPosition}
                 />
               </div>
             ) : (
@@ -1590,7 +2676,7 @@ export default function App() {
               walletConnected={walletConnected}
               walletAddress={walletAddress}
               balanceUSDC={balanceUSDC}
-              onAddBalance={(amt) => setBalanceUSDC((prev) => prev + amt)}
+              onAddBalance={() => {}}
               onAddNotification={addNotification}
               onConnectWallet={() => setShowWalletModal(true)}
             />
@@ -1618,7 +2704,7 @@ export default function App() {
             <BuilderPanel
               walletConnected={walletConnected}
               balanceUSDC={balanceUSDC}
-              onAddBalance={(amt) => setBalanceUSDC((prev) => prev + amt)}
+              onAddBalance={() => {}}
               onAddNotification={addNotification}
               onConnectWallet={() => setShowWalletModal(true)}
             />
@@ -1718,8 +2804,10 @@ export default function App() {
           error: walletModalError,
           isSimulated: false,
         }}
-        onConnect={(type, isSim, customAddr) => handleConnectWallet(type, isSim, customAddr)}
+        onConnect={handleConnectWallet}
         onDisconnect={handleDisconnectWallet}
+        isAwaitingSignature={isAwaitingSignature}
+        connecting={walletConnectPending}
       />
 
       <TrustShieldPopup
@@ -1727,13 +2815,35 @@ export default function App() {
         onClose={() => setShowTrustShieldPopup(false)}
       />
 
-      {/* Mandatory Signature / Builder Fee Approval Popup */}
-      <BuilderFeePopup
-        isOpen={showBuilderFeePopup}
-        onApprove={handleApproveBuilderFee}
-        onReject={handleRejectBuilderFee}
-        walletAddress={walletAddress}
-      />
+      {/* Hyperliquid Trading Setup & Builder Fee Approval Modal */}
+      {normalizedTradingAddress && (
+        <BuilderFeePopup
+          isOpen={
+            showTradingSetup
+          }
+          tradingAddress={
+            normalizedTradingAddress
+          }
+          connectedAddress={
+            appKitAddress ?? null
+          }
+          getProvider={
+            getTradingSetupProvider
+          }
+          ensureSigningChain={
+            ensureTradingSigningChain
+          }
+          onClose={
+            handleTradingSetupClose
+          }
+          onComplete={
+            handleTradingSetupComplete
+          }
+          onRunningChange={
+            setTradingSetupBusy
+          }
+        />
+      )}
 
     </div>
   );

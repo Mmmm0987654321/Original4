@@ -3,11 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Lock, Info, ChevronDown, CheckSquare, Square, Wallet, Cpu, Key, Loader2 } from "lucide-react";
-import { TokenMetadata, getMaxLeverageForSymbol } from "../../types";
+import { useQuery } from "@tanstack/react-query";
+import { TokenMetadata } from "../../types";
+import { getPerpMarginTiers } from "../../lib/hyperliquid";
 import { useLanguage } from "../../lib/LanguageContext";
-import { MarketRegistryService } from "../../lib/exchange/MarketRegistry";
 
 export interface OrderOptions {
   leverage?: number;
@@ -22,35 +23,31 @@ export interface OrderOptions {
 
 interface OrderFormProps {
   symbol: string;
+  currentToken?: TokenMetadata;
   isPerp: boolean;
-  currentPrice: number;
+  currentPrice: number | null;
   balanceUSDC: number;
   tokenBalances?: Record<string, number>;
-  builderFeeApproved: boolean;
+  setupComplete: boolean;
+  hasBalance: boolean;
   walletAddress?: string;
   onConnectWallet?: () => void;
-  onPlaceOrder: (
-    side: "BUY" | "SELL",
-    price: number,
-    size: number,
-    type: "LIMIT" | "MARKET" | "STOP" | "TP_SL",
-    options: OrderOptions
-  ) => void;
-  onRequestApproval: () => void;
+  onSetupRequired: () => void;
   selectedPricePreset?: number;
 }
 
 export default function OrderForm({
   symbol,
+  currentToken,
   isPerp,
   currentPrice,
   balanceUSDC,
   tokenBalances,
-  builderFeeApproved,
+  setupComplete,
+  hasBalance,
   walletAddress = "",
   onConnectWallet,
-  onPlaceOrder,
-  onRequestApproval,
+  onSetupRequired,
   selectedPricePreset,
 }: OrderFormProps) {
   const { t } = useLanguage();
@@ -61,26 +58,82 @@ export default function OrderForm({
   const [leverage, setLeverage] = useState(10);
   const [marginMode, setMarginMode] = useState<"CROSS" | "ISOLATED">("CROSS");
 
-  // Registry metadata
-  const registryReady = MarketRegistryService.isReady();
-  const marketMeta = MarketRegistryService.getMarket(symbol);
-  const maxLeverageFromMeta = marketMeta.maxLeverage || 50;
-  const szDecimals = marketMeta.szDecimals ?? 4;
-
-  // Load and clamp leverage dynamically for symbol from Central Market Registry
+  // Load and clamp leverage dynamically for symbol
   useEffect(() => {
-    const maxAllowed = maxLeverageFromMeta;
     const savedSymbolLeverage = localStorage.getItem(`leverage_${symbol}`);
     const generalPreference = localStorage.getItem("pref_leverage");
-    let chosenLeverage = savedSymbolLeverage 
+    const chosenLeverage = savedSymbolLeverage 
       ? parseInt(savedSymbolLeverage) 
       : (generalPreference ? parseInt(generalPreference) : 10);
 
-    if (chosenLeverage > maxAllowed) {
-      chosenLeverage = maxAllowed;
-    }
     setLeverage(chosenLeverage);
-  }, [symbol, maxLeverageFromMeta]);
+  }, [symbol]);
+
+  const marginTiersCoin =
+    isPerp
+      ? String(
+          currentToken?.displayBaseAsset ||
+          currentToken?.sourceCoin ||
+          symbol ||
+          ""
+        )
+      : "";
+
+  const {
+    data: marginTiers,
+  } = useQuery({
+    queryKey: [
+      "hl_margin_tiers",
+      marginTiersCoin,
+    ],
+    queryFn: () =>
+      getPerpMarginTiers(
+        marginTiersCoin
+      ),
+    enabled:
+      isPerp &&
+      !!marginTiersCoin,
+    staleTime:
+      5 * 60 * 1000,
+  });
+
+  const maxLeverageFromTiers =
+    useMemo(() => {
+      if (
+        !marginTiers ||
+        marginTiers.length === 0
+      ) {
+        return 0;
+      }
+
+      return Math.max(
+        ...marginTiers.map(
+          (tier) =>
+            Number(
+              tier.maxLeverage
+            ) || 0
+        )
+      );
+    }, [marginTiers]);
+
+  const maxLeverage =
+    Math.max(
+      1,
+      currentToken?.maxLeverage ??
+      0,
+      maxLeverageFromTiers ||
+      0,
+    );
+
+  useEffect(() => {
+    setLeverage(
+      (cur) =>
+        Math.min(
+          Math.max(1, cur),
+          maxLeverage,
+        )
+    );
+  }, [maxLeverage]);
 
   // Advanced configurations
   const [reduceOnly, setReduceOnly] = useState(false);
@@ -126,10 +179,12 @@ export default function OrderForm({
 
   // Sync base market price when switching tokens
   useEffect(() => {
-    if (orderType === "MARKET") {
-      setPriceInput(currentPrice.toString());
-    } else if (!priceInput) {
-      setPriceInput(currentPrice.toString());
+    if (typeof currentPrice === "number" && Number.isFinite(currentPrice) && currentPrice > 0) {
+      if (orderType === "MARKET") {
+        setPriceInput(currentPrice.toString());
+      } else if (!priceInput) {
+        setPriceInput(currentPrice.toString());
+      }
     }
   }, [currentPrice, orderType]);
 
@@ -139,26 +194,32 @@ export default function OrderForm({
   // Total trade value calculations
   const totalValue = priceNum * sizeNum;
   
-  // Custom margin requirements based on selected leverage
-  const requiredMargin = isPerp ? totalValue / leverage : totalValue;
+  const requiredMargin =
+    !isPerp
+      ? totalValue
+      : leverage > 0
+      ? totalValue /
+        leverage
+      : 0;
   
-  // Total fee rates (combined exchange + platform fees)
-  const totalFeeRate = isPerp 
-    ? 0.0005 // 0.05% Total fee on Perpetuals
-    : (orderSide === "SELL" ? 0.001 : 0); // 0.1% on Spot Sell, 0% FREE on Spot Buy
+  const hasCurrentPrice =
+    typeof currentPrice === "number" &&
+    Number.isFinite(currentPrice) &&
+    currentPrice > 0;
 
-  const totalEstimatedFee = totalValue * totalFeeRate;
-
-  const basePrice = orderType === "MARKET" ? currentPrice : (priceNum || currentPrice);
+  const validPriceNum = priceNum > 0 ? priceNum : null;
+  const basePrice = orderType === "MARKET"
+    ? (hasCurrentPrice ? currentPrice : null)
+    : (validPriceNum ?? (hasCurrentPrice ? currentPrice : null));
 
   // Check if ALO limit order would immediately execute as a taker
-  const wouldAloImmediatelyExecute = orderType === "LIMIT" && timeInForce === "ALO" && priceNum > 0 && (
+  const wouldAloImmediatelyExecute = orderType === "LIMIT" && timeInForce === "ALO" && priceNum > 0 && hasCurrentPrice && (
     orderSide === "BUY" ? priceNum >= currentPrice : priceNum <= currentPrice
   );
 
   // Sync TP and SL targets dynamically when basePrice or orderSide changes
   useEffect(() => {
-    if (basePrice <= 0) return;
+    if (basePrice === null || typeof basePrice !== "number" || !Number.isFinite(basePrice) || basePrice <= 0) return;
     
     // Recalculate TP Price if gain value is present
     if (tpGainInput) {
@@ -200,7 +261,7 @@ export default function OrderForm({
   const handleTpUnitChange = (newUnit: "%" | "$") => {
     setTpUnit(newUnit);
     const tpVal = parseFloat(tpPriceInput);
-    if (!isNaN(tpVal) && basePrice > 0) {
+    if (!isNaN(tpVal) && basePrice !== null && basePrice > 0) {
       if (newUnit === "%") {
         const pct = orderSide === "BUY"
           ? ((tpVal - basePrice) / basePrice) * 100
@@ -218,7 +279,7 @@ export default function OrderForm({
   const handleSlUnitChange = (newUnit: "%" | "$") => {
     setSlUnit(newUnit);
     const slVal = parseFloat(slPriceInput);
-    if (!isNaN(slVal) && basePrice > 0) {
+    if (!isNaN(slVal) && basePrice !== null && basePrice > 0) {
       if (newUnit === "%") {
         const pct = orderSide === "BUY"
           ? ((basePrice - slVal) / basePrice) * 100
@@ -237,65 +298,40 @@ export default function OrderForm({
   const spotAssetBal = tokenBalances?.[symbol] || 0;
 
   const handlePercentagePreset = (percent: number) => {
+    const effectivePrice = orderType === "MARKET"
+      ? (hasCurrentPrice ? currentPrice : null)
+      : (priceNum > 0 ? priceNum : (hasCurrentPrice ? currentPrice : null));
+
+    if (effectivePrice === null || typeof effectivePrice !== "number" || !Number.isFinite(effectivePrice) || effectivePrice <= 0) {
+      return;
+    }
+
     let maxAvailVal = 0;
     if (isPerp) {
-      maxAvailVal = balanceUSDC * leverage;
+      maxAvailVal = balanceUSDC;
     } else {
       if (orderSide === "BUY") {
         maxAvailVal = spotUsdcBal;
       } else {
-        maxAvailVal = spotAssetBal * (priceNum || currentPrice);
+        maxAvailVal = spotAssetBal * effectivePrice;
       }
     }
-    const size = maxAvailVal * (percent / 100) / (priceNum || currentPrice);
-    setSizeInput(size > 0 ? size.toFixed(Math.min(szDecimals, 8)) : "0.00");
+    const size = (maxAvailVal * (percent / 100)) / effectivePrice;
+    setSizeInput(size > 0 ? size.toFixed(4) : "0.00");
   };
 
   const handleExecute = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!registryReady || !marketMeta.enabled) {
-      return;
-    }
+
     if (!walletAddress) {
-      if (onConnectWallet) onConnectWallet();
+      onConnectWallet?.();
       return;
     }
-    if (!builderFeeApproved) {
-      onRequestApproval();
+
+    if (hasBalance && !setupComplete) {
+      onSetupRequired();
       return;
     }
-    if (sizeNum <= 0) return;
-
-    // Block immediate taker execution on ALO orders
-    if (orderType === "LIMIT" && timeInForce === "ALO" && priceNum > 0) {
-      const wouldExecute = orderSide === "BUY" ? priceNum >= currentPrice : priceNum <= currentPrice;
-      if (wouldExecute) {
-        return;
-      }
-    }
-
-    onPlaceOrder(
-      orderSide,
-      priceNum,
-      sizeNum,
-      orderType === "STOP" ? "STOP" : ((isTpSlEnabled && (tpPriceInput || slPriceInput)) ? "TP_SL" : orderType),
-      {
-        leverage: isPerp ? leverage : undefined,
-        reduceOnly,
-        postOnly: orderType === "LIMIT" ? postOnly : false,
-        timeInForce: orderType === "LIMIT" ? timeInForce : "GTC",
-        stopPrice: orderType === "STOP" ? (parseFloat(stopPrice) || currentPrice) : undefined,
-        tpPrice: isTpSlEnabled && tpPriceInput ? parseFloat(tpPriceInput) : undefined,
-        slPrice: isTpSlEnabled && slPriceInput ? parseFloat(slPriceInput) : undefined,
-      }
-    );
-
-    setSizeInput("");
-    setStopPrice("");
-    setTpPriceInput("");
-    setSlPriceInput("");
-    setTpGainInput("");
-    setSlLossInput("");
   };
 
   return (
@@ -398,7 +434,7 @@ export default function OrderForm({
               <input
                 type="range"
                 min="1"
-                max={maxLeverageFromMeta}
+                max={maxLeverage}
                 value={leverage}
                 onChange={(e) => {
                   const val = Number(e.target.value);
@@ -409,8 +445,8 @@ export default function OrderForm({
               />
               <div className="flex justify-between text-[9px] font-mono text-gray-500">
                 <span>1x</span>
-                <span>{Math.floor(maxLeverageFromMeta / 2)}x</span>
-                <span>{maxLeverageFromMeta}x</span>
+                <span>{Math.floor(maxLeverage / 2)}x</span>
+                <span>{maxLeverage}x</span>
               </div>
             </div>
           </div>
@@ -830,21 +866,18 @@ export default function OrderForm({
           </div>
           <div className="flex justify-between items-center">
             <span className="text-gray-500 font-semibold flex items-center gap-1">
-              <span>Total Est. Fee ({isPerp ? "0.05%" : orderSide === "BUY" ? "0% FREE" : "0.1%"}):</span>
+              <span>Total Est. Fee:</span>
               <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-500/10 text-emerald-400 font-sans border border-emerald-500/20">All-Inclusive</span>
             </span>
             <span className="text-emerald-400 font-bold">
-              {totalEstimatedFee === 0 ? "$0.0000 (0% FREE)" : `$${totalEstimatedFee.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}`}
+              --
             </span>
           </div>
           {isPerp && totalValue > 0 && (
             <div className="flex justify-between items-center border-t border-brand-border/40 pt-1 mt-1 text-[10px]">
               <span className="text-gray-500 font-semibold">Est. Liquidation Price:</span>
               <span className="text-amber-400 font-bold">
-                ${(orderSide === "BUY" 
-                  ? basePrice * (1 - 0.9 / leverage) 
-                  : basePrice * (1 + 0.9 / leverage)
-                ).toLocaleString(undefined, { minimumFractionDigits: basePrice > 1000 ? 1 : 2 })}
+                --
               </span>
             </div>
           )}
@@ -861,7 +894,7 @@ export default function OrderForm({
         {/* Final Execution Action Button */}
         <button
           type="submit"
-          disabled={wouldAloImmediatelyExecute || !registryReady || !marketMeta.enabled}
+          disabled={wouldAloImmediatelyExecute}
           className={`w-full py-2 sm:py-2.5 rounded-xl font-display font-bold text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${
             orderSide === "BUY"
               ? "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-brand-text shadow-emerald-500/10 hover:shadow-emerald-500/20 active:scale-98"
@@ -869,16 +902,7 @@ export default function OrderForm({
           }`}
           id="order-submit-button"
         >
-          {!registryReady ? (
-            <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>Loading Live Market Registry...</span>
-            </>
-          ) : !marketMeta.enabled ? (
-            <span>Market Unavailable</span>
-          ) : (
-            <span>{orderSide === "BUY" ? "Place Buy / Long Order" : "Place Sell / Short Order"}</span>
-          )}
+          <span>{orderSide === "BUY" ? "Place Buy / Long Order" : "Place Sell / Short Order"}</span>
         </button>
       </form>
     </div>

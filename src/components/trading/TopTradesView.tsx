@@ -42,13 +42,6 @@ export const TopTradesView: React.FC<TopTradesViewProps> = React.memo(({
             RECENT TRADES <span className="text-brand-sub font-medium">({symbol}/USDC)</span>
           </span>
         </div>
-
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-ping" />
-          <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-full">
-            REAL-TIME STREAM
-          </span>
-        </div>
       </div>
 
       {/* Trades Table */}
@@ -103,10 +96,7 @@ export const TopTradesView: React.FC<TopTradesViewProps> = React.memo(({
       {/* Footer Info */}
       <div className="flex items-center justify-between pt-2.5 border-t border-brand-border text-[11px] sm:text-xs text-brand-sub">
         <div className="flex items-center gap-3">
-          <span>24h Vol: <strong className="text-brand-text font-bold">${currentToken.volume24h?.toLocaleString() || "0"}</strong></span>
-        </div>
-        <div className="text-[10px] text-brand-muted font-sans">
-          Auto-updating via WebSockets & SD Engine
+          <span>24h Vol: <strong className="text-brand-text font-bold">{typeof currentToken?.volume24h === "number" && Number.isFinite(currentToken.volume24h) ? `$${currentToken.volume24h.toLocaleString()}` : "--"}</strong></span>
         </div>
       </div>
     </div>
