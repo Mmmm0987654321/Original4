@@ -418,10 +418,20 @@ export default function App() {
           err?.message ||
           err?.shortMessage ||
           (typeof err === "string" ? err : "Authentication failed");
+
+        await disconnect({
+          namespace: "eip155",
+        }).catch(() => {});
+
+        setWalletConnected(false);
+        setWalletAddress("");
+        setWalletType(null);
+
         setWalletModalError(errorMsg);
         pendingUserConnectRef.current = false;
         setWalletConnectPending(false);
         appKitModalSeenRef.current = false;
+        setShowWalletModal(true);
       } finally {
         connectInFlightRef.current = false;
         setIsAwaitingSignature(false);
@@ -437,6 +447,7 @@ export default function App() {
     generateSiweMessage,
     loginWithSiwe,
     popupSeen,
+    disconnect,
   ]);
 
   const readOnlyHlAddress =
@@ -1908,6 +1919,7 @@ export default function App() {
     setWalletConnectPending(true);
     setWalletModalError(null);
     appKitModalSeenRef.current = false;
+    setShowWalletModal(false);
     try {
       await open({
         view: "Connect",
@@ -1917,9 +1929,25 @@ export default function App() {
       pendingUserConnectRef.current = false;
       setWalletConnectPending(false);
       appKitModalSeenRef.current = false;
+      setShowWalletModal(true);
       setWalletModalError(err?.message || "Failed to open wallet selector");
     }
   };
+
+  const handleCloseWalletModal = useCallback(async () => {
+    pendingUserConnectRef.current = false;
+    connectInFlightRef.current = false;
+    appKitModalSeenRef.current = false;
+    setWalletConnectPending(false);
+    setWalletModalError(null);
+    setShowWalletModal(false);
+
+    if (appKitConnected && !walletConnected) {
+      await disconnect({
+        namespace: "eip155",
+      }).catch(() => {});
+    }
+  }, [appKitConnected, walletConnected, disconnect]);
 
   const handleDisconnectWallet = async () => {
     setWalletConnectPending(false);
@@ -2861,7 +2889,7 @@ export default function App() {
       {/* Wallet Selector Modal (Compact, real Web3 wallet gateway with mobile deep links) */}
       <WalletConnectModal
         isOpen={showWalletModal}
-        onClose={() => setShowWalletModal(false)}
+        onClose={handleCloseWalletModal}
         walletState={{
           connected: walletConnected,
           address: walletAddress,

@@ -153,6 +153,8 @@ type HyperliquidMainnetBucket = {
   mainPerpMetaAndAssetCtxsFetchedAt: number;
   mainPerpMetaAndAssetCtxsPromise: Promise<any> | null;
 
+  spotMetaAndAssetCtxs: any | null;
+  spotMetaAndAssetCtxsFetchedAt: number;
   spotMetaAndCtxsPromise: Promise<any> | null;
 };
 
@@ -172,6 +174,8 @@ const mainnetBucket: HyperliquidMainnetBucket = {
   mainPerpMetaAndAssetCtxsFetchedAt: 0,
   mainPerpMetaAndAssetCtxsPromise: null,
 
+  spotMetaAndAssetCtxs: null,
+  spotMetaAndAssetCtxsFetchedAt: 0,
   spotMetaAndCtxsPromise: null,
 };
 
@@ -1261,8 +1265,23 @@ export async function getMainPerpMetaAndAssetCtxsCached(): Promise<any> {
 
   const stale = mainnetBucket.mainPerpMetaAndAssetCtxs;
 
-  const promise = getHlInfoClient()
-    .metaAndAssetCtxs()
+  const promise = hlInfoFetch({
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      type: 'metaAndAssetCtxs',
+    }),
+  })
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error(
+          `Hyperliquid info request failed: ${response.status}`,
+        );
+      }
+      return response.json();
+    })
     .then((data) => {
       mainnetBucket.mainPerpMetaAndAssetCtxs = data;
       mainnetBucket.mainPerpMetaAndAssetCtxsFetchedAt =
@@ -1291,25 +1310,55 @@ export async function getMainPerpMetaAndAssetCtxsCached(): Promise<any> {
 }
 
 export async function getSpotMetaAndAssetCtxsCached(): Promise<any> {
+  const now = Date.now();
   const b = mainnetBucket;
-  if (!b.spotMetaAndCtxsPromise) {
-    const info = getHlInfoClient();
-    const promise = (
-      typeof (info as any).spotMetaAndAssetCtxs === 'function'
-        ? (info as any).spotMetaAndAssetCtxs()
-        : hlInfoFetch( {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ type: 'spotMetaAndAssetCtxs' }),
-          }).then((r) => r.json())
-    ).catch((err: unknown) => {
-      // No TTL on this cache — a rejected promise would stick until app restart.
-      if (b.spotMetaAndCtxsPromise === promise) b.spotMetaAndCtxsPromise = null;
-      throw err;
-    });
-    b.spotMetaAndCtxsPromise = promise;
+
+  if (
+    b.spotMetaAndAssetCtxs !== null &&
+    now - b.spotMetaAndAssetCtxsFetchedAt < 10_000
+  ) {
+    return b.spotMetaAndAssetCtxs;
   }
-  return b.spotMetaAndCtxsPromise;
+
+  if (b.spotMetaAndCtxsPromise) {
+    return b.spotMetaAndCtxsPromise;
+  }
+
+  const stale = b.spotMetaAndAssetCtxs;
+
+  const promise = hlInfoFetch({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'spotMetaAndAssetCtxs' }),
+  })
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error(
+          `Hyperliquid spot info request failed: ${response.status}`,
+        );
+      }
+      return response.json();
+    })
+    .then((data) => {
+      b.spotMetaAndAssetCtxs = data;
+      b.spotMetaAndAssetCtxsFetchedAt = Date.now();
+      return data;
+    })
+    .catch((error) => {
+      if (stale !== null) {
+        return stale;
+      }
+      throw error;
+    })
+    .finally(() => {
+      if (b.spotMetaAndCtxsPromise === promise) {
+        b.spotMetaAndCtxsPromise = null;
+      }
+    });
+
+  b.spotMetaAndCtxsPromise = promise;
+
+  return promise;
 }
 
 async function resolveSpotSymbol(baseOrPair: string): Promise<string> {

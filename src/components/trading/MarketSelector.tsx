@@ -10,6 +10,142 @@ import {
   HOME_SPOT_MARKET_ORDER,
   HOME_SPOT_WHITELIST,
 } from "../../lib/homeSpotMarkets";
+import { usePricesRef } from "../../providers/WebSocketProvider";
+import { pickPrice } from "../../lib/priceKeys";
+
+const PRIMARY_MARKET_ORDER = {
+  all: [
+    "SP500",
+    "NDX100",
+    "GOLD",
+    "SILVER",
+    "BTC",
+    "NVDA",
+    "AAPL",
+    "GOOGL",
+    "MSFT",
+    "AMZN",
+    "HYPE",
+    "ETH",
+    "OIL",
+    "META",
+    "TSLA",
+    "ANTH",
+    "SOL",
+    "XRP",
+    "EUR",
+    "JPY",
+  ],
+
+  stocks: [
+    "NVDA",
+    "AAPL",
+    "TSLA",
+    "ANTH",
+    "GOOGL",
+    "MSFT",
+    "META",
+    "AMZN",
+    "SPCX",
+    "CXMT",
+    "UNITREE",
+    "MRNA",
+    "LITE",
+    "MSTR",
+    "COIN",
+    "CRCL",
+    "PLTR",
+    "NFLX",
+    "AVGO",
+    "ORCL",
+    "BABA",
+    "RIVN",
+    "MU",
+    "INTC",
+    "AMD",
+    "CRWV",
+    "CBRS",
+    "MRVL",
+    "IBM",
+    "DELL",
+    "HOOD",
+    "PURRDAT",
+    "TSM",
+    "GME",
+    "LLY",
+    "SMSN",
+    "SNDK",
+    "SKHY",
+  ],
+
+  crypto: [
+    "BTC",
+    "HYPE",
+    "ETH",
+    "SOL",
+    "XRP",
+    "BNB",
+    "ZEC",
+    "SUI",
+    "LINK",
+    "AAVE",
+    "NEAR",
+    "XMR",
+    "UNI",
+    "ONDO",
+    "ARB",
+    "JUP",
+    "GRAM",
+    "TRX",
+    "LTC",
+    "BCH",
+    "XLM",
+    "HBAR",
+    "ADA",
+    "AVAX",
+    "APT",
+    "TAO",
+    "ENA",
+    "PUMP",
+    "MON",
+    "WLD",
+    "XPL",
+    "ZRO",
+    "PYTH",
+    "WLFI",
+    "JTO",
+    "LIT",
+    "VIRTUAL",
+    "VVV",
+    "MEGA",
+    "PONS",
+    "ASTER",
+  ],
+
+  commodities: [
+    "GOLD",
+    "SILVER",
+    "PLATINUM",
+    "PALLADIUM",
+    "COPPER",
+    "OIL",
+    "BRENTOIL",
+    "NATGAS",
+    "URNM",
+  ],
+
+  forex: [
+    "EUR",
+    "JPY",
+  ],
+
+  indices: [
+    "NDX100",
+    "SP500",
+    "EWY",
+    "DRAM",
+  ],
+} as const;
 
 export const TOP_10_LOGO_SYMBOLS = new Set([
   "BTC", "ETH", "SOL", "HYPE", "BNB", "XRP", "DOGE", "AVAX", "SUI", "LINK"
@@ -176,6 +312,7 @@ export default function MarketSelector({
   onClose,
   initialCategory,
 }: MarketSelectorProps) {
+  const pricesRef = usePricesRef();
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<MainCategory>(
     initialCategory ?? "perps"
@@ -338,6 +475,39 @@ export default function MarketSelector({
         }
 
         return aSymbol.localeCompare(bSymbol);
+      }
+
+      if (
+        activeCategory === "perps" &&
+        sortMode === "default"
+      ) {
+        let orderList: readonly string[] | undefined = undefined;
+        if (activeSubcategory === "all") orderList = PRIMARY_MARKET_ORDER.all;
+        else if (activeSubcategory === "crypto") orderList = PRIMARY_MARKET_ORDER.crypto;
+        else if (activeSubcategory === "stocks") orderList = PRIMARY_MARKET_ORDER.stocks;
+        else if (activeSubcategory === "commodities") orderList = PRIMARY_MARKET_ORDER.commodities;
+        else if (activeSubcategory === "forex") orderList = PRIMARY_MARKET_ORDER.forex;
+        else if (activeSubcategory === "indices") orderList = PRIMARY_MARKET_ORDER.indices;
+
+        if (orderList) {
+          const rankMap = new Map(
+            orderList.map((symbol, index) => [symbol.toUpperCase(), index])
+          );
+
+          const aSym = String(a.symbol || "").toUpperCase();
+          const bSym = String(b.symbol || "").toUpperCase();
+
+          const aRank = rankMap.get(aSym) ?? Number.MAX_SAFE_INTEGER;
+          const bRank = rankMap.get(bSym) ?? Number.MAX_SAFE_INTEGER;
+
+          if (aRank !== bRank) {
+            return aRank - bRank;
+          }
+
+          if (aRank === Number.MAX_SAFE_INTEGER && bRank === Number.MAX_SAFE_INTEGER) {
+            return aSym.localeCompare(bSym);
+          }
+        }
       }
 
       if (sortMode === "volume_desc") {
@@ -547,6 +717,26 @@ export default function MarketSelector({
               const leverage = getPerpLeverageFormatted(tok.symbol, tok.maxLeverage);
               const displayTicker = tok.name || tok.symbol;
 
+              const livePriceRaw = pickPrice(pricesRef.current, {
+                coin: tok.sourceCoin,
+                symbol: tok.symbol,
+                isHip3: String(tok.sourceCoin || "").includes(":"),
+              });
+              const parsedLivePrice =
+                livePriceRaw !== undefined && livePriceRaw !== null
+                  ? parseFloat(String(livePriceRaw))
+                  : NaN;
+              const displayPrice =
+                typeof parsedLivePrice === "number" &&
+                Number.isFinite(parsedLivePrice) &&
+                parsedLivePrice > 0
+                  ? parsedLivePrice
+                  : typeof tok.price === "number" &&
+                    Number.isFinite(tok.price) &&
+                    tok.price > 0
+                  ? tok.price
+                  : null;
+
               return (
                 <div
                   key={tok.symbol}
@@ -595,8 +785,8 @@ export default function MarketSelector({
                   </div>
 
                   <div className="col-span-3 text-right font-mono text-[10px] font-bold text-brand-text">
-                    {typeof tok.price === "number" && Number.isFinite(tok.price) && tok.price > 0
-                      ? `${tok.price.toLocaleString(undefined, { minimumFractionDigits: tok.price < 1 ? 4 : (tok.price >= 1000 ? 0 : 2) })}`
+                    {displayPrice !== null
+                      ? `${displayPrice.toLocaleString(undefined, { minimumFractionDigits: displayPrice < 1 ? 4 : (displayPrice >= 1000 ? 0 : 2) })}`
                       : "--"}
                   </div>
 
