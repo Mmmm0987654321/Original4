@@ -39,6 +39,7 @@ import {
   type HyperliquidTradingState,
   ensureAgentKey,
   placeOrder,
+  placeSpotOrder,
   placeReduceOnlyTpslTrigger,
   getPerpOrderAcceptanceError,
   isWalletTypedDataSigningError,
@@ -47,12 +48,15 @@ import {
   getHip3FeeParams,
   parseFeeRateDecimal,
   getBuilderFeeTenthsBps,
+  getSpotBuilderFeeTenthsBps,
   isOrderAvailableHydrated,
 } from "../../lib/hyperliquid";
 import {
   computeProtocolFeeRates,
   DEFAULT_PERP_MAKER_RATE,
   DEFAULT_PERP_TAKER_RATE,
+  DEFAULT_SPOT_MAKER_RATE,
+  DEFAULT_SPOT_TAKER_RATE,
   parseDeployerFeeScale,
   resolveBaseFeeRate,
 } from "../../lib/hip3Fees";
@@ -81,6 +85,8 @@ interface RedesignedTerminalProps {
   orderHistory?: OpenOrder[];
   fundingHistory?: any[];
   tokenBalances?: Record<string, number>;
+  spotAvailableBalances?: Record<string, number>;
+  spotBalancesHydrated?: boolean;
   onSelectToken: (symbol: string) => void;
   setIsPerp: (isPerp: boolean) => void;
   setupComplete: boolean;
@@ -94,6 +100,7 @@ interface RedesignedTerminalProps {
   accountAbstractionMode: HyperliquidAbstractionMode | null;
   mainDexAvailableUsdc: number;
   onOrderSuccess: () => void | Promise<void>;
+  onSpotOrderSuccess?: () => Promise<void> | void;
   onCancelOrder?: (id: string) => Promise<void> | void;
   onClosePosition?: (position: Position) => Promise<void> | void;
   withdrawableUsd: number;
@@ -117,6 +124,8 @@ export default function RedesignedTerminal({
   tokens,
   balanceUSDC,
   tokenBalances,
+  spotAvailableBalances,
+  spotBalancesHydrated,
   walletAddress,
   onConnectWallet,
   positions,
@@ -138,6 +147,7 @@ export default function RedesignedTerminal({
   accountAbstractionMode,
   mainDexAvailableUsdc,
   onOrderSuccess,
+  onSpotOrderSuccess,
   onCancelOrder,
   onClosePosition,
   withdrawableUsd,
@@ -303,6 +313,24 @@ export default function RedesignedTerminal({
       DEFAULT_PERP_MAKER_RATE
     );
 
+  const spotTakerFeeRate =
+    resolveBaseFeeRate(
+      parseFeeRateDecimal(
+        (userFees as any)
+          ?.userSpotCrossRate
+      ),
+      DEFAULT_SPOT_TAKER_RATE
+    );
+
+  const spotMakerFeeRate =
+    resolveBaseFeeRate(
+      parseFeeRateDecimal(
+        (userFees as any)
+          ?.userSpotAddRate
+      ),
+      DEFAULT_SPOT_MAKER_RATE
+    );
+
   const referralDiscount =
     parseFeeRateDecimal(
       (userFees as any)
@@ -326,16 +354,20 @@ export default function RedesignedTerminal({
   const protocolFees =
     computeProtocolFeeRates({
       takerRate:
-        perpTakerFeeRate,
+        isPerp
+          ? perpTakerFeeRate
+          : spotTakerFeeRate,
 
       makerRate:
-        perpMakerFeeRate,
+        isPerp
+          ? perpMakerFeeRate
+          : spotMakerFeeRate,
 
       activeReferralDiscount:
         referralDiscount,
 
       kind:
-        "perp",
+        isPerp ? "perp" : "spot",
 
       isHip3:
         isPerp &&
@@ -377,6 +409,12 @@ export default function RedesignedTerminal({
   
   const [reduceOnly, setReduceOnly] = useState<boolean>(false);
   const [tif, setTif] = useState<string>("GTC");
+
+  useEffect(() => {
+    if (!isPerp && tif !== "GTC") {
+      setTif("GTC");
+    }
+  }, [isPerp, tif]);
 
   // Aggregated depth factor
   const [aggregation, setAggregation] = useState<string>("1");
@@ -1666,8 +1704,9 @@ export default function RedesignedTerminal({
       : protocolFees.makerRate;
 
   const builderFeeRate =
-    getBuilderFeeTenthsBps() *
-    0.00001;
+    isPerp
+      ? getBuilderFeeTenthsBps() * 0.00001
+      : getSpotBuilderFeeTenthsBps() * 0.00001;
 
   const totalFeeRate =
     protocolFeeRate +
@@ -1859,19 +1898,44 @@ export default function RedesignedTerminal({
   const sizeNum = Number(sizeInput) || 0;
   
   // Real dynamic available balance in terms of active unit
-  const spotUsdcBal = tokenBalances?.USDC || 0;
-  const spotAssetBal = tokenBalances?.[symbol] || 0;
+  const spotBaseCoin =
+    String(
+      spotAssetData?.baseCoin ||
+      currentToken?.displayBaseAsset ||
+      ""
+    ).toUpperCase();
+
+  const spotAvailableUsdc =
+    spotAvailableBalances?.USDC ?? 0;
+
+  const spotAvailableBase =
+    spotAvailableBalances?.[spotBaseCoin] ?? 0;
+
+  const spotSzDecimals =
+    spotAssetData?.szDecimals ?? 0;
+
+  const spotBuyAvailableUsd =
+    isHlPooledAccount
+      ? Math.max(
+          spotAvailableUsdc,
+          Math.max(
+            0,
+            withdrawableUsd -
+              spotUsdcHoldUsd
+          )
+        )
+      : spotAvailableUsdc;
 
   let availToTradeVal = 0;
   let availToTradeUnit = "USDC";
 
   if (!isPerp) {
     if (orderSide === "BUY") {
-      availToTradeVal = spotUsdcBal;
+      availToTradeVal = spotBuyAvailableUsd;
       availToTradeUnit = "USDC";
     } else {
-      availToTradeVal = spotAssetBal;
-      availToTradeUnit = symbol;
+      availToTradeVal = spotAvailableBase;
+      availToTradeUnit = spotBaseCoin || symbol;
     }
   } else {
     availToTradeVal = availableUsd;
@@ -2071,22 +2135,28 @@ export default function RedesignedTerminal({
     
     if (!isPerp) {
       if (orderSide === "BUY") {
-        const usdcToSpend = spotUsdcBal * (pct / 100);
+        const usdcToSpend = spotBuyAvailableUsd * (pct / 100);
         if (sizeUnit === "USDC") {
-          setSizeInput(usdcToSpend.toFixed(2));
+          setSizeInput(usdcToSpend > 0 ? usdcToSpend.toFixed(2) : "");
         } else {
           if (currentPriceNum !== null && currentPriceNum > 0) {
-            setSizeInput((usdcToSpend / currentPriceNum).toFixed(symbol === "PURR" ? 1 : 4));
+            const sizeInUnits = usdcToSpend / currentPriceNum;
+            const minLot = Math.pow(10, -spotSzDecimals);
+            const truncated = Math.floor(sizeInUnits / minLot) * minLot;
+            setSizeInput(truncated > 0 ? truncated.toFixed(spotSzDecimals) : "");
           }
         }
       } else {
-        const tokensToSell = spotAssetBal * (pct / 100);
-        if (sizeUnit === symbol) {
-          setSizeInput(tokensToSell.toFixed(symbol === "PURR" ? 1 : 4));
-        } else {
+        const tokensToSell = spotAvailableBase * (pct / 100);
+        if (sizeUnit === "USDC") {
           if (currentPriceNum !== null && currentPriceNum > 0) {
-            setSizeInput((tokensToSell * currentPriceNum).toFixed(2));
+            const notional = tokensToSell * currentPriceNum;
+            setSizeInput(notional > 0 ? notional.toFixed(2) : "");
           }
+        } else {
+          const minLot = Math.pow(10, -spotSzDecimals);
+          const truncated = Math.floor(tokensToSell / minLot) * minLot;
+          setSizeInput(truncated > 0 ? truncated.toFixed(spotSzDecimals) : "");
         }
       }
     } else {
@@ -2198,6 +2268,365 @@ export default function RedesignedTerminal({
       !setupComplete
     ) {
       onSetupRequired();
+      return;
+    }
+
+    if (!isPerp) {
+      const isSupportedSpotOrder =
+        !isPerp &&
+        !!spotAssetData?.spotSymbol &&
+        (
+          orderType === "MARKET" ||
+          (
+            orderType === "LIMIT" &&
+            tif === "GTC"
+          )
+        );
+
+      if (!isSupportedSpotOrder) {
+        return;
+      }
+
+      if (
+        orderSubmitGuardRef.current ||
+        isPlacingOrder
+      ) {
+        return;
+      }
+
+      if (!spotBalancesHydrated) {
+        return;
+      }
+
+      if (!spotAssetData?.spotSymbol) {
+        setPlaceStatus({
+          type: "error",
+          message: "Spot asset unavailable for trading",
+        });
+        return;
+      }
+
+      const submittedLimitPx =
+        orderType === "LIMIT"
+          ? Number(priceInput)
+          : undefined;
+
+      if (
+        orderType === "LIMIT" &&
+        (
+          !Number.isFinite(
+            submittedLimitPx
+          ) ||
+          (
+            submittedLimitPx ??
+            0
+          ) <= 0
+        )
+      ) {
+        setPlaceStatus({
+          type: "error",
+          message:
+            "Enter a limit price",
+        });
+        return;
+      }
+
+      if (
+        orderType === "MARKET" &&
+        (
+          !Number.isFinite(
+            realCurrentPrice
+          ) ||
+          (
+            realCurrentPrice ??
+            0
+          ) <= 0
+        )
+      ) {
+        setPlaceStatus({
+          type: "error",
+          message:
+            "Market price unavailable. Please try a limit order.",
+        });
+        return;
+      }
+
+      const rawEnteredSize =
+        Number(sizeInput);
+
+      if (
+        !Number.isFinite(
+          rawEnteredSize
+        ) ||
+        rawEnteredSize <= 0
+      ) {
+        setPlaceStatus({
+          type: "error",
+          message:
+            "Enter a valid order size",
+        });
+        return;
+      }
+
+      const effectivePrice =
+        orderType === "LIMIT"
+          ? (submittedLimitPx as number)
+          : (realCurrentPrice as number);
+
+      if (!effectivePrice || effectivePrice <= 0) {
+        setPlaceStatus({
+          type: "error",
+          message:
+            "Invalid price for order calculation",
+        });
+        return;
+      }
+
+      let calculatedSizeUnits: number;
+      let calculatedSizeUsd: number;
+
+      if (sizeUnit === "USDC") {
+        calculatedSizeUsd =
+          rawEnteredSize;
+        calculatedSizeUnits =
+          rawEnteredSize /
+          effectivePrice;
+      } else {
+        calculatedSizeUnits =
+          rawEnteredSize;
+        calculatedSizeUsd =
+          rawEnteredSize *
+          effectivePrice;
+      }
+
+      const spotMinSizeUnits =
+        Math.pow(
+          10,
+          -spotSzDecimals
+        );
+
+      const spotSizePow =
+        Math.pow(
+          10,
+          spotSzDecimals
+        );
+
+      const spotSizeUnitsRounded =
+        spotSizePow > 0
+          ? Math.floor(
+              calculatedSizeUnits *
+              spotSizePow
+            ) /
+            spotSizePow
+          : 0;
+
+      const spotSlippageBps = 50;
+
+      const spotPxForCheck =
+        orderType === "LIMIT"
+          ? (submittedLimitPx as number)
+          : effectivePrice *
+            (
+              orderSide === "BUY"
+                ? 1 +
+                  spotSlippageBps /
+                    10000
+                : 1 -
+                  spotSlippageBps /
+                    10000
+            );
+
+      const spotNotionalRounded =
+        spotSizeUnitsRounded *
+        spotPxForCheck;
+
+      const spotMinUsdRequired =
+        spotMinSizeUnits > 0 &&
+        spotPxForCheck > 0
+          ? Math.ceil(
+              10 /
+              spotPxForCheck /
+              spotMinSizeUnits
+            ) *
+            spotMinSizeUnits *
+            spotPxForCheck
+          : 10;
+
+      if (
+        spotSizeUnitsRounded <
+          spotMinSizeUnits ||
+        spotNotionalRounded +
+          1e-9 <
+          spotMinUsdRequired
+      ) {
+        setPlaceStatus({
+          type: "error",
+          message:
+            "Order must have minimum value of $10.",
+        });
+        return;
+      }
+
+      const spotOrderEstFeeUsd =
+        calculatedSizeUsd > 0
+          ? calculatedSizeUsd *
+            totalFeeRate
+          : 0;
+
+      if (orderSide === "BUY") {
+        if (
+          calculatedSizeUsd +
+            spotOrderEstFeeUsd >
+          spotBuyAvailableUsd +
+            1e-9
+        ) {
+          setPlaceStatus({
+            type: "error",
+            message:
+              "Margin insufficient",
+          });
+          return;
+        }
+      } else {
+        const spotSellBaseTolerance =
+          Math.max(
+            spotMinSizeUnits,
+            1e-9
+          );
+
+        if (
+          spotSizeUnitsRounded >
+          spotAvailableBase +
+            spotSellBaseTolerance
+        ) {
+          setPlaceStatus({
+            type: "error",
+            message:
+              "Not enough spot balance to sell",
+          });
+          return;
+        }
+      }
+
+      try {
+        orderSubmitGuardRef.current =
+          true;
+        setIsPlacingOrder(true);
+
+        const {
+          agentPrivateKey,
+          agentAddress,
+        } =
+          await ensureAgentKey();
+
+        if (
+          !agentPrivateKey ||
+          !agentAddress
+        ) {
+          setPlaceStatus({
+            type: "error",
+            message:
+              "Agent key not ready",
+          });
+          return;
+        }
+
+        const result =
+          await placeSpotOrder({
+            agentPrivateKey:
+              agentPrivateKey as
+                `0x${string}`,
+
+            symbol:
+              spotAssetData.spotSymbol,
+
+            side:
+              orderSide === "BUY"
+                ? "buy"
+                : "sell",
+
+            orderType:
+              orderType === "LIMIT"
+                ? "limit"
+                : "market",
+
+            sizeUsd:
+              calculatedSizeUsd,
+
+            sizeUnits:
+              orderSide === "SELL"
+                ? Math.min(
+                    spotSizeUnitsRounded,
+                    spotAvailableBase
+                  )
+                : undefined,
+
+            referencePx:
+              realCurrentPrice ??
+              undefined,
+
+            limitPx:
+              orderType === "LIMIT"
+                ? submittedLimitPx
+                : undefined,
+
+            slippageBps:
+              50,
+          });
+
+        const acceptanceError =
+          getPerpOrderAcceptanceError(
+            result
+          );
+
+        if (acceptanceError) {
+          setPlaceStatus({
+            type: "error",
+            message:
+              acceptanceError,
+          });
+          return;
+        }
+
+        setPlaceStatus({
+          type: "success",
+          message:
+            "Your spot order was submitted successfully.",
+        });
+
+        setSizeInput("");
+        setPriceInput("");
+        setSelectedPercentage(0);
+
+        if (
+          onSpotOrderSuccess
+        ) {
+          await Promise.resolve(
+            onSpotOrderSuccess()
+          );
+        } else if (
+          onOrderSuccess
+        ) {
+          await Promise.resolve(
+            onOrderSuccess()
+          );
+        }
+      } catch (err: any) {
+        setPlaceStatus({
+          type: "error",
+          message:
+            err?.message
+              ? String(
+                  err.message
+                )
+              : "Spot order failed",
+        });
+      } finally {
+        setIsPlacingOrder(false);
+        orderSubmitGuardRef.current =
+          false;
+      }
+
       return;
     }
 
@@ -3098,7 +3527,7 @@ export default function RedesignedTerminal({
                   <div className="absolute left-0 mt-1 w-28 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-0.5">
                     {(isPerp 
                       ? ["LIMIT", "MARKET", "STOP_LIMIT", "STOP_MARKET", "TAKE_LIMIT", "TAKE_MARKET", "TWAP"] as const
-                      : ["LIMIT", "MARKET", "SCALE", "TWAP"] as const
+                      : ["LIMIT", "MARKET"] as const
                     ).map((t) => (
                       <button
                         key={t}
@@ -3273,6 +3702,8 @@ export default function RedesignedTerminal({
                 {isFieldHidden("balance")
                   ? `•••• ${availToTradeUnit}`
                   : isPerp && !showOrderAvailableAmount
+                  ? "--"
+                  : !isPerp && !spotBalancesHydrated
                   ? "--"
                   : `${availToTradeVal.toLocaleString(undefined, { minimumFractionDigits: availToTradeUnit === "USDC" ? 2 : 2, maximumFractionDigits: availToTradeUnit === "USDC" ? 2 : 4 })} ${availToTradeUnit}`}
               </span>
@@ -3793,21 +4224,30 @@ export default function RedesignedTerminal({
                       </button>
                       {showTifDropdown && (
                         <div className="absolute right-0 mt-1 w-20 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-0.5">
-                          {["GTC", "IOC", "ALO"].map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={() => {
-                                setTif(t);
-                                setShowTifDropdown(false);
-                              }}
-                              className={`w-full text-left px-2 py-1 text-[9px] rounded transition-colors font-bold ${
-                                tif === t ? "text-cyan-400 bg-[#18c29c]/10" : "text-gray-400 hover:text-brand-text"
-                              }`}
-                            >
-                              {t}
-                            </button>
-                          ))}
+                          {["GTC", "IOC", "ALO"].map((t) => {
+                            const isTifOptionDisabled = !isPerp && t !== "GTC";
+                            return (
+                              <button
+                                key={t}
+                                type="button"
+                                disabled={isTifOptionDisabled}
+                                onClick={() => {
+                                  if (isTifOptionDisabled) return;
+                                  setTif(t);
+                                  setShowTifDropdown(false);
+                                }}
+                                className={`w-full text-left px-2 py-1 text-[9px] rounded transition-colors font-bold ${
+                                  tif === t
+                                    ? "text-cyan-400 bg-[#18c29c]/10"
+                                    : isTifOptionDisabled
+                                    ? "text-gray-600 opacity-40 cursor-not-allowed"
+                                    : "text-gray-400 hover:text-brand-text cursor-pointer"
+                                }`}
+                              >
+                                {t}
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -4110,14 +4550,42 @@ export default function RedesignedTerminal({
               type="submit"
               disabled={(() => {
                 if (isPlacingOrder) return true;
-                if (isPerp && sizeUsd <= 0) return true;
-                if (isPerp && notEnoughMarginEffectiveSide) return true;
-                if (isPerp && currentRoDisabled) return true;
-                const enteredPriceNum = parseFloat(priceInput);
-                const validEntered = !isNaN(enteredPriceNum) && enteredPriceNum > 0 ? enteredPriceNum : null;
-                return orderType === "LIMIT" && tif === "ALO" && validEntered !== null && realCurrentPrice !== null && (
-                  orderSide === "BUY" ? validEntered >= realCurrentPrice : validEntered <= realCurrentPrice
-                );
+                if (isPerp) {
+                  if (sizeUsd <= 0) return true;
+                  if (notEnoughMarginEffectiveSide) return true;
+                  if (currentRoDisabled) return true;
+                  const enteredPriceNum = parseFloat(priceInput);
+                  const validEntered = !isNaN(enteredPriceNum) && enteredPriceNum > 0 ? enteredPriceNum : null;
+                  return orderType === "LIMIT" && tif === "ALO" && validEntered !== null && realCurrentPrice !== null && (
+                    orderSide === "BUY" ? validEntered >= realCurrentPrice : validEntered <= realCurrentPrice
+                  );
+                } else {
+                  if (!spotBalancesHydrated) return true;
+                  if (!spotAssetData?.spotSymbol) return true;
+                  if (orderType !== "MARKET" && !(orderType === "LIMIT" && tif === "GTC")) return true;
+                  const rawSize = Number(sizeInput);
+                  if (!Number.isFinite(rawSize) || rawSize <= 0) return true;
+                  const effectivePrice = orderType === "LIMIT" ? Number(priceInput) : realCurrentPrice;
+                  if (!effectivePrice || effectivePrice <= 0) return true;
+                  const calculatedUnits = sizeUnit === "USDC" ? rawSize / effectivePrice : rawSize;
+                  const calculatedUsd = sizeUnit === "USDC" ? rawSize : rawSize * effectivePrice;
+                  const spotMinSizeUnits = Math.pow(10, -spotSzDecimals);
+                  const spotSizePow = Math.pow(10, spotSzDecimals);
+                  const spotSizeUnitsRounded = spotSizePow > 0 ? Math.floor(calculatedUnits * spotSizePow) / spotSizePow : 0;
+                  const spotSlippageBps = 50;
+                  const spotPxForCheck = orderType === "LIMIT" ? (Number(priceInput) || 0) : effectivePrice * (orderSide === "BUY" ? 1 + spotSlippageBps / 10000 : 1 - spotSlippageBps / 10000);
+                  const spotNotionalRounded = spotSizeUnitsRounded * spotPxForCheck;
+                  const spotMinUsdRequired = spotMinSizeUnits > 0 && spotPxForCheck > 0 ? Math.ceil(10 / spotPxForCheck / spotMinSizeUnits) * spotMinSizeUnits * spotPxForCheck : 10;
+                  if (spotSizeUnitsRounded < spotMinSizeUnits || spotNotionalRounded + 1e-9 < spotMinUsdRequired) return true;
+                  const spotOrderEstFeeUsd = calculatedUsd > 0 ? calculatedUsd * totalFeeRate : 0;
+                  if (orderSide === "BUY") {
+                    if (calculatedUsd + spotOrderEstFeeUsd > spotBuyAvailableUsd + 1e-9) return true;
+                  } else {
+                    const spotSellBaseTolerance = Math.max(spotMinSizeUnits, 1e-9);
+                    if (spotSizeUnitsRounded > spotAvailableBase + spotSellBaseTolerance) return true;
+                  }
+                  return false;
+                }
               })()}
               className={`w-full py-2 rounded-lg text-[10px] md:text-xs font-display font-black uppercase tracking-wider transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                 orderSide === "BUY"
@@ -4129,6 +4597,14 @@ export default function RedesignedTerminal({
                 ? "Submitting..."
                 : isPerp && notEnoughMarginEffectiveSide
                 ? "Margin insufficient"
+                : !isPerp && !spotBalancesHydrated
+                ? "Loading balances..."
+                : !isPerp && orderSide === "BUY" && ((sizeUnit === "USDC" ? Number(sizeInput) : Number(sizeInput) * (basePrice ?? 0)) + ((sizeUnit === "USDC" ? Number(sizeInput) : Number(sizeInput) * (basePrice ?? 0)) * totalFeeRate) > spotBuyAvailableUsd + 1e-9)
+                ? "Margin insufficient"
+                : !isPerp && orderSide === "SELL" && ((sizeUnit === "USDC" ? Number(sizeInput) / (basePrice ?? 1) : Number(sizeInput)) > spotAvailableBase + Math.max(Math.pow(10, -spotSzDecimals), 1e-9))
+                ? "Not enough spot balance to sell"
+                : !isPerp && (orderValue !== null && orderValue > 0 && orderValue < 10)
+                ? "Min Order $10"
                 : `Place ${orderSide === "BUY" ? (isPerp ? "Long" : "Buy") : (isPerp ? "Short" : "Sell")}`}
             </button>
           </form>

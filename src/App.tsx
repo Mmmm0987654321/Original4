@@ -482,7 +482,11 @@ export default function App() {
     refetchInterval: 15_000,
   });
 
-  const { data: spotClearinghouseState } = useQuery({
+  const {
+    data: spotClearinghouseState,
+    isFetched: spotClearinghouseStateFetched,
+    refetch: refetchSpotClearinghouseState,
+  } = useQuery({
     queryKey: ['hl_spot_state', readOnlyHlAddress],
     queryFn: () => getSpotClearinghouseState(readOnlyHlAddress!),
     enabled: !!readOnlyHlAddress,
@@ -728,6 +732,20 @@ export default function App() {
     refetchHyperliquidTradingState,
     refetchOpenOrders,
     refetchUserFills,
+  ]);
+
+  const handleSpotOrderSuccess = useCallback(async () => {
+    await Promise.allSettled([
+      refetchHyperliquidTradingState(),
+      refetchOpenOrders(),
+      refetchUserFills(),
+      refetchSpotClearinghouseState(),
+    ]);
+  }, [
+    refetchHyperliquidTradingState,
+    refetchOpenOrders,
+    refetchUserFills,
+    refetchSpotClearinghouseState,
   ]);
   const [selectedSymbol, setSelectedSymbol] = useState("");
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
@@ -1722,6 +1740,51 @@ export default function App() {
     setTokenBalances(balances);
   }, [readOnlyHlAddress, spotClearinghouseState, spotSymbolMap]);
 
+  const spotAvailableBalances = useMemo<Record<string, number>>(() => {
+    if (
+      !readOnlyHlAddress ||
+      !spotClearinghouseState?.balances ||
+      !Array.isArray(spotClearinghouseState.balances) ||
+      spotClearinghouseState.balances.length === 0
+    ) {
+      return { USDC: 0 };
+    }
+
+    const available: Record<string, number> = {
+      USDC: 0,
+    };
+
+    for (const balance of spotClearinghouseState.balances) {
+      const rawTotal = Number(balance?.total ?? 0);
+      const rawHold = Number(balance?.hold ?? 0);
+      const total = Number.isFinite(rawTotal) ? rawTotal : 0;
+      const hold = Number.isFinite(rawHold) ? rawHold : 0;
+      const avail = Math.max(0, total - hold);
+
+      let symbol = '';
+      const rawCoin = String(balance?.coin ?? '').trim();
+
+      if (rawCoin) {
+        symbol = rawCoin.toUpperCase();
+      } else if (
+        balance?.token != null &&
+        spotSymbolMap?.byToken?.[String(balance.token)]
+      ) {
+        symbol = spotSymbolMap.byToken[String(balance.token)];
+      }
+
+      if (!symbol) {
+        continue;
+      }
+
+      available[symbol] = avail;
+    }
+
+    return available;
+  }, [readOnlyHlAddress, spotClearinghouseState, spotSymbolMap]);
+
+  const spotBalancesHydrated = !readOnlyHlAddress || spotClearinghouseStateFetched;
+
   // Top Leaderboard Traders Seed data
   const leaderboardTraders: LeaderboardTrader[] = [];
 
@@ -2472,6 +2535,9 @@ export default function App() {
               tradingStateReady={
                 hyperliquidTradingStateReady
               }
+              spotAvailableBalances={spotAvailableBalances}
+              spotBalancesHydrated={spotBalancesHydrated}
+              onSpotOrderSuccess={handleSpotOrderSuccess}
               onSelectToken={(sym) => setSelectedSymbol(sym)}
               setIsPerp={(val) => setActiveTab(val ? ActiveTab.Perp : ActiveTab.Spot)}
             />
