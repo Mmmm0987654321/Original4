@@ -65,6 +65,17 @@ interface ProfilePanelProps {
   onDisconnectWallet: () => void;
   onAddBalance?: (amt: number) => void;
   onDeductBalance?: (amt: number) => void;
+  onWithdraw?: (amountUsd: string) => Promise<void> | void;
+  onTransferUsdBetweenSpotAndPerp?: (args: {
+    amountUsd: string;
+    toPerp: boolean;
+  }) => Promise<void> | void;
+  withdrawableUsd?: number;
+  spotAvailableUsdc?: number;
+  mainPerpTransferAvailableUsd?: number;
+  isPooledAccount?: boolean;
+  tradingStateReady?: boolean;
+  spotBalancesHydrated?: boolean;
   onAddNotification?: (title: string, desc: string, type: "info" | "success" | "warning" | "error") => void;
 
   positions: Position[];
@@ -101,6 +112,14 @@ export default function ProfilePanel({
   onDisconnectWallet,
   onAddBalance,
   onDeductBalance,
+  onWithdraw,
+  onTransferUsdBetweenSpotAndPerp,
+  withdrawableUsd,
+  spotAvailableUsdc,
+  mainPerpTransferAvailableUsd,
+  isPooledAccount,
+  tradingStateReady,
+  spotBalancesHydrated,
   onAddNotification,
 
   positions,
@@ -389,7 +408,14 @@ export default function ProfilePanel({
                 walletAddress={walletAddress}
                 balanceUSDC={balanceUSDC}
                 onDeposit={onAddBalance || (() => {})}
-                onWithdraw={onDeductBalance || (() => {})}
+                onWithdraw={onWithdraw || (() => {})}
+                onTransferUsdBetweenSpotAndPerp={onTransferUsdBetweenSpotAndPerp}
+                withdrawableUsd={withdrawableUsd}
+                spotAvailableUsdc={spotAvailableUsdc}
+                mainPerpTransferAvailableUsd={mainPerpTransferAvailableUsd}
+                isPooledAccount={isPooledAccount}
+                tradingStateReady={tradingStateReady}
+                spotBalancesHydrated={spotBalancesHydrated}
                 positionsCount={positions.length}
                 tokens={tokens}
                 tokenBalances={tokenBalances}

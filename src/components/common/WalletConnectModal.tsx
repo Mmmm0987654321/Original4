@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, AlertCircle, LogOut, Wallet, Globe, CheckCircle2, Loader2 } from 'lucide-react';
+import { X, AlertCircle, LogOut, Wallet, Globe, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
 import { WalletState } from '../../lib/web3';
 
 interface WalletConnectModalProps {
@@ -7,6 +7,7 @@ interface WalletConnectModalProps {
   onClose: () => void;
   walletState: WalletState;
   onConnect: () => Promise<void>;
+  onConnectPrivy?: () => Promise<void> | void;
   onDisconnect: () => Promise<void> | void;
   isAwaitingSignature?: boolean;
   connecting?: boolean;
@@ -17,16 +18,25 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
   onClose,
   walletState,
   onConnect,
+  onConnectPrivy,
   onDisconnect,
   isAwaitingSignature = false,
   connecting = false,
 }) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [privyConnecting, setPrivyConnecting] = useState(false);
 
   if (!isOpen) return null;
 
   const displayError = errorMsg || walletState.error;
+
+  const walletTypeDisplay =
+    walletState.walletType === "Injected"
+      ? "Privy Wallet"
+      : walletState.walletType === "WalletConnect"
+        ? "External Wallet"
+        : walletState.walletType || "External Wallet";
 
   const handleOpenAppKit = async () => {
     setErrorMsg(null);
@@ -34,6 +44,19 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
       await onConnect();
     } catch (err: any) {
       setErrorMsg(err?.message || "Connection failed");
+    }
+  };
+
+  const handleOpenPrivy = async () => {
+    setErrorMsg(null);
+    if (!onConnectPrivy) return;
+    setPrivyConnecting(true);
+    try {
+      await onConnectPrivy();
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Privy connection failed");
+    } finally {
+      setPrivyConnecting(false);
     }
   };
 
@@ -49,6 +72,8 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
       setDisconnecting(false);
     }
   };
+
+  const isBusy = connecting || privyConnecting;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
@@ -86,7 +111,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
           <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl space-y-3 text-left">
             <div className="space-y-1">
               <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Connected ({walletState.walletType || "WalletConnect"})
+                <CheckCircle2 className="w-3.5 h-3.5" /> Connected ({walletTypeDisplay})
               </span>
               <p className="text-xs font-mono text-white font-bold truncate">
                 {walletState.address}
@@ -110,11 +135,45 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
-            {/* OPTION 1: WALLETCONNECT & ALL WALLETS (TRUST, METAMASK, OKX, ETC) */}
+            {/* OPTION 1: PRIVY EMBEDDED ACCOUNT (EMAIL / SOCIAL) */}
+            {onConnectPrivy && (
+              <button
+                onClick={handleOpenPrivy}
+                disabled={isBusy}
+                className="w-full py-3 px-4 bg-gradient-to-r from-violet-600 to-indigo-600 hover:brightness-110 text-white font-bold text-sm rounded-xl shadow-lg shadow-violet-600/20 transition-all flex items-center gap-3 cursor-pointer border border-violet-400/30 active:scale-[0.99] disabled:opacity-50"
+              >
+                <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
+                  {privyConnecting ? (
+                    <Loader2 className="w-4 h-4 text-violet-200 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4 text-violet-200" />
+                  )}
+                </div>
+                <div className="text-left">
+                  <span className="block text-sm font-bold leading-tight">
+                    {privyConnecting ? "Opening Privy..." : "Continue with Privy"}
+                  </span>
+                  <span className="block text-[10px] text-violet-100 font-normal">
+                    Email, Google, Social & Embedded Wallet
+                  </span>
+                </div>
+              </button>
+            )}
+
+            {/* DIVIDER */}
+            <div className="relative flex py-1 items-center">
+              <div className="flex-grow border-t border-slate-800" />
+              <span className="flex-shrink mx-3 text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                or
+              </span>
+              <div className="flex-grow border-t border-slate-800" />
+            </div>
+
+            {/* OPTION 2: WALLETCONNECT & EXTERNAL WALLETS (TRUST, METAMASK, OKX, ETC) */}
             <button
               onClick={handleOpenAppKit}
-              disabled={connecting}
-              className="w-full py-3.5 px-4 bg-gradient-to-r from-sky-600 to-indigo-600 hover:brightness-110 text-white font-bold text-sm rounded-xl shadow-lg shadow-sky-600/20 transition-all flex items-center gap-3 cursor-pointer border border-sky-400/30 active:scale-[0.99] disabled:opacity-50"
+              disabled={isBusy}
+              className="w-full py-3 px-4 bg-gradient-to-r from-sky-600 to-indigo-600 hover:brightness-110 text-white font-bold text-sm rounded-xl shadow-lg shadow-sky-600/20 transition-all flex items-center gap-3 cursor-pointer border border-sky-400/30 active:scale-[0.99] disabled:opacity-50"
             >
               <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
                 {connecting ? (
@@ -125,7 +184,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
               </div>
               <div className="text-left">
                 <span className="block text-sm font-bold leading-tight">
-                  {connecting ? "Connecting Wallet..." : "Connect Any Wallet"}
+                  {connecting ? "Connecting Wallet..." : "Connect External Wallet"}
                 </span>
                 <span className="block text-[10px] text-sky-100 font-normal">
                   Trust Wallet, MetaMask, OKX & 300+
@@ -151,6 +210,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
     </div>
   );
 };
+
 
 
 

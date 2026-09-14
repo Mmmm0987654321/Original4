@@ -227,6 +227,18 @@ export default function MarketsPanel({
       30_000,
   });
 
+  const chartCandleCoin =
+    React.useMemo(() => {
+      if (chartIsSpot) {
+        return marketsSpotAssetData?.spotSymbol || "";
+      }
+      return currentToken?.sourceCoin || "";
+    }, [
+      chartIsSpot,
+      marketsSpotAssetData?.spotSymbol,
+      currentToken?.sourceCoin,
+    ]);
+
   const marketsLiveCoins =
     React.useMemo(
       () => {
@@ -722,7 +734,7 @@ export default function MarketsPanel({
           <div className="w-full bg-brand-surface border border-brand-border rounded-xl p-0.5 shadow-xl overflow-hidden" id="desktop-main-chart">
             <TVChart 
               symbol={selectedSymbol} 
-              marketCoin={chartMarketCoin}
+              marketCoin={chartCandleCoin}
               isSpot={chartIsSpot}
               currentPrice={marketsCurrentPrice}
               high24h={currentToken?.high24h ?? null}

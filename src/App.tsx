@@ -76,6 +76,8 @@ import {
   modifyOpenOrder,
   marketClosePosition,
   isRateLimitError,
+  withdrawFromHyperliquid,
+  transferUsdBetweenSpotAndPerp,
 } from "./lib/hyperliquid";
 import {
   arbitrum,
@@ -89,7 +91,8 @@ import {
   useAppKitState,
   useDisconnect,
 } from "@reown/appkit/react";
-import { useLoginWithSiwe, usePrivy } from "@privy-io/react-auth";
+import { useLoginWithSiwe, usePrivy, useLogin } from "@privy-io/react-auth";
+import { useActiveEthereumWallet } from "./hooks/useActiveEthereumWallet";
 import { getAddress, stringToHex, recoverMessageAddress } from "viem";
 import { hip3DisplaySymbol } from "./lib/hip3Dexes";
 import { 
@@ -208,7 +211,10 @@ export default function App() {
   const { walletProvider } = useAppKitProvider<Eip1193Provider>("eip155");
   const { chainId: appKitChainId, switchNetwork } = useAppKitNetwork();
 
-  // Official Privy SIWE Hooks
+  // Unified Active Ethereum Wallet Hook
+  const activeWallet = useActiveEthereumWallet();
+
+  // Official Privy SIWE Hooks & Login Hooks
   const {
     generateSiweMessage,
     loginWithSiwe,
@@ -221,6 +227,19 @@ export default function App() {
     user: privyUser,
     logout: privyLogout,
   } = usePrivy();
+
+  const { login: privyLogin } = useLogin({
+    onComplete: () => {
+      setShowWalletModal(false);
+      if (!popupSeen) {
+        setShowTrustShieldPopup(true);
+      }
+    },
+    onError: (error) => {
+      setWalletModalError(typeof error === "string" ? error : (error as any)?.message || "Privy connection failed");
+      setShowWalletModal(true);
+    },
+  });
 
   const [walletConnectPending, setWalletConnectPending] = useState(false);
   const connectInFlightRef = useRef(false);
@@ -262,67 +281,26 @@ export default function App() {
     }
   }, [appKitModalOpen, appKitConnected, appKitStatus]);
 
-  // Session restoration:
-  // walletConnected may be restored/kept true ONLY when ALL are true:
-  // privyReady, privyAuthenticated, appKitConnected, valid appKitAddress, matching Privy linked wallet.
-  // Otherwise authenticated trading state must be false.
+  // Unified Session restoration:
+  // Updates walletConnected, walletAddress, walletType whenever activeWallet state changes.
   useEffect(() => {
-    if (!privyReady) return;
-
-    if (privyAuthenticated && appKitConnected && appKitAddress) {
-      try {
-        const normalizedAppKit = getAddress(appKitAddress);
-        const linkedWalletAddresses: string[] = [];
-        for (const acc of privyUser?.linkedAccounts || []) {
-          if (acc.type === "wallet" && typeof acc.address === "string" && acc.address) {
-            try {
-              linkedWalletAddresses.push(getAddress(acc.address).toLowerCase());
-            } catch {
-              // Ignore invalid address formats
-            }
-          }
-        }
-
-        const isMatch = linkedWalletAddresses.includes(
-          normalizedAppKit.toLowerCase(),
-        );
-
-        if (isMatch) {
-          if (!walletConnected || walletAddress !== normalizedAppKit) {
-            setWalletConnected(true);
-            setWalletAddress(normalizedAppKit);
-            setWalletType("WalletConnect");
-          }
-        } else {
-          if (walletConnected) {
-            setWalletConnected(false);
-            setWalletAddress("");
-            setWalletType(null);
-          }
-          setWalletModalError(
-            "Authenticated wallet does not match the connected wallet. Please reconnect.",
-          );
-        }
-      } catch {
-        if (walletConnected) {
-          setWalletConnected(false);
-          setWalletAddress("");
-          setWalletType(null);
-        }
+    if (activeWallet.isConnected && activeWallet.address) {
+      if (!walletConnected || walletAddress !== activeWallet.address) {
+        setWalletConnected(true);
+        setWalletAddress(activeWallet.address);
+        setWalletType(activeWallet.kind === "embedded" ? "Injected" : "WalletConnect");
       }
     } else {
-      if (walletConnected) {
+      if (walletConnected && !pendingUserConnectRef.current && !connectInFlightRef.current) {
         setWalletConnected(false);
         setWalletAddress("");
         setWalletType(null);
       }
     }
   }, [
-    privyReady,
-    privyAuthenticated,
-    appKitConnected,
-    appKitAddress,
-    privyUser?.linkedAccounts,
+    activeWallet.isConnected,
+    activeWallet.address,
+    activeWallet.kind,
     walletConnected,
     walletAddress,
   ]);
@@ -470,6 +448,7 @@ export default function App() {
   const {
     data: hyperliquidTradingState,
     isLoading: hyperliquidTradingStateLoading,
+    isFetched: hyperliquidTradingStateFetched,
     refetch: refetchHyperliquidTradingState,
   } = useQuery({
     queryKey: ["hl_trading_state", normalizedTradingAddress],
@@ -511,7 +490,10 @@ export default function App() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data: hlLedger = [] } = useQuery({
+  const {
+    data: hlLedger = [],
+    refetch: refetchDepositWithdrawHistory,
+  } = useQuery({
     queryKey: ['hl_deposit_withdraw_history', readOnlyHlAddress],
     queryFn: () =>
       getUserDepositWithdrawalHistory(readOnlyHlAddress!),
@@ -655,70 +637,33 @@ export default function App() {
   }, []);
 
   const getTradingSetupProvider = useCallback(async (): Promise<Eip1193Provider> => {
-    if (
-      !appKitConnected ||
-      !walletProvider ||
-      !normalizedTradingAddress
-    ) {
-      throw new Error(
-        "Wallet session expired. Reconnect your wallet and try again."
-      );
-    }
-
-    const accounts = (await walletProvider.request({
-      method: "eth_accounts",
-    })) as string[] | undefined;
-
-    const first = accounts?.[0];
-
-    if (!first) {
-      throw new Error(
-        "Wallet session expired. Reconnect your wallet and try again."
-      );
-    }
-
-    const signer = getAddress(first);
-
-    if (
-      signer.toLowerCase() !==
-      normalizedTradingAddress.toLowerCase()
-    ) {
-      throw new Error(
-        "Connected wallet account changed. Please reconnect your wallet and try again."
-      );
-    }
-
-    return walletProvider;
-  }, [appKitConnected, walletProvider, normalizedTradingAddress]);
+    return activeWallet.getProvider();
+  }, [activeWallet]);
 
   const HL_SIGNING_CHAIN_ALIGN_TIMEOUT_MS = 6_000;
   const HL_SIGNING_CHAIN_SETTLE_MS = 750;
 
   const ensureTradingSigningChain = useCallback(async (): Promise<void> => {
-    if (!appKitConnected) {
-      return;
-    }
+    if (activeWallet.kind === "external" && appKitConnected) {
+      try {
+        const switched = await Promise.race([
+          Promise.resolve(switchNetwork(arbitrum)).then(() => true),
+          new Promise<boolean>((resolve) => {
+            setTimeout(() => resolve(false), HL_SIGNING_CHAIN_ALIGN_TIMEOUT_MS);
+          }),
+        ]);
 
-    try {
-      const switched = await Promise.race([
-        Promise.resolve(switchNetwork(arbitrum)).then(() => true),
-        new Promise<boolean>((resolve) => {
-          setTimeout(() => resolve(false), HL_SIGNING_CHAIN_ALIGN_TIMEOUT_MS);
-        }),
-      ]);
-
-      if (switched) {
-        await new Promise((resolve) =>
-          setTimeout(resolve, HL_SIGNING_CHAIN_SETTLE_MS)
-        );
+        if (switched) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, HL_SIGNING_CHAIN_SETTLE_MS)
+          );
+        }
+      } catch {
+        // PRIMARY behavior:
+        // chain alignment is best-effort.
       }
-    } catch {
-      // PRIMARY behavior:
-      // chain alignment is best-effort.
-      // Existing EIP-712 mismatch backstop
-      // inside withUserSignedExchange remains authoritative.
     }
-  }, [appKitConnected, switchNetwork]);
+  }, [activeWallet.kind, appKitConnected, switchNetwork]);
 
   const handleTradingSetupComplete = useCallback(() => {
     setTradingSetupComplete(true);
@@ -1934,6 +1879,22 @@ export default function App() {
     }
   };
 
+  const handleConnectPrivy = async () => {
+    setWalletModalError(null);
+    if (appKitConnected && !walletConnected) {
+      await disconnect({
+        namespace: "eip155",
+      }).catch(() => {});
+    }
+    setShowWalletModal(false);
+    try {
+      privyLogin();
+    } catch (err: any) {
+      setWalletModalError(err?.message || "Failed to open Privy");
+      setShowWalletModal(true);
+    }
+  };
+
   const handleCloseWalletModal = useCallback(async () => {
     pendingUserConnectRef.current = false;
     connectInFlightRef.current = false;
@@ -1958,11 +1919,13 @@ export default function App() {
     // Disconnect must NOT ignore agent-clear failure
     await clearTradingSetupState();
 
-    await disconnect({
-      namespace: "eip155",
-    }).catch(() => {
-      // External wallet disconnect failure is intentionally ignored.
-    });
+    if (appKitConnected) {
+      await disconnect({
+        namespace: "eip155",
+      }).catch(() => {
+        // External wallet disconnect failure is intentionally ignored.
+      });
+    }
 
     setWalletConnected(false);
     setWalletAddress("");
@@ -1973,7 +1936,9 @@ export default function App() {
     setWalletConnectPending(false);
     setShowWalletModal(false);
 
-    await privyLogout();
+    if (privyAuthenticated) {
+      await privyLogout().catch(() => {});
+    }
   };
 
   const handleSwitchNetwork = async (newId: number) => {
@@ -2247,6 +2212,138 @@ export default function App() {
       }
     });
   }, [tokens, priceAlerts, userSettings.priceAlerts, userSettings.soundEnabled]);
+
+  const portfolioTradingStateReady = !readOnlyHlAddress || hyperliquidTradingStateFetched;
+  const portfolioIsPooledAccount = isPooledAccountMode(
+    hyperliquidTradingState?.accountAbstractionMode
+  );
+  const portfolioWithdrawableUsd =
+    portfolioTradingStateReady
+      ? Math.max(
+          0,
+          Number(
+            hyperliquidTradingState
+              ?.withdrawableUsd ??
+              0
+          )
+        )
+      : 0;
+  const portfolioSpotAvailableUsdc = spotBalancesHydrated
+    ? Math.max(0, Number(spotAvailableBalances["USDC"] ?? 0))
+    : 0;
+  const rawMainPerpTransferAvailable =
+    hyperliquidTradingState
+      ?.perpWithdrawableByDex
+      ?.[
+        ""
+      ];
+  const portfolioMainPerpTransferAvailableUsd =
+    portfolioTradingStateReady &&
+    Number.isFinite(
+      Number(
+        rawMainPerpTransferAvailable
+      )
+    )
+      ? Math.max(
+          0,
+          Number(
+            rawMainPerpTransferAvailable
+          )
+        )
+      : 0;
+
+  const handlePortfolioWithdraw = async (amountUsd: string) => {
+    if (!walletConnected || !normalizedTradingAddress) {
+      throw new Error("Active wallet not connected");
+    }
+
+    const rawAmount = amountUsd.trim();
+    const parsed = Number(rawAmount);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      throw new Error("Invalid withdrawal amount");
+    }
+    if (parsed > portfolioWithdrawableUsd + 0.01) {
+      throw new Error(`Amount exceeds withdrawable balance of ${portfolioWithdrawableUsd.toFixed(2)} USDC`);
+    }
+
+    const provider = await getTradingSetupProvider();
+    if (!provider) {
+      throw new Error("EIP-1193 wallet provider not found. Please reconnect your wallet.");
+    }
+
+    await ensureTradingSigningChain();
+
+    await withdrawFromHyperliquid({
+      userWalletProvider: provider,
+      userAddress: normalizedTradingAddress,
+      destination: normalizedTradingAddress,
+      amountUsd: rawAmount,
+    });
+
+    await Promise.allSettled([
+      refetchHyperliquidTradingState(),
+      refetchDepositWithdrawHistory(),
+    ]);
+
+    addNotification(
+      "Withdrawal Submitted",
+      "Withdrawal submitted to your connected wallet.",
+      "success"
+    );
+  };
+
+  const handlePortfolioSpotPerpTransfer = async (args: {
+    amountUsd: string;
+    toPerp: boolean;
+  }) => {
+    if (!walletConnected || !normalizedTradingAddress) {
+      throw new Error("Active wallet not connected");
+    }
+
+    const amount = Number(args.amountUsd);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error("Invalid transfer amount");
+    }
+    if (amount < 1) {
+      throw new Error("Minimum transfer amount is 1 USDC");
+    }
+    if (portfolioIsPooledAccount) {
+      throw new Error("Unified balances do not need spot/perp transfers.");
+    }
+
+    const available = args.toPerp
+      ? portfolioSpotAvailableUsdc
+      : portfolioMainPerpTransferAvailableUsd;
+
+    if (amount > available + 1e-9) {
+      throw new Error(
+        `Amount exceeds available ${args.toPerp ? "Spot" : "Perpetual"} balance of ${available.toFixed(2)} USDC`
+      );
+    }
+
+    const provider = await getTradingSetupProvider();
+    if (!provider) {
+      throw new Error("EIP-1193 wallet provider not found. Please reconnect your wallet.");
+    }
+
+    await transferUsdBetweenSpotAndPerp({
+      userWalletProvider: provider,
+      userAddress: normalizedTradingAddress,
+      amountUsd: amount.toFixed(2),
+      toPerp: args.toPerp,
+    });
+
+    await Promise.allSettled([
+      refetchHyperliquidTradingState(),
+      refetchSpotClearinghouseState(),
+    ]);
+
+    addNotification(
+      "Transfer Submitted",
+      "Spot / Perp transfer submitted successfully.",
+      "success"
+    );
+  };
 
   const handleSelectTokenFromScreener = (symbol: string, mode: "spot" | "perp") => {
     setSelectedSymbol(symbol);
@@ -2580,7 +2677,14 @@ export default function App() {
                 balanceUSDC={balanceUSDC}
                 realWalletUsdc={realWalletUsdc}
                 onDeposit={() => {}}
-                onWithdraw={() => {}}
+                onWithdraw={handlePortfolioWithdraw}
+                onTransferUsdBetweenSpotAndPerp={handlePortfolioSpotPerpTransfer}
+                withdrawableUsd={portfolioWithdrawableUsd}
+                spotAvailableUsdc={portfolioSpotAvailableUsdc}
+                mainPerpTransferAvailableUsd={portfolioMainPerpTransferAvailableUsd}
+                isPooledAccount={portfolioIsPooledAccount}
+                tradingStateReady={portfolioTradingStateReady}
+                spotBalancesHydrated={spotBalancesHydrated}
                 positionsCount={positions.length}
                 tokens={tokens}
                 tokenBalances={tokenBalances}
@@ -2707,6 +2811,14 @@ export default function App() {
                 onDisconnectWallet={handleDisconnectWallet}
                 onAddBalance={() => {}}
                 onDeductBalance={() => {}}
+                onWithdraw={handlePortfolioWithdraw}
+                onTransferUsdBetweenSpotAndPerp={handlePortfolioSpotPerpTransfer}
+                withdrawableUsd={portfolioWithdrawableUsd}
+                spotAvailableUsdc={portfolioSpotAvailableUsdc}
+                mainPerpTransferAvailableUsd={portfolioMainPerpTransferAvailableUsd}
+                isPooledAccount={portfolioIsPooledAccount}
+                tradingStateReady={portfolioTradingStateReady}
+                spotBalancesHydrated={spotBalancesHydrated}
                 onAddNotification={addNotification}
                 positions={positions}
                 openOrders={openOrders}
@@ -2899,6 +3011,7 @@ export default function App() {
           isSimulated: false,
         }}
         onConnect={handleConnectWallet}
+        onConnectPrivy={handleConnectPrivy}
         onDisconnect={handleDisconnectWallet}
         isAwaitingSignature={isAwaitingSignature}
         connecting={walletConnectPending}

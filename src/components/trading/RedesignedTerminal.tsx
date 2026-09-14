@@ -1132,6 +1132,18 @@ export default function RedesignedTerminal({
       perpOrderBookCoin,
     ]);
 
+  const chartCandleCoin =
+    useMemo(() => {
+      if (isPerp) {
+        return currentToken?.sourceCoin || "";
+      }
+      return spotAssetData?.spotSymbol || "";
+    }, [
+      isPerp,
+      currentToken?.sourceCoin,
+      spotAssetData?.spotSymbol,
+    ]);
+
   const orderBook =
     useOrderBook(
       orderBookCoin
@@ -3440,7 +3452,7 @@ export default function RedesignedTerminal({
         {topViewMode === "chart" && (
           <TVChart
             symbol={symbol}
-            marketCoin={orderBookCoin}
+            marketCoin={chartCandleCoin}
             isSpot={!isPerp}
             currentPrice={realCurrentPrice}
             high24h={currentToken.high24h}

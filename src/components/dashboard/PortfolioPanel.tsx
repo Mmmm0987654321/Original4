@@ -97,7 +97,17 @@ interface PortfolioPanelProps {
   balanceUSDC: number; // Perpetual cash balance
   realWalletUsdc?: number; // Real connected Web3 wallet USDC balance on Arbitrum
   onDeposit: (amount: number) => void;
-  onWithdraw: (amount: number) => void;
+  onWithdraw: (amountUsd: string) => Promise<void> | void;
+  onTransferUsdBetweenSpotAndPerp?: (args: {
+    amountUsd: string;
+    toPerp: boolean;
+  }) => Promise<void> | void;
+  withdrawableUsd?: number;
+  spotAvailableUsdc?: number;
+  mainPerpTransferAvailableUsd?: number;
+  isPooledAccount?: boolean;
+  tradingStateReady?: boolean;
+  spotBalancesHydrated?: boolean;
   positionsCount: number;
   tokens: TokenMetadata[];
   tokenBalances: Record<string, number>;
@@ -116,6 +126,13 @@ export default function PortfolioPanel({
   realWalletUsdc = 0,
   onDeposit,
   onWithdraw,
+  onTransferUsdBetweenSpotAndPerp,
+  withdrawableUsd = 0,
+  spotAvailableUsdc = 0,
+  mainPerpTransferAvailableUsd = 0,
+  isPooledAccount = false,
+  tradingStateReady = false,
+  spotBalancesHydrated = false,
   positionsCount,
   tokens,
   tokenBalances,
@@ -127,12 +144,7 @@ export default function PortfolioPanel({
   lockedOrderMarginUsd = 0,
 }: PortfolioPanelProps) {
   
-  const [
-    hyperliquidAccountMode,
-    setHyperliquidAccountMode,
-  ] = useState("Unified");
-
-  const hyperliquidAccountModeLabel = "Unified";
+  const hyperliquidAccountModeLabel = isPooledAccount ? "Unified" : "Standard";
 
   // Copy-address visual feedback
   const [copiedText, setCopiedText] = useState<boolean>(false);
@@ -238,6 +250,15 @@ export default function PortfolioPanel({
   const [destinationAddress, setDestinationAddress] = useState<string>("");
   const [transferDirection, setTransferDirection] = useState<"spot_to_perp" | "perp_to_spot">("spot_to_perp");
   const [txErrorMessage, setTxErrorMessage] = useState<string | null>(null);
+  const [isWithdrawing, setIsWithdrawing] = useState(false);
+  const [isTransferring, setIsTransferring] = useState(false);
+
+  useEffect(() => {
+    if (activeModal === "TRANSFER" && isPooledAccount) {
+      setActiveModal(null);
+      setAmount("");
+    }
+  }, [activeModal, isPooledAccount]);
 
   const customHistory: HyperliquidTransaction[] = useMemo(() => {
     if (!Array.isArray(hlLedger) || hlLedger.length === 0) return [];
@@ -409,10 +430,105 @@ export default function PortfolioPanel({
 
   const handleWithdrawalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setTxErrorMessage("");
+
+    if (!walletConnected || !walletAddress) {
+      setTxErrorMessage("Wallet not connected");
+      return;
+    }
+
+    if (!tradingStateReady) {
+      setTxErrorMessage("Trading state is loading, please wait...");
+      return;
+    }
+
+    const trimmed = amount.trim();
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setTxErrorMessage("Please enter a valid withdrawal amount");
+      return;
+    }
+
+    if (parsed > withdrawableUsd + 0.01) {
+      setTxErrorMessage(`Amount exceeds withdrawable balance of ${withdrawableUsd.toFixed(2)} USDC`);
+      return;
+    }
+
+    setIsWithdrawing(true);
+    try {
+      await onWithdraw(trimmed);
+      setAmount("");
+      setActiveModal(null);
+    } catch (err: any) {
+      const msg = err?.message ? String(err.message) : "Failed to execute withdrawal";
+      setTxErrorMessage(msg);
+    } finally {
+      setIsWithdrawing(false);
+    }
   };
 
   const handleTransferSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setTxErrorMessage("");
+
+    if (!walletConnected || !walletAddress) {
+      setTxErrorMessage("Wallet not connected");
+      return;
+    }
+
+    const isHydrated =
+      transferDirection === "spot_to_perp"
+        ? spotBalancesHydrated
+        : tradingStateReady;
+
+    if (!isHydrated) {
+      setTxErrorMessage("Balance data is still loading, please wait...");
+      return;
+    }
+
+    const trimmed = amount.trim();
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setTxErrorMessage("Please enter a valid transfer amount");
+      return;
+    }
+
+    if (parsed < 1) {
+      setTxErrorMessage("Minimum transfer amount is 1 USDC");
+      return;
+    }
+
+    const available =
+      transferDirection === "spot_to_perp"
+        ? spotAvailableUsdc
+        : mainPerpTransferAvailableUsd;
+
+    if (parsed > available + 1e-9) {
+      setTxErrorMessage(
+        `Amount exceeds available ${transferDirection === "spot_to_perp" ? "Spot" : "Perpetual"} balance of ${available.toFixed(2)} USDC`
+      );
+      return;
+    }
+
+    if (!onTransferUsdBetweenSpotAndPerp) {
+      setTxErrorMessage("Transfer handler not available");
+      return;
+    }
+
+    setIsTransferring(true);
+    try {
+      await onTransferUsdBetweenSpotAndPerp({
+        amountUsd: trimmed,
+        toPerp: transferDirection === "spot_to_perp",
+      });
+      setAmount("");
+      setActiveModal(null);
+    } catch (err: any) {
+      const msg = err?.message ? String(err.message) : "Failed to execute transfer";
+      setTxErrorMessage(msg);
+    } finally {
+      setIsTransferring(false);
+    }
   };
 
   // Visual Assets Allocation Chart Data
@@ -589,7 +705,7 @@ export default function PortfolioPanel({
               </div>
             </div>
 
-            {/* 2. THE MAIN ACTION BUTTONS (Withdrawal | Deposit) */}
+            {/* 2. THE MAIN ACTION BUTTONS (Withdrawal | Deposit | Transfer) */}
             <div className="flex flex-row w-full gap-2 md:gap-4 justify-between" id="funds-action-buttons-row">
               {/* WITHDRAWAL BUTTON (FIRST) */}
               <button
@@ -622,6 +738,24 @@ export default function PortfolioPanel({
                 <ArrowDownRight className="w-3.5 h-3.5 md:w-4 md:h-4 flex-shrink-0" />
                 <span>Deposit</span>
               </button>
+
+              {/* TRANSFER BUTTON (THIRD - ONLY FOR STANDARD ACCOUNT) */}
+              {!isPooledAccount && (
+                <button
+                  onClick={() => {
+                    if (isLocked) {
+                      setShowFundsUnlockPopup(true);
+                      return;
+                    }
+                    setActiveModal("TRANSFER");
+                  }}
+                  className="flex-1 py-2.5 md:py-3.5 px-3 md:px-6 rounded-xl md:rounded-2xl bg-brand-surface border border-brand-border/60 hover:bg-brand-overlay-normal text-brand-text font-extrabold text-[10px] sm:text-xs md:text-sm uppercase tracking-wider transition-all duration-200 shadow-md flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer active:scale-[0.98] whitespace-nowrap text-center"
+                  id="transfer-modal-trigger-btn"
+                >
+                  <ArrowRightLeft className="w-3.5 h-3.5 md:w-4 md:h-4 flex-shrink-0 text-accent" />
+                  <span>Transfer</span>
+                </button>
+              )}
             </div>
 
             {/* 3. CORE BALANCE SHEET SHEET CARDS */}
@@ -1531,7 +1665,9 @@ export default function PortfolioPanel({
                        <div className="space-y-1">
                          <div className="flex justify-between items-center text-[9px] text-brand-muted font-bold uppercase tracking-wider">
                            <label>Amount</label>
-                           <span className="font-mono text-brand-sub">Available: {formatAmount(spotUSDC)} USDC</span>
+                           <span className="font-mono text-brand-sub">
+                             Available: {tradingStateReady ? `${formatAmount(withdrawableUsd)} USDC` : "--"}
+                           </span>
                          </div>
                          <div className="relative">
                            <input
@@ -1555,7 +1691,12 @@ export default function PortfolioPanel({
                                key={pct}
                                type="button"
                                onClick={() => {
-                                 setAmount(((spotUSDC * pct) / 100).toFixed(2));
+                                 if (!tradingStateReady) return;
+                                 if (pct === 100) {
+                                   setAmount(String(Math.floor(withdrawableUsd * 100) / 100));
+                                 } else {
+                                   setAmount(((withdrawableUsd * pct) / 100).toFixed(2));
+                                 }
                                  setTxErrorMessage("");
                                }}
                                className="flex-1 py-1 rounded-md text-[9px] font-mono font-bold bg-brand-bg hover:bg-brand-overlay-normal border border-brand-border/60 text-brand-text transition-colors cursor-pointer text-center"
@@ -1583,10 +1724,17 @@ export default function PortfolioPanel({
                        {/* SUBMIT */}
                        <button
                          type="submit"
-                         disabled={Boolean(!amount || parseFloat(amount) <= 0)}
-                         className="w-full py-2.5 bg-success hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed text-brand-bg font-black text-xs uppercase tracking-wider rounded-lg transition-all shadow-md active:scale-98 cursor-pointer text-center flex items-center justify-center"
+                         disabled={
+                           isWithdrawing ||
+                           !tradingStateReady ||
+                           !amount ||
+                           Number(amount) <= 0 ||
+                           Number(amount) > withdrawableUsd + 0.01
+                         }
+                         className="w-full py-2.5 bg-success hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed text-brand-bg font-black text-xs uppercase tracking-wider rounded-lg transition-all shadow-md active:scale-98 cursor-pointer text-center flex items-center justify-center gap-1.5"
                        >
-                         "Confirm Escrow Release"
+                         {isWithdrawing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                         <span>{isWithdrawing ? "Submitting..." : "Confirm Escrow Release"}</span>
                        </button>
 
                      </form>
@@ -1606,15 +1754,12 @@ export default function PortfolioPanel({
                         </h3>
                       </div>
 
-                      <div className="bg-purple-500/10 border border-purple-500/30 text-purple-300 text-[11px] p-3 rounded-xl space-y-2 font-mono">
-                        <div className="flex items-center gap-1.5 font-bold">
-                          <Info className="w-4 h-4 text-purple-400 shrink-0" />
-                          <span>Hyperliquid L1 Unified Margin Pool</span>
+                      {txErrorMessage && (
+                        <div className="bg-brand-loss/10 border border-brand-loss/30 text-brand-loss text-[10px] p-2 rounded-lg flex gap-1.5 items-center font-mono">
+                          <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span className="leading-tight">{txErrorMessage}</span>
                         </div>
-                        <p className="text-[10px] text-purple-200/90 leading-tight">
-                          Hyperliquid L1 manages Spot & Perpetual funds in a single shared margin pool. Manual internal transfers are not required on Hyperliquid L1.
-                        </p>
-                      </div>
+                      )}
 
                       {/* Transfer direction toggle */}
                       <div className="space-y-1">
@@ -1627,6 +1772,7 @@ export default function PortfolioPanel({
                             onClick={() => {
                               setTransferDirection("spot_to_perp");
                               setAmount("");
+                              setTxErrorMessage("");
                             }}
                             className={`py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer ${transferDirection === "spot_to_perp" ? "bg-brand-overlay-normal text-brand-primary" : "text-brand-muted hover:text-brand-text"}`}
                           >
@@ -1637,6 +1783,7 @@ export default function PortfolioPanel({
                             onClick={() => {
                               setTransferDirection("perp_to_spot");
                               setAmount("");
+                              setTxErrorMessage("");
                             }}
                             className={`py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer ${transferDirection === "perp_to_spot" ? "bg-brand-overlay-normal text-brand-primary" : "text-brand-muted hover:text-brand-text"}`}
                           >
@@ -1648,9 +1795,11 @@ export default function PortfolioPanel({
                       {/* SOURCE/DESTINATION INFO */}
                       <div className="bg-brand-bg/40 border border-brand-border/40 p-2.5 rounded-lg flex items-center justify-between text-[10px] font-mono">
                         <div>
-                          <span className="text-[8px] text-brand-muted block uppercase font-bold leading-none mb-1">Source Balance</span>
+                          <span className="text-[8px] text-brand-muted block uppercase font-bold leading-none mb-1">Source Available</span>
                           <span className="text-brand-text font-bold">
-                            {transferDirection === "spot_to_perp" ? formatAmount(spotUSDC) : formatAmount(availablePerpBalance)} USDC
+                            {transferDirection === "spot_to_perp"
+                              ? (spotBalancesHydrated ? `${formatAmount(spotAvailableUsdc)} USDC` : "--")
+                              : (tradingStateReady ? `${formatAmount(mainPerpTransferAvailableUsd)} USDC` : "--")}
                           </span>
                         </div>
                         <ChevronRight className="w-3.5 h-3.5 text-brand-muted shrink-0" />
@@ -1672,7 +1821,10 @@ export default function PortfolioPanel({
                             type="number"
                             step="any"
                             value={amount}
-                            onChange={(e) => setAmount(e.target.value)}
+                            onChange={(e) => {
+                              setAmount(e.target.value);
+                              setTxErrorMessage("");
+                            }}
                             placeholder="0.00"
                             className="w-full bg-brand-bg border border-brand-border rounded-lg px-2.5 py-1.5 text-xs font-mono text-brand-text focus:outline-none focus:border-brand-primary pr-12"
                             autoFocus
@@ -1689,8 +1841,15 @@ export default function PortfolioPanel({
                             key={pct}
                             type="button"
                             onClick={() => {
-                              const sourceMax = transferDirection === "spot_to_perp" ? spotUSDC : availablePerpBalance;
-                              setAmount(((sourceMax * pct) / 100).toFixed(2));
+                              const isHydrated = transferDirection === "spot_to_perp" ? spotBalancesHydrated : tradingStateReady;
+                              if (!isHydrated) return;
+                              const sourceMax = transferDirection === "spot_to_perp" ? spotAvailableUsdc : mainPerpTransferAvailableUsd;
+                              if (pct === 100) {
+                                setAmount(Math.max(0, sourceMax - 0.01).toFixed(2));
+                              } else {
+                                setAmount(((sourceMax * pct) / 100).toFixed(2));
+                              }
+                              setTxErrorMessage("");
                             }}
                             className="flex-1 py-1 rounded-md text-[9px] font-mono font-bold bg-brand-bg hover:bg-brand-overlay-normal border border-brand-border/60 text-brand-text transition-colors cursor-pointer text-center"
                           >
@@ -1701,9 +1860,17 @@ export default function PortfolioPanel({
 
                       <button
                         type="submit"
-                        className="w-full py-2.5 bg-brand-overlay-active hover:bg-brand-overlay-active border border-brand-primary/50 hover:border-brand-primary text-brand-primary font-black text-xs uppercase tracking-wider rounded-lg transition-all shadow-md active:scale-98 cursor-pointer text-center flex items-center justify-center"
+                        disabled={
+                          isTransferring ||
+                          !(transferDirection === "spot_to_perp" ? spotBalancesHydrated : tradingStateReady) ||
+                          !amount ||
+                          Number(amount) < 1 ||
+                          Number(amount) > (transferDirection === "spot_to_perp" ? spotAvailableUsdc : mainPerpTransferAvailableUsd) + 1e-9
+                        }
+                        className="w-full py-2.5 bg-brand-overlay-active hover:bg-brand-overlay-active border border-brand-primary/50 hover:border-brand-primary text-brand-primary font-black text-xs uppercase tracking-wider rounded-lg transition-all shadow-md active:scale-98 cursor-pointer text-center flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        Transfer Instantly
+                        {isTransferring && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>{isTransferring ? "Transferring..." : "Transfer Instantly"}</span>
                       </button>
                     </form>
                   )}

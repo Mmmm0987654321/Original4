@@ -38,6 +38,23 @@ createRoot(document.getElementById('root')!).render(
       <PrivyProvider
         appId={privyAppId}
         {...(privyClientId ? { clientId: privyClientId } : {})}
+        config={{
+          embeddedWallets: {
+            ethereum: {
+              createOnLogin: 'users-without-wallets',
+            },
+          },
+          loginMethods: [
+            "email",
+            "google",
+            "apple",
+            "twitter",
+          ],
+          appearance: {
+            theme: 'dark',
+            accentColor: '#38bcfc',
+          },
+        }}
       >
         <QueryClientProvider client={queryClient}>
           <WebSocketProvider>
