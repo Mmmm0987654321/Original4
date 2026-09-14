@@ -429,6 +429,36 @@ export default function App() {
     disconnect,
   ]);
 
+  // Dedicated guarded stale-session effect:
+  // Silently cleans an old restored unauthenticated Reown session when no user connection is in flight
+  useEffect(() => {
+    if (
+      !privyReady ||
+      privyAuthenticated ||
+      !appKitConnected ||
+      pendingUserConnectRef.current ||
+      connectInFlightRef.current
+    ) {
+      return;
+    }
+
+    const cleanStaleSession = async () => {
+      await disconnect({
+        namespace: "eip155",
+      }).catch(() => {});
+
+      setWalletConnectPending(false);
+      appKitModalSeenRef.current = false;
+    };
+
+    cleanStaleSession();
+  }, [
+    privyReady,
+    privyAuthenticated,
+    appKitConnected,
+    disconnect,
+  ]);
+
   const readOnlyHlAddress =
     walletConnected &&
     /^0x[a-fA-F0-9]{40}$/.test(walletAddress)
