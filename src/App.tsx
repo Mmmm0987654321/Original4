@@ -78,6 +78,7 @@ import {
   isRateLimitError,
   withdrawFromHyperliquid,
   transferUsdBetweenSpotAndPerp,
+  placeReduceOnlyTpslTrigger,
 } from "./lib/hyperliquid";
 import {
   arbitrum,
@@ -2150,6 +2151,139 @@ export default function App() {
     throw new Error(msg);
   }, [walletConnected, walletAddress, handlePerpOrderSuccess]);
 
+  // Real Perpetual Position TP/SL Trigger Handler
+  const handleSavePositionTpSl = useCallback(
+    async (
+      position: Position,
+      tpPrice: number | null,
+      slPrice: number | null
+    ): Promise<void> => {
+      if (!position?.sourceCoin) {
+        const errorMsg = "Position missing valid source coin.";
+        addNotification("TP/SL Failed", errorMsg, "error");
+        throw new Error(errorMsg);
+      }
+      if (!position.size || position.size <= 0) {
+        const errorMsg = "Position has invalid size.";
+        addNotification("TP/SL Failed", errorMsg, "error");
+        throw new Error(errorMsg);
+      }
+      if (!Number.isFinite(position.markPrice) || position.markPrice <= 0) {
+        const errorMsg = "Position has invalid mark price.";
+        addNotification("TP/SL Failed", errorMsg, "error");
+        throw new Error(errorMsg);
+      }
+
+      const hasTp = typeof tpPrice === "number" && Number.isFinite(tpPrice) && tpPrice > 0;
+      const hasSl = typeof slPrice === "number" && Number.isFinite(slPrice) && slPrice > 0;
+
+      if (!hasTp && !hasSl) {
+        const errorMsg = "Enter TP and/or SL trigger price";
+        addNotification("TP/SL Failed", errorMsg, "error");
+        throw new Error(errorMsg);
+      }
+
+      const { agentPrivateKey } = await ensureAgentKey();
+      if (!agentPrivateKey) {
+        const errorMsg = "No agent private key available. Please complete trading setup.";
+        addNotification("TP/SL Failed", errorMsg, "error");
+        throw new Error(errorMsg);
+      }
+
+      if (Array.isArray(rawOpenOrders)) {
+        const existingTriggers = rawOpenOrders
+          .map((item: any) => {
+            const o = item?.order ?? item;
+            const coin = o?.coin ?? item?.coin;
+            const rawTpsl =
+              o?.tpsl ??
+              o?.trigger?.tpsl ??
+              o?.t?.trigger?.tpsl ??
+              o?.orderType?.trigger?.tpsl ??
+              item?.tpsl ??
+              item?.trigger?.tpsl ??
+              item?.t?.trigger?.tpsl ??
+              item?.orderType?.trigger?.tpsl;
+            const oid = o?.oid ?? item?.oid;
+            const triggerPx = Number(o?.triggerPx ?? item?.triggerPx ?? 0);
+            return {
+              coin: coin ? String(coin) : "",
+              oid,
+              triggerPx,
+              tpsl: rawTpsl,
+            };
+          })
+          .filter(
+            (o: any) =>
+              o.coin.toUpperCase() === position.sourceCoin.toUpperCase() &&
+              (o.tpsl === "tp" || o.tpsl === "sl") &&
+              o.oid != null
+          );
+
+        if (hasTp) {
+          const oldTps = existingTriggers.filter((o: any) => o.tpsl === "tp");
+          for (const oldTp of oldTps) {
+            try {
+              await cancelOpenOrder({
+                agentPrivateKey: agentPrivateKey as `0x${string}`,
+                symbol: oldTp.coin,
+                oid: Number(oldTp.oid),
+              });
+            } catch {
+              // tolerate stale-oid cancellation failure during replacement step
+            }
+          }
+        }
+
+        if (hasSl) {
+          const oldSls = existingTriggers.filter((o: any) => o.tpsl === "sl");
+          for (const oldSl of oldSls) {
+            try {
+              await cancelOpenOrder({
+                agentPrivateKey: agentPrivateKey as `0x${string}`,
+                symbol: oldSl.coin,
+                oid: Number(oldSl.oid),
+              });
+            } catch {
+              // tolerate stale-oid cancellation failure during replacement step
+            }
+          }
+        }
+      }
+
+      const sizeUsd = position.size * position.markPrice;
+      const entrySide: "long" | "short" = position.type === "LONG" ? "long" : "short";
+
+      if (hasTp && tpPrice) {
+        await placeReduceOnlyTpslTrigger({
+          agentPrivateKey: agentPrivateKey as `0x${string}`,
+          symbol: position.sourceCoin,
+          entrySide,
+          sizeUsd,
+          oraclePx: position.markPrice,
+          triggerPx: tpPrice,
+          tpsl: "tp",
+        });
+      }
+
+      if (hasSl && slPrice) {
+        await placeReduceOnlyTpslTrigger({
+          agentPrivateKey: agentPrivateKey as `0x${string}`,
+          symbol: position.sourceCoin,
+          entrySide,
+          sizeUsd,
+          oraclePx: position.markPrice,
+          triggerPx: slPrice,
+          tpsl: "sl",
+        });
+      }
+
+      await refetchOpenOrders();
+      addNotification("TP/SL Placed", `Updated TP/SL triggers for ${position.symbol}-PERP`, "success");
+    },
+    [rawOpenOrders, refetchOpenOrders]
+  );
+
   // Gasless Price Target Alerts Monitor (Phase 3 User requirement)
   useEffect(() => {
     if (!userSettings.priceAlerts || priceAlerts.length === 0) return;
@@ -2604,6 +2738,9 @@ export default function App() {
               onClosePosition={
                 handleClosePerpPosition
               }
+              onSavePositionTpSl={
+                handleSavePositionTpSl
+              }
               withdrawableUsd={
                 hyperliquidTradingState
                   ?.withdrawableUsd ??
@@ -2823,6 +2960,7 @@ export default function App() {
                 positions={positions}
                 openOrders={openOrders}
                 tradeHistory={tradeHistory}
+                onSavePositionTpSl={handleSavePositionTpSl}
                 onOpenPoints={() => setShowPointsModal(true)}
               />
             )
@@ -2845,6 +2983,7 @@ export default function App() {
                   onCancelOrder={handleCancelOpenOrder}
                   onModifyOrder={handleModifyOpenOrder}
                   onClosePosition={handleClosePerpPosition}
+                  onSavePositionTpSl={handleSavePositionTpSl}
                 />
               </div>
             ) : (
@@ -2869,6 +3008,7 @@ export default function App() {
                   tradeHistory={tradeHistory}
                   initialTab="HISTORY"
                   onClosePosition={handleClosePerpPosition}
+                  onSavePositionTpSl={handleSavePositionTpSl}
                 />
               </div>
             ) : (

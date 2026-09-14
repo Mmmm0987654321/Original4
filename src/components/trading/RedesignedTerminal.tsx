@@ -103,6 +103,7 @@ interface RedesignedTerminalProps {
   onSpotOrderSuccess?: () => Promise<void> | void;
   onCancelOrder?: (id: string) => Promise<void> | void;
   onClosePosition?: (position: Position) => Promise<void> | void;
+  onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   withdrawableUsd: number;
   accountValueUsd: number;
   hyperliquidPositions: HyperliquidTradingState["positions"];
@@ -150,6 +151,7 @@ export default function RedesignedTerminal({
   onSpotOrderSuccess,
   onCancelOrder,
   onClosePosition,
+  onSavePositionTpSl,
   withdrawableUsd,
   accountValueUsd,
   hyperliquidPositions,
@@ -4753,6 +4755,7 @@ export default function RedesignedTerminal({
         fundingHistory={fundingHistory}
         onCancelOrder={onCancelOrder}
         onClosePosition={onClosePosition}
+        onSavePositionTpSl={onSavePositionTpSl}
         onSelectToken={onSelectToken}
         walletConnected={!!walletAddress}
       />

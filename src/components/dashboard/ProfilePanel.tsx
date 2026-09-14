@@ -84,6 +84,7 @@ interface ProfilePanelProps {
   onCancelOrder?: (id: string) => void;
   onClosePosition?: (id: string) => void;
   onModifyOrder?: (id: string, newPrice: number, newSize: number) => void;
+  onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   onOpenPoints?: () => void;
 }
 
@@ -128,6 +129,7 @@ export default function ProfilePanel({
   onCancelOrder = () => {},
   onClosePosition = () => {},
   onModifyOrder = () => {},
+  onSavePositionTpSl,
   onOpenPoints,
 }: ProfilePanelProps) {
   const [activeProfileTab, setActiveProfileTab] = useState<
@@ -456,6 +458,7 @@ export default function ProfilePanel({
                 onCancelOrder={onCancelOrder}
                 onClosePosition={onClosePosition}
                 onModifyOrder={onModifyOrder}
+                onSavePositionTpSl={onSavePositionTpSl}
                 initialTab="OPEN_ORDERS"
               />
             ) : (
@@ -489,6 +492,7 @@ export default function ProfilePanel({
                 onCancelOrder={onCancelOrder}
                 onClosePosition={onClosePosition}
                 onModifyOrder={onModifyOrder}
+                onSavePositionTpSl={onSavePositionTpSl}
                 initialTab="HISTORY"
               />
             ) : (

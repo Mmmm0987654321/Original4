@@ -43,6 +43,7 @@ interface TradingDashboardTabsProps {
   onCancelOrder?: (id: string) => void;
   onClosePosition?: (position: Position) => Promise<void> | void;
   onCloseAllPositions?: () => void;
+  onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   onSelectToken: (symbol: string) => void;
   walletConnected?: boolean;
 }
@@ -61,6 +62,7 @@ export default function TradingDashboardTabs({
   onCancelOrder = () => {},
   onClosePosition,
   onCloseAllPositions = () => {},
+  onSavePositionTpSl,
   onSelectToken,
   walletConnected = false,
 }: TradingDashboardTabsProps) {
@@ -160,6 +162,9 @@ export default function TradingDashboardTabs({
 
   const handleSaveTpSl = async (tpPrice: number | null, slPrice: number | null) => {
     if (!selectedTpSlPosition) return;
+    if (onSavePositionTpSl) {
+      await onSavePositionTpSl(selectedTpSlPosition, tpPrice, slPrice);
+    }
     setSelectedTpSlPosition(null);
   };
 
@@ -935,15 +940,13 @@ export default function TradingDashboardTabs({
                                 )}
                               </div>
 
-                              {/* Compact Remove TP / SL Button below the targets */}
+                              {/* Compact Remove TP / SL Button below the targets - disabled in this phase */}
                               {(pos.tpPrice || pos.slPrice) && (
                                 <button
                                   type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleOpenRemoveTpSlConfirm(pos);
-                                  }}
-                                  className="mt-2 self-start px-2 py-0.5 text-[9px] font-bold font-mono uppercase tracking-wider text-brand-loss hover:text-white bg-brand-loss/10 hover:bg-brand-loss border border-brand-loss/30 hover:border-brand-loss rounded transition-all duration-150 cursor-pointer select-none active:scale-95"
+                                  disabled
+                                  title="Cancel active trigger orders directly in the Open Orders tab"
+                                  className="mt-2 self-start px-2 py-0.5 text-[9px] font-bold font-mono uppercase tracking-wider text-brand-muted bg-brand-overlay-subtle border border-brand-border/30 rounded opacity-40 cursor-not-allowed select-none"
                                 >
                                   Remove TP/SL
                                 </button>
@@ -963,8 +966,9 @@ export default function TradingDashboardTabs({
                           </button>
                           
                           <button
-                            onClick={() => handleOpenLeverageModal(pos)}
-                            className="w-full h-8 px-1 rounded-lg border bg-brand-overlay-subtle hover:bg-brand-overlay-normal border-brand-primary/30 hover:border-brand-primary/50 text-brand-primary text-[8px] sm:text-[10px] font-extrabold uppercase tracking-widest flex items-center justify-center text-center transition-all duration-150 cursor-pointer active:scale-95 select-none disabled:opacity-50"
+                            disabled
+                            title="Position leverage modification is not supported"
+                            className="w-full h-8 px-1 rounded-lg border bg-brand-overlay-subtle border-brand-border/30 text-brand-muted text-[8px] sm:text-[10px] font-extrabold uppercase tracking-widest flex items-center justify-center text-center opacity-40 cursor-not-allowed select-none"
                           >
                             Leverage
                           </button>

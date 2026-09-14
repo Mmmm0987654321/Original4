@@ -20,6 +20,7 @@ interface PositionTableProps {
   onCancelOrder?: (id: string) => Promise<void> | void;
   onClosePosition?: (position: Position) => Promise<void> | void;
   onModifyOrder?: (id: string, newPrice: number, newSize: number) => Promise<void> | void;
+  onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   initialTab?: "POSITIONS" | "OPEN_ORDERS" | "HISTORY";
 }
 
@@ -31,6 +32,7 @@ export default function PositionTable({
   onCancelOrder = () => {},
   onClosePosition,
   onModifyOrder = () => {},
+  onSavePositionTpSl,
   initialTab = "POSITIONS",
 }: PositionTableProps) {
   const [activeSubTab, setActiveSubTab] = useState<"POSITIONS" | "OPEN_ORDERS" | "HISTORY">(initialTab);
@@ -73,6 +75,9 @@ export default function PositionTable({
 
   const handleSaveTpSl = async (tpPrice: number | null, slPrice: number | null) => {
     if (!selectedTpSlPosition) return;
+    if (onSavePositionTpSl) {
+      await onSavePositionTpSl(selectedTpSlPosition, tpPrice, slPrice);
+    }
     setSelectedTpSlPosition(null);
   };
 
@@ -332,8 +337,9 @@ export default function PositionTable({
                       </button>
                       
                       <button
-                        onClick={() => handleOpenLeverageModal(pos)}
-                        className="flex-1 py-1.5 px-2 text-[10px] md:text-xs font-bold uppercase tracking-wider text-cyan-400 bg-cyan-500/10 hover:bg-cyan-500 hover:text-white rounded-lg border border-cyan-500/20 transition-all duration-150 cursor-pointer text-center select-none"
+                        disabled
+                        title="Position leverage modification is not supported"
+                        className="flex-1 py-1.5 px-2 text-[10px] md:text-xs font-bold uppercase tracking-wider text-gray-500 bg-white/[0.02] rounded-lg border border-white/[0.05] opacity-40 cursor-not-allowed text-center select-none"
                       >
                         Leverage
                       </button>
