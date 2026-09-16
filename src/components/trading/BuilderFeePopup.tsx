@@ -91,14 +91,14 @@ export default function BuilderFeePopup({
   const [hasSignedAny, setHasSignedAny] = useState(false);
   const [showAccountModeStep, setShowAccountModeStep] = useState(false);
   const [awaitingConfirm, setAwaitingConfirm] = useState(false);
-  const [diagStage, setDiagStage] = useState<string | null>(null);
+  const [diagStages, setDiagStages] = useState<string[]>([]);
 
   useEffect(() => {
     const handleDiag = (e: Event) => {
       const ce = e as CustomEvent;
       const stage = typeof ce.detail === "string" ? ce.detail : ce.detail?.stage;
-      if (typeof stage === "string") {
-        setDiagStage(stage);
+      if (typeof stage === "string" && stage.trim()) {
+        setDiagStages((prev) => [...prev, stage].slice(-6));
       }
     };
     window.addEventListener("al-approve-agent-diag", handleDiag);
@@ -354,6 +354,7 @@ export default function BuilderFeePopup({
     onRunningChangeRef.current?.(true);
 
     setError(null);
+    setDiagStages([]);
 
     let keepParentPinned = false;
 
@@ -555,10 +556,15 @@ export default function BuilderFeePopup({
               </div>
             )}
 
-            {/* Temporary diagnostic stage */}
-            {diagStage && (
-              <div className="px-2.5 py-1.5 my-2 rounded-lg bg-yellow-500/10 border border-yellow-500/20 text-yellow-400 font-mono text-[11px] tracking-wide flex items-center justify-between">
-                <span>DIAG: {diagStage}</span>
+            {/* Temporary diagnostic stage history */}
+            {diagStages.length > 0 && (
+              <div className="px-2.5 py-2 my-2 rounded-lg bg-yellow-500/10 border border-yellow-500/20 text-yellow-400 font-mono text-[11px] tracking-wide space-y-1">
+                <div className="font-semibold text-[10px] text-yellow-500/80">DIAG:</div>
+                {diagStages.map((st, i) => (
+                  <div key={i} className="pl-1">
+                    {st}
+                  </div>
+                ))}
               </div>
             )}
 
