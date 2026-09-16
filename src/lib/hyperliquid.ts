@@ -185,7 +185,7 @@ const HIP3_DEXES =
 
 class AnonymousLiquidWebHttpTransport extends HttpTransport {
   async request<T>(endpoint: 'info' | 'exchange' | 'explorer', payload: unknown, signal?: AbortSignal): Promise<T> {
-    if (endpoint !== 'exchange') {
+    if (endpoint !== 'exchange' && endpoint !== 'info') {
       return super.request(endpoint, payload, signal);
     }
 
@@ -229,7 +229,12 @@ class AnonymousLiquidWebHttpTransport extends HttpTransport {
         }
       }
 
-      const response = await fetch('https://api.hyperliquid.xyz/exchange', {
+      const url =
+        endpoint === 'exchange'
+          ? 'https://api.hyperliquid.xyz/exchange'
+          : 'https://api.hyperliquid.xyz/info';
+
+      const response = await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
