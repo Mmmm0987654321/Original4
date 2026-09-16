@@ -1672,6 +1672,8 @@ export function WebSocketProvider({
             return;
           }
 
+          // Browsers report a failed opening as both `error` and `close`.
+          // Mark the state here and let the close handler schedule one retry.
           setConnectionStatus(
             "error",
           );
