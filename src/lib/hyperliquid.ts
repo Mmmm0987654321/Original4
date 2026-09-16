@@ -364,8 +364,22 @@ export type HlExtraAgent = {
 };
 
 export async function listHlExtraAgents(userAddress: Hex): Promise<HlExtraAgent[]> {
-  const info = getHlInfoClient();
-  const res = await info.extraAgents({ user: userAddress });
+  const response = await hlInfoFetch({
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      type: "extraAgents",
+      user: userAddress,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`extraAgents request failed: ${response.status}`);
+  }
+
+  const res = await response.json();
   if (!Array.isArray(res)) return [];
   const now = Date.now();
   return res
@@ -490,25 +504,24 @@ export async function transferUsdToSubAccount(args: {
 }
 
 export async function getApprovedBuilderFeeTenths(userAddress: Hex): Promise<number> {
-  const info = getHlInfoClient();
-  // The SDK's InfoClient method delegates straight through to the
-  // /info endpoint with type:"maxBuilderFee", so call it directly.
   const builder = getBuilderAddress();
-  // We deliberately do NOT swallow network/SDK errors here. Per HL docs
-  // `maxBuilderFee` returns 0 explicitly when no approval exists, so a
-  // numeric response (including 0) is a definitive answer. Anything else
-  // — fetch reject, malformed value, timeout — is "couldn't determine"
-  // and must propagate so callers can distinguish it from "not approved".
-  //
-  // The asset/trade/portfolio auto-mark effects rely on this to leave
-  // `setupComplete` as-is on transient HL hiccups. Returning 0 silently
-  // here is what caused the seamless-trading modal to pop on a fully
-  // configured account whenever a single `maxBuilderFee` /info call
-  // tripped (mobile network blip, HL load spike, app foregrounded
-  // mid-request). Setup paths (`setupTradingAccount`) call
-  // `approveBuilderFee` directly without consulting this function, so
-  // making it strict has no effect on the setup flow.
-  const value = await (info as any).maxBuilderFee({ user: userAddress, builder });
+  const response = await hlInfoFetch({
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      type: "maxBuilderFee",
+      user: userAddress,
+      builder,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`maxBuilderFee request failed: ${response.status}`);
+  }
+
+  const value = await response.json();
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) {
     throw new Error(`maxBuilderFee returned invalid value: ${String(value)}`);

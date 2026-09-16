@@ -436,7 +436,8 @@ export default function BuilderFeePopup({
       if (/session|expired|not ready|no active/i.test(msg)) {
         setError("Wallet session expired. Reconnect your wallet and try again.");
       } else {
-        setError("Setup could not be completed. Please try again.");
+        const cleanMsg = msg ? msg.replace(/0x[a-fA-F0-9]{64}/g, "[redacted]").trim() : "";
+        setError(cleanMsg ? `Setup could not be completed: ${cleanMsg}` : "Setup could not be completed. Please try again.");
       }
     } finally {
       // Reset only still-signing steps without overwriting done steps
