@@ -92,9 +92,9 @@ import {
   useAppKitState,
   useDisconnect,
 } from "@reown/appkit/react";
-import { useLoginWithSiwe, usePrivy, useLogin } from "@privy-io/react-auth";
+import { usePrivy } from "@privy-io/react-auth";
 import { useActiveEthereumWallet } from "./hooks/useActiveEthereumWallet";
-import { getAddress, stringToHex, recoverMessageAddress } from "viem";
+import { getAddress } from "viem";
 import { hip3DisplaySymbol } from "./lib/hip3Dexes";
 import { 
   TrendingUp, 
@@ -215,32 +215,12 @@ export default function App() {
   // Unified Active Ethereum Wallet Hook
   const activeWallet = useActiveEthereumWallet();
 
-  // Official Privy SIWE Hooks & Login Hooks
-  const {
-    generateSiweMessage,
-    loginWithSiwe,
-    state: siweState,
-  } = useLoginWithSiwe();
-
+  // Privy hook kept for harmless cleanup / easy rollback, but bypassed in temporary Reown-only mode
   const {
     ready: privyReady,
     authenticated: privyAuthenticated,
-    user: privyUser,
     logout: privyLogout,
   } = usePrivy();
-
-  const { login: privyLogin } = useLogin({
-    onComplete: () => {
-      setShowWalletModal(false);
-      if (!popupSeen) {
-        setShowTrustShieldPopup(true);
-      }
-    },
-    onError: (error) => {
-      setWalletModalError(typeof error === "string" ? error : (error as any)?.message || "Privy connection failed");
-      setShowWalletModal(true);
-    },
-  });
 
   const [walletConnectPending, setWalletConnectPending] = useState(false);
   const connectInFlightRef = useRef(false);
@@ -282,53 +262,40 @@ export default function App() {
     }
   }, [appKitModalOpen, appKitConnected, appKitStatus]);
 
-  // Unified Session restoration:
-  // Updates walletConnected, walletAddress, walletType whenever activeWallet state changes.
+  // TEMPORARY REOWN-ONLY WALLET CONNECTION & SESSION RESTORATION FLOW
+  // Connects and restores external wallet only after verifying real walletProvider accounts match appKitAddress.
   useEffect(() => {
-    if (activeWallet.isConnected && activeWallet.address) {
-      if (!walletConnected || walletAddress !== activeWallet.address) {
-        setWalletConnected(true);
-        setWalletAddress(activeWallet.address);
-        setWalletType(activeWallet.kind === "embedded" ? "Injected" : "WalletConnect");
-      }
-    } else {
+    if (!appKitConnected || !appKitAddress || !walletProvider) {
       if (walletConnected && !pendingUserConnectRef.current && !connectInFlightRef.current) {
         setWalletConnected(false);
         setWalletAddress("");
         setWalletType(null);
       }
-    }
-  }, [
-    activeWallet.isConnected,
-    activeWallet.address,
-    activeWallet.kind,
-    walletConnected,
-    walletAddress,
-  ]);
-
-  // SIWE Authentication flow after Reown connects
-  useEffect(() => {
-    if (
-      !appKitConnected ||
-      !appKitAddress ||
-      !walletProvider ||
-      !pendingUserConnectRef.current ||
-      connectInFlightRef.current ||
-      privyAuthenticated
-    ) {
       return;
     }
 
-    const runAuthFlow = async () => {
+    let isSubscribed = true;
+
+    const verifyAndConnect = async () => {
+      // If already connected with the same verified address and not awaiting user connect, skip
+      if (
+        walletConnected &&
+        walletAddress.toLowerCase() === appKitAddress.toLowerCase() &&
+        !pendingUserConnectRef.current
+      ) {
+        return;
+      }
+
+      if (connectInFlightRef.current) return;
       connectInFlightRef.current = true;
       setWalletModalError(null);
 
       try {
-        const normalizedAddress = getAddress(appKitAddress);
+        const normalizedAppKit = getAddress(appKitAddress);
 
         const accounts = (await walletProvider.request({
           method: "eth_accounts",
-        })) as string[];
+        })) as string[] | undefined;
 
         const firstAccount = accounts && accounts.length > 0 ? accounts[0] : null;
         if (!firstAccount) {
@@ -336,126 +303,76 @@ export default function App() {
         }
 
         const normalizedFirst = getAddress(firstAccount);
-        if (normalizedFirst.toLowerCase() !== normalizedAddress.toLowerCase()) {
+        if (normalizedFirst.toLowerCase() !== normalizedAppKit.toLowerCase()) {
           throw new Error("Connected wallet account changed. Please reconnect your wallet and try again.");
         }
 
-        const message = await generateSiweMessage({
-          address: normalizedAddress,
-          chainId: "eip155:42161",
-        });
-
-        if (!message) {
-          throw new Error("Failed to generate sign-in message.");
-        }
-
-        setIsAwaitingSignature(true);
-        const hexMessage = stringToHex(message);
-        let signature: `0x${string}`;
-        try {
-          signature = (await walletProvider.request({
-            method: "personal_sign",
-            params: [hexMessage, normalizedAddress],
-          })) as `0x${string}`;
-        } finally {
-          setIsAwaitingSignature(false);
-        }
-
-        if (!signature) {
-          throw new Error("Signature was not provided.");
-        }
-
-        const recoveredAddress = await recoverMessageAddress({
-          message,
-          signature,
-        });
-
-        if (recoveredAddress.toLowerCase() !== normalizedAddress.toLowerCase()) {
-          throw new Error("Local signature verification failed: recovered address mismatch.");
-        }
-
-        await loginWithSiwe({
-          signature,
-          message,
-        });
+        if (!isSubscribed) return;
 
         setWalletConnected(true);
-        setWalletAddress(normalizedAddress);
+        setWalletAddress(normalizedAppKit);
         setWalletType("WalletConnect");
         setWalletModalError(null);
         setShowWalletModal(false);
-        pendingUserConnectRef.current = false;
-        setWalletConnectPending(false);
-        appKitModalSeenRef.current = false;
 
-        if (!popupSeen) {
-          setShowTrustShieldPopup(true);
+        if (pendingUserConnectRef.current) {
+          pendingUserConnectRef.current = false;
+          setWalletConnectPending(false);
+          appKitModalSeenRef.current = false;
+          if (!popupSeen) {
+            setShowTrustShieldPopup(true);
+          }
         }
       } catch (err: any) {
-        console.error("[WalletConnect] SIWE Authentication error:", err);
+        if (!isSubscribed) return;
+        console.error("[Reown] Direct external wallet verification error:", err);
         const errorMsg =
           err?.message ||
           err?.shortMessage ||
-          (typeof err === "string" ? err : "Authentication failed");
+          (typeof err === "string" ? err : "Wallet verification failed");
 
-        await disconnect({
-          namespace: "eip155",
-        }).catch(() => {});
+        if (pendingUserConnectRef.current) {
+          await disconnect({
+            namespace: "eip155",
+          }).catch(() => {});
 
-        setWalletConnected(false);
-        setWalletAddress("");
-        setWalletType(null);
-
-        setWalletModalError(errorMsg);
-        pendingUserConnectRef.current = false;
-        setWalletConnectPending(false);
-        appKitModalSeenRef.current = false;
-        setShowWalletModal(true);
+          setWalletConnected(false);
+          setWalletAddress("");
+          setWalletType(null);
+          setWalletModalError(errorMsg);
+          pendingUserConnectRef.current = false;
+          setWalletConnectPending(false);
+          appKitModalSeenRef.current = false;
+          setShowWalletModal(true);
+        } else {
+          // Stale session with invalid/mismatched account
+          await disconnect({
+            namespace: "eip155",
+          }).catch(() => {});
+          setWalletConnected(false);
+          setWalletAddress("");
+          setWalletType(null);
+        }
       } finally {
-        connectInFlightRef.current = false;
-        setIsAwaitingSignature(false);
+        if (isSubscribed) {
+          connectInFlightRef.current = false;
+          setIsAwaitingSignature(false);
+        }
       }
     };
 
-    runAuthFlow();
+    verifyAndConnect();
+
+    return () => {
+      isSubscribed = false;
+    };
   }, [
     appKitConnected,
     appKitAddress,
     walletProvider,
-    privyAuthenticated,
-    generateSiweMessage,
-    loginWithSiwe,
+    walletConnected,
+    walletAddress,
     popupSeen,
-    disconnect,
-  ]);
-
-  // Dedicated guarded stale-session effect:
-  // Silently cleans an old restored unauthenticated Reown session when no user connection is in flight
-  useEffect(() => {
-    if (
-      !privyReady ||
-      privyAuthenticated ||
-      !appKitConnected ||
-      pendingUserConnectRef.current ||
-      connectInFlightRef.current
-    ) {
-      return;
-    }
-
-    const cleanStaleSession = async () => {
-      await disconnect({
-        namespace: "eip155",
-      }).catch(() => {});
-
-      setWalletConnectPending(false);
-      appKitModalSeenRef.current = false;
-    };
-
-    cleanStaleSession();
-  }, [
-    privyReady,
-    privyAuthenticated,
-    appKitConnected,
     disconnect,
   ]);
 
@@ -1911,19 +1828,8 @@ export default function App() {
   };
 
   const handleConnectPrivy = async () => {
-    setWalletModalError(null);
-    if (appKitConnected && !walletConnected) {
-      await disconnect({
-        namespace: "eip155",
-      }).catch(() => {});
-    }
-    setShowWalletModal(false);
-    try {
-      privyLogin();
-    } catch (err: any) {
-      setWalletModalError(err?.message || "Failed to open Privy");
-      setShowWalletModal(true);
-    }
+    // Dormant in temporary Reown-only mode
+    setWalletModalError("Privy login is temporarily disabled in Reown-only mode.");
   };
 
   const handleCloseWalletModal = useCallback(async () => {

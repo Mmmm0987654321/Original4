@@ -135,41 +135,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
-            {/* OPTION 1: PRIVY EMBEDDED ACCOUNT (EMAIL / SOCIAL) */}
-            {onConnectPrivy && (
-              <button
-                onClick={handleOpenPrivy}
-                disabled={isBusy}
-                className="w-full py-3 px-4 bg-gradient-to-r from-violet-600 to-indigo-600 hover:brightness-110 text-white font-bold text-sm rounded-xl shadow-lg shadow-violet-600/20 transition-all flex items-center gap-3 cursor-pointer border border-violet-400/30 active:scale-[0.99] disabled:opacity-50"
-              >
-                <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
-                  {privyConnecting ? (
-                    <Loader2 className="w-4 h-4 text-violet-200 animate-spin" />
-                  ) : (
-                    <Sparkles className="w-4 h-4 text-violet-200" />
-                  )}
-                </div>
-                <div className="text-left">
-                  <span className="block text-sm font-bold leading-tight">
-                    {privyConnecting ? "Opening Privy..." : "Continue with Privy"}
-                  </span>
-                  <span className="block text-[10px] text-violet-100 font-normal">
-                    Email, Google, Social & Embedded Wallet
-                  </span>
-                </div>
-              </button>
-            )}
-
-            {/* DIVIDER */}
-            <div className="relative flex py-1 items-center">
-              <div className="flex-grow border-t border-slate-800" />
-              <span className="flex-shrink mx-3 text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-                or
-              </span>
-              <div className="flex-grow border-t border-slate-800" />
-            </div>
-
-            {/* OPTION 2: WALLETCONNECT & EXTERNAL WALLETS (TRUST, METAMASK, OKX, ETC) */}
+            {/* EXTERNAL WALLETS (REOWN APPKIT: TRUST, METAMASK, OKX, ETC) */}
             <button
               onClick={handleOpenAppKit}
               disabled={isBusy}
@@ -187,7 +153,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
                   {connecting ? "Connecting Wallet..." : "Connect External Wallet"}
                 </span>
                 <span className="block text-[10px] text-sky-100 font-normal">
-                  Trust Wallet, MetaMask, OKX & 300+
+                  Trust Wallet, MetaMask, OKX, WalletConnect & more
                 </span>
               </div>
             </button>
