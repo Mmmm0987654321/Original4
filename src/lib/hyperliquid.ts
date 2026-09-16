@@ -185,7 +185,14 @@ const HIP3_DEXES =
 
 export function getHlTransport(): HttpTransport {
   if (!mainnetBucket.transport) {
-    mainnetBucket.transport = new HttpTransport({ isTestnet: false });
+    mainnetBucket.transport = new HttpTransport({
+      isTestnet: false,
+      fetchOptions: {
+        headers: {
+          "Content-Type": "application/json",
+        },
+      },
+    });
   }
   return mainnetBucket.transport;
 }
@@ -360,7 +367,7 @@ export async function getUserAbstractionMode(
 export type HlExtraAgent = {
   name: string;
   address: Hex;
-  validUntil: number;
+  validUntil: number | null;
 };
 
 export async function listHlExtraAgents(userAddress: Hex): Promise<HlExtraAgent[]> {
@@ -383,12 +390,23 @@ export async function listHlExtraAgents(userAddress: Hex): Promise<HlExtraAgent[
   if (!Array.isArray(res)) return [];
   const now = Date.now();
   return res
-    .map((a: any) => ({
-      name: String(a?.name ?? ''),
-      address: a?.address as Hex,
-      validUntil: Number(a?.validUntil ?? 0),
-    }))
-    .filter((a) => a.name && a.address && a.validUntil > now);
+    .map((a: any) => {
+      const rawValidUntil = a?.validUntil;
+      const validUntil =
+        rawValidUntil == null
+          ? null
+          : Number(rawValidUntil);
+      return {
+        name: String(a?.name ?? ""),
+        address: a?.address as Hex,
+        validUntil,
+      };
+    })
+    .filter((a) => {
+      if (!a.name || !a.address) return false;
+      if (a.validUntil === null) return true;
+      return Number.isFinite(a.validUntil) && a.validUntil > now;
+    });
 }
 
 export interface HlSubAccount {
@@ -4569,10 +4587,19 @@ export async function getHyperliquidTradingState(userAddress: Hex): Promise<Hype
   // `extraAgents` can be null/non-array for HL sub-accounts — don't throw.
   const agentList = Array.isArray(agents) ? agents : [];
   const matchedAgent = agentAddress
-    ? agentList.find((a) => a.address.toLowerCase() === agentAddress.toLowerCase() && a.validUntil > now)
+    ? agentList.find(
+        (a) =>
+          a?.address &&
+          String(a.address).toLowerCase() === agentAddress.toLowerCase() &&
+          (a.validUntil == null ||
+            (Number.isFinite(Number(a.validUntil)) && Number(a.validUntil) > now))
+      )
     : undefined;
   const isAgentActive = !!matchedAgent;
-  const agentValidUntil = matchedAgent ? Number(matchedAgent.validUntil) : null;
+  const agentValidUntil =
+    matchedAgent && matchedAgent.validUntil != null
+      ? Number(matchedAgent.validUntil)
+      : null;
 
   // Count perp positions
   const perpPositionsCount = allStates.flatMap((state) => state?.assetPositions ?? []).length;
