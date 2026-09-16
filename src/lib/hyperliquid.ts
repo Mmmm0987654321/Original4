@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { ExchangeClient, HttpTransport, InfoClient } from '@nktkas/hyperliquid';
+import { ExchangeClient, HttpTransport, HttpRequestError, TransportError, InfoClient } from '@nktkas/hyperliquid';
 import { SymbolConverter, formatPrice, formatSize } from '@nktkas/hyperliquid/utils';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { parseTypedDataChainMismatch, isWalletUserRejectedRequest } from './hlWalletChain';
@@ -183,15 +183,87 @@ const MAIN_PERP_META_CACHE_TTL_MS = 10_000;
 const HIP3_DEXES =
   enabledHip3Dexes();
 
+class AnonymousLiquidWebHttpTransport extends HttpTransport {
+  async request<T>(endpoint: 'info' | 'exchange' | 'explorer', payload: unknown, signal?: AbortSignal): Promise<T> {
+    if (endpoint !== 'exchange') {
+      return super.request(endpoint, payload, signal);
+    }
+
+    try {
+      const signals: AbortSignal[] = [];
+      if (this.timeout) {
+        if (typeof AbortSignal !== 'undefined' && typeof (AbortSignal as any).timeout === 'function') {
+          signals.push((AbortSignal as any).timeout(this.timeout));
+        } else {
+          const controller = new AbortController();
+          setTimeout(() => {
+            try {
+              controller.abort(new DOMException('Signal timed out.', 'TimeoutError'));
+            } catch {
+              controller.abort();
+            }
+          }, this.timeout);
+          signals.push(controller.signal);
+        }
+      }
+      if (signal) {
+        signals.push(signal);
+      }
+
+      let requestSignal: AbortSignal | undefined = undefined;
+      if (signals.length === 1) {
+        requestSignal = signals[0];
+      } else if (signals.length > 1) {
+        if (typeof AbortSignal !== 'undefined' && typeof (AbortSignal as any).any === 'function') {
+          requestSignal = (AbortSignal as any).any(signals);
+        } else {
+          const controller = new AbortController();
+          for (const s of signals) {
+            if (s.aborted) {
+              controller.abort(s.reason);
+              break;
+            }
+            s.addEventListener('abort', () => controller.abort(s.reason), { once: true, signal: controller.signal });
+          }
+          requestSignal = controller.signal;
+        }
+      }
+
+      const response = await fetch('https://api.hyperliquid.xyz/exchange', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal: requestSignal,
+      });
+
+      if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) {
+        const clone = response.clone();
+        const body = await response.text().catch(() => undefined);
+        throw new HttpRequestError({ response: clone, message: body });
+      }
+
+      const clone = response.clone();
+      const body = await response.json();
+      if (body?.type === 'error') {
+        throw new HttpRequestError({ response: clone, message: body?.message });
+      }
+
+      return body as T;
+    } catch (error) {
+      if (error instanceof TransportError) {
+        throw error;
+      }
+      throw new HttpRequestError(undefined, { cause: error });
+    }
+  }
+}
+
 export function getHlTransport(): HttpTransport {
   if (!mainnetBucket.transport) {
-    mainnetBucket.transport = new HttpTransport({
+    mainnetBucket.transport = new AnonymousLiquidWebHttpTransport({
       isTestnet: false,
-      fetchOptions: {
-        headers: {
-          "Content-Type": "application/json",
-        },
-      },
     });
   }
   return mainnetBucket.transport;
@@ -209,16 +281,6 @@ export function getHlInfoClient(): InfoClient {
 export type Eip1193Provider = {
   request: (args: { method: string; params?: any[] }) => Promise<any>;
 };
-
-function emitApproveAgentDiag(stage: string): void {
-  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-    try {
-      window.dispatchEvent(new CustomEvent('al-approve-agent-diag', { detail: stage }));
-    } catch {
-      // ignore
-    }
-  }
-}
 
 /**
  * Minimal viem JSON-RPC account adapter compatible with @nktkas/hyperliquid signing.
@@ -257,27 +319,10 @@ export function createViemJsonRpcAccount(args: { provider: Eip1193Provider; addr
         message: params.message,
       };
 
-      console.info('[AL-DIAG] SIGN_RPC_START');
-      emitApproveAgentDiag('SIGN_RPC_START');
-      let sig: Hex;
-      try {
-        sig = (await provider.request({
-          method: 'eth_signTypedData_v4',
-          params: [address, JSON.stringify(typedData)],
-        })) as Hex;
-        console.info('[AL-DIAG] SIGN_RPC_RESOLVED');
-        emitApproveAgentDiag('SIGN_RPC_RESOLVED');
-      } catch (error) {
-        console.error(
-          '[AL-DIAG] SIGN_RPC_REJECTED',
-          error instanceof Error ? error.name : typeof error,
-          error instanceof Error ? error.message : String(error),
-        );
-        emitApproveAgentDiag('SIGN_RPC_REJECTED');
-        throw error;
-      }
-
-      return sig;
+      return (await provider.request({
+        method: 'eth_signTypedData_v4',
+        params: [address, JSON.stringify(typedData)],
+      })) as Hex;
     },
   };
 }
@@ -341,25 +386,7 @@ async function withUserSignedExchange<T>(
   fn: (exchange: ExchangeClient) => Promise<T>,
 ): Promise<T> {
   const run = (chain?: `0x${string}`) =>
-    createUserExchangeClient(provider, address, chain).then(async (exchange) => {
-      console.info('[AL-DIAG] EXCHANGE_ACTION_START');
-      emitApproveAgentDiag('EXCHANGE_ACTION_START');
-      try {
-        const result = await fn(exchange);
-        console.info('[AL-DIAG] EXCHANGE_ACTION_RESOLVED');
-        emitApproveAgentDiag('EXCHANGE_ACTION_RESOLVED');
-        return result;
-      } catch (error: any) {
-        console.error(
-          '[AL-DIAG] EXCHANGE_ACTION_REJECTED',
-          error instanceof Error ? error.name : typeof error,
-          error instanceof Error ? error.message : String(error),
-          error?.constructor?.name,
-        );
-        emitApproveAgentDiag('EXCHANGE_ACTION_REJECTED');
-        throw error;
-      }
-    });
+    createUserExchangeClient(provider, address, chain).then(fn);
 
   try {
     return await run();
