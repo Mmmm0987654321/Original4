@@ -91,6 +91,21 @@ export default function BuilderFeePopup({
   const [hasSignedAny, setHasSignedAny] = useState(false);
   const [showAccountModeStep, setShowAccountModeStep] = useState(false);
   const [awaitingConfirm, setAwaitingConfirm] = useState(false);
+  const [diagStage, setDiagStage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleDiag = (e: Event) => {
+      const ce = e as CustomEvent;
+      const stage = typeof ce.detail === "string" ? ce.detail : ce.detail?.stage;
+      if (typeof stage === "string") {
+        setDiagStage(stage);
+      }
+    };
+    window.addEventListener("al-approve-agent-diag", handleDiag);
+    return () => {
+      window.removeEventListener("al-approve-agent-diag", handleDiag);
+    };
+  }, []);
 
   const cancelledRef = useRef(false);
   const runningRef = useRef(false);
@@ -537,6 +552,13 @@ export default function BuilderFeePopup({
               <div className="flex items-start gap-2.5 p-3 my-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs">
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                 <span className="leading-snug">{error}</span>
+              </div>
+            )}
+
+            {/* Temporary diagnostic stage */}
+            {diagStage && (
+              <div className="px-2.5 py-1.5 my-2 rounded-lg bg-yellow-500/10 border border-yellow-500/20 text-yellow-400 font-mono text-[11px] tracking-wide flex items-center justify-between">
+                <span>DIAG: {diagStage}</span>
               </div>
             )}
 

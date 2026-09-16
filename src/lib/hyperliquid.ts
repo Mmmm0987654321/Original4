@@ -210,6 +210,16 @@ export type Eip1193Provider = {
   request: (args: { method: string; params?: any[] }) => Promise<any>;
 };
 
+function emitApproveAgentDiag(stage: string): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      window.dispatchEvent(new CustomEvent('al-approve-agent-diag', { detail: stage }));
+    } catch {
+      // ignore
+    }
+  }
+}
+
 /**
  * Minimal viem JSON-RPC account adapter compatible with @nktkas/hyperliquid signing.
  * Uses Privy's embedded wallet provider underneath.
@@ -248,6 +258,7 @@ export function createViemJsonRpcAccount(args: { provider: Eip1193Provider; addr
       };
 
       console.info('[AL-DIAG] SIGN_RPC_START');
+      emitApproveAgentDiag('SIGN_RPC_START');
       let sig: Hex;
       try {
         sig = (await provider.request({
@@ -255,12 +266,14 @@ export function createViemJsonRpcAccount(args: { provider: Eip1193Provider; addr
           params: [address, JSON.stringify(typedData)],
         })) as Hex;
         console.info('[AL-DIAG] SIGN_RPC_RESOLVED');
+        emitApproveAgentDiag('SIGN_RPC_RESOLVED');
       } catch (error) {
         console.error(
           '[AL-DIAG] SIGN_RPC_REJECTED',
           error instanceof Error ? error.name : typeof error,
           error instanceof Error ? error.message : String(error),
         );
+        emitApproveAgentDiag('SIGN_RPC_REJECTED');
         throw error;
       }
 
@@ -330,9 +343,11 @@ async function withUserSignedExchange<T>(
   const run = (chain?: `0x${string}`) =>
     createUserExchangeClient(provider, address, chain).then(async (exchange) => {
       console.info('[AL-DIAG] EXCHANGE_ACTION_START');
+      emitApproveAgentDiag('EXCHANGE_ACTION_START');
       try {
         const result = await fn(exchange);
         console.info('[AL-DIAG] EXCHANGE_ACTION_RESOLVED');
+        emitApproveAgentDiag('EXCHANGE_ACTION_RESOLVED');
         return result;
       } catch (error: any) {
         console.error(
@@ -341,6 +356,7 @@ async function withUserSignedExchange<T>(
           error instanceof Error ? error.message : String(error),
           error?.constructor?.name,
         );
+        emitApproveAgentDiag('EXCHANGE_ACTION_REJECTED');
         throw error;
       }
     });
