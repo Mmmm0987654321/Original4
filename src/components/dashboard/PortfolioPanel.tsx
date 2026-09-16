@@ -106,6 +106,9 @@ interface PortfolioPanelProps {
   spotAvailableUsdc?: number;
   mainPerpTransferAvailableUsd?: number;
   isPooledAccount?: boolean;
+  accountModeKnown?: boolean;
+  accountValueUsd?: number;
+  accountStateError?: string | null;
   tradingStateReady?: boolean;
   spotBalancesHydrated?: boolean;
   positionsCount: number;
@@ -131,6 +134,9 @@ export default function PortfolioPanel({
   spotAvailableUsdc = 0,
   mainPerpTransferAvailableUsd = 0,
   isPooledAccount = false,
+  accountModeKnown = false,
+  accountValueUsd,
+  accountStateError = null,
   tradingStateReady = false,
   spotBalancesHydrated = false,
   positionsCount,
@@ -144,7 +150,12 @@ export default function PortfolioPanel({
   lockedOrderMarginUsd = 0,
 }: PortfolioPanelProps) {
   
-  const hyperliquidAccountModeLabel = isPooledAccount ? "Unified" : "Standard";
+  const hyperliquidAccountModeLabel =
+    !tradingStateReady || !accountModeKnown
+      ? "--"
+      : isPooledAccount
+        ? "Unified"
+        : "Standard";
 
   // Copy-address visual feedback
   const [copiedText, setCopiedText] = useState<boolean>(false);
@@ -653,11 +664,24 @@ export default function PortfolioPanel({
                 </div>
                 
                 <div className="text-4xl md:text-5xl font-extrabold tracking-tight font-mono text-brand-text">
-                  {formatAmount(totalPortfolioValue, true)}
+                  {!tradingStateReady
+                    ? (shouldHideBalances ? "••••••" : "--")
+                    : formatAmount(
+                        typeof accountValueUsd === "number" && Number.isFinite(accountValueUsd)
+                          ? accountValueUsd
+                          : totalPortfolioValue,
+                        true
+                      )}
                 </div>
                 
                 <div className="text-xs md:text-sm text-brand-muted font-mono font-semibold flex items-center gap-1">
-                  {formatApproxUSD(totalPortfolioValue)}
+                  {!tradingStateReady
+                    ? (shouldHideBalances ? "••••••" : "--")
+                    : formatApproxUSD(
+                        typeof accountValueUsd === "number" && Number.isFinite(accountValueUsd)
+                          ? accountValueUsd
+                          : totalPortfolioValue
+                      )}
                 </div>
               </div>
 
@@ -702,6 +726,12 @@ export default function PortfolioPanel({
                     {hyperliquidAccountModeLabel}
                   </span>
                 </div>
+                {walletConnected && accountStateError && (
+                  <div className="flex items-center gap-1.5 text-[11px] text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 rounded-lg mt-1 max-w-xs text-left" id="portfolio-account-state-error">
+                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 text-rose-400" />
+                    <span className="truncate" title={accountStateError}>{accountStateError}</span>
+                  </div>
+                )}
               </div>
             </div>
 

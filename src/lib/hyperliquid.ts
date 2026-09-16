@@ -2763,32 +2763,8 @@ export async function getUserFunding(
 export async function getOpenOrders(
   userAddress: Hex,
 ) {
-  const info =
-    getHlInfoClient();
-
   const fetchFrontendOrders =
     async (dex?: string) => {
-      if (
-        typeof (info as any)
-          .frontendOpenOrders ===
-        'function'
-      ) {
-        return (
-          info as any
-        ).frontendOpenOrders(
-          dex
-            ? {
-                user:
-                  userAddress,
-                dex,
-              }
-            : {
-                user:
-                  userAddress,
-              },
-        );
-      }
-
       const payload: any = {
         type:
           'frontendOpenOrders',
@@ -2989,11 +2965,7 @@ export async function getOpenOrders(
 }
 
 export async function getSpotClearinghouseState(userAddress: Hex): Promise<any> {
-  const info = getHlInfoClient();
-  if (typeof (info as any).spotClearinghouseState === 'function') {
-    return (info as any).spotClearinghouseState({ user: userAddress });
-  }
-      const response = await hlInfoFetch( {
+  const response = await hlInfoFetch({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ type: 'spotClearinghouseState', user: userAddress }),
@@ -4319,18 +4291,33 @@ export type HyperliquidTradingState = {
 };
 
 export async function getHyperliquidTradingState(userAddress: Hex): Promise<HyperliquidTradingState> {
-  const info = getHlInfoClient();
   // Open orders are needed to mirror HL's transfer rule, which counts
   // RESTING (non-reduce-only / non-trigger) order notionals in
   // `position_value` for the `max(initial, 0.10 × position_value)` cap.
   // Without these, a $300 resting BTC limit lets the slider/JIT think
   // the spot pool is fully transferable when in fact $30 is locked.
   const [mainState, hip3States, agents, spotState, abstractionMode, userDexAbstractionEnabled, allOpenOrders] = await Promise.all([
-    info.clearinghouseState({ user: userAddress }),
+    (async () => {
+      const response = await hlInfoFetch({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'clearinghouseState', user: userAddress }),
+      });
+      if (!response.ok) {
+        throw new Error(`Hyperliquid API error: ${response.status} ${response.statusText}`);
+      }
+      return response.json();
+    })(),
     Promise.all(
       HIP3_DEXES.map(async (dex) => {
         try {
-          return await info.clearinghouseState({ user: userAddress, dex });
+          const response = await hlInfoFetch({
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'clearinghouseState', user: userAddress, dex }),
+          });
+          if (!response.ok) return null;
+          return await response.json();
         } catch {
           return null;
         }
@@ -4339,7 +4326,17 @@ export async function getHyperliquidTradingState(userAddress: Hex): Promise<Hype
     // extraAgents lives on the master signer. HL subs return null/[] here —
     // callers must overlay master isAgentActive (useSignerTradingSetup)
     // instead of treating a dedicated book as "agent off".
-    info.extraAgents({ user: userAddress }),
+    (async () => {
+      const response = await hlInfoFetch({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'extraAgents', user: userAddress }),
+      });
+      if (!response.ok) {
+        throw new Error(`Hyperliquid API error: ${response.status} ${response.statusText}`);
+      }
+      return response.json();
+    })(),
     getSpotClearinghouseState(userAddress).catch(() => null),
     getUserAbstractionMode(userAddress).catch(() => null),
     getUserDexAbstractionEnabled(userAddress).catch(() => null),

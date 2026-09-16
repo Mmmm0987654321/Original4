@@ -396,6 +396,8 @@ export default function App() {
   const {
     data: hyperliquidTradingState,
     isLoading: hyperliquidTradingStateLoading,
+    isError: hyperliquidTradingStateError,
+    error: hyperliquidTradingStateErrorObject,
     isFetched: hyperliquidTradingStateFetched,
     refetch: refetchHyperliquidTradingState,
   } = useQuery({
@@ -407,7 +409,9 @@ export default function App() {
   });
 
   const hyperliquidTradingStateReady =
-    !hyperliquidTradingStateLoading && !!hyperliquidTradingState;
+    !hyperliquidTradingStateLoading &&
+    !hyperliquidTradingStateError &&
+    !!hyperliquidTradingState;
 
   // Real Read-Only Hyperliquid Queries
   const {
@@ -2283,10 +2287,22 @@ export default function App() {
     });
   }, [tokens, priceAlerts, userSettings.priceAlerts, userSettings.soundEnabled]);
 
-  const portfolioTradingStateReady = !readOnlyHlAddress || hyperliquidTradingStateFetched;
+  const portfolioTradingStateReady =
+    !readOnlyHlAddress
+      ? false
+      : hyperliquidTradingStateReady;
+
+  const portfolioAccountModeKnown =
+    portfolioTradingStateReady &&
+    hyperliquidTradingState?.accountAbstractionMode != null;
+
   const portfolioIsPooledAccount = isPooledAccountMode(
     hyperliquidTradingState?.accountAbstractionMode
   );
+
+  const portfolioAccountStateError = hyperliquidTradingStateError
+    ? (hyperliquidTradingStateErrorObject as any)?.message || "Hyperliquid account data failed to load."
+    : null;
   const portfolioWithdrawableUsd =
     portfolioTradingStateReady
       ? Math.max(
@@ -2756,6 +2772,9 @@ export default function App() {
                 spotAvailableUsdc={portfolioSpotAvailableUsdc}
                 mainPerpTransferAvailableUsd={portfolioMainPerpTransferAvailableUsd}
                 isPooledAccount={portfolioIsPooledAccount}
+                accountModeKnown={portfolioAccountModeKnown}
+                accountValueUsd={portfolioTradingStateReady ? hyperliquidTradingState?.accountValueUsd : undefined}
+                accountStateError={portfolioAccountStateError}
                 tradingStateReady={portfolioTradingStateReady}
                 spotBalancesHydrated={spotBalancesHydrated}
                 positionsCount={positions.length}
