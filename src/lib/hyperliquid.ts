@@ -247,10 +247,22 @@ export function createViemJsonRpcAccount(args: { provider: Eip1193Provider; addr
         message: params.message,
       };
 
-      const sig = (await provider.request({
-        method: 'eth_signTypedData_v4',
-        params: [address, JSON.stringify(typedData)],
-      })) as Hex;
+      console.info('[AL-DIAG] SIGN_RPC_START');
+      let sig: Hex;
+      try {
+        sig = (await provider.request({
+          method: 'eth_signTypedData_v4',
+          params: [address, JSON.stringify(typedData)],
+        })) as Hex;
+        console.info('[AL-DIAG] SIGN_RPC_RESOLVED');
+      } catch (error) {
+        console.error(
+          '[AL-DIAG] SIGN_RPC_REJECTED',
+          error instanceof Error ? error.name : typeof error,
+          error instanceof Error ? error.message : String(error),
+        );
+        throw error;
+      }
 
       return sig;
     },
@@ -316,7 +328,22 @@ async function withUserSignedExchange<T>(
   fn: (exchange: ExchangeClient) => Promise<T>,
 ): Promise<T> {
   const run = (chain?: `0x${string}`) =>
-    createUserExchangeClient(provider, address, chain).then(fn);
+    createUserExchangeClient(provider, address, chain).then(async (exchange) => {
+      console.info('[AL-DIAG] EXCHANGE_ACTION_START');
+      try {
+        const result = await fn(exchange);
+        console.info('[AL-DIAG] EXCHANGE_ACTION_RESOLVED');
+        return result;
+      } catch (error: any) {
+        console.error(
+          '[AL-DIAG] EXCHANGE_ACTION_REJECTED',
+          error instanceof Error ? error.name : typeof error,
+          error instanceof Error ? error.message : String(error),
+          error?.constructor?.name,
+        );
+        throw error;
+      }
+    });
 
   try {
     return await run();
