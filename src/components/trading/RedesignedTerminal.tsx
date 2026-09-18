@@ -103,6 +103,7 @@ interface RedesignedTerminalProps {
   onSpotOrderSuccess?: () => Promise<void> | void;
   onCancelOrder?: (id: string) => Promise<void> | void;
   onClosePosition?: (position: Position) => Promise<void> | void;
+  onCloseAllPositions?: () => Promise<void> | void;
   onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   withdrawableUsd: number;
   accountValueUsd: number;
@@ -151,6 +152,7 @@ export default function RedesignedTerminal({
   onSpotOrderSuccess,
   onCancelOrder,
   onClosePosition,
+  onCloseAllPositions,
   onSavePositionTpSl,
   withdrawableUsd,
   accountValueUsd,
@@ -4415,6 +4417,7 @@ export default function RedesignedTerminal({
         fundingHistory={fundingHistory}
         onCancelOrder={onCancelOrder}
         onClosePosition={onClosePosition}
+        onCloseAllPositions={onCloseAllPositions}
         onSavePositionTpSl={onSavePositionTpSl}
         onSelectToken={onSelectToken}
         walletConnected={!!walletAddress}

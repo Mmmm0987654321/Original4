@@ -52,8 +52,9 @@ interface MarketsPanelProps {
   openOrders?: OpenOrder[];
   tradeHistory?: TradeHistoryItem[];
   fundingHistory?: any[];
-  onCancelOrder?: (id: string) => void;
-  onClosePosition?: (id: string) => void;
+  onCancelOrder?: (id: string) => Promise<void> | void;
+  onClosePosition?: (position: Position) => Promise<void> | void;
+  onCloseAllPositions?: () => Promise<void> | void;
   onModifyOrder?: (id: string, newPrice: number, newSize: number) => void;
   balanceUSDC?: number;
   walletConnected?: boolean;
@@ -77,6 +78,7 @@ export default function MarketsPanel({
   fundingHistory = [],
   onCancelOrder = () => {},
   onClosePosition = () => {},
+  onCloseAllPositions = () => {},
   onModifyOrder = () => {},
   balanceUSDC = 0,
   walletConnected = false,
@@ -801,6 +803,7 @@ export default function MarketsPanel({
               fundingHistory={fundingHistory}
               onCancelOrder={onCancelOrder}
               onClosePosition={onClosePosition}
+              onCloseAllPositions={onCloseAllPositions}
               onSelectToken={(s) => onSelectToken(s, "spot")}
               walletConnected={walletConnected}
             />
@@ -849,6 +852,7 @@ export default function MarketsPanel({
               fundingHistory={fundingHistory}
               onCancelOrder={onCancelOrder}
               onClosePosition={onClosePosition}
+              onCloseAllPositions={onCloseAllPositions}
               onSelectToken={(s) => onSelectToken(s, "spot")}
               walletConnected={walletConnected}
             />
@@ -895,6 +899,7 @@ export default function MarketsPanel({
               fundingHistory={fundingHistory}
               onCancelOrder={onCancelOrder}
               onClosePosition={onClosePosition}
+              onCloseAllPositions={onCloseAllPositions}
               onSelectToken={(s) => onSelectToken(s, "spot")}
               walletConnected={walletConnected}
             />

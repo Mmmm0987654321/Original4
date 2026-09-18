@@ -42,7 +42,7 @@ interface TradingDashboardTabsProps {
   fundingHistory?: any[];
   onCancelOrder?: (id: string) => void;
   onClosePosition?: (position: Position) => Promise<void> | void;
-  onCloseAllPositions?: () => void;
+  onCloseAllPositions?: () => Promise<void> | void;
   onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   onSelectToken: (symbol: string) => void;
   walletConnected?: boolean;
@@ -189,7 +189,7 @@ export default function TradingDashboardTabs({
   };
 
   const handleConfirmCloseAll = async () => {
-    // Disconnected (pure frontend shell)
+    await onCloseAllPositions();
   };
 
   const sortDropdownRef = useRef<HTMLDivElement>(null);

@@ -9,7 +9,7 @@ import { X, AlertTriangle } from "lucide-react";
 
 interface CloseAllConfirmationModalProps {
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: () => Promise<void> | void;
 }
 
 export default function CloseAllConfirmationModal({
@@ -81,10 +81,6 @@ export default function CloseAllConfirmationModal({
             <div className="flex items-start gap-1">
               <span className="text-amber-500 font-black">•</span>
               <span>All open perpetual positions market price par close hongi.</span>
-            </div>
-            <div className="flex items-start gap-1">
-              <span className="text-amber-500 font-black">•</span>
-              <span>All pending open orders cancel ho jayenge.</span>
             </div>
             <div className="flex items-start gap-1">
               <span className="text-amber-500 font-black">•</span>

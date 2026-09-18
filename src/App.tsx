@@ -1096,7 +1096,8 @@ export default function App() {
 
         const isLong = sziNum > 0;
         const size = Math.abs(sziNum);
-        const entryPrice = parseFloat(String(row?.entryPx ?? "0")) || 0;
+        const entryPxNum = safeNum(row?.entryPx);
+        const entryPrice = Number.isFinite(entryPxNum) ? entryPxNum : 0;
         const liqPrice = row?.liquidationPx != null ? parseFloat(String(row.liquidationPx)) || 0 : 0;
 
         const snapshotPnl = safeNum(row?.unrealizedPnl);
@@ -1107,12 +1108,7 @@ export default function App() {
         const parsedLiveMark = liveMarkRaw ? parseFloat(liveMarkRaw) : NaN;
 
         const positionValueNum = row?.positionValue != null ? parseFloat(String(row.positionValue)) : NaN;
-        const marginUsedNum = safeNum(
-          row?.marginUsed ??
-          row?.marginUsedUsd ??
-          row?.positionMargin ??
-          row?.margin
-        );
+        const marginUsedNum = safeNum(row?.marginUsed);
 
         // Snapshot mark fallback: abs(positionValue) / abs(szi) when valid
         const snapshotMarkFallback =
@@ -1120,45 +1116,68 @@ export default function App() {
           Math.abs(positionValueNum) > 0 &&
           size > 0
             ? Math.abs(positionValueNum) / size
-            : 0;
+            : NaN;
 
-        const markPrice =
+        const markPxNum =
           Number.isFinite(parsedLiveMark) && parsedLiveMark > 0
             ? parsedLiveMark
             : snapshotMarkFallback;
 
+        const markPrice =
+          Number.isFinite(markPxNum)
+            ? markPxNum
+            : 0;
+
         const posValueUsd =
-          Number.isFinite(markPrice) && markPrice > 0
-            ? size * markPrice
-            : (Number.isFinite(positionValueNum) ? Math.abs(positionValueNum) : NaN);
+          Number.isFinite(markPxNum)
+            ? size * markPxNum
+            : (
+                Number.isFinite(positionValueNum)
+                  ? Math.abs(positionValueNum)
+                  : NaN
+              );
 
         // Exact PRIMARY Live Signed PnL Formula
         const liveSignedPnl =
-          Number.isFinite(markPrice) &&
-          Number.isFinite(entryPrice) &&
+          Number.isFinite(markPxNum) &&
+          Number.isFinite(entryPxNum) &&
           Number.isFinite(sziNum)
-            ? (markPrice - entryPrice) * sziNum
+            ? (
+                markPxNum -
+                entryPxNum
+              ) * sziNum
             : NaN;
 
         // Unrealized PnL: use liveSignedPnl when finite, fallback to snapshot
         const unrealizedPnl =
           Number.isFinite(liveSignedPnl)
             ? liveSignedPnl
-            : (Number.isFinite(snapshotPnl) ? snapshotPnl : 0);
+            : (
+                Number.isFinite(snapshotPnl)
+                  ? snapshotPnl
+                  : 0
+              );
 
         // Exact PRIMARY Live ROE Formula
         const livePerpRoePct =
           Number.isFinite(liveSignedPnl) &&
           Number.isFinite(marginUsedNum) &&
           marginUsedNum > 0
-            ? (liveSignedPnl / marginUsedNum) * 100
+            ? (
+                liveSignedPnl /
+                marginUsedNum
+              ) * 100
             : NaN;
 
         // Unrealized PnL Percent: use livePerpRoePct when finite, fallback to snapshot
         const unrealizedPnlPercent =
           Number.isFinite(livePerpRoePct)
             ? livePerpRoePct
-            : (Number.isFinite(snapshotRoePct) ? snapshotRoePct : 0);
+            : (
+                Number.isFinite(snapshotRoePct)
+                  ? snapshotRoePct
+                  : 0
+              );
 
         // Leverage derivation
         let leverage = 0;
@@ -2297,6 +2316,75 @@ export default function App() {
     throw new Error(msg);
   }, [walletConnected, walletAddress, handlePerpOrderSuccess]);
 
+  // Real Perpetual Market Close All Positions Handler
+  const handleCloseAllPerpPositions = useCallback(async (): Promise<void> => {
+    if (!walletConnected || !walletAddress) {
+      const errorMsg = "Wallet not connected. Please connect your wallet to close positions.";
+      addNotification("Close All Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    const validTargets = positions.filter((p) => {
+      if (!p.sourceCoin || !p.rawSzi) return false;
+      const sziNum = parseFloat(p.rawSzi);
+      return Number.isFinite(sziNum) && sziNum !== 0;
+    });
+
+    if (validTargets.length === 0) {
+      return;
+    }
+
+    const agentKey = await ensureAgentKey();
+    if (!agentKey?.agentPrivateKey) {
+      const errorMsg = "No agent private key available. Please complete trading setup.";
+      addNotification("Close All Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    let failureCount = 0;
+
+    for (let i = 0; i < validTargets.length; i++) {
+      const target = validTargets[i];
+
+      if (i > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          await marketClosePosition({
+            agentPrivateKey: agentKey.agentPrivateKey,
+            symbol: target.sourceCoin,
+            szi: target.rawSzi,
+            oraclePx: undefined,
+          });
+          break;
+        } catch (err: any) {
+          const tag = attempt === 2 ? "final" : "retrying";
+          console.warn(`[CloseAll] Failed to close ${target.sourceCoin} (${tag}): ${err?.message ?? err}`);
+
+          if (attempt === 2) {
+            failureCount++;
+            break;
+          }
+
+          const wasRateLimited = isRateLimitError(err);
+          await new Promise((resolve) => setTimeout(resolve, wasRateLimited ? 6000 : 350));
+        }
+      }
+    }
+
+    await handlePerpOrderSuccess();
+
+    if (failureCount === 0) {
+      addNotification("Positions Closed", "All perpetual positions closed", "success");
+    } else if (failureCount < validTargets.length) {
+      addNotification("Positions Partially Closed", `Closed ${validTargets.length - failureCount} of ${validTargets.length} positions`, "warning");
+    } else {
+      addNotification("Close All Failed", "Failed to close positions", "error");
+    }
+  }, [walletConnected, walletAddress, positions, handlePerpOrderSuccess]);
+
   // Real Perpetual Position TP/SL Trigger Handler
   const handleSavePositionTpSl = useCallback(
     async (
@@ -2814,6 +2902,9 @@ export default function App() {
               tokenBalances={tokenBalances}
               walletAddress={walletAddress}
               onConnectWallet={() => setShowWalletModal(true)}
+              onCancelOrder={handleCancelOpenOrder}
+              onClosePosition={handleClosePerpPosition}
+              onCloseAllPositions={handleCloseAllPerpPositions}
               setupComplete={
                 tradingSetupComplete
               }
@@ -2895,6 +2986,9 @@ export default function App() {
               }
               onClosePosition={
                 handleClosePerpPosition
+              }
+              onCloseAllPositions={
+                handleCloseAllPerpPositions
               }
               onSavePositionTpSl={
                 handleSavePositionTpSl
