@@ -43,6 +43,12 @@ export function getPerpLeverageFormatted(symbol: string, maxLeverageFromMeta?: n
   return lev > 0 ? `${lev}x` : "--";
 }
 
+export interface SpotAssetContext {
+  markPx?: string | number | null;
+  prevDayPx?: string | number | null;
+  dayNtlVlm?: string | number | null;
+}
+
 export interface TokenMetadata {
   symbol: string;
   name: string;
@@ -78,6 +84,7 @@ export interface TokenMetadata {
   spotSymbol?: string | null;
   growthMode?: boolean | null;
   deployerFeeScale?: number | null;
+  spotCtx?: SpotAssetContext;
 }
 
 export interface Position {
@@ -136,6 +143,8 @@ export interface OpenOrder {
   oid?: number;
   cloid?: string | null;
   triggerPrice?: number;
+  isTrigger?: boolean;
+  tpsl?: "tp" | "sl";
 }
 
 export interface TradeHistoryItem {

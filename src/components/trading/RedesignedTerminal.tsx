@@ -193,7 +193,7 @@ export default function RedesignedTerminal({
   const isLockedMode = (mode === "PRIVATE" || mode === "ANONYMOUS") && hasPassword && !fundsUnlocked;
   // --- UI Layout and Input States ---
   const [orderSide, setOrderSide] = useState<"BUY" | "SELL">("BUY");
-  const [orderType, setOrderType] = useState<"LIMIT" | "MARKET" | "STOP" | "SCALE" | "STOP_LIMIT" | "STOP_MARKET" | "TAKE_LIMIT" | "TAKE_MARKET" | "TWAP">("LIMIT");
+  const [orderType, setOrderType] = useState<"LIMIT" | "MARKET" | "STOP_LIMIT" | "STOP_MARKET" | "TAKE_LIMIT" | "TAKE_MARKET">("LIMIT");
   const [marginMode, setMarginMode] = useState<"CROSS" | "ISOLATED">("CROSS");
   const [leverage, setLeverage] = useState<number>(20);
 
@@ -387,17 +387,9 @@ export default function RedesignedTerminal({
   const [sizeUnit, setSizeUnit] = useState<string>("BTC");
   const [selectedPercentage, setSelectedPercentage] = useState<number>(0);
 
-  // Advanced Order Type Form Fields
-  const [scaleLowerPrice, setScaleLowerPrice] = useState<string>("");
-  const [scaleUpperPrice, setScaleUpperPrice] = useState<string>("");
-  const [scaleOrderCount, setScaleOrderCount] = useState<string>("5");
+  // Trigger Order Type Form Fields
   const [stopTriggerPrice, setStopTriggerPrice] = useState<string>("");
   const [takeTriggerPrice, setTakeTriggerPrice] = useState<string>("");
-  const [twapDuration, setTwapDuration] = useState<string>("30");
-  const [twapSlippage, setTwapSlippage] = useState<string>("0.5");
-  const [twapHours, setTwapHours] = useState<string>("1");
-  const [twapMinutes, setTwapMinutes] = useState<string>("0");
-  const [twapRandomize, setTwapRandomize] = useState<boolean>(false);
 
   const [isTpSlEnabled, setIsTpSlEnabled] = useState<boolean>(false);
   const [tpUnit, setTpUnit] = useState<"%" | "$">("%");
@@ -430,7 +422,6 @@ export default function RedesignedTerminal({
   const [showOrderTypeDropdown, setShowOrderTypeDropdown] = useState(false);
   const [showMarginDropdown, setShowMarginDropdown] = useState(false);
   const [showLeverageDropdown, setShowLeverageDropdown] = useState(false);
-  const [showTifDropdown, setShowTifDropdown] = useState(false);
   const [showAggregationDropdown, setShowAggregationDropdown] = useState(false);
 
   // Sorting and expanding state for Positions list
@@ -466,7 +457,6 @@ export default function RedesignedTerminal({
   const orderTypeDropdownRef = useRef<HTMLDivElement>(null);
   const marginDropdownRef = useRef<HTMLDivElement>(null);
   const leverageDropdownRef = useRef<HTMLDivElement>(null);
-  const tifDropdownRef = useRef<HTMLDivElement>(null);
   const aggDropdownRef = useRef<HTMLDivElement>(null);
   const sortDropdownRef = useRef<HTMLDivElement>(null);
   const terminalAsksRef = useRef<HTMLDivElement>(null);
@@ -1019,14 +1009,10 @@ export default function RedesignedTerminal({
     currentHlPosition,
   ]);
 
-  // Reset orderType to standard Limit/Market/Scale/TWAP if Spot Mode is toggled
+  // Reset orderType to standard Limit/Market if Spot Mode is toggled
   useEffect(() => {
     if (!isPerp) {
-      if (orderType !== "LIMIT" && orderType !== "MARKET" && orderType !== "SCALE" && orderType !== "TWAP") {
-        setOrderType("LIMIT");
-      }
-    } else {
-      if (orderType === "SCALE") {
+      if (orderType !== "LIMIT" && orderType !== "MARKET") {
         setOrderType("LIMIT");
       }
     }
@@ -1047,9 +1033,6 @@ export default function RedesignedTerminal({
       }
       if (leverageDropdownRef.current && !leverageDropdownRef.current.contains(target)) {
         setShowLeverageDropdown(false);
-      }
-      if (tifDropdownRef.current && !tifDropdownRef.current.contains(target)) {
-        setShowTifDropdown(false);
       }
       if (aggDropdownRef.current && !aggDropdownRef.current.contains(target)) {
         setShowAggregationDropdown(false);
@@ -1344,6 +1327,37 @@ export default function RedesignedTerminal({
     isPerp
       ? perpCurrentPrice
       : spotCurrentPrice;
+
+  const spotMarkPx =
+    currentToken?.spotCtx?.markPx !== undefined && currentToken.spotCtx.markPx !== null
+      ? parseFloat(String(currentToken.spotCtx.markPx))
+      : null;
+
+  const spotPrevDayPx =
+    currentToken?.spotCtx?.prevDayPx !== undefined && currentToken.spotCtx.prevDayPx !== null
+      ? parseFloat(String(currentToken.spotCtx.prevDayPx))
+      : null;
+
+  const spotDayNtlVlm =
+    currentToken?.spotCtx?.dayNtlVlm !== undefined && currentToken.spotCtx.dayNtlVlm !== null
+      ? parseFloat(String(currentToken.spotCtx.dayNtlVlm))
+      : null;
+
+  const spotChange24h =
+    spotMarkPx !== null && spotPrevDayPx !== null && spotPrevDayPx > 0
+      ? ((spotMarkPx - spotPrevDayPx) / spotPrevDayPx) * 100
+      : null;
+
+  const effectiveChange24h = isPerp
+    ? currentToken.change24h
+    : (spotChange24h !== null && Number.isFinite(spotChange24h) ? spotChange24h : null);
+
+  const effectiveVolume24h = isPerp
+    ? currentToken.volume24h
+    : (spotDayNtlVlm !== null && Number.isFinite(spotDayNtlVlm) ? spotDayNtlVlm : null);
+
+  const effectiveFundingRate = isPerp ? currentToken.fundingRate : null;
+  const effectiveOpenInterest = isPerp ? currentToken.openInterest : null;
 
   const validEnteredPrice = parseFloat(priceInput) > 0 ? parseFloat(priceInput) : null;
   const basePrice = orderType === "MARKET"
@@ -2137,7 +2151,7 @@ export default function RedesignedTerminal({
   // Liquidation Price calculation (unavailable without backend margin data)
   const liquidationPrice = null;
 
-  const isAdvancedOrderType = orderType === "SCALE" || orderType === "TWAP" || orderType === "STOP_LIMIT" || orderType === "STOP_MARKET" || orderType === "TAKE_LIMIT" || orderType === "TAKE_MARKET";
+  const isAdvancedOrderType = orderType === "STOP_LIMIT" || orderType === "STOP_MARKET" || orderType === "TAKE_LIMIT" || orderType === "TAKE_MARKET";
 
   // --- Percentage slider trigger ---
   const handlePercentagePreset = (pct: number) => {
@@ -2221,45 +2235,6 @@ export default function RedesignedTerminal({
   const handleOrderBookRowClick = (price: number) => {
     setPriceInput(price.toString());
   };
-
-  // --- TWAP Calculations ---
-  const hoursNum = parseInt(twapHours) || 0;
-  const minutesNum = parseInt(twapMinutes) || 0;
-  
-  const isHoursInvalid = twapHours !== "" && (hoursNum < 0 || hoursNum > 24);
-  const isMinutesInvalid = twapMinutes !== "" && (minutesNum < 0 || minutesNum > 59);
-
-  const getEstimatedEndTime = () => {
-    if (isHoursInvalid || isMinutesInvalid) return "Invalid Duration";
-    const now = new Date();
-    now.setHours(now.getHours() + hoursNum);
-    now.setMinutes(now.getMinutes() + minutesNum);
-    return now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + 
-           ` (${now.toLocaleDateString([], { month: 'short', day: 'numeric' })})`;
-  };
-
-  const formattedRunningTime = `${hoursNum.toString().padStart(2, "0")}:${minutesNum.toString().padStart(2, "0")}:00`;
-
-  // --- Scale Calculations ---
-  const startP = parseFloat(scaleLowerPrice) || 0;
-  const endP = parseFloat(scaleUpperPrice) || 0;
-  const nOrders = parseInt(scaleOrderCount) || 0;
-  const tSize = parseFloat(sizeInput) || 0;
-
-  const estimatedAvgPrice = (startP + endP) / 2;
-  const estimatedTotal = estimatedAvgPrice * tSize;
-
-  const getScaleDistribution = () => {
-    if (startP <= 0 || endP <= 0 || nOrders < 2 || tSize <= 0) return [];
-    const ordersList = [];
-    for (let i = 0; i < Math.min(nOrders, 5); i++) {
-      const p = startP + ((endP - startP) * i) / (nOrders - 1);
-      const s = tSize / nOrders;
-      ordersList.push({ price: p, size: s });
-    }
-    return ordersList;
-  };
-  const scaleDistribution = getScaleDistribution();
 
   // --- Submit Order Execution ---
   const handleSubmitOrder = async (
@@ -3350,12 +3325,12 @@ export default function RedesignedTerminal({
               : "--"}
           </span>
           <span className={`text-[9px] md:text-xs font-mono font-semibold mt-0.5 leading-none ${
-            typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 && typeof currentToken.change24h === "number" && Number.isFinite(currentToken.change24h)
-              ? (currentToken.change24h >= 0 ? "text-emerald-400" : "text-rose-400")
+            typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 && typeof effectiveChange24h === "number" && Number.isFinite(effectiveChange24h)
+              ? (effectiveChange24h >= 0 ? "text-emerald-400" : "text-rose-400")
               : "text-brand-muted"
           }`}>
-            {typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 && typeof currentToken.change24h === "number" && Number.isFinite(currentToken.change24h)
-              ? `${currentToken.change24h >= 0 ? "+" : ""}${currentToken.change24h.toFixed(2)}%` 
+            {typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 && typeof effectiveChange24h === "number" && Number.isFinite(effectiveChange24h)
+              ? `${effectiveChange24h >= 0 ? "+" : ""}${effectiveChange24h.toFixed(2)}%` 
               : "--"}
           </span>
         </div>
@@ -3459,10 +3434,10 @@ export default function RedesignedTerminal({
             currentPrice={realCurrentPrice}
             high24h={currentToken.high24h}
             low24h={currentToken.low24h}
-            volume24h={currentToken.volume24h}
-            fundingRate={currentToken.fundingRate}
-            openInterest={currentToken.openInterest}
-            change24h={currentToken.change24h}
+            volume24h={effectiveVolume24h}
+            fundingRate={effectiveFundingRate}
+            openInterest={effectiveOpenInterest}
+            change24h={effectiveChange24h}
           />
         )}
 
@@ -3528,19 +3503,17 @@ export default function RedesignedTerminal({
                   <span className="text-[10px]">
                     {orderType === "LIMIT" ? "Limit" :
                      orderType === "MARKET" ? "Market" :
-                     orderType === "SCALE" ? "Scale" :
                      orderType === "STOP_LIMIT" ? "Stop Limit" :
                      orderType === "STOP_MARKET" ? "Stop Market" :
                      orderType === "TAKE_LIMIT" ? "Take Limit" :
-                     orderType === "TAKE_MARKET" ? "Take Market" :
-                     orderType === "TWAP" ? "TWAP" : "Limit"}
+                     orderType === "TAKE_MARKET" ? "Take Market" : "Limit"}
                   </span>
                   <ChevronDown className="w-3 h-3 text-gray-500" />
                 </button>
                 {showOrderTypeDropdown && (
                   <div className="absolute left-0 mt-1 w-28 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-0.5">
                     {(isPerp 
-                      ? ["LIMIT", "MARKET", "STOP_LIMIT", "STOP_MARKET", "TAKE_LIMIT", "TAKE_MARKET", "TWAP"] as const
+                      ? ["LIMIT", "MARKET", "STOP_LIMIT", "STOP_MARKET", "TAKE_LIMIT", "TAKE_MARKET"] as const
                       : ["LIMIT", "MARKET"] as const
                     ).map((t) => (
                       <button
@@ -3556,12 +3529,10 @@ export default function RedesignedTerminal({
                       >
                         {t === "LIMIT" ? "Limit" :
                          t === "MARKET" ? "Market" :
-                         t === "SCALE" ? "Scale" :
                          t === "STOP_LIMIT" ? "Stop Limit" :
                          t === "STOP_MARKET" ? "Stop Market" :
                          t === "TAKE_LIMIT" ? "Take Limit" :
-                         t === "TAKE_MARKET" ? "Take Market" :
-                         t === "TWAP" ? "TWAP" : t}
+                         t === "TAKE_MARKET" ? "Take Market" : t}
                       </button>
                     ))}
                   </div>
@@ -3795,126 +3766,6 @@ export default function RedesignedTerminal({
               </>
             )}
 
-            {orderType === "SCALE" && (
-              <div className="space-y-1.5">
-                {/* Total Size */}
-                <div className="flex items-center bg-brand-bg border border-brand-border hover:border-brand-border rounded-lg px-2.5 py-1 md:py-1.5 focus-within:border-cyan-500/50 transition-all gap-1.5">
-                  <span className="text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider w-16 shrink-0 select-none">
-                    Total Size
-                  </span>
-                  <input
-                    type="number"
-                    step="any"
-                    value={sizeInput}
-                    onChange={(e) => {
-                      setSizeInput(e.target.value);
-                      setSelectedPercentage(0);
-                    }}
-                    className="bg-transparent text-right flex-grow font-mono font-bold outline-none text-brand-text min-w-0 text-[11px] md:text-xs"
-                    placeholder="0.00"
-                  />
-                  <div className="flex items-center select-none shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setSizeUnit(sizeUnit === "USDC" ? symbol : "USDC")}
-                      className="text-[8px] md:text-[9px] font-black uppercase bg-brand-overlay-normal hover:bg-brand-overlay-active border border-brand-border px-1.5 py-0.5 rounded text-gray-300 transition-colors cursor-pointer"
-                    >
-                      {sizeUnit}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Scale Price Range (Lower & Upper) */}
-                <div className="grid grid-cols-2 gap-1.5">
-                  <div className="flex items-center bg-brand-bg border border-brand-border hover:border-brand-border rounded-lg px-2 py-1 md:py-1.5 focus-within:border-cyan-500/50 transition-all gap-1">
-                    <span className="text-[8px] md:text-[9px] text-gray-500 font-bold uppercase tracking-wider shrink-0 select-none">
-                      Start Price
-                    </span>
-                    <input
-                      type="number"
-                      step="any"
-                      value={scaleLowerPrice}
-                      onChange={(e) => setScaleLowerPrice(e.target.value)}
-                      className="bg-transparent text-right flex-grow font-mono font-bold outline-none text-brand-text min-w-0 text-[10px] md:text-xs"
-                      placeholder={typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 ? (realCurrentPrice * 0.98).toFixed(1) : "--"}
-                    />
-                  </div>
-                  <div className="flex items-center bg-brand-bg border border-brand-border hover:border-brand-border rounded-lg px-2 py-1 md:py-1.5 focus-within:border-cyan-500/50 transition-all gap-1">
-                    <span className="text-[8px] md:text-[9px] text-gray-500 font-bold uppercase tracking-wider shrink-0 select-none">
-                      End Price
-                    </span>
-                    <input
-                      type="number"
-                      step="any"
-                      value={scaleUpperPrice}
-                      onChange={(e) => setScaleUpperPrice(e.target.value)}
-                      className="bg-transparent text-right flex-grow font-mono font-bold outline-none text-brand-text min-w-0 text-[10px] md:text-xs"
-                      placeholder={typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 ? (realCurrentPrice * 1.02).toFixed(1) : "--"}
-                    />
-                  </div>
-                </div>
-
-                {/* Number of Orders */}
-                <div className="flex items-center bg-brand-bg border border-brand-border hover:border-brand-border rounded-lg px-2.5 py-1 md:py-1.5 focus-within:border-cyan-500/50 transition-all gap-1.5">
-                  <span className="text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider w-16 shrink-0 select-none">
-                    Number of Orders
-                  </span>
-                  <input
-                    type="number"
-                    value={scaleOrderCount}
-                    onChange={(e) => setScaleOrderCount(e.target.value)}
-                    className="bg-transparent text-right flex-grow font-mono font-bold outline-none text-brand-text min-w-0 text-[11px] md:text-xs"
-                    placeholder="5"
-                    min="2"
-                    max="100"
-                  />
-                  <span className="text-[8px] text-gray-500 font-bold uppercase select-none">Orders</span>
-                </div>
-
-                {/* Distribution Preview */}
-                <div className="space-y-1 bg-brand-surface/20 p-2 rounded-lg border border-brand-border/30">
-                  <span className="text-[8px] text-gray-500 font-bold uppercase block">Distribution Preview</span>
-                  {scaleDistribution.length > 0 ? (
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-gray-500 font-bold border-b border-brand-border pb-0.5">
-                        <span>Order #</span>
-                        <span>Price</span>
-                        <span>Size</span>
-                      </div>
-                      <div className="space-y-0.5 pt-0.5 max-h-24 overflow-y-auto">
-                        {scaleDistribution.map((ord, idx) => (
-                          <div key={idx} className="flex justify-between text-gray-400">
-                            <span>#{idx + 1}</span>
-                            <span>${ord.price.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })}</span>
-                            <span>{ord.size.toFixed(4)} {symbol}</span>
-                          </div>
-                        ))}
-                        {nOrders > 5 && (
-                          <div className="text-center text-[8px] text-gray-500 italic pt-0.5">
-                            + {nOrders - 5} more child orders...
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-[9px] text-gray-500 italic">Configure Start, End Price, Orders and Size to view preview.</p>
-                  )}
-                </div>
-
-                {/* Scale Stats: Estimated Average Price, Estimated Total */}
-                <div className="grid grid-cols-2 gap-1.5 bg-brand-surface/30 p-2 rounded-lg border border-brand-border/20 text-[9px] md:text-[10px] font-mono">
-                  <div className="space-y-0.5">
-                    <span className="text-gray-500 block uppercase font-bold">Est. Avg Price</span>
-                    <span className="text-brand-text font-black">${estimatedAvgPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  </div>
-                  <div className="space-y-0.5 text-right">
-                    <span className="text-gray-500 block uppercase font-bold">Est. Total</span>
-                    <span className="text-success font-black">${estimatedTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  </div>
-                </div>
-              </div>
-            )}
-
             {(orderType === "STOP_LIMIT" || orderType === "TAKE_LIMIT") && (
               <div className="space-y-1.5">
                 {/* Trigger Price */}
@@ -4060,128 +3911,6 @@ export default function RedesignedTerminal({
               </div>
             )}
 
-            {orderType === "TWAP" && (
-              <div className="space-y-1.5">
-                {/* Total Size */}
-                <div className="flex items-center bg-brand-bg border border-brand-border hover:border-brand-border rounded-lg px-2.5 py-1 md:py-1.5 focus-within:border-cyan-500/50 transition-all gap-1.5">
-                  <span className="text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider w-16 shrink-0 select-none">
-                    Total Size
-                  </span>
-                  <input
-                    type="number"
-                    step="any"
-                    value={sizeInput}
-                    onChange={(e) => {
-                      setSizeInput(e.target.value);
-                      setSelectedPercentage(0);
-                    }}
-                    className="bg-transparent text-right flex-grow font-mono font-bold outline-none text-brand-text min-w-0 text-[11px] md:text-xs"
-                    placeholder="0.00"
-                  />
-                  <div className="flex items-center select-none shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setSizeUnit(sizeUnit === "USDC" ? symbol : "USDC")}
-                      className="text-[8px] md:text-[9px] font-black uppercase bg-brand-overlay-normal hover:bg-brand-overlay-active border border-brand-border px-1.5 py-0.5 rounded text-gray-300 transition-colors cursor-pointer"
-                    >
-                      {sizeUnit}
-                    </button>
-                  </div>
-                </div>
-
-                {/* TWAP Duration (Hours and Minutes) */}
-                <div className="space-y-1">
-                  <span className="text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider block px-1">Duration</span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {/* Hours Selector */}
-                    <div className="flex items-center bg-brand-bg border border-brand-border rounded-lg px-2 py-1 focus-within:border-cyan-500/50 transition-all gap-1">
-                      <span className="text-[8px] md:text-[9px] text-gray-500 font-bold uppercase shrink-0">Hours</span>
-                      <input
-                        type="number"
-                        min="0"
-                        max="24"
-                        value={twapHours}
-                        onChange={(e) => setTwapHours(e.target.value)}
-                        className={`bg-transparent text-right flex-grow font-mono font-bold outline-none text-brand-text min-w-0 text-[10px] md:text-xs ${isHoursInvalid ? 'text-rose-500' : ''}`}
-                      />
-                    </div>
-                    {/* Minutes Selector */}
-                    <div className="flex items-center bg-brand-bg border border-brand-border rounded-lg px-2 py-1 focus-within:border-cyan-500/50 transition-all gap-1">
-                      <span className="text-[8px] md:text-[9px] text-gray-500 font-bold uppercase shrink-0">Minutes</span>
-                      <input
-                        type="number"
-                        min="0"
-                        max="59"
-                        value={twapMinutes}
-                        onChange={(e) => setTwapMinutes(e.target.value)}
-                        className={`bg-transparent text-right flex-grow font-mono font-bold outline-none text-brand-text min-w-0 text-[10px] md:text-xs ${isMinutesInvalid ? 'text-rose-500' : ''}`}
-                      />
-                    </div>
-                  </div>
-                  {/* Duration Errors */}
-                  {(isHoursInvalid || isMinutesInvalid) && (
-                    <div className="space-y-0.5 px-1 pt-0.5">
-                      {isHoursInvalid && (
-                        <p className="text-[9px] text-rose-500 font-bold font-mono">
-                          Hours must be between 0 and 24
-                        </p>
-                      )}
-                      {isMinutesInvalid && (
-                        <p className="text-[9px] text-rose-500 font-bold font-mono">
-                          Minutes must be between 0 and 59
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Randomize & Reduce Only Toggles for TWAP */}
-                <div className="space-y-1.5 pt-1">
-                  <div className="space-y-1 bg-brand-surface/20 p-2 rounded-lg border border-brand-border/30">
-                    <label className="flex items-center gap-2 cursor-pointer text-gray-300 hover:text-brand-text transition-colors text-[10px] md:text-xs font-bold">
-                      <input
-                        type="checkbox"
-                        checked={twapRandomize}
-                        onChange={(e) => setTwapRandomize(e.target.checked)}
-                        className="rounded border-brand-border bg-brand-bg text-cyan-500 focus:ring-0 cursor-pointer w-3.5 h-3.5"
-                      />
-                      <span>Randomize</span>
-                    </label>
-                    {twapRandomize && (
-                      <p className="text-[9px] text-gray-400 leading-normal font-sans pl-5.5">
-                        {isPerp 
-                          ? "If enabled, each child order size may vary by approximately ±20% while respecting the configured maximum child order size."
-                          : "Each child order size may vary by approximately ±20% while respecting the configured maximum order size."}
-                      </p>
-                    )}
-                  </div>
-
-                  {isPerp && (
-                    <div className="space-y-1 bg-brand-surface/20 p-2 rounded-lg border border-brand-border/30">
-                      <label className={`flex items-center gap-2 text-[10px] md:text-xs font-bold ${roAvailable ? "cursor-pointer text-gray-300 hover:text-brand-text transition-colors" : "opacity-50 cursor-not-allowed text-gray-500"}`}>
-                        <input
-                          type="checkbox"
-                          disabled={!roAvailable}
-                          checked={reduceOnly}
-                          onChange={(e) => {
-                            if (!roAvailable) return;
-                            setReduceOnly(e.target.checked);
-                          }}
-                          className="rounded border-brand-border bg-brand-bg text-cyan-500 focus:ring-0 cursor-pointer disabled:cursor-not-allowed w-3.5 h-3.5"
-                        />
-                        <span>Reduce Only</span>
-                      </label>
-                      {reduceOnly && (
-                        <p className="text-[9px] text-gray-400 leading-normal font-sans pl-5.5">
-                          When enabled, this order can only reduce an existing position and will never increase or open a new position.
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
             {/* Quick percentages pills */}
             <div className="grid grid-cols-5 gap-1 pt-0.5">
               {[10, 25, 50, 75, 100].map((pct) => (
@@ -4226,44 +3955,10 @@ export default function RedesignedTerminal({
                     <div />
                   )}
 
-                  {/* TIF Selector */}
+                  {/* TIF (Fixed GTC) */}
                   {orderType === "LIMIT" && (
-                    <div className="relative" ref={tifDropdownRef}>
-                      <button
-                        type="button"
-                        onClick={() => setShowTifDropdown(!showTifDropdown)}
-                        className="text-[9px] font-bold text-gray-500 border-b border-dotted border-gray-500 hover:text-brand-text transition-colors uppercase"
-                      >
-                        TIF {tif} <ChevronDown className="inline w-2.5 h-2.5 ml-0.5" />
-                      </button>
-                      {showTifDropdown && (
-                        <div className="absolute right-0 mt-1 w-20 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-0.5">
-                          {["GTC", "IOC", "ALO"].map((t) => {
-                            const isTifOptionDisabled = !isPerp && t !== "GTC";
-                            return (
-                              <button
-                                key={t}
-                                type="button"
-                                disabled={isTifOptionDisabled}
-                                onClick={() => {
-                                  if (isTifOptionDisabled) return;
-                                  setTif(t);
-                                  setShowTifDropdown(false);
-                                }}
-                                className={`w-full text-left px-2 py-1 text-[9px] rounded transition-colors font-bold ${
-                                  tif === t
-                                    ? "text-cyan-400 bg-[#18c29c]/10"
-                                    : isTifOptionDisabled
-                                    ? "text-gray-600 opacity-40 cursor-not-allowed"
-                                    : "text-gray-400 hover:text-brand-text cursor-pointer"
-                                }`}
-                              >
-                                {t}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
+                    <div className="text-[9px] font-bold text-gray-500 uppercase tracking-wider select-none">
+                      TIF GTC
                     </div>
                   )}
                 </div>
@@ -4502,29 +4197,13 @@ export default function RedesignedTerminal({
 
             {/* Calculations and limits stats list */}
             <div className="bg-brand-bg/50 border border-brand-border rounded-lg p-1.5 text-[9px] md:text-[10px] font-mono space-y-0.5">
-              {isPerp && orderType !== "TWAP" && (
+              {isPerp && (
                 <div className="flex justify-between text-gray-500 font-bold">
                   <span>Liq. Price</span>
                   <span className="text-gray-300 font-semibold">
                     {liquidationPrice ? `$${liquidationPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}` : "N/A"}
                   </span>
                 </div>
-              )}
-              {orderType === "TWAP" && (
-                <>
-                  <div className="flex justify-between text-gray-500 font-bold">
-                    <span>Est. End Time</span>
-                    <span className="text-gray-300 font-semibold">
-                      {getEstimatedEndTime()}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-gray-500 font-bold">
-                    <span>Running Time</span>
-                    <span className="text-gray-300 font-semibold">
-                      {formattedRunningTime}
-                    </span>
-                  </div>
-                </>
               )}
               <div className="flex justify-between text-gray-500 font-bold">
                 <span>Order Value</span>
@@ -4544,21 +4223,6 @@ export default function RedesignedTerminal({
               )}
             </div>
 
-            {/* Real-time ALO Execution Warning */}
-            {(() => {
-              const enteredPriceNum = parseFloat(priceInput);
-              const validEntered = !isNaN(enteredPriceNum) && enteredPriceNum > 0 ? enteredPriceNum : null;
-              const wouldAloImmediatelyExecute = orderType === "LIMIT" && tif === "ALO" && validEntered !== null && realCurrentPrice !== null && (
-                orderSide === "BUY" ? validEntered >= realCurrentPrice : validEntered <= realCurrentPrice
-              );
-              return wouldAloImmediatelyExecute ? (
-                <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 mb-2 text-[9px] md:text-[10px] text-amber-400 font-medium leading-normal animate-fadeIn flex items-start gap-1">
-                  <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  <span>This order would immediately execute and ALO orders cannot take liquidity.</span>
-                </div>
-              ) : null;
-            })()}
-
             {/* Action Placement Button */}
             <button
               type="submit"
@@ -4568,11 +4232,7 @@ export default function RedesignedTerminal({
                   if (sizeUsd <= 0) return true;
                   if (notEnoughMarginEffectiveSide) return true;
                   if (currentRoDisabled) return true;
-                  const enteredPriceNum = parseFloat(priceInput);
-                  const validEntered = !isNaN(enteredPriceNum) && enteredPriceNum > 0 ? enteredPriceNum : null;
-                  return orderType === "LIMIT" && tif === "ALO" && validEntered !== null && realCurrentPrice !== null && (
-                    orderSide === "BUY" ? validEntered >= realCurrentPrice : validEntered <= realCurrentPrice
-                  );
+                  return false;
                 } else {
                   if (!spotBalancesHydrated) return true;
                   if (!spotAssetData?.spotSymbol) return true;

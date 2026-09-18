@@ -96,6 +96,7 @@ import { usePrivy } from "@privy-io/react-auth";
 import { useActiveEthereumWallet } from "./hooks/useActiveEthereumWallet";
 import { getAddress } from "viem";
 import { hip3DisplaySymbol } from "./lib/hip3Dexes";
+import { useLiveAssetCtxs } from "./providers/WebSocketProvider";
 import { 
   TrendingUp, 
   ArrowRight, 
@@ -890,6 +891,7 @@ export default function App() {
           hasSpot: asset.hasSpot === true,
           spotSymbol:
             asset.spotSymbol ?? null,
+          spotCtx: asset.spotCtx ?? undefined,
         };
       });
 
@@ -1017,6 +1019,9 @@ export default function App() {
 
           deployerFeeScale:
             asset.deployerFeeScale ?? null,
+
+          spotCtx:
+            asset.spotCtx ?? undefined,
         };
       });
 
@@ -1042,11 +1047,44 @@ export default function App() {
     return tokens.find((t) => t.symbol === selectedSymbol) || tokens[0] || null;
   }, [tokens, selectedSymbol]);
 
+  // Derive unique position coins for live asset context subscription
+  const positionCoins = useMemo(() => {
+    if (!hyperliquidTradingState?.positions || !Array.isArray(hyperliquidTradingState.positions)) {
+      return [];
+    }
+
+    const uniqueCoins = new Set<string>();
+    for (const row of hyperliquidTradingState.positions) {
+      const rawCoin = row?.coin ? String(row.coin).trim() : "";
+      if (!rawCoin) continue;
+
+      const sziNum = parseFloat(String(row?.szi ?? "0"));
+      if (!Number.isFinite(sziNum) || sziNum === 0) continue;
+
+      uniqueCoins.add(rawCoin);
+    }
+
+    return Array.from(uniqueCoins);
+  }, [hyperliquidTradingState?.positions]);
+
+  const livePositionAssetCtxs = useLiveAssetCtxs(positionCoins);
+
   // Real Hyperliquid Perpetual Positions derived strictly from trading state
   const positions: Position[] = useMemo(() => {
     if (!hyperliquidTradingState?.positions || !Array.isArray(hyperliquidTradingState.positions)) {
       return [];
     }
+
+    const safeNum = (x: any) => {
+      const n =
+        typeof x === 'number'
+          ? x
+          : parseFloat(String(x ?? ''));
+
+      return Number.isFinite(n)
+        ? n
+        : NaN;
+    };
 
     return hyperliquidTradingState.positions
       .map((row: any): Position | null => {
@@ -1060,20 +1098,67 @@ export default function App() {
         const size = Math.abs(sziNum);
         const entryPrice = parseFloat(String(row?.entryPx ?? "0")) || 0;
         const liqPrice = row?.liquidationPx != null ? parseFloat(String(row.liquidationPx)) || 0 : 0;
-        const unrealizedPnl = parseFloat(String(row?.unrealizedPnl ?? "0")) || 0;
-        const roe = parseFloat(String(row?.returnOnEquity ?? "0")) || 0;
-        const unrealizedPnlPercent = roe * 100;
+
+        const snapshotPnl = safeNum(row?.unrealizedPnl);
+        const snapshotRoe = safeNum(row?.returnOnEquity);
+        const snapshotRoePct = Number.isFinite(snapshotRoe) ? snapshotRoe * 100 : NaN;
+
+        const liveMarkRaw = livePositionAssetCtxs?.[rawCoin]?.markPx;
+        const parsedLiveMark = liveMarkRaw ? parseFloat(liveMarkRaw) : NaN;
 
         const positionValueNum = row?.positionValue != null ? parseFloat(String(row.positionValue)) : NaN;
-        const marginUsedNum = row?.marginUsed != null ? parseFloat(String(row.marginUsed)) : NaN;
+        const marginUsedNum = safeNum(
+          row?.marginUsed ??
+          row?.marginUsedUsd ??
+          row?.positionMargin ??
+          row?.margin
+        );
 
-        // Mark price derivation: abs(positionValue) / abs(szi) when valid
-        const markPrice =
+        // Snapshot mark fallback: abs(positionValue) / abs(szi) when valid
+        const snapshotMarkFallback =
           Number.isFinite(positionValueNum) &&
           Math.abs(positionValueNum) > 0 &&
           size > 0
             ? Math.abs(positionValueNum) / size
             : 0;
+
+        const markPrice =
+          Number.isFinite(parsedLiveMark) && parsedLiveMark > 0
+            ? parsedLiveMark
+            : snapshotMarkFallback;
+
+        const posValueUsd =
+          Number.isFinite(markPrice) && markPrice > 0
+            ? size * markPrice
+            : (Number.isFinite(positionValueNum) ? Math.abs(positionValueNum) : NaN);
+
+        // Exact PRIMARY Live Signed PnL Formula
+        const liveSignedPnl =
+          Number.isFinite(markPrice) &&
+          Number.isFinite(entryPrice) &&
+          Number.isFinite(sziNum)
+            ? (markPrice - entryPrice) * sziNum
+            : NaN;
+
+        // Unrealized PnL: use liveSignedPnl when finite, fallback to snapshot
+        const unrealizedPnl =
+          Number.isFinite(liveSignedPnl)
+            ? liveSignedPnl
+            : (Number.isFinite(snapshotPnl) ? snapshotPnl : 0);
+
+        // Exact PRIMARY Live ROE Formula
+        const livePerpRoePct =
+          Number.isFinite(liveSignedPnl) &&
+          Number.isFinite(marginUsedNum) &&
+          marginUsedNum > 0
+            ? (liveSignedPnl / marginUsedNum) * 100
+            : NaN;
+
+        // Unrealized PnL Percent: use livePerpRoePct when finite, fallback to snapshot
+        const unrealizedPnlPercent =
+          Number.isFinite(livePerpRoePct)
+            ? livePerpRoePct
+            : (Number.isFinite(snapshotRoePct) ? snapshotRoePct : 0);
 
         // Leverage derivation
         let leverage = 0;
@@ -1086,9 +1171,9 @@ export default function App() {
           }
         }
         if ((!leverage || !Number.isFinite(leverage) || leverage <= 0) &&
-            Number.isFinite(positionValueNum) && Math.abs(positionValueNum) > 0 &&
+            Number.isFinite(posValueUsd) && posValueUsd > 0 &&
             Number.isFinite(marginUsedNum) && marginUsedNum > 0) {
-          leverage = Math.abs(positionValueNum) / marginUsedNum;
+          leverage = posValueUsd / marginUsedNum;
         }
 
         const marginType: "cross" | "isolated" = row?.marginType === "isolated" ? "isolated" : "cross";
@@ -1118,7 +1203,7 @@ export default function App() {
         };
       })
       .filter((p): p is Position => p !== null);
-  }, [hyperliquidTradingState?.positions]);
+  }, [hyperliquidTradingState?.positions, livePositionAssetCtxs]);
   const [openOrders, setOpenOrders] = useState<OpenOrder[]>([]);
   const [tradeHistory, setTradeHistory] = useState<TradeHistoryItem[]>([]);
   const [orderHistory, setOrderHistory] = useState<OpenOrder[]>([]);
@@ -1439,6 +1524,12 @@ export default function App() {
           triggerPrice:
             triggerPrice ??
             undefined,
+          isTrigger: isTriggerFlag,
+          tpsl:
+            orderTpsl === 'tp' ||
+            orderTpsl === 'sl'
+              ? orderTpsl
+              : undefined,
         };
       })
       .filter(
@@ -1464,6 +1555,17 @@ export default function App() {
       return;
     }
 
+    const safeNum = (x: any) => {
+      const n =
+        typeof x === 'number'
+          ? x
+          : parseFloat(String(x ?? ''));
+
+      return Number.isFinite(n)
+        ? n
+        : NaN;
+    };
+
     const sortedFills = [...userFillsData].sort((a: any, b: any) => {
       const timeA = Number(a.time ?? a.timestamp ?? 0);
       const timeB = Number(b.time ?? b.timestamp ?? 0);
@@ -1471,21 +1573,25 @@ export default function App() {
     });
 
     const mapped: TradeHistoryItem[] = sortedFills.map((fill: any, index: number) => {
-      const rawCoin = String(
+      const coin = String(
         fill.coin ??
         fill.symbol ??
         fill.asset ??
-        ''
+        '--'
       );
 
-      let displayCoin = rawCoin;
+      const isSpotFill =
+        coin.startsWith('@') ||
+        !!(fill?.isSpot);
+
+      let displayCoin = coin;
 
       if (
-        rawCoin.startsWith('@') &&
-        spotSymbolMap?.bySymbol?.[rawCoin]?.baseCoin
+        coin.startsWith('@') &&
+        spotSymbolMap?.bySymbol?.[coin]?.baseCoin
       ) {
         displayCoin =
-          spotSymbolMap.bySymbol[rawCoin].baseCoin;
+          spotSymbolMap.bySymbol[coin].baseCoin;
       }
 
       const sideRaw = String(
@@ -1495,68 +1601,150 @@ export default function App() {
         ''
       ).toLowerCase();
 
-      const side: "BUY" | "SELL" =
+      const isBuy =
         sideRaw === 'b' ||
         sideRaw === 'buy' ||
-        sideRaw === 'long'
-          ? 'BUY'
-          : 'SELL';
+        sideRaw === 'long';
 
-      const rawPrice = Number(
+      const side: "BUY" | "SELL" = isBuy ? 'BUY' : 'SELL';
+
+      const pxNum = safeNum(
         fill.px ??
         fill.price ??
         fill.fillPx
       );
 
-      const price =
-        Number.isFinite(rawPrice)
-          ? rawPrice
-          : 0;
-
-      const rawSize = Number(
+      const szNum = safeNum(
         fill.sz ??
         fill.size ??
         fill.qty
       );
 
-      const size =
-        Number.isFinite(rawSize)
-          ? rawSize
-          : 0;
+      let feeNum = NaN;
 
-      const value = Math.abs(price * size);
-
-      const rawFee = Number(
+      const directFee =
         fill.fee ??
-        fill.fees
-      );
+        fill.feeUsd ??
+        fill.fees ??
+        fill.feeAmount ??
+        fill.feeAmt ??
+        fill.feeValue ??
+        fill.feePaid;
 
-      let fee =
-        Number.isFinite(rawFee)
-          ? rawFee
-          : 0;
+      if (directFee != null) {
+        feeNum = safeNum(directFee);
+      }
 
-      const isSpotFill = rawCoin.startsWith('@');
+      if (!Number.isFinite(feeNum)) {
+        const nestedFee =
+          fill.closedPnl?.fee ??
+          fill.closedPnl?.feeUsd ??
+          fill.fee?.fee ??
+          fill.fee?.feeUsd ??
+          fill.fee?.amount ??
+          fill.fee?.value;
+
+        if (nestedFee != null) {
+          feeNum = safeNum(nestedFee);
+        }
+      }
 
       if (
+        !Number.isFinite(feeNum) &&
+        isSpotFill
+      ) {
+        const spotFee =
+          fill.spotFee ??
+          fill.spotFeeUsd ??
+          fill.order?.fee ??
+          fill.fill?.fee ??
+          fill.spot?.fee;
+
+        if (spotFee != null) {
+          feeNum = safeNum(spotFee);
+        }
+      }
+
+      if (
+        Number.isFinite(feeNum) &&
         isSpotFill &&
         fill.feeToken &&
         fill.feeToken !== 'USDC'
       ) {
-        fee = fee * price;
+        if (Number.isFinite(pxNum)) {
+          feeNum =
+            feeNum *
+            pxNum;
+        }
       }
 
-      const rawPnl = Number(
+      const pnlNum = safeNum(
         fill.pnl ??
         fill.realizedPnl ??
         fill.pnlUsd ??
-        fill.closedPnl
+        fill.closedPnl ??
+        fill.realizedPnlUsd ??
+        fill.pnlValue
       );
 
+      const netPnlNum =
+        Number.isFinite(pnlNum)
+          ? pnlNum -
+            (
+              Number.isFinite(feeNum)
+                ? feeNum
+                : 0
+            )
+          : (
+              Number.isFinite(feeNum)
+                ? -feeNum
+                : NaN
+            );
+
+      const tradeValueUsd =
+        Number.isFinite(pxNum) &&
+        Number.isFinite(szNum)
+          ? Math.abs(
+              pxNum * szNum
+            )
+          : NaN;
+
+      const pnlPercentForShare =
+        Number.isFinite(netPnlNum) &&
+        Number.isFinite(tradeValueUsd) &&
+        tradeValueUsd > 0
+          ? (
+              netPnlNum /
+              tradeValueUsd
+            ) * 100
+          : 0;
+
+      const price =
+        Number.isFinite(pxNum)
+          ? pxNum
+          : 0;
+
+      const size =
+        Number.isFinite(szNum)
+          ? szNum
+          : 0;
+
+      const value =
+        Number.isFinite(tradeValueUsd)
+          ? tradeValueUsd
+          : 0;
+
+      const fee =
+        Number.isFinite(feeNum)
+          ? feeNum
+          : 0;
+
       const pnl =
-        Number.isFinite(rawPnl)
-          ? rawPnl - fee
-          : -fee;
+        Number.isFinite(netPnlNum)
+          ? netPnlNum
+          : undefined;
+
+      const pnlPercent = pnlPercentForShare;
 
       const rawTime = Number(
         fill.time ??
@@ -1577,7 +1765,7 @@ export default function App() {
       const id = String(
         fill.oid ??
         fill.tid ??
-        `${rawCoin}:${timestampMs}:${index}`
+        `${coin}:${timestampMs}:${index}`
       );
 
       return {
@@ -1591,6 +1779,7 @@ export default function App() {
         timestamp,
         timestampMs,
         pnl,
+        pnlPercent,
         isSpot: isSpotFill,
       };
     });
@@ -1940,7 +2129,7 @@ export default function App() {
     }
   }, [openOrders, refetchOpenOrders]);
 
-  // Real Regular LIMIT Modify Handler
+  // Real Open-Order Modify Handler (Regular Limit + TP/SL Trigger Orders)
   const handleModifyOpenOrder = useCallback(async (id: string, newPrice: number, newSize: number) => {
     const order = openOrders.find((o) => o.id === id);
     if (!order) {
@@ -1959,23 +2148,34 @@ export default function App() {
       ? rawOpenOrders.find((r: any) => Number(r?.oid ?? r?.order?.oid) === order.oid)
       : null;
 
-    const isRawTrigger =
+    const triggerPx =
+      typeof order.triggerPrice === "number"
+        ? order.triggerPrice
+        : (rawOrder?.triggerPx != null ? parseFloat(rawOrder.triggerPx) : NaN);
+
+    const isTriggerFlag =
+      order.isTrigger === true ||
       (rawOrder?.isTrigger ?? rawOrder?.order?.isTrigger) === true ||
-      (rawOrder?.triggerPx != null && Number(rawOrder?.triggerPx) > 0) ||
-      (rawOrder?.order?.triggerPx != null && Number(rawOrder?.order?.triggerPx) > 0);
+      (
+        Number.isFinite(triggerPx) &&
+        triggerPx > 0
+      );
 
-    const isOrderTrigger =
-      order.type === "STOP_MARKET" ||
-      order.type === "TAKE_PROFIT" ||
-      order.type === "STOP_LIMIT" ||
-      order.type === "TAKE_LIMIT" ||
-      order.type === "TRIGGER" ||
-      order.type === "TWAP" ||
-      order.type === "SCALE" ||
-      !!order.triggerPrice;
+    const isRegularLimit =
+      order.type === "LIMIT" &&
+      !isTriggerFlag;
 
-    if (isRawTrigger || isOrderTrigger || order.type !== "LIMIT") {
-      const errorMsg = "Only regular limit orders can be modified.";
+    const isTriggerEligible =
+      isTriggerFlag &&
+      Number.isFinite(triggerPx) &&
+      triggerPx > 0;
+
+    const isModifiable =
+      isRegularLimit ||
+      isTriggerEligible;
+
+    if (!isModifiable) {
+      const errorMsg = "This order type cannot be modified.";
       addNotification("Modify Failed", errorMsg, "error");
       throw new Error(errorMsg);
     }
@@ -1998,6 +2198,11 @@ export default function App() {
       order.cloid ??
       null;
 
+    const orderTpsl =
+      order.tpsl ||
+      (rawOrder?.tpsl === "tp" || rawOrder?.tpsl === "sl" ? rawOrder.tpsl : undefined) ||
+      (rawOrder?.order?.tpsl === "tp" || rawOrder?.order?.tpsl === "sl" ? rawOrder.order.tpsl : undefined);
+
     try {
       const { agentPrivateKey } = await ensureAgentKey();
       if (!agentPrivateKey) {
@@ -2013,7 +2218,8 @@ export default function App() {
         limitPx: newPrice,
         reduceOnly: rawReduceOnly,
         cloid: rawCloid,
-        isTrigger: false,
+        isTrigger: isTriggerFlag,
+        tpsl: orderTpsl,
       });
 
       addNotification("Order Modified", `Order #${order.oid} for ${order.symbol} has been updated.`, "success");

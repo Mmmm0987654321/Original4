@@ -512,8 +512,15 @@ export default function MarketSelector({
 
       if (sortMode === "volume_desc") {
         const getVol = (tok: TokenMetadata): number | null => {
+          if (activeCategory === "spot") {
+            if (tok.spotCtx?.dayNtlVlm !== undefined && tok.spotCtx.dayNtlVlm !== null) {
+              const parsed = parseFloat(String(tok.spotCtx.dayNtlVlm));
+              if (Number.isFinite(parsed) && !isNaN(parsed) && parsed >= 0) return parsed;
+            }
+            return null;
+          }
           const v = tok.volume24h;
-          if (typeof v === "number" && !isNaN(v)) return v;
+          if (typeof v === "number" && !isNaN(v) && v >= 0) return v;
           return null;
         };
 
@@ -543,6 +550,26 @@ export default function MarketSelector({
         const symB = getDisplaySymbol(b).toUpperCase();
         const cmp = symB.localeCompare(symA);
         if (cmp !== 0) return cmp;
+        return a.symbol.localeCompare(b.symbol);
+      }
+
+      if (activeCategory === "spot") {
+        const getSpotVol = (tok: TokenMetadata): number | null => {
+          if (tok.spotCtx?.dayNtlVlm !== undefined && tok.spotCtx.dayNtlVlm !== null) {
+            const parsed = parseFloat(String(tok.spotCtx.dayNtlVlm));
+            if (Number.isFinite(parsed) && !isNaN(parsed) && parsed >= 0) return parsed;
+          }
+          return null;
+        };
+        const volA = getSpotVol(a);
+        const volB = getSpotVol(b);
+        if (volA !== null && volB !== null) {
+          if (volB !== volA) return volB - volA;
+        } else if (volA !== null && volB === null) {
+          return -1;
+        } else if (volA === null && volB !== null) {
+          return 1;
+        }
         return a.symbol.localeCompare(b.symbol);
       }
 
@@ -708,10 +735,18 @@ export default function MarketSelector({
           filteredTokens.map((tok) => {
             const isFavorite = favorites.includes(tok.symbol);
             const isCurrent = tok.symbol === selectedSymbol;
-            const formattedVol = formatVolume(tok.volume24h);
-            const coinIcon = renderTop10Logo(tok.symbol);
             const isSpot =
               activeCategory === "spot";
+            const spotVolNumber =
+              isSpot && tok.spotCtx?.dayNtlVlm !== undefined && tok.spotCtx.dayNtlVlm !== null
+                ? parseFloat(String(tok.spotCtx.dayNtlVlm))
+                : null;
+            const effectiveVol =
+              isSpot
+                ? (spotVolNumber !== null && Number.isFinite(spotVolNumber) && spotVolNumber >= 0 ? spotVolNumber : null)
+                : tok.volume24h;
+            const formattedVol = formatVolume(effectiveVol);
+            const coinIcon = renderTop10Logo(tok.symbol);
 
             if (!isSpot) {
               const leverage = getPerpLeverageFormatted(tok.symbol, tok.maxLeverage);
@@ -846,9 +881,34 @@ export default function MarketSelector({
                 </div>
 
                 <div className="col-span-3 text-right font-mono text-[10px] font-bold text-brand-text">
-                  {typeof tok.price === "number" && Number.isFinite(tok.price) && tok.price > 0
-                    ? `${tok.price.toLocaleString(undefined, { minimumFractionDigits: tok.price < 1 ? 4 : 2 })}`
-                    : "--"}
+                  {(() => {
+                    const spotKey = tok.spotSymbol;
+                    const livePriceRaw = spotKey
+                      ? pickPrice(pricesRef.current, {
+                          coin: spotKey,
+                          symbol: spotKey,
+                        })
+                      : undefined;
+                    const parsedLivePrice =
+                      livePriceRaw !== undefined && livePriceRaw !== null
+                        ? parseFloat(String(livePriceRaw))
+                        : NaN;
+                    const spotMark =
+                      tok.spotCtx?.markPx !== undefined && tok.spotCtx.markPx !== null
+                        ? parseFloat(String(tok.spotCtx.markPx))
+                        : null;
+                    const displayPrice =
+                      typeof parsedLivePrice === "number" &&
+                      Number.isFinite(parsedLivePrice) &&
+                      parsedLivePrice > 0
+                        ? parsedLivePrice
+                        : spotMark !== null && Number.isFinite(spotMark) && spotMark > 0
+                        ? spotMark
+                        : null;
+                    return displayPrice !== null
+                      ? `${displayPrice.toLocaleString(undefined, { minimumFractionDigits: displayPrice < 1 ? 4 : (displayPrice >= 1000 ? 0 : 2) })}`
+                      : "--";
+                  })()}
                 </div>
 
                 <div className="col-span-3 text-right font-mono text-[9px] text-brand-muted font-medium">

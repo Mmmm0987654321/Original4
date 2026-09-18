@@ -1248,22 +1248,28 @@ export default function TradingDashboardTabs({
               {/* Mobile Card View */}
               <div className="block md:hidden flex flex-col gap-3 w-full max-h-[360px] overflow-y-auto pr-1">
                 {tradeHistory.slice(0, 15).map((hist) => {
-                  const isBuy = hist.side === "BUY" || hist.side === "LONG";
-                  const feeVal = hist.fee;
+                  const isBuy = hist.side === "BUY";
+                  const feeVal = typeof hist.fee === 'number' && Number.isFinite(hist.fee) ? hist.fee : 0;
                   
                   const hasPnl = hist.pnl !== undefined;
-                  const displayPnl = hasPnl ? hist.pnl! : 0;
-                  const displayRoi = hasPnl ? hist.pnlPercent! : 0;
+                  const displayPnl = hasPnl && Number.isFinite(hist.pnl) ? hist.pnl! : 0;
+                  const displayRoi =
+                    typeof hist.pnlPercent === "number" &&
+                    Number.isFinite(hist.pnlPercent)
+                      ? hist.pnlPercent
+                      : 0;
 
                   return (
                     <div key={hist.id} className="bg-[#11121a]/95 border border-brand-border/60 hover:border-violet-500/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md">
                       <div className="flex items-center justify-between border-b border-white/[0.03] pb-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-[12px] text-white">{hist.symbol}-PERP</span>
+                          <span className="font-bold text-[12px] text-white">
+                            {hist.isSpot === true ? `${hist.symbol}-SPOT` : `${hist.symbol}-PERP`}
+                          </span>
                           <span className={`px-1.5 py-0.2 rounded text-[8px] font-black tracking-wider ${
                             isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
                           }`}>
-                            {isBuy ? "LONG" : "SHORT"}
+                            {hist.side}
                           </span>
                           <span className="text-[8px] text-gray-500 font-bold font-mono">
                             ID: {hist.id.slice(0, 6)}
@@ -1326,19 +1332,25 @@ export default function TradingDashboardTabs({
                   </thead>
                   <tbody className="divide-y divide-white/3 text-gray-300">
                     {tradeHistory.slice(0, 15).map((hist) => {
-                      const isBuy = hist.side === "BUY" || hist.side === "LONG";
-                      const feeVal = hist.fee;
+                      const isBuy = hist.side === "BUY";
+                      const feeVal = typeof hist.fee === 'number' && Number.isFinite(hist.fee) ? hist.fee : 0;
                       const hasPnl = hist.pnl !== undefined;
-                      const displayPnl = hasPnl ? hist.pnl! : 0;
-                      const displayRoi = hasPnl ? hist.pnlPercent! : 0;
+                      const displayPnl = hasPnl && Number.isFinite(hist.pnl) ? hist.pnl! : 0;
+                      const displayRoi =
+                        typeof hist.pnlPercent === "number" &&
+                        Number.isFinite(hist.pnlPercent)
+                          ? hist.pnlPercent
+                          : 0;
 
                       return (
                         <tr key={hist.id} className="hover:bg-brand-overlay-subtle transition-colors">
                           <td className="py-2.5 text-[10px] text-gray-500">#{hist.id.slice(0, 6)}</td>
-                          <td className="py-2.5 font-bold text-white">{hist.symbol}-PERP</td>
+                          <td className="py-2.5 font-bold text-white">
+                            {hist.isSpot === true ? `${hist.symbol}-SPOT` : `${hist.symbol}-PERP`}
+                          </td>
                           <td className="py-2.5">
                             <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"}`}>
-                              {isBuy ? "LONG" : "SHORT"}
+                              {hist.side}
                             </span>
                           </td>
                           <td className="py-2.5">{hist.size} {hist.symbol}</td>

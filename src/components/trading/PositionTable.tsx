@@ -12,6 +12,23 @@ import TpSlModal from "./TpSlModal";
 import LeverageModal from "./LeverageModal";
 import ClosePositionModal from "./ClosePositionModal";
 
+function normalizePortfolioCoinKey(v?: string | null): string {
+  return String(v ?? '').trim().toUpperCase();
+}
+
+function findPositionForSymbol(
+  positionsList: Position[],
+  symbol: string
+): Position | undefined {
+  const target = normalizePortfolioCoinKey(symbol);
+  if (!target) return undefined;
+
+  return positionsList.find(
+    (p) =>
+      normalizePortfolioCoinKey(p?.sourceCoin || p?.symbol) === target
+  );
+}
+
 interface PositionTableProps {
   isPerp: boolean;
   positions: Position[];
@@ -108,10 +125,52 @@ export default function PositionTable({
   const [editError, setEditError] = useState<string | null>(null);
 
   const startEditing = (ord: OpenOrder) => {
-    if (ord.type !== "LIMIT" || ord.triggerPrice) return;
+    const triggerPx =
+      typeof ord.triggerPrice === "number"
+        ? ord.triggerPrice
+        : NaN;
+
+    const isTriggerEdit =
+      (
+        ord.isTrigger === true ||
+        Number.isFinite(triggerPx)
+      ) &&
+      Number.isFinite(triggerPx) &&
+      triggerPx > 0;
+
+    const isRegularLimit =
+      ord.type === "LIMIT" &&
+      !isTriggerEdit;
+
+    const isModifiable =
+      isRegularLimit ||
+      isTriggerEdit;
+
+    if (!isModifiable) return;
+
     setEditingOrderId(ord.id);
-    setEditPrice(ord.price.toString());
-    setEditSize(ord.size.toString());
+
+    const initialPrice =
+      isTriggerEdit && Number.isFinite(triggerPx) && triggerPx > 0
+        ? triggerPx
+        : ord.price;
+
+    setEditPrice(initialPrice.toString());
+
+    let szNum = ord.size;
+    if (isTriggerEdit && (!Number.isFinite(szNum) || szNum <= 0)) {
+      const orderCoin = ord.sourceCoin || ord.symbol;
+      const matchingPos = findPositionForSymbol(positions, orderCoin);
+      if (matchingPos && Number.isFinite(matchingPos.size) && matchingPos.size > 0) {
+        szNum = matchingPos.size;
+      }
+    }
+
+    setEditSize(
+      Number.isFinite(szNum) && szNum > 0
+        ? String(szNum)
+        : (ord.size ? String(ord.size) : "")
+    );
     setEditError(null);
   };
 
@@ -385,7 +444,26 @@ export default function PositionTable({
                 {openOrders.map((ord) => {
                   const isBuy = ord.side === "BUY";
                   const isEditing = editingOrderId === ord.id;
-                  const isModifiable = ord.type === "LIMIT" && !ord.triggerPrice;
+                  const triggerPx =
+                    typeof ord.triggerPrice === "number"
+                      ? ord.triggerPrice
+                      : NaN;
+
+                  const isTriggerEdit =
+                    (
+                      ord.isTrigger === true ||
+                      Number.isFinite(triggerPx)
+                    ) &&
+                    Number.isFinite(triggerPx) &&
+                    triggerPx > 0;
+
+                  const isRegularLimit =
+                    ord.type === "LIMIT" &&
+                    !isTriggerEdit;
+
+                  const isModifiable =
+                    isRegularLimit ||
+                    isTriggerEdit;
                   return (
                     <React.Fragment key={ord.id}>
                       <tr className="hover:bg-brand-overlay-subtle transition-colors">

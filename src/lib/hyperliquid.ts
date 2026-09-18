@@ -5080,6 +5080,11 @@ export type HypertradeCryptoAsset = {
   isSpotOnly?: boolean;
   hasSpot?: boolean;
   spotSymbol?: string | null;
+  spotCtx?: {
+    markPx?: string | number | null;
+    prevDayPx?: string | number | null;
+    dayNtlVlm?: string | number | null;
+  };
 };
 
 type RwaCategory =
@@ -5132,6 +5137,11 @@ export type HypertradeRwaAsset = {
   spotSymbol?: string | null;
   growthMode?: boolean | null;
   deployerFeeScale?: number | null;
+  spotCtx?: {
+    markPx?: string | number | null;
+    prevDayPx?: string | number | null;
+    dayNtlVlm?: string | number | null;
+  };
 };
 
 export const ASSET_METADATA: Record<string, RwaCatalogEntry> = {
@@ -5476,6 +5486,7 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
     : [];
 
   const spotCoinsSet = new Set<string>();
+  const spotCtxMap = new Map<string, { spotSymbol: string; markPx: string | null; prevDayPx: string | null; dayNtlVlm: string | null; szDecimals?: number }>();
 
   try {
     const spotDataForHas =
@@ -5492,6 +5503,9 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
       const spotTokens = Array.isArray(spotMeta?.tokens)
         ? spotMeta.tokens
         : [];
+      const spotCtxs = Array.isArray(spotDataForHas[1])
+        ? spotDataForHas[1]
+        : [];
 
       for (const coinName of CRYPTO_COINS) {
         if (
@@ -5500,14 +5514,40 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
           continue;
         }
 
-        if (
-          resolveSpotCoin(
-            coinName,
-            spotUniverse,
-            spotTokens,
-          )
-        ) {
+        const spotName = resolveSpotCoin(
+          coinName,
+          spotUniverse,
+          spotTokens,
+        );
+
+        if (spotName) {
           spotCoinsSet.add(coinName);
+
+          let ctx =
+            spotCtxs.find(
+              (c: any) =>
+                String(c?.coin || '').toUpperCase() ===
+                spotName.toUpperCase(),
+            ) || null;
+
+          if (!ctx) {
+            const index = spotUniverse.findIndex(
+              (u: any) => u?.name === spotName,
+            );
+            if (index >= 0 && index < spotCtxs.length) {
+              ctx = spotCtxs[index];
+            }
+          }
+
+          const spotEntry = spotUniverse.find((u: any) => u?.name === spotName);
+
+          spotCtxMap.set(coinName, {
+            spotSymbol: spotName,
+            markPx: ctx?.markPx ?? null,
+            prevDayPx: ctx?.prevDayPx ?? null,
+            dayNtlVlm: ctx?.dayNtlVlm ?? null,
+            szDecimals: spotEntry?.szDecimals,
+          });
         }
       }
     }
@@ -5559,6 +5599,15 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
 
     if (spotCoinsSet.has(coinName)) {
       entry.hasSpot = true;
+      const spotInfo = spotCtxMap.get(coinName);
+      if (spotInfo) {
+        entry.spotSymbol = spotInfo.spotSymbol;
+        entry.spotCtx = {
+          markPx: spotInfo.markPx,
+          prevDayPx: spotInfo.prevDayPx,
+          dayNtlVlm: spotInfo.dayNtlVlm,
+        };
+      }
     }
 
     assets.push(entry);
@@ -5656,6 +5705,11 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
             isSpotOnly: true,
             hasSpot: true,
             spotSymbol: spotName,
+            spotCtx: {
+              markPx,
+              prevDayPx,
+              dayNtlVlm: ctx?.dayNtlVlm ?? null,
+            },
           });
         }
       }
@@ -6146,6 +6200,13 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
               true,
             spotSymbol:
               spotName,
+            spotCtx: {
+              markPx,
+              prevDayPx,
+              dayNtlVlm:
+                ctx?.dayNtlVlm ??
+                null,
+            },
           });
         }
       }
