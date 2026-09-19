@@ -26,7 +26,8 @@ interface LandingPageProps {
   onConnectWallet: (type: "MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom") => void;
   onDisconnectWallet: () => void;
   walletAddress: string;
-  balanceUSDC: number;
+  accountValueUsd: number;
+  withdrawableUsd: number;
   setSubLegalTab?: (tab: string) => void;
 }
 
@@ -37,7 +38,8 @@ export default function LandingPage({
   onConnectWallet,
   onDisconnectWallet,
   walletAddress,
-  balanceUSDC,
+  accountValueUsd,
+  withdrawableUsd,
   setSubLegalTab,
 }: LandingPageProps) {
   const [selectedWallet, setSelectedWallet] = useState<"MetaMask" | "Rabby" | "WalletConnect" | "Phantom">("MetaMask");
@@ -133,7 +135,7 @@ export default function LandingPage({
             <div>
               <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Total Portfolio Equity</span>
               <h3 className="font-display text-2xl font-black text-brand-text mt-1">
-                ${walletConnected ? balanceUSDC.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}
+                ${walletConnected ? accountValueUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}
               </h3>
             </div>
             <div className="p-2 rounded-xl bg-brand-overlay-subtle text-brand-primary">
@@ -142,7 +144,7 @@ export default function LandingPage({
           </div>
           <div className="flex items-center justify-between border-t border-brand-border pt-3 mt-4 text-[11px]">
             <span className="text-gray-500">Margin Account Health</span>
-            <span className="text-brand-profit font-mono font-bold">{walletConnected ? "100.0%" : "--"}</span>
+            <span className="text-brand-profit font-mono font-bold">--</span>
           </div>
         </div>
 
@@ -152,7 +154,7 @@ export default function LandingPage({
             <div>
               <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Available Liquid Capital</span>
               <h3 className="font-display text-2xl font-black text-brand-primary mt-1">
-                ${walletConnected ? balanceUSDC.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}
+                ${walletConnected ? withdrawableUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}
               </h3>
             </div>
             <div className="p-2 rounded-xl bg-brand-overlay-subtle text-brand-accent">

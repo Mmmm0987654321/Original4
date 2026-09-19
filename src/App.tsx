@@ -413,6 +413,27 @@ export default function App() {
     !hyperliquidTradingStateError &&
     !!hyperliquidTradingState;
 
+  const realAccountValueUsd =
+    hyperliquidTradingStateReady &&
+    typeof hyperliquidTradingState?.accountValueUsd === "number" &&
+    Number.isFinite(hyperliquidTradingState.accountValueUsd)
+      ? hyperliquidTradingState.accountValueUsd
+      : 0;
+
+  const realWithdrawableUsd =
+    hyperliquidTradingStateReady &&
+    typeof hyperliquidTradingState?.withdrawableUsd === "number" &&
+    Number.isFinite(hyperliquidTradingState.withdrawableUsd)
+      ? hyperliquidTradingState.withdrawableUsd
+      : 0;
+
+  const realSpotUsdcBalanceUsd =
+    hyperliquidTradingStateReady &&
+    typeof hyperliquidTradingState?.spotUsdcBalanceUsd === "number" &&
+    Number.isFinite(hyperliquidTradingState.spotUsdcBalanceUsd)
+      ? hyperliquidTradingState.spotUsdcBalanceUsd
+      : 0;
+
   // Real Read-Only Hyperliquid Queries
   const {
     data: userFillsData,
@@ -481,7 +502,6 @@ export default function App() {
   });
 
   const [chainId, setChainId] = useState(42161);
-  const [balanceUSDC, setBalanceUSDC] = useState(0.00); // Real balance from wallet/account
 
   const [tradingSetupComplete, setTradingSetupComplete] = useState(false);
   const [tradingSetupDismissed, setTradingSetupDismissed] = useState(false);
@@ -2013,7 +2033,6 @@ export default function App() {
   }, []);
 
   // Real On-Chain Wallet Balance Fetching (ETH & USDC)
-  const [nativeEthBalance, setNativeEthBalance] = useState<string>("0.0000");
   const [realWalletUsdc, setRealWalletUsdc] = useState<number>(0);
 
   const handleConnectWallet = async () => {
@@ -2775,7 +2794,7 @@ export default function App() {
         walletConnected={walletConnected}
         walletAddress={walletAddress}
         walletType={walletType}
-        balanceUSDC={balanceUSDC}
+        balanceUSDC={realAccountValueUsd}
         onConnectWallet={() => setShowWalletModal(true)}
         onDisconnectWallet={handleDisconnectWallet}
         topTokens={tokens.slice(0, 4)}
@@ -2862,7 +2881,7 @@ export default function App() {
           setActiveTab={setActiveTab}
           onOpenSettings={() => setSettingsOpen(true)}
           walletAddress={walletAddress}
-          balanceUSDC={balanceUSDC}
+          balanceUSDC={realAccountValueUsd}
           onDisconnectWallet={handleDisconnectWallet}
           isMobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
@@ -2901,7 +2920,8 @@ export default function App() {
               onConnectWallet={() => setShowWalletModal(true)}
               onDisconnectWallet={handleDisconnectWallet}
               walletAddress={walletAddress}
-              balanceUSDC={balanceUSDC}
+              accountValueUsd={realAccountValueUsd}
+              withdrawableUsd={realWithdrawableUsd}
               setSubLegalTab={setSelectedSubLegalTab}
             />
           )}
@@ -2911,7 +2931,7 @@ export default function App() {
             walletConnected ? (
               <GeneralDashboard
                 tokens={tokens}
-                balanceUSDC={balanceUSDC}
+                balanceUSDC={realAccountValueUsd}
                 walletAddress={walletAddress}
                 positionsCount={positions.length}
                 onSelectToken={handleSelectTokenFromScreener}
@@ -2933,7 +2953,7 @@ export default function App() {
               openOrders={openOrders}
               tradeHistory={tradeHistory}
               fundingHistory={userFundingData}
-              balanceUSDC={balanceUSDC}
+              balanceUSDC={realSpotUsdcBalanceUsd}
               walletConnected={walletConnected}
               tokenBalances={tokenBalances}
               walletAddress={walletAddress}
@@ -2962,7 +2982,7 @@ export default function App() {
               isPerp={activeTab === ActiveTab.Perp}
               currentToken={currentToken}
               tokens={tokens}
-              balanceUSDC={balanceUSDC}
+              balanceUSDC={realSpotUsdcBalanceUsd}
               tokenBalances={tokenBalances}
               walletAddress={walletAddress}
               onConnectWallet={() => setShowWalletModal(true)}
@@ -3102,7 +3122,7 @@ export default function App() {
               <PortfolioPanel
                 walletConnected={walletConnected}
                 walletAddress={walletAddress}
-                balanceUSDC={balanceUSDC}
+                balanceUSDC={realWithdrawableUsd}
                 realWalletUsdc={realWalletUsdc}
                 onDeposit={() => {}}
                 onWithdraw={handlePortfolioWithdraw}
@@ -3237,7 +3257,7 @@ export default function App() {
                 walletConnected={walletConnected}
                 walletAddress={walletAddress}
                 walletType={walletType}
-                balanceUSDC={balanceUSDC}
+                balanceUSDC={realWithdrawableUsd}
                 onConnectWallet={() => setShowWalletModal(true)}
                 onDisconnectWallet={handleDisconnectWallet}
                 onAddBalance={() => {}}
@@ -3318,7 +3338,7 @@ export default function App() {
             <RewardsPanel
               walletConnected={walletConnected}
               walletAddress={walletAddress}
-              balanceUSDC={balanceUSDC}
+              balanceUSDC={realAccountValueUsd}
               onAddBalance={() => {}}
               onAddNotification={addNotification}
               onConnectWallet={() => setShowWalletModal(true)}
@@ -3346,7 +3366,7 @@ export default function App() {
           {activeTab === ActiveTab.Builder && (
             <BuilderPanel
               walletConnected={walletConnected}
-              balanceUSDC={balanceUSDC}
+              balanceUSDC={realAccountValueUsd}
               onAddBalance={() => {}}
               onAddNotification={addNotification}
               onConnectWallet={() => setShowWalletModal(true)}

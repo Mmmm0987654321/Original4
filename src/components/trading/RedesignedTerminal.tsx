@@ -385,7 +385,7 @@ export default function RedesignedTerminal({
   
   const [priceInput, setPriceInput] = useState<string>("");
   const [sizeInput, setSizeInput] = useState<string>("");
-  const [sizeUnit, setSizeUnit] = useState<string>("BTC");
+  const [sizeUnit, setSizeUnit] = useState<string>("USDC");
   const [selectedPercentage, setSelectedPercentage] = useState<number>(0);
 
   // Trigger Order Type Form Fields
@@ -442,7 +442,39 @@ export default function RedesignedTerminal({
   }, [symbol]);
 
   // For order placement message/status feedback
-  const [placeStatus, setPlaceStatus] = useState<{ type: "success" | "error" | null; message: string }>({ type: null, message: "" });
+  const [placeStatus, setPlaceStatus] = useState<{
+    type: "success" | "error" | null;
+    title?: string;
+    message: string;
+  }>({ type: null, title: "", message: "" });
+  const placeStatusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (placeStatusTimeoutRef.current) {
+      clearTimeout(placeStatusTimeoutRef.current);
+      placeStatusTimeoutRef.current = null;
+    }
+
+    if (placeStatus.type === "success") {
+      placeStatusTimeoutRef.current = setTimeout(() => {
+        setPlaceStatus({ type: null, title: "", message: "" });
+        placeStatusTimeoutRef.current = null;
+      }, 3000);
+    } else if (placeStatus.type === "error") {
+      placeStatusTimeoutRef.current = setTimeout(() => {
+        setPlaceStatus({ type: null, title: "", message: "" });
+        placeStatusTimeoutRef.current = null;
+      }, 4500);
+    }
+
+    return () => {
+      if (placeStatusTimeoutRef.current) {
+        clearTimeout(placeStatusTimeoutRef.current);
+        placeStatusTimeoutRef.current = null;
+      }
+    };
+  }, [placeStatus.type, placeStatus.message, placeStatus.title]);
+
   const [
     isPlacingOrder,
     setIsPlacingOrder,
@@ -461,7 +493,7 @@ export default function RedesignedTerminal({
 
   // Sync sizeUnit with symbol when symbol changes
   useEffect(() => {
-    setSizeUnit(symbol);
+    setSizeUnit("USDC");
     setPriceInput("");
     setSizeInput("");
     setSelectedPercentage(0);
@@ -2577,8 +2609,8 @@ export default function RedesignedTerminal({
 
         setPlaceStatus({
           type: "success",
-          message:
-            "Your spot order was submitted successfully.",
+          title: `${symbol} Spot ${orderSide === "BUY" ? "Buy" : "Sell"} Order Submitted`,
+          message: `${calculatedSizeUsd.toFixed(2)} USDC • ${spotSizeUnitsRounded} ${symbol}`,
         });
 
         setSizeInput("");
@@ -3079,9 +3111,13 @@ export default function RedesignedTerminal({
 
       setPlaceStatus({
         type: "success",
-        message:
-          "Your order was submitted successfully.",
+        title: `${symbol} Perpetual ${orderSide === "BUY" ? "Buy" : "Sell"} Order Submitted`,
+        message: `${sizeUsd.toFixed(2)} USDC`,
       });
+
+      setSizeInput("");
+      setPriceInput("");
+      setSelectedPercentage(0);
 
       if (hasAttachedTp || hasAttachedSl) {
         try {
@@ -3259,6 +3295,44 @@ export default function RedesignedTerminal({
   return (
     <div className="flex flex-col w-full text-brand-text font-sans selection:bg-cyan-500/30 select-none pb-2.5" id="unified-trading-terminal">
       
+      {/* NON-BLOCKING TOP NOTIFICATION TOAST */}
+      {placeStatus.type && (
+        <div className="fixed top-4 left-4 right-4 sm:left-auto sm:right-4 z-50 pointer-events-auto max-w-sm w-auto shadow-2xl animate-in fade-in slide-in-from-top-4 duration-200" id="terminal-order-toast">
+          <div className={`p-3 rounded-xl border flex items-start gap-2.5 backdrop-blur-md ${
+            placeStatus.type === "success"
+              ? "bg-[#0b161c]/95 border-emerald-500/30 text-emerald-400 shadow-emerald-950/40"
+              : "bg-[#1c0e11]/95 border-rose-500/30 text-rose-400 shadow-rose-950/40"
+          }`}>
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0 pr-1">
+              {placeStatus.title && (
+                <div className="text-xs font-bold text-brand-text mb-0.5 leading-snug">
+                  {placeStatus.title}
+                </div>
+              )}
+              <div className="text-xs text-gray-300 break-words leading-snug">
+                {placeStatus.message}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (placeStatusTimeoutRef.current) {
+                  clearTimeout(placeStatusTimeoutRef.current);
+                  placeStatusTimeoutRef.current = null;
+                }
+                setPlaceStatus({ type: null, title: "", message: "" });
+              }}
+              className="p-1 rounded-lg text-gray-400 hover:text-brand-text hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+              title="Close"
+              id="terminal-toast-close-btn"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 1. TOP HEADER PANEL (Compact & High-Density) */}
       <div className="bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2 mb-1.5 flex items-center justify-between gap-1.5 shadow-xl relative" id="terminal-header-panel">
         <div className="flex items-center gap-2">
@@ -3370,18 +3444,6 @@ export default function RedesignedTerminal({
           </div>
         )}
       </div>
-
-      {/* 2. ORDER PLACEMENT FEEDBACK TOAST/BAR */}
-      {placeStatus.type && (
-        <div className={`p-3 rounded-xl border mb-2 text-xs flex items-center gap-2 animate-in slide-in-from-top-2 duration-200 ${
-          placeStatus.type === "success" 
-            ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" 
-            : "bg-rose-500/10 border-rose-500/20 text-rose-400"
-        }`}>
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{placeStatus.message}</span>
-        </div>
-      )}
 
       {/* 2.4 FEATURED TOP VIEW SWITCHER (CHART / ORDER BOOK / TRADES) - Full Width on Tablet, Laptop, Desktop, Computer (Hidden on Mobile) */}
       <div className="hidden sm:block w-full mb-2.5" id="terminal-top-view-switcher">
