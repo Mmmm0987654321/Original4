@@ -64,7 +64,6 @@ import { SPOT_TOGGLE_WHITELIST } from "../../lib/spotToggleWhitelist";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import TradingDashboardTabs from "./TradingDashboardTabs";
 import MarketSelector from "./MarketSelector";
-import { OrderOptions } from "./OrderForm";
 import ShareCardPopup from "./share/ShareCardManager";
 import TVChart from "./TVChart";
 import TopOrderBookView from "./TopOrderBookView";
@@ -82,7 +81,6 @@ interface RedesignedTerminalProps {
   openOrders: OpenOrder[];
   hyperliquidOpenOrders: any[];
   tradeHistory: TradeHistoryItem[];
-  orderHistory?: OpenOrder[];
   fundingHistory?: any[];
   tokenBalances?: Record<string, number>;
   spotAvailableBalances?: Record<string, number>;
@@ -102,6 +100,7 @@ interface RedesignedTerminalProps {
   onOrderSuccess: () => void | Promise<void>;
   onSpotOrderSuccess?: () => Promise<void> | void;
   onCancelOrder?: (id: string) => Promise<void> | void;
+  onCancelAllOrders?: () => Promise<void> | void;
   onClosePosition?: (position: Position) => Promise<void> | void;
   onCloseAllPositions?: () => Promise<void> | void;
   onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
@@ -134,7 +133,6 @@ export default function RedesignedTerminal({
   openOrders,
   hyperliquidOpenOrders,
   tradeHistory,
-  orderHistory = [],
   fundingHistory = [],
   onSelectToken,
   setIsPerp,
@@ -151,6 +149,7 @@ export default function RedesignedTerminal({
   onOrderSuccess,
   onSpotOrderSuccess,
   onCancelOrder,
+  onCancelAllOrders,
   onClosePosition,
   onCloseAllPositions,
   onSavePositionTpSl,
@@ -414,9 +413,6 @@ export default function RedesignedTerminal({
 
   // Aggregated depth factor
   const [aggregation, setAggregation] = useState<string>("1");
-
-  // Bottom Tabs
-  const [activeBottomTab, setActiveBottomTab] = useState<"BALANCES" | "POSITIONS" | "OPEN_ORDERS" | "ORDER_HISTORY" | "TRADE_HISTORY" | "FUNDING_HISTORY" | "TWAP_HISTORY">("POSITIONS");
 
   // Dropdown visibility
   const [showTokenDropdown, setShowTokenDropdown] = useState(false);
@@ -4413,9 +4409,9 @@ export default function RedesignedTerminal({
         positions={positions}
         openOrders={openOrders}
         tradeHistory={tradeHistory}
-        orderHistory={orderHistory}
         fundingHistory={fundingHistory}
         onCancelOrder={onCancelOrder}
+        onCancelAllOrders={onCancelAllOrders}
         onClosePosition={onClosePosition}
         onCloseAllPositions={onCloseAllPositions}
         onSavePositionTpSl={onSavePositionTpSl}

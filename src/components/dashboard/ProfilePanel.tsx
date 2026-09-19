@@ -81,9 +81,9 @@ interface ProfilePanelProps {
   positions: Position[];
   openOrders: OpenOrder[];
   tradeHistory: TradeHistoryItem[];
-  onCancelOrder?: (id: string) => void;
-  onClosePosition?: (id: string) => void;
-  onModifyOrder?: (id: string, newPrice: number, newSize: number) => void;
+  onCancelOrder?: (id: string) => Promise<void> | void;
+  onClosePosition?: (position: Position) => Promise<void> | void;
+  onModifyOrder?: (id: string, newPrice: number, newSize: number) => Promise<void> | void;
   onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   onOpenPoints?: () => void;
 }

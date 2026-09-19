@@ -29,7 +29,6 @@ import GeneralDashboard from "./components/dashboard/GeneralDashboard";
 import BuilderFeePopup from "./components/trading/BuilderFeePopup";
 import TVChart from "./components/trading/TVChart";
 import OrderBook from "./components/trading/OrderBook";
-import OrderForm, { OrderOptions } from "./components/trading/OrderForm";
 import RedesignedTerminal from "./components/trading/RedesignedTerminal";
 import RecentTrades from "./components/trading/RecentTrades";
 import PositionTable from "./components/trading/PositionTable";
@@ -1225,7 +1224,6 @@ export default function App() {
   }, [hyperliquidTradingState?.positions, livePositionAssetCtxs]);
   const [openOrders, setOpenOrders] = useState<OpenOrder[]>([]);
   const [tradeHistory, setTradeHistory] = useState<TradeHistoryItem[]>([]);
-  const [orderHistory, setOrderHistory] = useState<OpenOrder[]>([]);
   const [tokenBalances, setTokenBalances] = useState<Record<string, number>>({
     USDC: 0,
   });
@@ -2148,6 +2146,44 @@ export default function App() {
     }
   }, [openOrders, refetchOpenOrders]);
 
+  // Real Cancel All Open Orders Handler (Authoritative Primary Parity)
+  const handleCancelAllOpenOrders = useCallback(async (): Promise<void> => {
+    if (!walletConnected || !walletAddress) {
+      return;
+    }
+
+    try {
+      const { agentPrivateKey } = await ensureAgentKey();
+      if (!agentPrivateKey) {
+        throw new Error("No agent private key available");
+      }
+
+      for (const order of openOrders) {
+        const symbol = order.sourceCoin;
+        const oid = order.oid;
+        if (!symbol || typeof oid !== "number" || !Number.isFinite(oid)) {
+          continue;
+        }
+
+        await cancelOpenOrder({
+          agentPrivateKey: agentPrivateKey as `0x${string}`,
+          symbol,
+          oid,
+        });
+      }
+
+      addNotification(
+        "Cancelled all orders",
+        "Cancelled all orders",
+        "success"
+      );
+      await refetchOpenOrders();
+    } catch (err: any) {
+      const msg = err?.message ? String(err.message) : "Cancel all failed";
+      addNotification("Cancel all failed", msg, "error");
+    }
+  }, [walletConnected, walletAddress, openOrders, refetchOpenOrders]);
+
   // Real Open-Order Modify Handler (Regular Limit + TP/SL Trigger Orders)
   const handleModifyOpenOrder = useCallback(async (id: string, newPrice: number, newSize: number) => {
     const order = openOrders.find((o) => o.id === id);
@@ -2903,6 +2939,7 @@ export default function App() {
               walletAddress={walletAddress}
               onConnectWallet={() => setShowWalletModal(true)}
               onCancelOrder={handleCancelOpenOrder}
+              onCancelAllOrders={handleCancelAllOpenOrders}
               onClosePosition={handleClosePerpPosition}
               onCloseAllPositions={handleCloseAllPerpPositions}
               setupComplete={
@@ -2939,7 +2976,6 @@ export default function App() {
                   : []
               }
               tradeHistory={tradeHistory}
-              orderHistory={orderHistory}
               fundingHistory={userFundingData}
               setupComplete={
                 tradingSetupComplete
@@ -2983,6 +3019,9 @@ export default function App() {
               }
               onCancelOrder={
                 handleCancelOpenOrder
+              }
+              onCancelAllOrders={
+                handleCancelAllOpenOrders
               }
               onClosePosition={
                 handleClosePerpPosition
@@ -3215,6 +3254,9 @@ export default function App() {
                 positions={positions}
                 openOrders={openOrders}
                 tradeHistory={tradeHistory}
+                onCancelOrder={handleCancelOpenOrder}
+                onClosePosition={handleClosePerpPosition}
+                onModifyOrder={handleModifyOpenOrder}
                 onSavePositionTpSl={handleSavePositionTpSl}
                 onOpenPoints={() => setShowPointsModal(true)}
               />

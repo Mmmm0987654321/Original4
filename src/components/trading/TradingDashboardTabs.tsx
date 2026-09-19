@@ -7,9 +7,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { 
   ChevronDown, 
   Trash2, 
-  RefreshCw, 
   Layers,
-  X,
   Wallet,
   Activity,
   Clock,
@@ -24,7 +22,6 @@ import {
 import { Position, OpenOrder, TradeHistoryItem, TokenMetadata } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import TpSlModal from "./TpSlModal";
-import LeverageModal from "./LeverageModal";
 import ClosePositionModal from "./ClosePositionModal";
 import CloseAllConfirmationModal from "./CloseAllConfirmationModal";
 import ShareCardPopup from "./share/ShareCardManager";
@@ -38,9 +35,9 @@ interface TradingDashboardTabsProps {
   positions: Position[];
   openOrders: OpenOrder[];
   tradeHistory: TradeHistoryItem[];
-  orderHistory?: OpenOrder[];
   fundingHistory?: any[];
-  onCancelOrder?: (id: string) => void;
+  onCancelOrder?: (id: string) => Promise<void> | void;
+  onCancelAllOrders?: () => Promise<void> | void;
   onClosePosition?: (position: Position) => Promise<void> | void;
   onCloseAllPositions?: () => Promise<void> | void;
   onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
@@ -57,9 +54,9 @@ export default function TradingDashboardTabs({
   positions,
   openOrders,
   tradeHistory,
-  orderHistory = [],
   fundingHistory = [],
   onCancelOrder = () => {},
+  onCancelAllOrders,
   onClosePosition,
   onCloseAllPositions = () => {},
   onSavePositionTpSl,
@@ -100,7 +97,7 @@ export default function TradingDashboardTabs({
 
   // Bottom Tabs
   const [activeBottomTab, setActiveBottomTab] = useState<
-    "BALANCES" | "POSITIONS" | "OPEN_ORDERS" | "ORDER_HISTORY" | "TRADE_HISTORY" | "FUNDING_HISTORY" | "TWAP_HISTORY"
+    "BALANCES" | "POSITIONS" | "OPEN_ORDERS" | "TRADE_HISTORY" | "FUNDING_HISTORY" | "TWAP_HISTORY"
   >(() => {
     const isSpot = symbol.endsWith("-SPOT") || currentToken?.category === "spot";
     return isSpot ? "BALANCES" : "POSITIONS";
@@ -118,7 +115,6 @@ export default function TradingDashboardTabs({
   useEffect(() => {
     if (trustShieldMode === "PRIVATE" || trustShieldMode === "ANONYMOUS") {
       if (
-        activeBottomTab === "ORDER_HISTORY" ||
         activeBottomTab === "TRADE_HISTORY" ||
         activeBottomTab === "FUNDING_HISTORY" ||
         activeBottomTab === "TWAP_HISTORY"
@@ -136,25 +132,14 @@ export default function TradingDashboardTabs({
 
   // TP/SL Modal state
   const [selectedTpSlPosition, setSelectedTpSlPosition] = useState<Position | null>(null);
-  // Custom Remove TP/SL confirmation states
-  const [positionForTpSlRemoval, setPositionForTpSlRemoval] = useState<Position | null>(null);
-  const [removeTpChecked, setRemoveTpChecked] = useState(false);
-  const [removeSlChecked, setRemoveSlChecked] = useState(false);
-  // Leverage Modal state
-  const [selectedLeveragePosition, setSelectedLeveragePosition] = useState<Position | null>(null);
   // Close Position Modal state
   const [selectedClosePosition, setSelectedClosePosition] = useState<Position | null>(null);
   // Share Position Card state
   const [selectedSharePosition, setSelectedSharePosition] = useState<Position | null>(null);
   // Close All confirmation modal state
   const [showCloseAllModal, setShowCloseAllModal] = useState<boolean>(false);
-
-  // Localized refresh state for individual tabs
-  const [refreshingSections, setRefreshingSections] = useState<Record<string, boolean>>({});
-
-  const handleRefreshSection = (tab: typeof activeBottomTab) => {
-    // Disconnected (pure frontend shell)
-  };
+  // Cancel All confirmation modal state
+  const [showCancelAllModal, setShowCancelAllModal] = useState<boolean>(false);
 
   const handleOpenTpSlModal = (pos: Position) => {
     setSelectedTpSlPosition(pos);
@@ -168,28 +153,14 @@ export default function TradingDashboardTabs({
     setSelectedTpSlPosition(null);
   };
 
-  const handleOpenRemoveTpSlConfirm = (pos: Position) => {
-    setPositionForTpSlRemoval(pos);
-    setRemoveTpChecked(!!pos.tpPrice);
-    setRemoveSlChecked(!!pos.slPrice);
-  };
-
-  const handleConfirmRemoveTpSl = async () => {
-    if (!positionForTpSlRemoval) return;
-    setPositionForTpSlRemoval(null);
-  };
-
-  const handleOpenLeverageModal = (pos: Position) => {
-    setSelectedLeveragePosition(pos);
-  };
-
-  const handleSaveLeverage = async (leverage: number) => {
-    if (!selectedLeveragePosition) return;
-    setSelectedLeveragePosition(null);
-  };
-
   const handleConfirmCloseAll = async () => {
     await onCloseAllPositions();
+  };
+
+  const handleConfirmCancelAll = async () => {
+    if (onCancelAllOrders) {
+      await onCancelAllOrders();
+    }
   };
 
   const sortDropdownRef = useRef<HTMLDivElement>(null);
@@ -302,22 +273,6 @@ export default function TradingDashboardTabs({
       totalValue
     };
   }, [balanceUSDC, tokenBalances, tokens]);
-
-  // Dynamic Order History derived strictly from real orderHistory prop when wallet is connected
-  const orderHistoryData = useMemo(() => {
-    if (!walletConnected) return [];
-    return orderHistory.map(o => ({
-      id: o.id,
-      symbol: o.symbol,
-      side: o.side,
-      type: o.type + (o.timeInForce ? ` (${o.timeInForce})` : ""),
-      price: o.price,
-      size: o.size,
-      filled: o.filled !== undefined ? o.filled : (o.status === "FILLED" ? o.size : 0),
-      status: o.status,
-      time: o.timestamp
-    }));
-  }, [walletConnected, orderHistory]);
 
   // Funding History data derived from real user funding query
   const fundingHistoryData = useMemo(() => {
@@ -481,7 +436,6 @@ export default function TradingDashboardTabs({
             { id: "BALANCES" as const, name: "Balances", field: "balances" },
             { id: "POSITIONS" as const, name: "Positions", field: "positions" },
             { id: "OPEN_ORDERS" as const, name: "Open Orders", field: "openOrders" },
-            { id: "ORDER_HISTORY" as const, name: "Order History", field: "orderHistory" },
             { id: "TRADE_HISTORY" as const, name: "Trade History", field: "tradeHistory" },
             { id: "FUNDING_HISTORY" as const, name: "Funding History", field: "fundingHistory" },
             { id: "TWAP_HISTORY" as const, name: "TWAP History", field: "twapHistory" },
@@ -511,17 +465,6 @@ export default function TradingDashboardTabs({
             );
           })}
         </div>
-
-        <button 
-          onClick={() => handleRefreshSection(activeBottomTab)}
-          disabled={refreshingSections[activeBottomTab]}
-          className={`p-1.5 rounded-lg text-gray-500 hover:text-accent hover:bg-accent/10 transition-all shrink-0 cursor-pointer ${
-            refreshingSections[activeBottomTab] ? "text-accent" : ""
-          }`}
-          title={`Refresh ${activeBottomTab.replace("_", " ")}`}
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshingSections[activeBottomTab] ? "animate-spin text-accent" : "animate-spin-hover"}`} />
-        </button>
       </div>
 
       {/* Sub-Header Row: Sort by, Expand All, Close All */}
@@ -593,18 +536,24 @@ export default function TradingDashboardTabs({
         </div>
       )}
 
+      {/* Sub-Header Row: Open Orders - Cancel All */}
+      {activeBottomTab === "OPEN_ORDERS" && filteredOrders.length > 0 && (
+        <div className="flex items-center justify-end px-2.5 py-1.5 bg-brand-bg/50 border-b border-brand-border text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider relative">
+          <button 
+            onClick={() => {
+              setShowCancelAllModal(true);
+            }}
+            className="text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
+          >
+            Cancel All
+          </button>
+        </div>
+      )}
+
       {/* Dynamic Inner Tab View Table */}
       <div className="p-2 md:p-3 min-h-[110px] overflow-y-auto overflow-x-hidden relative">
-        {refreshingSections[activeBottomTab] ? (
-          <div className="flex flex-col items-center justify-center py-12 text-gray-400 gap-3 animate-pulse">
-            <RefreshCw className="w-7 h-7 text-accent animate-spin" />
-            <div className="text-[10px] uppercase tracking-widest font-black text-accent">Refreshing live {activeBottomTab.replace("_", " ")} stream...</div>
-            <div className="text-[9px] text-gray-500 font-medium">Querying real-time oracle smart contracts...</div>
-          </div>
-        ) : (
-          <>
-            {/* TAB 1: BALANCES */}
-            {activeBottomTab === "BALANCES" && (
+        {/* TAB 1: BALANCES */}
+        {activeBottomTab === "BALANCES" && (
           <>
             {/* Mobile Card View */}
             <div className="block md:hidden flex flex-col gap-3 w-full max-h-[360px] overflow-y-auto pr-1">
@@ -902,75 +851,51 @@ export default function TradingDashboardTabs({
                             <div className="flex flex-col">
                               <span className="text-brand-muted uppercase text-[8px] sm:text-[9px] font-bold tracking-wider">TP / SL Target</span>
                               <div className="font-bold text-brand-text text-[10px] sm:text-[11.5px] mt-0.5 leading-tight">
-                                {pos.tpPrice || pos.slPrice ? (
-                                  (() => {
-                                    const isLong = pos.type === "LONG";
-                                    const tpDiff = pos.tpPrice ? (isLong ? pos.tpPrice - pos.entryPrice : pos.entryPrice - pos.tpPrice) : 0;
-                                    const tpEstPnL = tpDiff * pos.size;
-                                    const slDiff = pos.slPrice ? (isLong ? pos.entryPrice - pos.slPrice : pos.slPrice - pos.entryPrice) : 0;
-                                    const slEstPnL = slDiff * pos.size;
+                                {(() => {
+                                  const posSourceCoin = String(pos.sourceCoin ?? "");
+                                  const matchingTriggers = posSourceCoin
+                                    ? openOrders.filter(
+                                        (order) =>
+                                          String(order.sourceCoin ?? "") === posSourceCoin &&
+                                          (order.tpsl === "tp" || order.tpsl === "sl")
+                                      )
+                                    : [];
 
-                                    return (
-                                      <div className="flex flex-col gap-0.5">
-                                        {pos.tpPrice && (
-                                          <div className="flex items-center justify-between gap-1.5 w-full">
-                                            <span className="text-brand-profit">
-                                              TP: ${pos.tpPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}
-                                            </span>
-                                            <span className="text-brand-profit font-bold text-[9px] font-mono shrink-0">
-                                              +${tpEstPnL.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                            </span>
-                                          </div>
-                                        )}
-                                        {pos.slPrice && (
-                                          <div className="flex items-center justify-between gap-1.5 w-full">
-                                            <span className="text-brand-loss">
-                                              SL: ${pos.slPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}
-                                            </span>
-                                            <span className="text-brand-loss font-bold text-[9px] font-mono shrink-0">
-                                              -${slEstPnL.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  if (matchingTriggers.length === 0) {
+                                    return <span className="text-brand-muted font-medium">Not set</span>;
+                                  }
+
+                                  return (
+                                    <div className="flex flex-col gap-0.5">
+                                      {matchingTriggers.map((trig) => {
+                                        const isTp = trig.tpsl === "tp";
+                                        const hasPrice = typeof trig.triggerPrice === "number" && Number.isFinite(trig.triggerPrice);
+                                        const priceStr = hasPrice ? `$${trig.triggerPrice!.toLocaleString(undefined, { minimumFractionDigits: 1 })}` : "--";
+
+                                        return (
+                                          <div key={trig.id} className="flex items-center gap-1.5">
+                                            <span className={isTp ? "text-brand-profit" : "text-brand-loss"}>
+                                              {isTp ? "TP" : "SL"}: {priceStr}
                                             </span>
                                           </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })()
-                                ) : (
-                                  <span className="text-brand-muted font-medium">Not set</span>
-                                )}
+                                        );
+                                      })}
+                                    </div>
+                                  );
+                                })()}
                               </div>
-
-                              {/* Compact Remove TP / SL Button below the targets - disabled in this phase */}
-                              {(pos.tpPrice || pos.slPrice) && (
-                                <button
-                                  type="button"
-                                  disabled
-                                  title="Cancel active trigger orders directly in the Open Orders tab"
-                                  className="mt-2 self-start px-2 py-0.5 text-[9px] font-bold font-mono uppercase tracking-wider text-brand-muted bg-brand-overlay-subtle border border-brand-border/30 rounded opacity-40 cursor-not-allowed select-none"
-                                >
-                                  Remove TP/SL
-                                </button>
-                              )}
                             </div>
                           </div>
 
                         </div>
 
-                        {/* Standardized, Identically-Sized 3 Action Buttons in a perfect grid */}
-                        <div className="grid grid-cols-3 gap-1.5 border-t border-brand-divider/30 pt-2 mt-0.5">
+                        {/* Standardized, Identically-Sized 2 Action Buttons in a perfect grid */}
+                        <div className="grid grid-cols-2 gap-1.5 border-t border-brand-divider/30 pt-2 mt-0.5">
                           <button
                             onClick={() => handleOpenTpSlModal(pos)}
                             className="w-full h-8 px-1 rounded-lg border bg-brand-overlay-subtle hover:bg-brand-overlay-normal border-brand-primary/30 hover:border-brand-primary/50 text-brand-primary text-[8px] sm:text-[10px] font-extrabold uppercase tracking-widest flex items-center justify-center text-center transition-all duration-150 cursor-pointer active:scale-95 select-none disabled:opacity-50"
                           >
                             TP/SL
-                          </button>
-                          
-                          <button
-                            disabled
-                            title="Position leverage modification is not supported"
-                            className="w-full h-8 px-1 rounded-lg border bg-brand-overlay-subtle border-brand-border/30 text-brand-muted text-[8px] sm:text-[10px] font-extrabold uppercase tracking-widest flex items-center justify-center text-center opacity-40 cursor-not-allowed select-none"
-                          >
-                            Leverage
                           </button>
                           
                           <button
@@ -1126,106 +1051,6 @@ export default function TradingDashboardTabs({
                               <Trash2 className="w-3.5 h-3.5 inline" />
                             </button>
                           </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )
-        )}
-
-        {/* TAB 4: ORDER_HISTORY */}
-        {activeBottomTab === "ORDER_HISTORY" && !isFieldHidden("orderHistory") && (
-          orderHistoryData.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 text-gray-500 text-center">
-              <Layers className="w-6 h-6 text-brand-text/5 mb-2" />
-              <p className="text-xs font-mono font-medium text-gray-400">No order history</p>
-            </div>
-          ) : (
-            <>
-              {/* Mobile Card View */}
-              <div className="block md:hidden flex flex-col gap-3 w-full max-h-[360px] overflow-y-auto pr-1">
-                {orderHistoryData.map((ord) => {
-                  const isBuy = ord.side === "BUY";
-                  const isFilled = ord.status === "FILLED";
-                  return (
-                    <div key={ord.id} className="bg-[#11121a]/95 border border-brand-border/60 hover:border-violet-500/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md">
-                      <div className="flex items-center justify-between border-b border-white/[0.03] pb-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-[12px] text-white">{ord.symbol}-PERP</span>
-                          <span className={`px-1.5 py-0.2 rounded text-[8px] font-black tracking-wider ${
-                            isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                          }`}>
-                            {ord.side}
-                          </span>
-                          <span className="text-[9px] text-gray-500 font-bold bg-white/[0.03] px-1.5 py-0.2 rounded border border-white/[0.04]">
-                            {ord.type}
-                          </span>
-                        </div>
-                        <span className={`px-1.5 py-0.2 rounded text-[8px] font-bold ${
-                          isFilled ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-gray-500/10 text-gray-400 border border-white/10"
-                        }`}>
-                          {ord.status}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 text-[10px] text-gray-400 font-mono">
-                        <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Price</span>
-                          <span className="font-semibold text-white">${ord.price.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
-                        </div>
-                        <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Filled / Size</span>
-                          <span className="font-semibold text-white">{ord.filled} / {ord.size} {ord.symbol}</span>
-                        </div>
-                        <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Time</span>
-                          <span className="font-semibold text-gray-400">{ord.time}</span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Desktop Table View */}
-              <div className="hidden md:block max-h-[360px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-brand-border/60 scrollbar-track-transparent">
-                <table className="w-full text-left border-collapse text-xs font-mono">
-                  <thead>
-                    <tr className="text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-2">
-                      <th className="py-2.5">Symbol</th>
-                      <th className="py-2.5">Side</th>
-                      <th className="py-2.5">Order Type</th>
-                      <th className="py-2.5">Price</th>
-                      <th className="py-2.5">Filled / Size</th>
-                      <th className="py-2.5">Status</th>
-                      <th className="py-2.5 text-right">Time</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/3 text-gray-300">
-                    {orderHistoryData.map((ord) => {
-                      const isBuy = ord.side === "BUY";
-                      const isFilled = ord.status === "FILLED";
-                      return (
-                        <tr key={ord.id} className="hover:bg-brand-overlay-subtle transition-colors">
-                          <td className="py-2.5 font-bold text-white">{ord.symbol}-PERP</td>
-                          <td className="py-2.5">
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"}`}>
-                              {ord.side}
-                            </span>
-                          </td>
-                          <td className="py-2.5 text-gray-400">{ord.type}</td>
-                          <td className="py-2.5 font-semibold">${ord.price.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
-                          <td className="py-2.5">{ord.filled} / {ord.size} {ord.symbol}</td>
-                          <td className="py-2.5">
-                            <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold ${
-                              isFilled ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-gray-500/10 text-gray-400 border border-white/10"
-                            }`}>
-                              {ord.status}
-                            </span>
-                          </td>
-                          <td className="py-2.5 text-right text-gray-500">{ord.time}</td>
                         </tr>
                       );
                     })}
@@ -1568,25 +1393,16 @@ export default function TradingDashboardTabs({
             </>
           )
         )}
-          </>
-        )}
       </div>
 
       {/* TAKE PROFIT / STOP LOSS MODAL */}
       {selectedTpSlPosition && (
         <TpSlModal
           position={selectedTpSlPosition}
+          openOrders={openOrders}
           onClose={() => setSelectedTpSlPosition(null)}
           onSave={handleSaveTpSl}
-        />
-      )}
-
-      {/* ADJUST LEVERAGE MODAL */}
-      {selectedLeveragePosition && (
-        <LeverageModal
-          position={selectedLeveragePosition}
-          onClose={() => setSelectedLeveragePosition(null)}
-          onSave={handleSaveLeverage}
+          onCancelOrder={onCancelOrder}
         />
       )}
 
@@ -1606,8 +1422,18 @@ export default function TradingDashboardTabs({
       {/* CLOSE ALL CONFIRMATION MODAL */}
       {showCloseAllModal && (
         <CloseAllConfirmationModal
+          action="close_positions"
           onClose={() => setShowCloseAllModal(false)}
           onConfirm={handleConfirmCloseAll}
+        />
+      )}
+
+      {/* CANCEL ALL CONFIRMATION MODAL */}
+      {showCancelAllModal && (
+        <CloseAllConfirmationModal
+          action="cancel_orders"
+          onClose={() => setShowCancelAllModal(false)}
+          onConfirm={handleConfirmCancelAll}
         />
       )}
 
@@ -1619,101 +1445,6 @@ export default function TradingDashboardTabs({
           positionData={selectedSharePosition}
           walletAddress={""}
         />
-      )}
-
-      {/* CUSTOM REMOVE TP / SL CONFIRMATION MODAL */}
-      {positionForTpSlRemoval && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-[5px] px-4 font-sans animate-in fade-in duration-150">
-          <div className="bg-brand-card border border-brand-border/80 rounded-2xl w-full max-w-[325px] p-4 shadow-2xl relative animate-in zoom-in-95 duration-150 text-brand-text select-none overflow-hidden">
-            {/* Close Icon */}
-            <button 
-              onClick={() => setPositionForTpSlRemoval(null)}
-              type="button"
-              className="absolute top-4 right-4 text-brand-muted hover:text-brand-text transition-colors cursor-pointer z-10"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            {/* Header */}
-            <div className="flex items-center gap-2 mb-3 pr-6">
-              <div className="w-[18px] h-[18px] rounded bg-brand-loss/10 border border-brand-loss/40 flex items-center justify-center shrink-0">
-                <div className="w-1.5 h-1.5 rounded-full bg-brand-loss" />
-              </div>
-              <h3 className="text-xs font-black tracking-wider uppercase text-brand-text">
-                Remove TP / SL
-              </h3>
-            </div>
-
-            {/* Description */}
-            <p className="text-[10px] text-brand-muted leading-relaxed mb-4 font-mono">
-              Select which active targets to remove. Your {positionForTpSlRemoval.symbol} position stays open.
-            </p>
-
-            {/* Dynamic Options List */}
-            <div className="space-y-2.5 font-mono">
-              {/* Take Profit Option (Only if active) */}
-              {positionForTpSlRemoval.tpPrice && (
-                <label 
-                  className={`flex items-center gap-3 p-3 rounded-xl border transition-all text-[11px] font-bold select-none cursor-pointer ${
-                    removeTpChecked 
-                      ? "bg-brand-loss/5 border-brand-loss/50 text-brand-loss" 
-                      : "bg-brand-overlay-subtle border-brand-border/60 hover:bg-brand-overlay-normal text-brand-text"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={removeTpChecked}
-                    onChange={(e) => setRemoveTpChecked(e.target.checked)}
-                    className="rounded border-brand-border text-brand-loss focus:ring-0 focus:ring-offset-0 accent-brand-loss w-4 h-4 cursor-pointer"
-                  />
-                  <div className="flex-1 flex justify-between items-center">
-                    <span>Remove Take Profit</span>
-                    <span className="text-brand-profit font-black">
-                      ${positionForTpSlRemoval.tpPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}
-                    </span>
-                  </div>
-                </label>
-              )}
-
-              {/* Stop Loss Option (Only if active) */}
-              {positionForTpSlRemoval.slPrice && (
-                <label 
-                  className={`flex items-center gap-3 p-3 rounded-xl border transition-all text-[11px] font-bold select-none cursor-pointer ${
-                    removeSlChecked 
-                      ? "bg-brand-loss/5 border-brand-loss/50 text-brand-loss" 
-                      : "bg-brand-overlay-subtle border-brand-border/60 hover:bg-brand-overlay-normal text-brand-text"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={removeSlChecked}
-                    onChange={(e) => setRemoveSlChecked(e.target.checked)}
-                    className="rounded border-brand-border text-brand-loss focus:ring-0 focus:ring-offset-0 accent-brand-loss w-4 h-4 cursor-pointer"
-                  />
-                  <div className="flex-1 flex justify-between items-center">
-                    <span>Remove Stop Loss</span>
-                    <span className="text-brand-loss font-black">
-                      ${positionForTpSlRemoval.slPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}
-                    </span>
-                  </div>
-                </label>
-              )}
-            </div>
-
-            {/* Single Action Button (Confirm) */}
-            <button
-              onClick={handleConfirmRemoveTpSl}
-              disabled={!removeTpChecked && !removeSlChecked}
-              type="button"
-              className="w-full mt-4 py-2.5 rounded-xl bg-brand-loss text-white hover:bg-brand-loss/95 font-black text-xs uppercase tracking-wider transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed select-none shadow-lg shadow-brand-loss/10"
-              style={{
-                color: "#FFFFFF"
-              }}
-            >
-              Confirm
-            </button>
-          </div>
-        </div>
       )}
     </div>
   );

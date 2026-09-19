@@ -38,7 +38,6 @@ import RecentTrades from "../trading/RecentTrades";
 import TradingDashboardTabs from "../trading/TradingDashboardTabs";
 import MarketSelector from "../trading/MarketSelector";
 import ClosePositionModal from "../trading/ClosePositionModal";
-import OrderForm, { OrderOptions } from "../trading/OrderForm";
 
 interface MarketsPanelProps {
   tokens: TokenMetadata[];
@@ -53,6 +52,7 @@ interface MarketsPanelProps {
   tradeHistory?: TradeHistoryItem[];
   fundingHistory?: any[];
   onCancelOrder?: (id: string) => Promise<void> | void;
+  onCancelAllOrders?: () => Promise<void> | void;
   onClosePosition?: (position: Position) => Promise<void> | void;
   onCloseAllPositions?: () => Promise<void> | void;
   onModifyOrder?: (id: string, newPrice: number, newSize: number) => void;
@@ -77,6 +77,7 @@ export default function MarketsPanel({
   tradeHistory = [],
   fundingHistory = [],
   onCancelOrder = () => {},
+  onCancelAllOrders = () => {},
   onClosePosition = () => {},
   onCloseAllPositions = () => {},
   onModifyOrder = () => {},
@@ -91,9 +92,6 @@ export default function MarketsPanel({
 }: MarketsPanelProps) {
   // Navigation tabs inside the terminal
   const [activeCenterTab, setActiveCenterTab] = useState<"CHART" | "ORDER_BOOK" | "TRADES">("CHART");
-  
-  // Chart subtabs: Balances, Add Position, Open Orders, Order History, Trade History, Funding History, TWAP History
-  const [activeSubTab, setActiveSubTab] = useState<"BALANCES" | "POSITIONS" | "OPEN_ORDERS" | "ORDER_HISTORY" | "TRADE_HISTORY" | "FUNDING_HISTORY" | "TWAP_HISTORY">("POSITIONS");
 
   // Close Position Modal state
   const [selectedClosePosition, setSelectedClosePosition] = useState<Position | null>(null);
@@ -749,28 +747,11 @@ export default function MarketsPanel({
           </div>
 
           {/* SIDE-BY-SIDE MIDDLE SECTION BELOW CHART */}
-          {/* Left Side: Buy/Sell Order Panel (Desktop/Tablet) | Right Side: Order Book & Live Trades */}
+          {/* Order Book & Live Trades */}
           <div className="grid grid-cols-12 gap-2.5 items-start">
             
-            {/* LEFT SIDE: BUY/SELL ORDER PANEL (Hidden on Mobile < md, visible on md+) */}
-            <div className="hidden md:block col-span-12 md:col-span-6 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
-              <OrderForm
-                symbol={selectedSymbol}
-                currentToken={currentToken ?? undefined}
-                isPerp={isCurrentTokenPerp}
-                currentPrice={marketsCurrentPrice}
-                balanceUSDC={balanceUSDC}
-                tokenBalances={tokenBalances}
-                setupComplete={setupComplete}
-                hasBalance={hasBalance}
-                walletAddress={walletAddress}
-                onConnectWallet={onConnectWallet}
-                onSetupRequired={onSetupRequired}
-              />
-            </div>
-
-            {/* RIGHT SIDE: ORDER BOOK & RECENT TRADES (Hidden on mobile < md, visible on md+) */}
-            <div className="hidden md:block col-span-12 md:col-span-6 space-y-2.5">
+            {/* ORDER BOOK & RECENT TRADES (Hidden on mobile < md, visible on md+) */}
+            <div className="hidden md:block col-span-12 space-y-2.5">
               <div className="bg-brand-surface border border-brand-border rounded-xl p-2.5 shadow-lg">
                 <OrderBook 
                   symbol={selectedSymbol} 
@@ -802,6 +783,7 @@ export default function MarketsPanel({
               tradeHistory={tradeHistory}
               fundingHistory={fundingHistory}
               onCancelOrder={onCancelOrder}
+              onCancelAllOrders={onCancelAllOrders}
               onClosePosition={onClosePosition}
               onCloseAllPositions={onCloseAllPositions}
               onSelectToken={(s) => onSelectToken(s, "spot")}
@@ -815,27 +797,12 @@ export default function MarketsPanel({
       {activeCenterTab === "ORDER_BOOK" && (
         <div className="w-full space-y-2.5">
           <div className="grid grid-cols-12 gap-2.5">
-            <div className="col-span-12 md:col-span-6 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
+            <div className="col-span-12 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
               <OrderBook 
                 symbol={selectedSymbol} 
                 marketCoin={chartMarketCoin}
                 currentPrice={marketsCurrentPrice} 
                 onSelectPrice={() => {}} 
-              />
-            </div>
-            <div className="hidden md:block col-span-12 md:col-span-6 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
-              <OrderForm
-                symbol={selectedSymbol}
-                currentToken={currentToken ?? undefined}
-                isPerp={isCurrentTokenPerp}
-                currentPrice={marketsCurrentPrice}
-                balanceUSDC={balanceUSDC}
-                tokenBalances={tokenBalances}
-                setupComplete={setupComplete}
-                hasBalance={hasBalance}
-                walletAddress={walletAddress}
-                onConnectWallet={onConnectWallet}
-                onSetupRequired={onSetupRequired}
               />
             </div>
           </div>
@@ -851,6 +818,7 @@ export default function MarketsPanel({
               tradeHistory={tradeHistory}
               fundingHistory={fundingHistory}
               onCancelOrder={onCancelOrder}
+              onCancelAllOrders={onCancelAllOrders}
               onClosePosition={onClosePosition}
               onCloseAllPositions={onCloseAllPositions}
               onSelectToken={(s) => onSelectToken(s, "spot")}
@@ -864,25 +832,10 @@ export default function MarketsPanel({
       {activeCenterTab === "TRADES" && (
         <div className="w-full space-y-2.5">
           <div className="grid grid-cols-12 gap-2.5">
-            <div className="col-span-12 md:col-span-6 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
+            <div className="col-span-12 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
               <RecentTrades 
                 symbol={selectedSymbol} 
                 currentPrice={marketsCurrentPrice} 
-              />
-            </div>
-            <div className="hidden md:block col-span-12 md:col-span-6 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
-              <OrderForm
-                symbol={selectedSymbol}
-                currentToken={currentToken ?? undefined}
-                isPerp={isCurrentTokenPerp}
-                currentPrice={marketsCurrentPrice} 
-                balanceUSDC={balanceUSDC}
-                tokenBalances={tokenBalances}
-                setupComplete={setupComplete}
-                hasBalance={hasBalance}
-                walletAddress={walletAddress}
-                onConnectWallet={onConnectWallet}
-                onSetupRequired={onSetupRequired}
               />
             </div>
           </div>
@@ -898,6 +851,7 @@ export default function MarketsPanel({
               tradeHistory={tradeHistory}
               fundingHistory={fundingHistory}
               onCancelOrder={onCancelOrder}
+              onCancelAllOrders={onCancelAllOrders}
               onClosePosition={onClosePosition}
               onCloseAllPositions={onCloseAllPositions}
               onSelectToken={(s) => onSelectToken(s, "spot")}

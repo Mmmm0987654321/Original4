@@ -9,7 +9,6 @@ import { Trash2, AlertCircle, RefreshCw, Layers, Edit2, Check, X, Eye, Lock } fr
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import { TrustShieldValue } from "../common/TrustShieldValue";
 import TpSlModal from "./TpSlModal";
-import LeverageModal from "./LeverageModal";
 import ClosePositionModal from "./ClosePositionModal";
 
 function normalizePortfolioCoinKey(v?: string | null): string {
@@ -81,8 +80,6 @@ export default function PositionTable({
 
   // TP/SL Modal state
   const [selectedTpSlPosition, setSelectedTpSlPosition] = useState<Position | null>(null);
-  // Leverage Modal state
-  const [selectedLeveragePosition, setSelectedLeveragePosition] = useState<Position | null>(null);
   // Close Position Modal state
   const [selectedClosePosition, setSelectedClosePosition] = useState<Position | null>(null);
 
@@ -96,15 +93,6 @@ export default function PositionTable({
       await onSavePositionTpSl(selectedTpSlPosition, tpPrice, slPrice);
     }
     setSelectedTpSlPosition(null);
-  };
-
-  const handleOpenLeverageModal = (pos: Position) => {
-    setSelectedLeveragePosition(pos);
-  };
-
-  const handleSaveLeverage = async (leverage: number) => {
-    if (!selectedLeveragePosition) return;
-    setSelectedLeveragePosition(null);
   };
 
   React.useEffect(() => {
@@ -374,14 +362,36 @@ export default function PositionTable({
                       <div>
                         <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">TP / SL Target</span>
                         <span className="font-semibold text-gray-300">
-                          {pos.tpPrice || pos.slPrice ? (
-                            <span className="flex flex-wrap gap-x-2">
-                              {pos.tpPrice && <span className="text-emerald-400">TP: ${pos.tpPrice.toLocaleString()}</span>}
-                              {pos.slPrice && <span className="text-rose-400">SL: ${pos.slPrice.toLocaleString()}</span>}
-                            </span>
-                          ) : (
-                            <span className="text-gray-600">Not set</span>
-                          )}
+                          {(() => {
+                            const posSourceCoin = String(pos.sourceCoin ?? "");
+                            const matchingTriggers = posSourceCoin
+                              ? openOrders.filter(
+                                  (order) =>
+                                    String(order.sourceCoin ?? "") === posSourceCoin &&
+                                    (order.tpsl === "tp" || order.tpsl === "sl")
+                                )
+                              : [];
+
+                            if (matchingTriggers.length === 0) {
+                              return <span className="text-gray-600">Not set</span>;
+                            }
+
+                            return (
+                              <span className="flex flex-wrap gap-x-2">
+                                {matchingTriggers.map((trig) => {
+                                  const isTp = trig.tpsl === "tp";
+                                  const hasPrice = typeof trig.triggerPrice === "number" && Number.isFinite(trig.triggerPrice);
+                                  const priceStr = hasPrice ? `$${trig.triggerPrice!.toLocaleString(undefined, { minimumFractionDigits: 1 })}` : "--";
+
+                                  return (
+                                    <span key={trig.id} className={isTp ? "text-emerald-400" : "text-rose-400"}>
+                                      {isTp ? "TP" : "SL"}: {priceStr}
+                                    </span>
+                                  );
+                                })}
+                              </span>
+                            );
+                          })()}
                         </span>
                       </div>
                     </div>
@@ -393,14 +403,6 @@ export default function PositionTable({
                         className="flex-1 py-1.5 px-2 text-[10px] md:text-xs font-bold uppercase tracking-wider text-violet-400 bg-violet-500/10 hover:bg-violet-500 hover:text-white rounded-lg border border-violet-500/20 transition-all duration-150 cursor-pointer text-center select-none"
                       >
                         TP/SL
-                      </button>
-                      
-                      <button
-                        disabled
-                        title="Position leverage modification is not supported"
-                        className="flex-1 py-1.5 px-2 text-[10px] md:text-xs font-bold uppercase tracking-wider text-gray-500 bg-white/[0.02] rounded-lg border border-white/[0.05] opacity-40 cursor-not-allowed text-center select-none"
-                      >
-                        Leverage
                       </button>
                       
                       <button
@@ -619,17 +621,10 @@ export default function PositionTable({
       {selectedTpSlPosition && (
         <TpSlModal
           position={selectedTpSlPosition}
+          openOrders={openOrders}
           onClose={() => setSelectedTpSlPosition(null)}
           onSave={handleSaveTpSl}
-        />
-      )}
-
-      {/* ADJUST LEVERAGE MODAL */}
-      {selectedLeveragePosition && (
-        <LeverageModal
-          position={selectedLeveragePosition}
-          onClose={() => setSelectedLeveragePosition(null)}
-          onSave={handleSaveLeverage}
+          onCancelOrder={onCancelOrder}
         />
       )}
 

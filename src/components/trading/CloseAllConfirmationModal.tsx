@@ -8,11 +8,13 @@ import { motion } from "motion/react";
 import { X, AlertTriangle } from "lucide-react";
 
 interface CloseAllConfirmationModalProps {
+  action?: "close_positions" | "cancel_orders";
   onClose: () => void;
   onConfirm: () => Promise<void> | void;
 }
 
 export default function CloseAllConfirmationModal({
+  action = "close_positions",
   onClose,
   onConfirm,
 }: CloseAllConfirmationModalProps) {
@@ -29,6 +31,8 @@ export default function CloseAllConfirmationModal({
       setIsSubmitting(false);
     }
   };
+
+  const isCancelOrders = action === "cancel_orders";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -70,27 +74,33 @@ export default function CloseAllConfirmationModal({
 
           {/* Title */}
           <h3 className="text-white font-black text-xs md:text-sm tracking-tight uppercase">
-            Close All Positions
+            {isCancelOrders ? "Cancel all orders?" : "Close All Positions"}
           </h3>
 
           {/* Description Section */}
-          <div className="text-left w-full text-[9px] leading-relaxed text-gray-400 bg-white/[0.01] border border-white/[0.02] p-2 rounded-lg flex flex-col gap-1">
-            <p className="text-gray-500 font-bold mb-1 text-center">
-              Agar aap Confirm karte hain:
-            </p>
-            <div className="flex items-start gap-1">
-              <span className="text-amber-500 font-black">•</span>
-              <span>All open perpetual positions market price par close hongi.</span>
+          {isCancelOrders ? (
+            <div className="text-center w-full text-[10px] leading-relaxed text-gray-300 bg-white/[0.01] border border-white/[0.02] p-2.5 rounded-lg flex flex-col items-center justify-center">
+              <span>This will cancel every open order</span>
             </div>
-            <div className="flex items-start gap-1">
-              <span className="text-amber-500 font-black">•</span>
-              <span>Spot balance/assets unaffected rahenge.</span>
+          ) : (
+            <div className="text-left w-full text-[9px] leading-relaxed text-gray-400 bg-white/[0.01] border border-white/[0.02] p-2 rounded-lg flex flex-col gap-1">
+              <p className="text-gray-500 font-bold mb-1 text-center">
+                Agar aap Confirm karte hain:
+              </p>
+              <div className="flex items-start gap-1">
+                <span className="text-amber-500 font-black">•</span>
+                <span>All open perpetual positions market price par close hongi.</span>
+              </div>
+              <div className="flex items-start gap-1">
+                <span className="text-amber-500 font-black">•</span>
+                <span>Spot balance/assets unaffected rahenge.</span>
+              </div>
+              <div className="flex items-start gap-1">
+                <span className="text-amber-500 font-black">•</span>
+                <span>Wallet funds bilkul safe rahenge.</span>
+              </div>
             </div>
-            <div className="flex items-start gap-1">
-              <span className="text-amber-500 font-black">•</span>
-              <span>Wallet funds bilkul safe rahenge.</span>
-            </div>
-          </div>
+          )}
 
           {/* Danger notice text */}
           <p className="text-[9px] text-rose-500/90 font-black uppercase tracking-wider animate-pulse">
@@ -113,7 +123,7 @@ export default function CloseAllConfirmationModal({
               disabled={isSubmitting}
               className="flex-1 py-1.5 px-3 bg-amber-500 text-neutral-950 hover:bg-amber-400 font-black text-[9px] uppercase tracking-wider rounded-lg shadow-lg hover:shadow-amber-500/5 transition-all cursor-pointer text-center select-none active:scale-98"
             >
-              {isSubmitting ? "Executing..." : "Confirm"}
+              {isSubmitting ? "Executing..." : isCancelOrders ? "Cancel All" : "Confirm"}
             </button>
           </div>
 

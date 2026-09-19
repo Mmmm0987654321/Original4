@@ -1,14 +1,22 @@
-import React, { useState, useEffect } from "react";
-import { X, ChevronDown, Check } from "lucide-react";
-import { Position } from "../../types";
+import React, { useState, useEffect, useMemo } from "react";
+import { X, ChevronDown } from "lucide-react";
+import { Position, OpenOrder } from "../../types";
 
 interface TpSlModalProps {
   position: Position;
+  openOrders: OpenOrder[];
   onClose: () => void;
   onSave: (tpPrice: number | null, slPrice: number | null) => void;
+  onCancelOrder?: (id: string) => Promise<void> | void;
 }
 
-export default function TpSlModal({ position, onClose, onSave }: TpSlModalProps) {
+export default function TpSlModal({ 
+  position, 
+  openOrders = [], 
+  onClose, 
+  onSave, 
+  onCancelOrder 
+}: TpSlModalProps) {
   const isLong = position.type === "LONG";
   const entryPrice = position.entryPrice;
   const size = position.size;
@@ -55,26 +63,25 @@ export default function TpSlModal({ position, onClose, onSave }: TpSlModalProps)
     return "#FFFFFF";
   };
 
-  // Initialize values if existing TP/SL is set
+  // Reset inputs blank when modal is opened / position changes (matching PRIMARY)
   useEffect(() => {
-    if (position.tpPrice) {
-      const diff = isLong ? position.tpPrice - entryPrice : entryPrice - position.tpPrice;
-      const percent = (diff / entryPrice) * 100 * leverage;
-      setTpInput(percent.toFixed(1));
-      setTpMode("PERCENT");
-    } else {
-      setTpInput("");
+    setTpInput("");
+    setSlInput("");
+  }, [position]);
+
+  // Existing real position triggers derived from openOrders matching sourceCoin (PRIMARY PARITY)
+  const existingPosTriggers = useMemo(() => {
+    const sourceCoin = String(position.sourceCoin ?? "");
+    if (!sourceCoin) {
+      return [];
     }
 
-    if (position.slPrice) {
-      const diff = isLong ? entryPrice - position.slPrice : position.slPrice - entryPrice;
-      const percent = (diff / entryPrice) * 100 * leverage;
-      setSlInput(percent.toFixed(1));
-      setSlMode("PERCENT");
-    } else {
-      setSlInput("");
-    }
-  }, [position]);
+    return openOrders.filter(
+      (order) =>
+        String(order.sourceCoin ?? "") === sourceCoin &&
+        (order.tpsl === "tp" || order.tpsl === "sl")
+    );
+  }, [openOrders, position.sourceCoin]);
 
   // Helper to convert TP price to other metrics
   const getTpMetricsForPrice = (priceVal: number) => {
@@ -191,8 +198,6 @@ export default function TpSlModal({ position, onClose, onSave }: TpSlModalProps)
     setSlMode("PERCENT");
     setSlInput(percentVal.toString());
   };
-
-  const hasExistingTpSl = !!(position.tpPrice || position.slPrice);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-[5px] font-sans px-4">
@@ -382,6 +387,60 @@ export default function TpSlModal({ position, onClose, onSave }: TpSlModalProps)
           </div>
 
         </div>
+
+        {/* Existing Real Triggers Section (PRIMARY PARITY) */}
+        {existingPosTriggers.length > 0 && (
+          <div className="mt-2.5 bg-brand-overlay-subtle rounded-xl p-2.5 border border-brand-border/40 space-y-1.5 font-mono text-[10px]">
+            <span className="text-[8px] font-extrabold uppercase tracking-wider text-brand-muted block">
+              Existing TP / SL
+            </span>
+            <div className="space-y-1 max-h-[120px] overflow-y-auto pr-0.5">
+              {existingPosTriggers.map((ord) => {
+                const isTp = ord.tpsl === "tp";
+                const hasFinitePrice = typeof ord.triggerPrice === "number" && Number.isFinite(ord.triggerPrice);
+                const priceDisplay = hasFinitePrice
+                  ? `$${ord.triggerPrice!.toLocaleString(undefined, { minimumFractionDigits: 1 })}`
+                  : "--";
+                const canCancel = typeof ord.oid === "number" && Number.isFinite(ord.oid);
+
+                return (
+                  <div
+                    key={ord.id}
+                    className="flex items-center justify-between py-1 px-2 rounded-lg bg-brand-card border border-brand-border/30"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`px-1 py-0.2 rounded text-[8px] font-black tracking-wider uppercase ${
+                          isTp
+                            ? "bg-emerald-500/10 text-brand-profit border border-emerald-500/20"
+                            : "bg-rose-500/10 text-brand-loss border border-rose-500/20"
+                        }`}
+                      >
+                        {ord.tpsl?.toUpperCase()}
+                      </span>
+                      <span className="text-brand-text font-bold text-[10px]">
+                        @ {priceDisplay}
+                      </span>
+                    </div>
+
+                    {canCancel && onCancelOrder && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (typeof ord.oid !== "number" || !Number.isFinite(ord.oid)) return;
+                          await onCancelOrder(ord.id);
+                        }}
+                        className="text-[9px] font-bold text-brand-loss hover:text-brand-loss/80 bg-brand-loss/10 hover:bg-brand-loss/20 px-2 py-0.5 rounded border border-brand-loss/20 transition-all cursor-pointer select-none"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Dynamic calculations summary (micro-compact size) */}
         <div className="mt-3 bg-brand-overlay-subtle rounded-xl p-3 border border-brand-border/40 space-y-2 text-[10px] font-mono">
