@@ -1984,6 +1984,32 @@ export default function RedesignedTerminal({
         )
       : spotAvailableUsdc;
 
+  const spotBuyMaxUsableUsd =
+    useMemo(() => {
+      const BUFFER_FACTOR =
+        0.995;
+
+      const denom =
+        1 +
+        totalFeeRate;
+
+      if (denom <= 0) {
+        return 0;
+      }
+
+      return Math.max(
+        0,
+        (
+          spotBuyAvailableUsd /
+          denom
+        ) *
+          BUFFER_FACTOR
+      );
+    }, [
+      spotBuyAvailableUsd,
+      totalFeeRate,
+    ]);
+
   let availToTradeVal = 0;
   let availToTradeUnit = "USDC";
 
@@ -2193,7 +2219,9 @@ export default function RedesignedTerminal({
     
     if (!isPerp) {
       if (orderSide === "BUY") {
-        const usdcToSpend = spotBuyAvailableUsd * (pct / 100);
+        const usdcToSpend =
+          spotBuyMaxUsableUsd *
+          (pct / 100);
         if (sizeUnit === "USDC") {
           setSizeInput(usdcToSpend > 0 ? usdcToSpend.toFixed(2) : "");
         } else {

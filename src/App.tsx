@@ -78,7 +78,9 @@ import {
   withdrawFromHyperliquid,
   transferUsdBetweenSpotAndPerp,
   placeReduceOnlyTpslTrigger,
+  computeSpotUsdcOnlyUsd,
 } from "./lib/hyperliquid";
+import { useHyperliquidSpotStateStream } from "./hooks/useHyperliquidSpotStateStream";
 import {
   arbitrum,
   mainnet,
@@ -382,6 +384,12 @@ export default function App() {
       ? (walletAddress as `0x${string}`)
       : null;
 
+  const liveSpotStream =
+    useHyperliquidSpotStateStream(
+      readOnlyHlAddress ??
+      undefined
+    );
+
   const normalizedTradingAddress =
     walletConnected && walletAddress
       ? (() => {
@@ -456,6 +464,19 @@ export default function App() {
     staleTime: 5_000,
     refetchInterval: 8_000,
   });
+
+  const effectiveSpotClearinghouseState =
+    liveSpotStream.isConnected &&
+    liveSpotStream.spotState
+      ? liveSpotStream.spotState
+      : spotClearinghouseState;
+
+  const effectiveSpotUsdcBalanceUsd =
+    effectiveSpotClearinghouseState
+      ? computeSpotUsdcOnlyUsd(
+          effectiveSpotClearinghouseState
+        )
+      : realSpotUsdcBalanceUsd;
 
   const { data: spotSymbolMap } = useQuery({
     queryKey: ['hl_spot_symbol_map'],
@@ -1826,7 +1847,7 @@ export default function App() {
 
   // PART C: Synchronize tokenBalances with real spot clearinghouse state query
   useEffect(() => {
-    if (!readOnlyHlAddress || !spotClearinghouseState?.balances || !Array.isArray(spotClearinghouseState.balances) || spotClearinghouseState.balances.length === 0) {
+    if (!readOnlyHlAddress || !effectiveSpotClearinghouseState?.balances || !Array.isArray(effectiveSpotClearinghouseState.balances) || effectiveSpotClearinghouseState.balances.length === 0) {
       setTokenBalances({ USDC: 0 });
       return;
     }
@@ -1835,7 +1856,7 @@ export default function App() {
       USDC: 0,
     };
 
-    for (const balance of spotClearinghouseState.balances) {
+    for (const balance of effectiveSpotClearinghouseState.balances) {
       const rawTotal = Number(
         balance?.total ?? 0
       );
@@ -1872,14 +1893,14 @@ export default function App() {
     }
 
     setTokenBalances(balances);
-  }, [readOnlyHlAddress, spotClearinghouseState, spotSymbolMap]);
+  }, [readOnlyHlAddress, effectiveSpotClearinghouseState, spotSymbolMap]);
 
   const spotAvailableBalances = useMemo<Record<string, number>>(() => {
     if (
       !readOnlyHlAddress ||
-      !spotClearinghouseState?.balances ||
-      !Array.isArray(spotClearinghouseState.balances) ||
-      spotClearinghouseState.balances.length === 0
+      !effectiveSpotClearinghouseState?.balances ||
+      !Array.isArray(effectiveSpotClearinghouseState.balances) ||
+      effectiveSpotClearinghouseState.balances.length === 0
     ) {
       return { USDC: 0 };
     }
@@ -1888,7 +1909,7 @@ export default function App() {
       USDC: 0,
     };
 
-    for (const balance of spotClearinghouseState.balances) {
+    for (const balance of effectiveSpotClearinghouseState.balances) {
       const rawTotal = Number(balance?.total ?? 0);
       const rawHold = Number(balance?.hold ?? 0);
       const total = Number.isFinite(rawTotal) ? rawTotal : 0;
@@ -1915,9 +1936,17 @@ export default function App() {
     }
 
     return available;
-  }, [readOnlyHlAddress, spotClearinghouseState, spotSymbolMap]);
+  }, [readOnlyHlAddress, effectiveSpotClearinghouseState, spotSymbolMap]);
 
-  const spotBalancesHydrated = !readOnlyHlAddress || spotClearinghouseStateFetched;
+  const spotBalancesHydrated =
+    !readOnlyHlAddress ||
+    !!(
+      liveSpotStream
+        .isConnected &&
+      liveSpotStream
+        .spotState
+    ) ||
+    spotClearinghouseStateFetched;
 
   // Top Leaderboard Traders Seed data
   const leaderboardTraders: LeaderboardTrader[] = [];
@@ -2953,7 +2982,7 @@ export default function App() {
               openOrders={openOrders}
               tradeHistory={tradeHistory}
               fundingHistory={userFundingData}
-              balanceUSDC={realSpotUsdcBalanceUsd}
+              balanceUSDC={effectiveSpotUsdcBalanceUsd}
               walletConnected={walletConnected}
               tokenBalances={tokenBalances}
               walletAddress={walletAddress}
@@ -2982,7 +3011,7 @@ export default function App() {
               isPerp={activeTab === ActiveTab.Perp}
               currentToken={currentToken}
               tokens={tokens}
-              balanceUSDC={realSpotUsdcBalanceUsd}
+              balanceUSDC={effectiveSpotUsdcBalanceUsd}
               tokenBalances={tokenBalances}
               walletAddress={walletAddress}
               onConnectWallet={() => setShowWalletModal(true)}
