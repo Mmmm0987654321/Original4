@@ -31,11 +31,24 @@ import {
 
 import {
   SlidersHorizontal,
+  TrendingUp,
+  Minus,
+  Percent,
+  Trash2,
+  ChevronRight,
 } from 'lucide-react';
 
 import {
   IndicatorSheet,
 } from './IndicatorSheet';
+
+import type {
+  ChartPriceLine,
+} from '../../lib/chartLines';
+
+import {
+  syncKlinePriceLines,
+} from '../../lib/klineLines';
 
 export type KLineCandle = {
   time: number;
@@ -45,6 +58,29 @@ export type KLineCandle = {
   close: number;
   volume: number;
 };
+
+type DrawTool =
+  | 'segment'
+  | 'horizontalStraightLine'
+  | 'fibonacciLine';
+
+const DRAW_TOOLS: {
+  id: DrawTool;
+  title: string;
+}[] = [
+  {
+    id: 'segment',
+    title: 'Trend line',
+  },
+  {
+    id: 'horizontalStraightLine',
+    title: 'Horizontal line',
+  },
+  {
+    id: 'fibonacciLine',
+    title: 'Fib retracement',
+  },
+];
 
 const UP =
   '#77c7af';
@@ -262,6 +298,8 @@ export default function KLineChartPane({
   chartMode,
   showHighLow,
   showOhlcv,
+  lines,
+  showLines,
 }: {
   candles:
     KLineCandle[];
@@ -283,6 +321,10 @@ export default function KLineChartPane({
 
   showOhlcv:
     boolean;
+
+  lines?: ChartPriceLine[];
+
+  showLines?: boolean;
 }) {
   const hostRef =
     useRef<HTMLDivElement>(
@@ -323,6 +365,18 @@ export default function KLineChartPane({
     setIndicatorOpen,
   ] =
     useState(false);
+
+  const [
+    drawTool,
+    setDrawTool,
+  ] = useState<DrawTool | null>(
+    null,
+  );
+
+  const [
+    drawingRailOpen,
+    setDrawingRailOpen,
+  ] = useState(false);
 
   const [
     prefs,
@@ -1087,6 +1141,67 @@ export default function KLineChartPane({
     showOhlcv,
   ]);
 
+  useEffect(() => {
+    const chart =
+      chartRef.current;
+
+    if (!chart) {
+      return;
+    }
+
+    syncKlinePriceLines(
+      chart,
+      showLines === false
+        ? []
+        : (
+            lines ??
+            []
+          ),
+    );
+  }, [
+    lines,
+    showLines,
+    symbol,
+    interval,
+  ]);
+
+  const startDraw = (
+    next: DrawTool,
+  ) => {
+    const chart =
+      chartRef.current;
+
+    if (!chart) {
+      return;
+    }
+
+    setDrawTool(next);
+
+    chart.createOverlay(
+      next,
+    );
+  };
+
+  const clearDrawings =
+    () => {
+      const chart =
+        chartRef.current;
+
+      for (
+        const drawing of
+        DRAW_TOOLS
+      ) {
+        chart?.removeOverlay({
+          name:
+            drawing.id,
+        });
+      }
+
+      setDrawTool(
+        null,
+      );
+    };
+
   const patchPrefs = (
     next:
       WebIndicatorPrefs,
@@ -1100,6 +1215,98 @@ export default function KLineChartPane({
 
   return (
     <div className="relative h-full min-h-[240px] w-full overflow-hidden bg-brand-bg">
+      <div className="pointer-events-none absolute inset-y-0 left-0 z-20 flex items-center">
+        <div className="pointer-events-auto flex items-center">
+          {drawingRailOpen ? (
+            <div className="ml-1 flex flex-col rounded-md border border-brand-border bg-brand-bg/90 py-1 shadow-lg backdrop-blur-sm">
+              {DRAW_TOOLS.map(
+                (drawing) => {
+                  const active =
+                    drawTool ===
+                    drawing.id;
+
+                  const Icon =
+                    drawing.id ===
+                    'segment'
+                      ? TrendingUp
+                      : drawing.id ===
+                          'horizontalStraightLine'
+                        ? Minus
+                        : Percent;
+
+                  return (
+                    <button
+                      key={
+                        drawing.id
+                      }
+                      type="button"
+                      title={
+                        drawing.title
+                      }
+                      onClick={() =>
+                        startDraw(
+                          drawing.id,
+                        )
+                      }
+                      className={`flex h-8 w-8 items-center justify-center transition-colors ${
+                        active
+                          ? 'text-accent'
+                          : 'text-brand-sub hover:text-brand-text'
+                      }`}
+                    >
+                      <Icon
+                        size={17}
+                      />
+                    </button>
+                  );
+                },
+              )}
+
+              <div className="mx-1 my-0.5 h-px bg-brand-border" />
+
+              <button
+                type="button"
+                title="Remove drawings"
+                onClick={
+                  clearDrawings
+                }
+                className="flex h-8 w-8 items-center justify-center text-brand-sub transition-colors hover:text-red-400"
+              >
+                <Trash2
+                  size={16}
+                />
+              </button>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            aria-label={
+              drawingRailOpen
+                ? 'Hide drawing tools'
+                : 'Show drawing tools'
+            }
+            title="Drawing tools"
+            onClick={() =>
+              setDrawingRailOpen(
+                (open) =>
+                  !open,
+              )
+            }
+            className="flex h-8 w-4 items-center justify-center rounded-r-md border border-l-0 border-brand-border bg-brand-bg/90 text-brand-sub backdrop-blur-sm transition-colors hover:text-brand-text"
+          >
+            <ChevronRight
+              size={12}
+              className={
+                drawingRailOpen
+                  ? 'rotate-180'
+                  : ''
+              }
+            />
+          </button>
+        </div>
+      </div>
+
       <button
         type="button"
         title="Indicators"

@@ -24,17 +24,32 @@ import {
   Activity, 
   Sparkles,
   Check,
-  ChevronDown
+  ChevronDown,
+  Settings,
 } from "lucide-react";
 import KLineChartPane from "./KLineChartPane";
 import {
+  ChartTimezone,
+} from "./ChartTimezone";
+import type {
+  ChartPriceLine,
+} from "../../lib/chartLines";
+import {
+  ALL_CANDLE_INTERVALS,
+  getVisibleChartIntervals,
+  saveVisibleChartIntervals,
   getSavedChartInterval,
   saveChartInterval,
   getSavedChartMode,
   saveChartMode,
   getSavedChartTimezone,
+  saveChartTimezone,
   getShowHighLow,
+  saveShowHighLow,
   getShowOhlcv,
+  saveShowOhlcv,
+  getShowPositionLines,
+  saveShowPositionLines,
   intervalLabel,
   type CandleInterval,
   type ChartMode,
@@ -54,6 +69,7 @@ interface TVChartProps {
   fundingRate?: number | null;
   openInterest?: number | null;
   change24h?: number | null;
+  priceLines?: ChartPriceLine[];
 }
 
 interface Candle {
@@ -75,7 +91,8 @@ function TVChartComponent({
   volume24h,
   fundingRate,
   openInterest,
-  change24h
+  change24h,
+  priceLines,
 }: TVChartProps) {
   const [interval, setInterval] =
     useState<CandleInterval>(
@@ -88,23 +105,59 @@ function TVChartComponent({
       () =>
         getSavedChartMode()
     );
-  const [timezone] =
-    useState(
-      () =>
-        resolveChartTimezone(
-          getSavedChartTimezone()
-        )
-    );
-  const [showHighLow] =
-    useState(
-      () =>
-        getShowHighLow()
-    );
-  const [showOhlcv] =
-    useState(
-      () =>
-        getShowOhlcv()
-    );
+  const [
+    timezone,
+    setTimezone,
+  ] = useState(
+    () =>
+      resolveChartTimezone(
+        getSavedChartTimezone()
+      )
+  );
+
+  const [
+    showHighLow,
+    setShowHighLow,
+  ] = useState(
+    () =>
+      getShowHighLow()
+  );
+
+  const [
+    showOhlcv,
+    setShowOhlcv,
+  ] = useState(
+    () =>
+      getShowOhlcv()
+  );
+
+  const [
+    showPositionLines,
+    setShowPositionLines,
+  ] = useState(
+    () =>
+      getShowPositionLines()
+  );
+  const [
+    visibleIntervals,
+    setVisibleIntervals,
+  ] = useState<CandleInterval[]>(
+    () => getVisibleChartIntervals()
+  );
+
+  const [
+    timeframeMenuOpen,
+    setTimeframeMenuOpen,
+  ] = useState(false);
+
+  const [
+    chartDisplayMenu,
+    setChartDisplayMenu,
+  ] = useState<
+    "timezone" |
+    "settings" |
+    null
+  >(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMarketInfoExpanded, setIsMarketInfoExpanded] = useState(false);
 
@@ -648,15 +701,66 @@ function TVChartComponent({
     intervalMsValue
   ]);
 
-  const intervals:
-    CandleInterval[] = [
-      "1m",
-      "5m",
-      "15m",
-      "1h",
-      "4h",
-      "1d",
-    ];
+  const intervals =
+    visibleIntervals.includes(interval)
+      ? visibleIntervals
+      : [
+          interval,
+          ...visibleIntervals,
+        ];
+
+  const toggleVisibleInterval = (
+    id: CandleInterval
+  ) => {
+    setVisibleIntervals(
+      (previous) => {
+        const enabled =
+          previous.includes(id);
+
+        if (
+          enabled &&
+          previous.length <= 1
+        ) {
+          return previous;
+        }
+
+        const next =
+          enabled
+            ? previous.filter(
+                (value) =>
+                  value !== id
+              )
+            : [
+                ...previous,
+                id,
+              ].sort(
+                (a, b) =>
+                  ALL_CANDLE_INTERVALS.indexOf(a) -
+                  ALL_CANDLE_INTERVALS.indexOf(b)
+              );
+
+        saveVisibleChartIntervals(
+          next
+        );
+
+        if (
+          enabled &&
+          id === interval &&
+          next[0]
+        ) {
+          saveChartInterval(
+            next[0]
+          );
+
+          setInterval(
+            next[0]
+          );
+        }
+
+        return next;
+      }
+    );
+  };
 
   const [userHeight, setUserHeight] = useState<number>(() => {
     if (typeof window !== "undefined") {
@@ -746,25 +850,92 @@ function TVChartComponent({
           </div>
 
           {/* Timeframe intervals */}
-          <div className="flex items-center gap-0.5 bg-black/40 p-0.5 rounded-lg border border-brand-border">
-            {intervals.map((int) => (
-              <button
-                key={int}
-                onClick={() => {
-                  setInterval(int);
-                  saveChartInterval(int);
-                }}
-                className={`px-1.5 py-0.5 rounded-md text-[9px] font-semibold tracking-wide transition-all cursor-pointer ${
-                  interval === int 
-                    ? "bg-brand-overlay-active text-success border border-success/40" 
-                    : "text-gray-500 hover:text-brand-text"
-                }`}
-              >
-                {int === "1d"
-                  ? "1D"
-                  : intervalLabel(int)}
-              </button>
-            ))}
+          <div className="relative flex items-center gap-0.5 bg-black/40 p-0.5 rounded-lg border border-brand-border">
+            <div className="flex max-w-[13rem] items-center gap-0.5 overflow-x-auto sm:max-w-none">
+              {intervals.map(
+                (int) => (
+                  <button
+                    key={int}
+                    type="button"
+                    onClick={() => {
+                      setInterval(int);
+                      saveChartInterval(int);
+                    }}
+                    className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-semibold tracking-wide transition-all cursor-pointer ${
+                      interval === int
+                        ? "bg-brand-overlay-active text-success border border-success/40"
+                        : "text-gray-500 hover:text-brand-text"
+                    }`}
+                  >
+                    {int === "1d"
+                      ? "1D"
+                      : intervalLabel(int)}
+                  </button>
+                )
+              )}
+            </div>
+
+            <button
+              type="button"
+              title="Choose chart timeframes"
+              aria-expanded={timeframeMenuOpen}
+              onClick={() =>
+                setTimeframeMenuOpen(
+                  (open) => !open
+                )
+              }
+              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
+                timeframeMenuOpen
+                  ? "bg-brand-overlay-active text-success"
+                  : "text-gray-500 hover:text-brand-text"
+              }`}
+            >
+              ▾
+            </button>
+
+            {timeframeMenuOpen ? (
+              <div className="absolute left-0 top-full z-40 mt-1 w-64 max-w-[calc(100vw-1rem)] rounded-xl border border-brand-border bg-brand-bg p-2 shadow-xl">
+                <p className="mb-1.5 px-0.5 text-[9px] font-bold uppercase tracking-wider text-gray-500">
+                  Timeframes
+                </p>
+
+                <div className="grid grid-cols-4 gap-1">
+                  {ALL_CANDLE_INTERVALS.map(
+                    (id) => {
+                      const enabled =
+                        visibleIntervals.includes(
+                          id
+                        );
+
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() =>
+                            toggleVisibleInterval(
+                              id
+                            )
+                          }
+                          className={`rounded-md px-1.5 py-1 text-[10px] font-semibold ${
+                            enabled
+                              ? "bg-brand-overlay-active text-success"
+                              : "bg-brand-overlay-subtle text-gray-500 hover:text-brand-text"
+                          }`}
+                        >
+                          {id === "1d"
+                            ? "1D"
+                            : intervalLabel(id)}
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+
+                <p className="mt-2 px-0.5 text-[9px] text-gray-600">
+                  Select which timeframes appear in the chart toolbar.
+                </p>
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -811,6 +982,172 @@ function TVChartComponent({
             >
               <Layers className="w-3 h-3" />
             </button>
+          </div>
+
+          <ChartTimezone
+            timezone={timezone}
+            open={
+              chartDisplayMenu ===
+              "timezone"
+            }
+            onToggle={() => {
+              setTimeframeMenuOpen(
+                false
+              );
+
+              setChartDisplayMenu(
+                (current) =>
+                  current ===
+                  "timezone"
+                    ? null
+                    : "timezone"
+              );
+            }}
+            onPick={(id) => {
+              saveChartTimezone(id);
+              setTimezone(id);
+              setChartDisplayMenu(null);
+            }}
+          />
+
+          <div className="relative">
+            <button
+              type="button"
+              title="Chart display settings"
+              aria-expanded={
+                chartDisplayMenu ===
+                "settings"
+              }
+              onClick={() => {
+                setTimeframeMenuOpen(
+                  false
+                );
+
+                setChartDisplayMenu(
+                  (current) =>
+                    current ===
+                    "settings"
+                      ? null
+                      : "settings"
+                );
+              }}
+              className={`p-1 rounded-lg transition-colors ${
+                chartDisplayMenu ===
+                "settings"
+                  ? "bg-brand-overlay-active text-success"
+                  : "text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal"
+              }`}
+            >
+              <Settings className="w-3.5 h-3.5" />
+            </button>
+
+            {chartDisplayMenu ===
+            "settings" ? (
+              <div className="absolute right-0 top-full z-50 mt-1 w-56 rounded-xl border border-brand-border bg-brand-bg p-2 shadow-xl">
+                <p className="mb-1 px-1 text-[9px] font-bold uppercase tracking-wider text-gray-500">
+                  Display
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next =
+                      !showHighLow;
+
+                    saveShowHighLow(
+                      next
+                    );
+
+                    setShowHighLow(
+                      next
+                    );
+                  }}
+                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal"
+                >
+                  <span className="text-gray-400">
+                    High / low labels
+                  </span>
+
+                  <span
+                    className={
+                      showHighLow
+                        ? "font-bold text-success"
+                        : "font-semibold text-gray-600"
+                    }
+                  >
+                    {showHighLow
+                      ? "On"
+                      : "Off"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next =
+                      !showOhlcv;
+
+                    saveShowOhlcv(
+                      next
+                    );
+
+                    setShowOhlcv(
+                      next
+                    );
+                  }}
+                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal"
+                >
+                  <span className="text-gray-400">
+                    OHLCV values
+                  </span>
+
+                  <span
+                    className={
+                      showOhlcv
+                        ? "font-bold text-success"
+                        : "font-semibold text-gray-600"
+                    }
+                  >
+                    {showOhlcv
+                      ? "On"
+                      : "Off"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next =
+                      !showPositionLines;
+
+                    saveShowPositionLines(
+                      next
+                    );
+
+                    setShowPositionLines(
+                      next
+                    );
+                  }}
+                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal"
+                >
+                  <span className="text-gray-400">
+                    Positions & orders
+                  </span>
+
+                  <span
+                    className={
+                      showPositionLines
+                        ? "font-bold text-success"
+                        : "font-semibold text-gray-600"
+                    }
+                  >
+                    {showPositionLines
+                      ? "On"
+                      : "Off"}
+                  </span>
+                </button>
+              </div>
+            ) : null}
           </div>
 
           {/* Fullscreen toggle */}
@@ -923,6 +1260,15 @@ function TVChartComponent({
               chartMode={chartType}
               showHighLow={showHighLow}
               showOhlcv={showOhlcv}
+              lines={
+                isSpotMarket
+                  ? []
+                  : priceLines
+              }
+              showLines={
+                !isSpotMarket &&
+                showPositionLines
+              }
             />
           </div>
         )}

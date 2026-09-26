@@ -74,6 +74,9 @@ import TradingDashboardTabs from "./TradingDashboardTabs";
 import MarketSelector from "./MarketSelector";
 import ShareCardPopup from "./share/ShareCardManager";
 import TVChart from "./TVChart";
+import {
+  buildChartLines,
+} from "../../lib/chartLines";
 import TopOrderBookView from "./TopOrderBookView";
 import TopTradesView, { LiveTradeItem } from "./TopTradesView";
 
@@ -1433,6 +1436,29 @@ export default function RedesignedTerminal({
     isPerp
       ? perpCurrentPrice
       : spotCurrentPrice;
+
+  const chartPriceLines =
+    useMemo(
+      () =>
+        isPerp
+          ? buildChartLines({
+              coin:
+                perpOrderCoin,
+              positions,
+              orders:
+                openOrders,
+              mark:
+                realCurrentPrice,
+            })
+          : [],
+      [
+        isPerp,
+        perpOrderCoin,
+        positions,
+        openOrders,
+        realCurrentPrice,
+      ],
+    );
 
   const spotMarkPx =
     currentToken?.spotCtx?.markPx !== undefined && currentToken.spotCtx.markPx !== null
@@ -4120,6 +4146,7 @@ export default function RedesignedTerminal({
             fundingRate={effectiveFundingRate}
             openInterest={effectiveOpenInterest}
             change24h={effectiveChange24h}
+            priceLines={chartPriceLines}
           />
         )}
 
