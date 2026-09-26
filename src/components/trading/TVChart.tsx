@@ -26,6 +26,22 @@ import {
   Check,
   ChevronDown
 } from "lucide-react";
+import KLineChartPane from "./KLineChartPane";
+import {
+  getSavedChartInterval,
+  saveChartInterval,
+  getSavedChartMode,
+  saveChartMode,
+  getSavedChartTimezone,
+  getShowHighLow,
+  getShowOhlcv,
+  intervalLabel,
+  type CandleInterval,
+  type ChartMode,
+} from "../../lib/chartPrefs";
+import {
+  resolveChartTimezone,
+} from "../../lib/chartTimezone";
 
 interface TVChartProps {
   symbol: string;
@@ -61,10 +77,34 @@ function TVChartComponent({
   openInterest,
   change24h
 }: TVChartProps) {
-  const [interval, setInterval] = useState("15m");
+  const [interval, setInterval] =
+    useState<CandleInterval>(
+      () =>
+        getSavedChartInterval()
+    );
   const [candles, setCandles] = useState<Candle[]>([]);
-  const [chartType, setChartType] = useState<"candle" | "line">("candle");
-  const [hoveredCandle, setHoveredCandle] = useState<Candle | null>(null);
+  const [chartType, setChartType] =
+    useState<ChartMode>(
+      () =>
+        getSavedChartMode()
+    );
+  const [timezone] =
+    useState(
+      () =>
+        resolveChartTimezone(
+          getSavedChartTimezone()
+        )
+    );
+  const [showHighLow] =
+    useState(
+      () =>
+        getShowHighLow()
+    );
+  const [showOhlcv] =
+    useState(
+      () =>
+        getShowOhlcv()
+    );
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMarketInfoExpanded, setIsMarketInfoExpanded] = useState(false);
 
@@ -73,23 +113,26 @@ function TVChartComponent({
   const isSpotMarket = isSpot === true || symbol.endsWith("-SPOT") || symbol.includes("/");
 
   const hlInterval =
-    interval === "1D"
-      ? "1d"
-      : interval;
+    interval;
 
   const intervalMsValue =
     useMemo(() => {
       const intervalsMs:
-        Record<
-          string,
-          number
-        > = {
+        Record<string, number> = {
           "1m": 60000,
+          "3m": 180000,
           "5m": 300000,
           "15m": 900000,
+          "30m": 1800000,
           "1h": 3600000,
+          "2h": 7200000,
           "4h": 14400000,
+          "8h": 28800000,
+          "12h": 43200000,
           "1d": 86400000,
+          "3d": 259200000,
+          "1w": 604800000,
+          "1M": 2592000000,
         };
 
       return (
@@ -605,7 +648,15 @@ function TVChartComponent({
     intervalMsValue
   ]);
 
-  const intervals = ["1m", "5m", "15m", "1h", "4h", "1D"];
+  const intervals:
+    CandleInterval[] = [
+      "1m",
+      "5m",
+      "15m",
+      "1h",
+      "4h",
+      "1d",
+    ];
 
   const [userHeight, setUserHeight] = useState<number>(() => {
     if (typeof window !== "undefined") {
@@ -656,27 +707,8 @@ function TVChartComponent({
 
   // Chart rendering bounds
   const chartHeight = isFullscreen ? 580 : userHeight;
-  const chartPaddingTop = 20;
-  const chartPaddingBottom = 20;
 
   const hasCandles = Array.isArray(candles) && candles.length > 0;
-
-  let minPrice = Infinity;
-  let maxPrice = -Infinity;
-  if (hasCandles) {
-    candles.forEach((c) => {
-      if (typeof c.low === "number" && Number.isFinite(c.low) && c.low < minPrice) minPrice = c.low;
-      if (typeof c.high === "number" && Number.isFinite(c.high) && c.high > maxPrice) maxPrice = c.high;
-    });
-  }
-
-  const priceRange = (maxPrice !== -Infinity && minPrice !== Infinity) ? (maxPrice - minPrice || 1) : 1;
-  const scaleY = (price: number) => {
-    const usableHeight = chartHeight - chartPaddingTop - chartPaddingBottom;
-    const p = typeof price === "number" && Number.isFinite(price) ? price : minPrice;
-    const pct = priceRange === 0 ? 0.5 : (p - minPrice) / priceRange;
-    return chartHeight - chartPaddingBottom - pct * usableHeight;
-  };
 
   const toggleFullscreen = () => {
     setIsFullscreen(!isFullscreen);
@@ -718,14 +750,19 @@ function TVChartComponent({
             {intervals.map((int) => (
               <button
                 key={int}
-                onClick={() => setInterval(int)}
+                onClick={() => {
+                  setInterval(int);
+                  saveChartInterval(int);
+                }}
                 className={`px-1.5 py-0.5 rounded-md text-[9px] font-semibold tracking-wide transition-all cursor-pointer ${
                   interval === int 
                     ? "bg-brand-overlay-active text-success border border-success/40" 
                     : "text-gray-500 hover:text-brand-text"
                 }`}
               >
-                {int}
+                {int === "1d"
+                  ? "1D"
+                  : intervalLabel(int)}
               </button>
             ))}
           </div>
@@ -755,14 +792,20 @@ function TVChartComponent({
           {/* Chart layout toggles */}
           <div className="flex items-center bg-black/40 rounded-lg p-0.5 border border-brand-border">
             <button
-              onClick={() => setChartType("candle")}
+              onClick={() => {
+                setChartType("candle");
+                saveChartMode("candle");
+              }}
               className={`p-1 rounded-md cursor-pointer ${chartType === "candle" ? "bg-brand-overlay-normal text-brand-text" : "text-gray-400"}`}
               title="Candlestick Chart"
             >
               <BarChart3 className="w-3 h-3" />
             </button>
             <button
-              onClick={() => setChartType("line")}
+              onClick={() => {
+                setChartType("line");
+                saveChartMode("line");
+              }}
               className={`p-1 rounded-md cursor-pointer ${chartType === "line" ? "bg-brand-overlay-normal text-brand-text" : "text-gray-400"}`}
               title="Smooth Line Chart"
             >
@@ -871,150 +914,16 @@ function TVChartComponent({
             <span>No live candle history available for this market</span>
           </div>
         ) : (
-          /* LIVE L1 SVG FEED */
-          <div className="relative w-full h-full">
-            {hoveredCandle && (
-              <div className="absolute top-2 left-4 z-10 flex flex-wrap gap-3 text-[9px] font-mono bg-black/90 border border-brand-border p-2 rounded-xl text-gray-300 shadow-xl">
-                <span>OPEN: <span className="text-brand-text font-bold">${hoveredCandle.open.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}</span></span>
-                <span>HIGH: <span className="text-emerald-400 font-bold">${hoveredCandle.high.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}</span></span>
-                <span>LOW: <span className="text-rose-400 font-bold">${hoveredCandle.low.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}</span></span>
-                <span>CLOSE: <span className="text-brand-text font-bold">${hoveredCandle.close.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}</span></span>
-              </div>
-            )}
-
-            <svg className="w-full h-full select-none overflow-visible p-2">
-              {/* Gridlines */}
-              {[0, 0.25, 0.5, 0.75, 1].map((p, idx) => {
-                const price = minPrice + p * priceRange;
-                const y = scaleY(price);
-                return (
-                  <g key={idx}>
-                    <line
-                      x1="0"
-                      y1={y}
-                      x2="100%"
-                      y2={y}
-                      stroke="rgba(255, 255, 255, 0.02)"
-                      strokeDasharray="4,4"
-                    />
-                    <text
-                      x="98%"
-                      y={y - 4}
-                      fill="rgba(255, 255, 255, 0.25)"
-                      fontSize="9px"
-                      fontFamily="monospace"
-                      textAnchor="end"
-                    >
-                      ${price.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2, maximumFractionDigits: 4 })}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Ticker lines / Candles */}
-              {chartType === "candle" ? (
-                candles.map((candle, idx) => {
-                  const widthPct = 100 / candles.length;
-                  const xPos = idx * widthPct;
-                  const isBull = candle.close >= candle.open;
-                  const color = isBull ? "#10b981" : "#ef4444";
-                  
-                  const yOpen = scaleY(candle.open);
-                  const yClose = scaleY(candle.close);
-                  const yHigh = scaleY(candle.high);
-                  const yLow = scaleY(candle.low);
-                  
-                  const topY = Math.min(yOpen, yClose);
-                  const botY = Math.max(yOpen, yClose);
-                  const rectHeight = Math.max(botY - topY, 1.5);
-
-                  return (
-                    <g 
-                      key={idx}
-                      className="cursor-pointer"
-                      onMouseEnter={() => setHoveredCandle(candle)}
-                      onMouseLeave={() => setHoveredCandle(null)}
-                    >
-                      <line
-                        x1={`${xPos + widthPct / 2}%`}
-                        y1={yHigh}
-                        x2={`${xPos + widthPct / 2}%`}
-                        y2={yLow}
-                        stroke={color}
-                        strokeWidth="1.2"
-                      />
-                      <rect
-                        x={`${xPos + widthPct * 0.15}%`}
-                        y={topY}
-                        width={`${widthPct * 0.7}%`}
-                        height={rectHeight}
-                        fill={color}
-                        opacity="0.85"
-                        className="transition-all hover:opacity-100"
-                      />
-                    </g>
-                  );
-                })
-              ) : (
-                <>
-                  <path
-                    d={candles
-                      .map((c, idx) => {
-                        const widthPct = 100 / candles.length;
-                        const x = (idx * widthPct) + (widthPct / 2);
-                        const y = scaleY(c.close);
-                        return `${idx === 0 ? "M" : "L"} ${x}% ${y}`;
-                      })
-                      .join(" ")}
-                    fill="none"
-                    stroke="#8b5cf6"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d={`${candles
-                      .map((c, idx) => {
-                        const widthPct = 100 / candles.length;
-                        const x = (idx * widthPct) + (widthPct / 2);
-                        const y = scaleY(c.close);
-                        return `${idx === 0 ? "M" : "L"} ${x}% ${y}`;
-                      })
-                      .join(" ")} L 100% 100% L 0% 100% Z`}
-                    fill="url(#tv-area-gradient)"
-                    opacity="0.08"
-                  />
-                  <defs>
-                    <linearGradient id="tv-area-gradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#8b5cf6" />
-                      <stop offset="100%" stopColor="transparent" />
-                    </linearGradient>
-                  </defs>
-                </>
-              )}
-
-              {/* Clean current price line */}
-              {candles.length > 0 && typeof currentPrice === "number" && Number.isFinite(currentPrice) && currentPrice > 0 && (
-                <g>
-                  <line
-                    x1="0"
-                    y1={scaleY(currentPrice)}
-                    x2="95%"
-                    y2={scaleY(currentPrice)}
-                    stroke="rgba(139, 92, 246, 0.4)"
-                    strokeWidth="1"
-                    strokeDasharray="3,3"
-                  />
-                  <circle
-                    cx={`${((candles.length - 1) * (100 / candles.length)) + (100 / candles.length / 2)}%`}
-                    cy={scaleY(currentPrice)}
-                    r="3"
-                    fill="#8b5cf6"
-                    stroke="#ffffff"
-                    strokeWidth="1"
-                  />
-                </g>
-              )}
-            </svg>
+          <div className="relative h-full w-full">
+            <KLineChartPane
+              candles={candles}
+              interval={interval}
+              symbol={displayTicker}
+              timezone={timezone}
+              chartMode={chartType}
+              showHighLow={showHighLow}
+              showOhlcv={showOhlcv}
+            />
           </div>
         )}
       </div>
