@@ -99,6 +99,7 @@ import { getAddress } from "viem";
 import {
   BrowserProvider,
   Contract,
+  JsonRpcProvider,
   formatUnits,
   parseUnits,
 } from "ethers";
@@ -3014,8 +3015,62 @@ export default function App() {
           amountUnits
         );
 
-      const receipt =
-        await tx.wait(1);
+      let receipt:
+        Awaited<
+          ReturnType<
+            JsonRpcProvider["waitForTransaction"]
+          >
+        > = null;
+
+      let receiptWaitError:
+        unknown = null;
+
+      const receiptRpcUrls = [
+        "https://arb1.arbitrum.io/rpc",
+        "https://arbitrum.llamarpc.com",
+      ];
+
+      for (
+        const rpcUrl of receiptRpcUrls
+      ) {
+        const receiptProvider =
+          new JsonRpcProvider(
+            rpcUrl,
+            ARBITRUM_CHAIN_ID
+          );
+
+        try {
+          receipt =
+            await receiptProvider
+              .waitForTransaction(
+                tx.hash,
+                1,
+                90000
+              );
+
+          if (receipt) {
+            break;
+          }
+        } catch (error) {
+          receiptWaitError =
+            error;
+        } finally {
+          receiptProvider.destroy();
+        }
+      }
+
+      if (!receipt) {
+        if (
+          receiptWaitError
+          instanceof Error
+        ) {
+          throw receiptWaitError;
+        }
+
+        throw new Error(
+          "Deposit transaction was sent, but confirmation could not be verified. Please check the transaction in your wallet before trying again."
+        );
+      }
 
       if (
         !receipt ||
