@@ -158,16 +158,8 @@ function isNarrowViewport():
   );
 }
 
-function isInterval(
-  v: unknown,
-): v is CandleInterval {
-  return (
-    typeof v === 'string' &&
-    (
-      ALL_CANDLE_INTERVALS
-        as readonly string[]
-    ).includes(v)
-  );
+function isInterval(v: unknown): v is CandleInterval {
+  return typeof v === 'string' && (ALL_CANDLE_INTERVALS as readonly string[]).includes(v);
 }
 
 export function getSavedChartInterval():
