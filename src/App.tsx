@@ -2086,79 +2086,165 @@ export default function App() {
   const [realWalletUsdc, setRealWalletUsdc] = useState<number>(0);
 
   const refreshRealWalletUsdc =
-    useCallback(async () => {
-      if (
-        !walletConnected ||
-        !normalizedTradingAddress
-      ) {
-        setRealWalletUsdc(0);
-        return;
-      }
+  useCallback(async () => {
+    if (
+      !walletConnected ||
+      !normalizedTradingAddress
+    ) {
+      setRealWalletUsdc(0);
+      return;
+    }
 
+    const paddedAddress =
+      normalizedTradingAddress
+        .toLowerCase()
+        .replace("0x", "")
+        .padStart(64, "0");
+
+    const callData =
+      `0x70a08231${paddedAddress}`;
+
+    /*
+     * OLD TESTED SOURCE BEHAVIOR:
+     * Public Arbitrum RPC first.
+     *
+     * This avoids Trust Wallet /
+     * WalletConnect provider-specific
+     * eth_call failures in in-app browsers.
+     */
+    const rpcUrls = [
+      "https://arb1.arbitrum.io/rpc",
+      "https://arbitrum.llamarpc.com",
+    ];
+
+    for (
+      const rpcUrl of rpcUrls
+    ) {
       try {
-        const eip1193 =
-          await getTradingSetupProvider();
+        const response =
+          await fetch(
+            rpcUrl,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type":
+                  "application/json",
+              },
+              body:
+                JSON.stringify({
+                  jsonrpc: "2.0",
+                  id: 1,
+                  method: "eth_call",
+                  params: [
+                    {
+                      to:
+                        ARBITRUM_NATIVE_USDC,
+                      data:
+                        callData,
+                    },
+                    "latest",
+                  ],
+                }),
+            }
+          );
 
-        const chainIdHex =
-          await eip1193.request({
-            method: "eth_chainId",
-          });
-
-        const chainId =
-          typeof chainIdHex === "string"
-            ? parseInt(chainIdHex, 16)
-            : Number(chainIdHex);
-
-        if (
-          chainId !==
-          ARBITRUM_CHAIN_ID
-        ) {
-          setRealWalletUsdc(0);
-          return;
+        if (!response.ok) {
+          continue;
         }
 
-        const provider =
-          new BrowserProvider(
-            eip1193 as any
-          );
+        const result =
+          await response.json();
 
-        const usdc =
-          new Contract(
-            ARBITRUM_NATIVE_USDC,
-            DEPOSIT_ERC20_ABI,
-            provider
-          );
+        if (
+          result?.result &&
+          result.result !==
+            "0x"
+        ) {
+          const raw =
+            BigInt(
+              result.result
+            );
 
-        const raw =
-          await usdc.balanceOf(
-            normalizedTradingAddress
-          );
+          const parsed =
+            Number(
+              formatUnits(
+                raw,
+                USDC_DECIMALS
+              )
+            );
 
-        const parsed =
-          Number(
-            formatUnits(
-              raw,
-              USDC_DECIMALS
+          if (
+            Number.isFinite(
+              parsed
             )
-          );
+          ) {
+            setRealWalletUsdc(
+              parsed
+            );
 
-        setRealWalletUsdc(
-          Number.isFinite(parsed)
-            ? parsed
-            : 0
-        );
+            return;
+          }
+        }
       } catch {
-        setRealWalletUsdc(0);
+        // Try next RPC.
       }
-    }, [
-      walletConnected,
-      normalizedTradingAddress,
-      getTradingSetupProvider,
-    ]);
+    }
+
+    /*
+     * Existing Reown provider remains
+     * the fallback if public RPC reads fail.
+     */
+    try {
+      const eip1193 =
+        await getTradingSetupProvider();
+
+      const provider =
+        new BrowserProvider(
+          eip1193 as any
+        );
+
+      const usdc =
+        new Contract(
+          ARBITRUM_NATIVE_USDC,
+          DEPOSIT_ERC20_ABI,
+          provider
+        );
+
+      const raw =
+        await usdc.balanceOf(
+          normalizedTradingAddress
+        );
+
+      const parsed =
+        Number(
+          formatUnits(
+            raw,
+            USDC_DECIMALS
+          )
+        );
+
+      setRealWalletUsdc(
+        Number.isFinite(
+          parsed
+        )
+          ? parsed
+          : 0
+      );
+    } catch {
+      setRealWalletUsdc(0);
+    }
+  }, [
+    walletConnected,
+    normalizedTradingAddress,
+    getTradingSetupProvider,
+  ]);
 
   useEffect(() => {
     void refreshRealWalletUsdc();
-  }, [refreshRealWalletUsdc]);
+  }, [
+    refreshRealWalletUsdc,
+    chainId,
+  ]);
 
   const handleConnectWallet = async () => {
     if (pendingUserConnectRef.current || connectInFlightRef.current) return;
