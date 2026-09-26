@@ -96,7 +96,7 @@ interface PortfolioPanelProps {
   walletAddress: string;
   balanceUSDC: number; // Perpetual cash balance
   realWalletUsdc?: number; // Real connected Web3 wallet USDC balance on Arbitrum
-  onDeposit: (amount: number) => void;
+  onDeposit: (amount: number) => Promise<void> | void;
   onWithdraw: (amountUsd: string) => Promise<void> | void;
   onTransferUsdBetweenSpotAndPerp?: (args: {
     amountUsd: string;
@@ -167,6 +167,39 @@ export default function PortfolioPanel({
   // Selected Network & Token inside Modals
   const [selectedNetwork, setSelectedNetwork] = useState<HyperliquidNetwork | null>(null);
   const [selectedToken, setSelectedToken] = useState<HyperliquidToken | null>(null);
+
+  useEffect(() => {
+    const network: HyperliquidNetwork = {
+      id: "arbitrum",
+      name: "Arbitrum One",
+      chain: "arbitrum",
+    };
+
+    const token: HyperliquidToken = {
+      symbol: "USDC",
+      name: "USD Coin (Arbitrum Native)",
+      decimals: 6,
+      supportedNetworkIds: [
+        "arbitrum",
+      ],
+    };
+
+    setSupportedNetworks([
+      network,
+    ]);
+
+    setSupportedTokens([
+      token,
+    ]);
+
+    setSelectedNetwork(
+      network
+    );
+
+    setSelectedToken(
+      token
+    );
+  }, []);
 
   // Real-time USDC wallet balance state for in-app browser refresh
   const [localSpotUsdc, setLocalSpotUsdc] = useState<number | null>(null);
@@ -261,6 +294,7 @@ export default function PortfolioPanel({
   const [destinationAddress, setDestinationAddress] = useState<string>("");
   const [transferDirection, setTransferDirection] = useState<"spot_to_perp" | "perp_to_spot">("spot_to_perp");
   const [txErrorMessage, setTxErrorMessage] = useState<string | null>(null);
+  const [isDepositing, setIsDepositing] = useState(false);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
   const [isTransferring, setIsTransferring] = useState(false);
 
@@ -435,9 +469,90 @@ export default function PortfolioPanel({
   };
 
   // Disconnected service layer dispatchers
-  const handleDepositSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-  };
+  const handleDepositSubmit =
+    async (
+      e: React.FormEvent
+    ) => {
+      e.preventDefault();
+
+      setTxErrorMessage("");
+
+      if (
+        !walletConnected ||
+        !walletAddress
+      ) {
+        setTxErrorMessage(
+          "Please connect a Web3 wallet first to execute deposit."
+        );
+        return;
+      }
+
+      const amt =
+        parseFloat(amount);
+
+      if (
+        !Number.isFinite(amt) ||
+        amt <= 0
+      ) {
+        setTxErrorMessage(
+          "Please enter a valid deposit amount."
+        );
+        return;
+      }
+
+      if (amt < 6) {
+        setTxErrorMessage(
+          "Minimum deposit amount is 6 USDC."
+        );
+        return;
+      }
+
+      if (
+        !selectedNetwork ||
+        !selectedToken
+      ) {
+        setTxErrorMessage(
+          "Please select network and token."
+        );
+        return;
+      }
+
+      if (
+        selectedNetwork.id !==
+          "arbitrum" ||
+        selectedToken.symbol !==
+          "USDC"
+      ) {
+        setTxErrorMessage(
+          "Deposit supports Arbitrum Native USDC only."
+        );
+        return;
+      }
+
+      setIsDepositing(true);
+
+      try {
+        /*
+         * Part 1 performs the real tested
+         * Native USDC -> Bridge2 transaction.
+         */
+        await onDeposit(
+          amt
+        );
+
+        setAmount("");
+      } catch (
+        err: any
+      ) {
+        setTxErrorMessage(
+          err?.message
+            ? String(err.message)
+            : "Deposit transaction failed."
+        );
+      } finally {
+        setIsDepositing(false);
+      }
+    };
 
   const handleWithdrawalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1227,6 +1342,75 @@ export default function PortfolioPanel({
                         <tbody className="divide-y divide-brand-border/10 text-brand-text">
                           {openOrders.map((ord) => {
                             const isBuy = ord.side === "BUY";
+                            const normalizeKey = (value?: string | null) =>
+                              String(value ?? "").trim().toUpperCase();
+
+                            const orderTpsl = ord.tpsl;
+                            const orderTriggerPx = ord.triggerPrice;
+                            const isTpSlOrder =
+                              orderTpsl === "tp" ||
+                              orderTpsl === "sl" ||
+                              (
+                                typeof orderTriggerPx === "number" &&
+                                Number.isFinite(orderTriggerPx) &&
+                                orderTriggerPx > 0
+                              );
+
+                            const orderCoin = ord.sourceCoin || ord.symbol;
+                            const posForOrder = isTpSlOrder
+                              ? (positions || []).find(
+                                  (p) =>
+                                    normalizeKey(p.sourceCoin || p.symbol) ===
+                                    normalizeKey(orderCoin)
+                                )
+                              : undefined;
+
+                            const rawSize =
+                              typeof ord.size === "number" &&
+                              Number.isFinite(ord.size)
+                                ? ord.size
+                                : 0;
+
+                            const numericPositionSize =
+                              typeof posForOrder?.size === "number" &&
+                              Number.isFinite(posForOrder.size)
+                                ? Math.abs(posForOrder.size)
+                                : 0;
+
+                            const rawPositionSize =
+                              Math.abs(
+                                parseFloat(
+                                  posForOrder?.rawSzi ?? "0"
+                                )
+                              ) || 0;
+
+                            const positionSize =
+                              numericPositionSize > 0
+                                ? numericPositionSize
+                                : rawPositionSize;
+
+                            const displaySize =
+                              isTpSlOrder &&
+                              rawSize === 0 &&
+                              positionSize > 0
+                                ? positionSize
+                                : rawSize;
+
+                            const displayPrice =
+                              isTpSlOrder &&
+                              typeof orderTriggerPx === "number" &&
+                              Number.isFinite(orderTriggerPx) &&
+                              orderTriggerPx > 0
+                                ? orderTriggerPx
+                                : ord.price;
+
+                            const displayType =
+                              orderTpsl === "tp"
+                                ? "Take Profit"
+                                : orderTpsl === "sl"
+                                  ? "Stop Loss"
+                                  : ord.type;
+
                             return (
                               <tr key={ord.id} className="hover:bg-brand-overlay-subtle/5 transition-colors">
                                 <td className="py-2.5 px-3 font-bold">{ord.symbol}-PERP</td>
@@ -1235,9 +1419,18 @@ export default function PortfolioPanel({
                                     {ord.side}
                                   </span>
                                 </td>
-                                <td className="py-2.5 px-3 text-brand-muted uppercase">{ord.type}</td>
-                                <td className="py-2.5 px-3 text-right font-bold">${ord.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                                <td className="py-2.5 px-3 text-right">{ord.size}</td>
+                                <td className="py-2.5 px-3 text-brand-muted uppercase">{displayType}</td>
+                                <td className="py-2.5 px-3 text-right font-bold">
+                                  <span className="inline-flex items-center justify-end gap-1.5">
+                                    <span>${displayPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                                    {isTpSlOrder && (
+                                      <span className="text-[8px] px-1 py-0.2 rounded bg-violet-500/10 text-violet-400 font-bold border border-violet-500/20 uppercase">
+                                        Trigger
+                                      </span>
+                                    )}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 px-3 text-right">{displaySize}</td>
                                 <td className="py-2.5 px-3 text-right">
                                   {typeof ord.filled === "number"
                                     ? `${ord.filled.toFixed(1)}%`
@@ -1543,7 +1736,7 @@ export default function PortfolioPanel({
                                    setAmount(e.target.value);
                                    setTxErrorMessage("");
                                  }}
-                                 placeholder="0.00"
+                                 placeholder="Min 6 USDC"
                                  className="w-full bg-brand-bg border border-brand-border rounded-lg px-2.5 py-1.5 text-xs font-mono text-brand-text focus:outline-none focus:border-accent pr-12"
                                  autoFocus
                                  required
@@ -1572,12 +1765,12 @@ export default function PortfolioPanel({
                            <div className="border border-brand-border/40 bg-brand-bg/40 rounded-xl p-2.5 font-mono text-[10px] space-y-1">
                              <div className="flex justify-between text-brand-muted">
                                <span>Deposit Fee:</span>
-                               <span className="text-brand-text font-bold">--</span>
+                               <span className="text-brand-text font-bold">0.00 USDC (Free)</span>
                              </div>
                              <div className="flex justify-between text-brand-text font-bold border-t border-brand-border/10 pt-1">
                                <span>Est. Receive:</span>
                                <span className="text-success font-bold">
-                                 {amount && parseFloat(amount) > 0 ? `${parseFloat(amount).toFixed(2)}` : "--"} {selectedToken?.symbol || "USDC"}
+                                 {amount && parseFloat(amount) >= 6 ? parseFloat(amount).toFixed(2) : "0.00"} {selectedToken?.symbol || "USDC"}
                                </span>
                              </div>
                            </div>
@@ -1585,11 +1778,32 @@ export default function PortfolioPanel({
                            {/* SUBMIT BUTTON */}
                            <button
                              type="submit"
-                             disabled={Boolean(!amount || parseFloat(amount) <= 0)}
+                             disabled={Boolean(
+                                isDepositing ||
+                                !amount ||
+                                !Number.isFinite(
+                                  parseFloat(amount)
+                                ) ||
+                                parseFloat(amount) < 6
+                              )}
                              className="w-full py-2.5 bg-accent hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed text-brand-bg font-black text-xs uppercase tracking-wider rounded-lg transition-all shadow-md active:scale-98 cursor-pointer text-center flex items-center justify-center gap-1.5"
                            >
-                             <span>Execute Deposit</span>
-                             <ArrowRight className="w-3.5 h-3.5" />
+                             {isDepositing && (
+                                <Loader2
+                                  className="w-3.5 h-3.5 animate-spin"
+                                />
+                              )}
+
+                              <span>
+                                {isDepositing
+                                  ? "Submitting..."
+                                  : "Execute Deposit"}
+                              </span>
+                             {!isDepositing && (
+                                <ArrowRight
+                                  className="w-3.5 h-3.5"
+                                />
+                              )}
                            </button>
                          </form>
 

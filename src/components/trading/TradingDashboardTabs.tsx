@@ -939,6 +939,67 @@ export default function TradingDashboardTabs({
                       ? `${ord.remainingSize.toFixed(4)} ${ord.symbol}`
                       : '--';
 
+                  const normalizeKey = (value?: string | null) =>
+                    String(value ?? "").trim().toUpperCase();
+
+                  const orderTpsl = ord.tpsl;
+                  const orderTriggerPx = ord.triggerPrice;
+                  const isTpSlOrder =
+                    orderTpsl === "tp" ||
+                    orderTpsl === "sl" ||
+                    (
+                      typeof orderTriggerPx === "number" &&
+                      Number.isFinite(orderTriggerPx) &&
+                      orderTriggerPx > 0
+                    );
+
+                  const orderCoin = ord.sourceCoin || ord.symbol;
+                  const posForOrder = isTpSlOrder
+                    ? positions.find(
+                        (p) =>
+                          normalizeKey(p.sourceCoin || p.symbol) ===
+                          normalizeKey(orderCoin)
+                      )
+                    : undefined;
+
+                  const rawSize =
+                    typeof ord.size === "number" && Number.isFinite(ord.size)
+                      ? ord.size
+                      : 0;
+
+                  const numericPositionSize =
+                    typeof posForOrder?.size === "number" && Number.isFinite(posForOrder.size)
+                      ? Math.abs(posForOrder.size)
+                      : 0;
+
+                  const rawPositionSize =
+                    Math.abs(parseFloat(posForOrder?.rawSzi ?? "0")) || 0;
+
+                  const positionSize =
+                    numericPositionSize > 0
+                      ? numericPositionSize
+                      : rawPositionSize;
+
+                  const displaySize =
+                    isTpSlOrder && rawSize === 0 && positionSize > 0
+                      ? positionSize
+                      : rawSize;
+
+                  const displayPrice =
+                    isTpSlOrder &&
+                    typeof orderTriggerPx === "number" &&
+                    Number.isFinite(orderTriggerPx) &&
+                    orderTriggerPx > 0
+                      ? orderTriggerPx
+                      : ord.price;
+
+                  const displayType =
+                    orderTpsl === "tp"
+                      ? "Take Profit"
+                      : orderTpsl === "sl"
+                        ? "Stop Loss"
+                        : ord.type;
+
                   return (
                     <div key={ord.id} className="bg-brand-card border border-brand-border/60 hover:border-violet-500/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md">
                       <div className="flex items-center justify-between border-b border-brand-border/30 pb-2">
@@ -950,7 +1011,7 @@ export default function TradingDashboardTabs({
                             {ord.side}
                           </span>
                           <span className="text-[9px] text-gray-500 font-bold bg-white/[0.03] px-1.5 py-0.2 rounded border border-white/[0.04]">
-                            {ord.type}
+                            {displayType}
                           </span>
                         </div>
                         <button
@@ -963,12 +1024,12 @@ export default function TradingDashboardTabs({
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-gray-400 font-mono">
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Price</span>
-                          <span className="font-semibold text-white">${ord.price.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
+                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">{isTpSlOrder ? "Trigger Price" : "Price"}</span>
+                          <span className="font-semibold text-white">${displayPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
                         </div>
                         <div>
                           <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Size</span>
-                          <span className="font-semibold text-white">{ord.size} {ord.symbol}</span>
+                          <span className="font-semibold text-white">{displaySize} {ord.symbol}</span>
                         </div>
                         <div>
                           <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Filled / Remaining</span>
@@ -1021,6 +1082,67 @@ export default function TradingDashboardTabs({
                           ? `${ord.remainingSize.toFixed(4)} ${ord.symbol}`
                           : '--';
 
+                      const normalizeKey = (value?: string | null) =>
+                        String(value ?? "").trim().toUpperCase();
+
+                      const orderTpsl = ord.tpsl;
+                      const orderTriggerPx = ord.triggerPrice;
+                      const isTpSlOrder =
+                        orderTpsl === "tp" ||
+                        orderTpsl === "sl" ||
+                        (
+                          typeof orderTriggerPx === "number" &&
+                          Number.isFinite(orderTriggerPx) &&
+                          orderTriggerPx > 0
+                        );
+
+                      const orderCoin = ord.sourceCoin || ord.symbol;
+                      const posForOrder = isTpSlOrder
+                        ? positions.find(
+                            (p) =>
+                              normalizeKey(p.sourceCoin || p.symbol) ===
+                              normalizeKey(orderCoin)
+                          )
+                        : undefined;
+
+                      const rawSize =
+                        typeof ord.size === "number" && Number.isFinite(ord.size)
+                          ? ord.size
+                          : 0;
+
+                      const numericPositionSize =
+                        typeof posForOrder?.size === "number" && Number.isFinite(posForOrder.size)
+                          ? Math.abs(posForOrder.size)
+                          : 0;
+
+                      const rawPositionSize =
+                        Math.abs(parseFloat(posForOrder?.rawSzi ?? "0")) || 0;
+
+                      const positionSize =
+                        numericPositionSize > 0
+                          ? numericPositionSize
+                          : rawPositionSize;
+
+                      const displaySize =
+                        isTpSlOrder && rawSize === 0 && positionSize > 0
+                          ? positionSize
+                          : rawSize;
+
+                      const displayPrice =
+                        isTpSlOrder &&
+                        typeof orderTriggerPx === "number" &&
+                        Number.isFinite(orderTriggerPx) &&
+                        orderTriggerPx > 0
+                          ? orderTriggerPx
+                          : ord.price;
+
+                      const displayType =
+                        orderTpsl === "tp"
+                          ? "Take Profit"
+                          : orderTpsl === "sl"
+                            ? "Stop Loss"
+                            : ord.type;
+
                       return (
                         <tr key={ord.id} className="hover:bg-brand-overlay-subtle transition-colors">
                           <td className="py-2.5 font-bold text-white">{ord.symbol}{ord.isSpot ? "-SPOT" : "-PERP"}</td>
@@ -1030,10 +1152,19 @@ export default function TradingDashboardTabs({
                             </span>
                           </td>
                           <td className="py-2.5">
-                            <span className="text-[10px] text-gray-400">{ord.type}</span>
+                            <span className="text-[10px] text-gray-400">{displayType}</span>
                           </td>
-                          <td className="py-2.5 font-semibold">${ord.price.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
-                          <td className="py-2.5">{ord.size} {ord.symbol}</td>
+                          <td className="py-2.5 font-semibold">
+                            <span className="flex items-center gap-1.5">
+                              <span>${displayPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
+                              {isTpSlOrder && (
+                                <span className="text-[8px] px-1 py-0.2 rounded bg-violet-500/10 text-violet-400 font-bold border border-violet-500/20">
+                                  Trigger
+                                </span>
+                              )}
+                            </span>
+                          </td>
+                          <td className="py-2.5">{displaySize} {ord.symbol}</td>
                           <td className="py-2.5 text-gray-400">{filledDisplay}</td>
                           <td className="py-2.5 text-gray-400">{remainingDisplay}</td>
                           <td className="py-2.5">

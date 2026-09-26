@@ -96,6 +96,12 @@ import {
 import { usePrivy } from "@privy-io/react-auth";
 import { useActiveEthereumWallet } from "./hooks/useActiveEthereumWallet";
 import { getAddress } from "viem";
+import {
+  BrowserProvider,
+  Contract,
+  formatUnits,
+  parseUnits,
+} from "ethers";
 import { hip3DisplaySymbol } from "./lib/hip3Dexes";
 import { useLiveAssetCtxs } from "./providers/WebSocketProvider";
 import { 
@@ -166,6 +172,21 @@ function PrivateModeBlockedMessage() {
     </div>
   );
 }
+
+const ARBITRUM_NATIVE_USDC =
+  "0xaf88d065e77c8cC2239327C5EDb3A432268e5831";
+
+const HYPERLIQUID_BRIDGE2 =
+  "0x2df1c51e09aecf9cacb7bc98cb1742757f163df7";
+
+const ARBITRUM_CHAIN_ID = 42161;
+
+const USDC_DECIMALS = 6;
+
+const DEPOSIT_ERC20_ABI = [
+  "function balanceOf(address account) view returns (uint256)",
+  "function transfer(address to, uint256 amount) returns (bool)",
+];
 
 export default function App() {
   // Global States
@@ -2064,6 +2085,81 @@ export default function App() {
   // Real On-Chain Wallet Balance Fetching (ETH & USDC)
   const [realWalletUsdc, setRealWalletUsdc] = useState<number>(0);
 
+  const refreshRealWalletUsdc =
+    useCallback(async () => {
+      if (
+        !walletConnected ||
+        !normalizedTradingAddress
+      ) {
+        setRealWalletUsdc(0);
+        return;
+      }
+
+      try {
+        const eip1193 =
+          await getTradingSetupProvider();
+
+        const chainIdHex =
+          await eip1193.request({
+            method: "eth_chainId",
+          });
+
+        const chainId =
+          typeof chainIdHex === "string"
+            ? parseInt(chainIdHex, 16)
+            : Number(chainIdHex);
+
+        if (
+          chainId !==
+          ARBITRUM_CHAIN_ID
+        ) {
+          setRealWalletUsdc(0);
+          return;
+        }
+
+        const provider =
+          new BrowserProvider(
+            eip1193 as any
+          );
+
+        const usdc =
+          new Contract(
+            ARBITRUM_NATIVE_USDC,
+            DEPOSIT_ERC20_ABI,
+            provider
+          );
+
+        const raw =
+          await usdc.balanceOf(
+            normalizedTradingAddress
+          );
+
+        const parsed =
+          Number(
+            formatUnits(
+              raw,
+              USDC_DECIMALS
+            )
+          );
+
+        setRealWalletUsdc(
+          Number.isFinite(parsed)
+            ? parsed
+            : 0
+        );
+      } catch {
+        setRealWalletUsdc(0);
+      }
+    }, [
+      walletConnected,
+      normalizedTradingAddress,
+      getTradingSetupProvider,
+    ]);
+
+  useEffect(() => {
+    void refreshRealWalletUsdc();
+  }, [refreshRealWalletUsdc]);
+
   const handleConnectWallet = async () => {
     if (pendingUserConnectRef.current || connectInFlightRef.current) return;
     pendingUserConnectRef.current = true;
@@ -2716,6 +2812,145 @@ export default function App() {
         )
       : 0;
 
+  const handlePortfolioDeposit =
+    async (amount: number) => {
+      if (
+        !walletConnected ||
+        !normalizedTradingAddress
+      ) {
+        throw new Error(
+          "Active wallet not connected"
+        );
+      }
+
+      if (
+        !Number.isFinite(amount) ||
+        amount <= 0
+      ) {
+        throw new Error(
+          "Invalid deposit amount"
+        );
+      }
+
+      if (amount < 6) {
+        throw new Error(
+          "Minimum deposit amount is 6 USDC."
+        );
+      }
+
+      /*
+       * Current website already has this existing
+       * Reown chain-alignment function.
+       */
+      await ensureTradingSigningChain();
+
+      /*
+       * Get a fresh wallet provider AFTER
+       * the network switch attempt.
+       */
+      const eip1193 =
+        await getTradingSetupProvider();
+
+      const chainIdHex =
+        await eip1193.request({
+          method: "eth_chainId",
+        });
+
+      const chainId =
+        typeof chainIdHex === "string"
+          ? parseInt(chainIdHex, 16)
+          : Number(chainIdHex);
+
+      /*
+       * Deposit is a direct ERC20 transaction.
+       * Never execute on a different chain.
+       */
+      if (
+        chainId !==
+        ARBITRUM_CHAIN_ID
+      ) {
+        throw new Error(
+          "Please switch your wallet network to Arbitrum One (Chain ID 42161) to deposit."
+        );
+      }
+
+      const provider =
+        new BrowserProvider(
+          eip1193 as any
+        );
+
+      const signer =
+        await provider.getSigner();
+
+      const signerAddress =
+        getAddress(
+          await signer.getAddress()
+        );
+
+      const activeAddress =
+        getAddress(
+          normalizedTradingAddress
+        );
+
+      if (
+        signerAddress !==
+        activeAddress
+      ) {
+        throw new Error(
+          "Connected wallet signer does not match the active wallet."
+        );
+      }
+
+      const amountUnits =
+        parseUnits(
+          amount.toString(),
+          USDC_DECIMALS
+        );
+
+      const usdc =
+        new Contract(
+          ARBITRUM_NATIVE_USDC,
+          DEPOSIT_ERC20_ABI,
+          signer
+        );
+
+      /*
+       * EXACT old tested deposit action:
+       *
+       * Native USDC.transfer(
+       *   Hyperliquid Bridge2,
+       *   amount
+       * )
+       */
+      const tx =
+        await usdc.transfer(
+          HYPERLIQUID_BRIDGE2,
+          amountUnits
+        );
+
+      const receipt =
+        await tx.wait(1);
+
+      if (
+        !receipt ||
+        receipt.status !== 1
+      ) {
+        throw new Error(
+          "Deposit transaction failed on Arbitrum."
+        );
+      }
+
+      /*
+       * Refresh REAL state only.
+       * Never fake Hyperliquid credit.
+       */
+      await Promise.allSettled([
+        refreshRealWalletUsdc(),
+        refetchHyperliquidTradingState(),
+        refetchDepositWithdrawHistory(),
+      ]);
+    };
+
   const handlePortfolioWithdraw = async (amountUsd: string) => {
     if (!walletConnected || !normalizedTradingAddress) {
       throw new Error("Active wallet not connected");
@@ -3153,7 +3388,9 @@ export default function App() {
                 walletAddress={walletAddress}
                 balanceUSDC={realWithdrawableUsd}
                 realWalletUsdc={realWalletUsdc}
-                onDeposit={() => {}}
+                onDeposit={
+                  handlePortfolioDeposit
+                }
                 onWithdraw={handlePortfolioWithdraw}
                 onTransferUsdBetweenSpotAndPerp={handlePortfolioSpotPerpTransfer}
                 withdrawableUsd={portfolioWithdrawableUsd}

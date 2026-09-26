@@ -34,6 +34,9 @@ import {
 import {
   getSpotAssetData,
   getPerpMarginTiers,
+  getPerpMarginSupport,
+  canUseCrossOnAsset,
+  prewarmOrderCaches,
   type Eip1193Provider,
   type HyperliquidAbstractionMode,
   type HyperliquidTradingState,
@@ -61,6 +64,11 @@ import {
   resolveBaseFeeRate,
 } from "../../lib/hip3Fees";
 import { SPOT_TOGGLE_WHITELIST } from "../../lib/spotToggleWhitelist";
+import {
+  buildMaintenanceSchedule,
+  estimateLiqPriceCross,
+  estimateLiqPriceIsolated,
+} from "../../lib/hlMargin";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import TradingDashboardTabs from "./TradingDashboardTabs";
 import MarketSelector from "./MarketSelector";
@@ -188,6 +196,22 @@ export default function RedesignedTerminal({
       accountAbstractionMode
     );
 
+  useEffect(() => {
+    if (
+      !isPerp ||
+      !perpOrderCoin
+    ) {
+      return;
+    }
+
+    void prewarmOrderCaches(
+      perpOrderCoin
+    ).catch(() => {});
+  }, [
+    isPerp,
+    perpOrderCoin,
+  ]);
+
   const { isFieldHidden, mode } = useTrustShield();
   const hasPassword = typeof window !== "undefined" && !!localStorage.getItem("privacyPasswordHash");
   const fundsUnlocked = typeof window !== "undefined" && (localStorage.getItem("privacy_unlocked") === "true" || sessionStorage.getItem("funds_unlocked") === "true");
@@ -200,12 +224,7 @@ export default function RedesignedTerminal({
 
   const marginTiersCoin =
     isPerp
-      ? String(
-          currentToken?.displayBaseAsset ||
-          currentToken?.sourceCoin ||
-          symbol ||
-          ""
-        )
+      ? perpOrderCoin
       : "";
 
   const {
@@ -225,6 +244,34 @@ export default function RedesignedTerminal({
     staleTime:
       5 * 60 * 1000,
   });
+
+  const {
+    data: marginSupport,
+  } = useQuery({
+    queryKey: [
+      "hl_margin_support",
+      marginTiersCoin,
+    ],
+
+    queryFn: () =>
+      getPerpMarginSupport(
+        marginTiersCoin
+      ),
+
+    enabled:
+      isPerp &&
+      !!marginTiersCoin,
+
+    staleTime:
+      5 * 60 * 1000,
+  });
+
+  const effectiveSupportsCross =
+    !!marginSupport?.supportsCross &&
+    canUseCrossOnAsset(
+      perpOrderCoin.includes(":"),
+      accountAbstractionMode
+    );
 
   const maxLeverageFromTiers =
     useMemo(() => {
@@ -992,6 +1039,35 @@ export default function RedesignedTerminal({
         "isolated"
       ? "ISOLATED"
       : null;
+
+  useEffect(() => {
+    if (!isPerp) {
+      return;
+    }
+
+    if (lockedMarginMode) {
+      return;
+    }
+
+    if (!marginSupport) {
+      return;
+    }
+
+    if (
+      marginMode === "CROSS" &&
+      !effectiveSupportsCross
+    ) {
+      setMarginMode(
+        "ISOLATED"
+      );
+    }
+  }, [
+    isPerp,
+    lockedMarginMode,
+    marginSupport,
+    effectiveSupportsCross,
+    marginMode,
+  ]);
 
   const currentMarginType =
     marginMode === "CROSS"
@@ -2204,8 +2280,522 @@ export default function RedesignedTerminal({
     reduceOnly ||
     reduceOnlyEligible;
 
-  // Liquidation Price calculation (unavailable without backend margin data)
-  const liquidationPrice = null;
+  const liquidationPrice =
+    useMemo(() => {
+      if (
+        !isPerp ||
+        !marginTiers ||
+        marginTiers.length === 0 ||
+        !Number.isFinite(
+          currentPriceNum ?? NaN
+        ) ||
+        (currentPriceNum ?? 0) <= 0 ||
+        !Number.isFinite(sizeUsd) ||
+        sizeUsd <= 0
+      ) {
+        return null;
+      }
+
+      const safe =
+        (
+          value:
+            number |
+            null |
+            undefined
+        ) =>
+          Number.isFinite(
+            value ?? NaN
+          )
+            ? Number(value)
+            : 0;
+
+      /*
+       * This matches PRIMARY TradeSimulator:
+       *
+       * MARKET / STOP_MARKET / TAKE_MARKET:
+       *   currentPriceNum = live price
+       *
+       * LIMIT / STOP_LIMIT / TAKE_LIMIT:
+       *   currentPriceNum = entered limit price
+       */
+      const px =
+        currentPriceNum as number;
+
+      const lev =
+        Math.max(
+          1,
+          safe(leverage)
+        );
+
+      const orderSizeUnits =
+        sizeUsd / px;
+
+      if (
+        !Number.isFinite(
+          orderSizeUnits
+        ) ||
+        orderSizeUnits <= 0
+      ) {
+        return null;
+      }
+
+      const existing =
+        currentHlPosition;
+
+      const orderSzi =
+        (
+          currentTradeSide ===
+          "long"
+            ? 1
+            : -1
+        ) *
+        orderSizeUnits;
+
+      const existingSzi =
+        existing
+          ? (
+              existing.side ===
+              "long"
+                ? 1
+                : -1
+            ) *
+            safe(
+              existing.sizeUnits
+            )
+          : 0;
+
+      const combinedSzi =
+        existingSzi +
+        orderSzi;
+
+      const combinedAbsSzi =
+        Math.abs(
+          combinedSzi
+        );
+
+      if (
+        combinedAbsSzi <= 0
+      ) {
+        return null;
+      }
+
+      const combinedSide:
+        "long" | "short" =
+        combinedSzi >= 0
+          ? "long"
+          : "short";
+
+      /*
+       * PRIMARY combined-entry rules:
+       *
+       * new position      -> order price
+       * same side add     -> weighted average
+       * partial reduction -> existing entry
+       * exact close       -> no remaining position
+       * side flip         -> new order price
+       */
+      let combinedEntryPx =
+        px;
+
+      if (
+        existingSzi === 0
+      ) {
+        combinedEntryPx =
+          px;
+      } else if (
+        orderSzi === 0
+      ) {
+        combinedEntryPx =
+          safe(
+            existing?.entryPx
+          );
+      } else if (
+        Math.sign(
+          existingSzi
+        ) ===
+        Math.sign(
+          orderSzi
+        )
+      ) {
+        combinedEntryPx =
+          (
+            Math.abs(
+              existingSzi
+            ) *
+              safe(
+                existing?.entryPx
+              ) +
+            Math.abs(
+              orderSzi
+            ) *
+              px
+          ) /
+          Math.max(
+            1e-9,
+            combinedAbsSzi
+          );
+      } else if (
+        Math.abs(
+          orderSzi
+        ) <
+        Math.abs(
+          existingSzi
+        )
+      ) {
+        combinedEntryPx =
+          safe(
+            existing?.entryPx
+          );
+      } else if (
+        Math.abs(
+          orderSzi
+        ) >
+        Math.abs(
+          existingSzi
+        )
+      ) {
+        combinedEntryPx =
+          px;
+      }
+
+      /*
+       * PRIMARY computes effective isolated leverage after combining
+       * the current position with the hypothetical order.
+       */
+      const existingNotional =
+        Math.abs(
+          existingSzi
+        ) *
+        safe(
+          existing?.entryPx
+        );
+
+      const existingLev =
+        Math.max(
+          1,
+          safe(
+            existing?.leverage ??
+            lev
+          )
+        );
+
+      const existingMargin =
+        Number.isFinite(
+          existing
+            ?.marginUsedUsd ??
+          NaN
+        ) &&
+        (
+          existing
+            ?.marginUsedUsd ??
+          0
+        ) > 0
+          ? safe(
+              existing
+                ?.marginUsedUsd
+            )
+          : existingNotional /
+            existingLev;
+
+      const orderNotional =
+        Math.abs(
+          orderSzi
+        ) *
+        px;
+
+      let totalInitialMargin =
+        0;
+
+      if (
+        existingSzi === 0
+      ) {
+        totalInitialMargin =
+          orderNotional /
+          lev;
+      } else if (
+        Math.sign(
+          existingSzi
+        ) ===
+        Math.sign(
+          orderSzi
+        )
+      ) {
+        totalInitialMargin =
+          existingMargin +
+          orderNotional /
+            lev;
+      } else if (
+        Math.abs(
+          orderSzi
+        ) <
+        Math.abs(
+          existingSzi
+        )
+      ) {
+        const remainingRatio =
+          (
+            Math.abs(
+              existingSzi
+            ) -
+            Math.abs(
+              orderSzi
+            )
+          ) /
+          Math.max(
+            1e-9,
+            Math.abs(
+              existingSzi
+            )
+          );
+
+        totalInitialMargin =
+          existingMargin *
+          remainingRatio;
+      } else if (
+        Math.abs(
+          orderSzi
+        ) ===
+        Math.abs(
+          existingSzi
+        )
+      ) {
+        totalInitialMargin =
+          0;
+      } else {
+        const remainingUnits =
+          Math.abs(
+            orderSzi
+          ) -
+          Math.abs(
+            existingSzi
+          );
+
+        totalInitialMargin =
+          (
+            remainingUnits *
+            px
+          ) /
+          lev;
+      }
+
+      const combinedNotional =
+        combinedAbsSzi *
+        combinedEntryPx;
+
+      const effectiveLev =
+        totalInitialMargin > 0
+          ? Math.max(
+              1,
+              combinedNotional /
+                totalInitialMargin
+            )
+          : lev;
+
+      const schedule =
+        buildMaintenanceSchedule(
+          marginTiers
+        );
+
+      if (
+        schedule.length === 0
+      ) {
+        return null;
+      }
+
+      /*
+       * PRIMARY cross-anchor behavior.
+       *
+       * Existing real CROSS liquidationPx is used as the
+       * authoritative same-asset pool anchor.
+       */
+      const existingCrossAnchor =
+        existing &&
+        existing.marginType ===
+          "cross" &&
+        Number.isFinite(
+          existing.sizeUnits
+        ) &&
+        existing.sizeUnits > 0
+          ? {
+              side:
+                existing.side,
+
+              sizeUnits:
+                existing
+                  .sizeUnits,
+
+              liquidationPx:
+                Number.isFinite(
+                  existing
+                    .liquidationPx ??
+                  NaN
+                )
+                  ? (
+                      existing
+                        .liquidationPx as number
+                    )
+                  : 0,
+
+              markPx:
+                Number.isFinite(
+                  existing.markPx ??
+                  NaN
+                )
+                  ? existing.markPx
+                  : undefined,
+            }
+          : undefined;
+
+      /*
+       * PRIMARY pool rules:
+       *
+       * unifiedAccount / portfolioMargin:
+       *   equity =
+       *     spotUSDC
+       *     - total isolated margin
+       *
+       *   maintenance =
+       *     total cross maintenance
+       *
+       * Standard/default:
+       *   use the selected dex's authoritative
+       *   cross account value + maintenance.
+       */
+      const effectiveCrossEquity =
+        isHlPooledAccount
+          ? Math.max(
+              0,
+              safe(
+                spotUsdcBalanceUsd
+              ) -
+                safe(
+                  totalIsolatedMarginUsedUsd
+                )
+            )
+          : Math.max(
+              0,
+              safe(
+                perpCrossAccountValueByDex?.[
+                  perpDexKey
+                ]
+              )
+            );
+
+      const effectiveCrossMaintUsed =
+        isHlPooledAccount
+          ? Math.max(
+              0,
+              safe(
+                totalCrossMaintenanceMarginUsedUsd
+              )
+            )
+          : Math.max(
+              0,
+              safe(
+                perpCrossMaintenanceMarginUsedByDex?.[
+                  perpDexKey
+                ]
+              )
+            );
+
+      const hasCrossEquity =
+        effectiveCrossEquity >
+        0;
+
+      const hasPoolMaint =
+        (
+          isHlPooledAccount
+            ? Number.isFinite(
+                totalCrossMaintenanceMarginUsedUsd ??
+                NaN
+              )
+            : (
+                Number.isFinite(
+                  perpCrossMaintenanceMarginUsedByDex?.[
+                    perpDexKey
+                  ] ??
+                  NaN
+                ) &&
+                (
+                  perpCrossMaintenanceMarginUsedByDex?.[
+                    perpDexKey
+                  ] ??
+                  -1
+                ) >= 0
+              )
+        ) &&
+        hasCrossEquity;
+
+      const liq =
+        marginMode ===
+        "CROSS"
+          ? (
+              existingCrossAnchor ||
+              hasCrossEquity
+            )
+            ? estimateLiqPriceCross({
+                markPx:
+                  px,
+
+                side:
+                  combinedSide,
+
+                sizeUnits:
+                  combinedAbsSzi,
+
+                existing:
+                  existingCrossAnchor,
+
+                accountValueUsd:
+                  effectiveCrossEquity,
+
+                crossMaintenanceMarginUsedUsd:
+                  hasPoolMaint
+                    ? effectiveCrossMaintUsed
+                    : undefined,
+
+                schedule,
+              })
+            : null
+          : estimateLiqPriceIsolated({
+              entryPx:
+                combinedEntryPx,
+
+              side:
+                combinedSide,
+
+              sizeUnits:
+                combinedAbsSzi,
+
+              leverage:
+                effectiveLev,
+
+              schedule,
+            });
+
+      return liq === null
+        ? null
+        : Math.max(
+            0,
+            liq
+          );
+    }, [
+      isPerp,
+      marginTiers,
+      currentPriceNum,
+      sizeUsd,
+      leverage,
+      currentTradeSide,
+      currentHlPosition,
+      marginMode,
+      isHlPooledAccount,
+      spotUsdcBalanceUsd,
+      totalIsolatedMarginUsedUsd,
+      totalCrossMaintenanceMarginUsedUsd,
+      perpCrossAccountValueByDex,
+      perpCrossMaintenanceMarginUsedByDex,
+      perpDexKey,
+    ]);
 
   const isAdvancedOrderType = orderType === "STOP_LIMIT" || orderType === "STOP_MARKET" || orderType === "TAKE_LIMIT" || orderType === "TAKE_MARKET";
 
@@ -3030,6 +3620,10 @@ export default function RedesignedTerminal({
           isCross:
             marginMode === "CROSS",
 
+          marginSupport:
+            marginSupport ??
+            undefined,
+
           userWalletProvider:
             provider,
 
@@ -3641,9 +4235,16 @@ export default function RedesignedTerminal({
                   {showMarginDropdown && (
                     <div className="absolute left-0 mt-1 w-24 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-0.5">
                       {(["CROSS", "ISOLATED"] as const).map((m) => {
+                        const crossUnavailable =
+                          m === "CROSS" &&
+                          !effectiveSupportsCross;
+
                         const isOptionDisabled = !!(
-                          lockedMarginMode &&
-                          m !== lockedMarginMode
+                          crossUnavailable ||
+                          (
+                            lockedMarginMode &&
+                            m !== lockedMarginMode
+                          )
                         );
                         return (
                           <button

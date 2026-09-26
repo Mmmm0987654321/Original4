@@ -466,11 +466,74 @@ export default function PositionTable({
                   const isModifiable =
                     isRegularLimit ||
                     isTriggerEdit;
+
+                  const orderTpsl = ord.tpsl;
+                  const orderTriggerPx = ord.triggerPrice;
+                  const isTpSlOrder =
+                    orderTpsl === "tp" ||
+                    orderTpsl === "sl" ||
+                    (
+                      typeof orderTriggerPx === "number" &&
+                      Number.isFinite(orderTriggerPx) &&
+                      orderTriggerPx > 0
+                    );
+
+                  const orderCoin = ord.sourceCoin || ord.symbol;
+                  const posForOrder = isTpSlOrder
+                    ? findPositionForSymbol(positions, orderCoin)
+                    : undefined;
+
+                  const rawSize =
+                    typeof ord.size === "number" &&
+                    Number.isFinite(ord.size)
+                      ? ord.size
+                      : 0;
+
+                  const numericPositionSize =
+                    typeof posForOrder?.size === "number" &&
+                    Number.isFinite(posForOrder.size)
+                      ? Math.abs(posForOrder.size)
+                      : 0;
+
+                  const rawPositionSize =
+                    Math.abs(
+                      parseFloat(
+                        posForOrder?.rawSzi ?? "0"
+                      )
+                    ) || 0;
+
+                  const positionSize =
+                    numericPositionSize > 0
+                      ? numericPositionSize
+                      : rawPositionSize;
+
+                  const displaySize =
+                    isTpSlOrder &&
+                    rawSize === 0 &&
+                    positionSize > 0
+                      ? positionSize
+                      : rawSize;
+
+                  const displayPrice =
+                    isTpSlOrder &&
+                    typeof orderTriggerPx === "number" &&
+                    Number.isFinite(orderTriggerPx) &&
+                    orderTriggerPx > 0
+                      ? orderTriggerPx
+                      : ord.price;
+
+                  const displayType =
+                    orderTpsl === "tp"
+                      ? "Take Profit"
+                      : orderTpsl === "sl"
+                        ? "Stop Loss"
+                        : ord.type;
+
                   return (
                     <React.Fragment key={ord.id}>
                       <tr className="hover:bg-brand-overlay-subtle transition-colors">
                         <td className="py-3 font-semibold text-brand-text">{ord.symbol}</td>
-                        <td className="py-3 text-gray-400">{ord.type}</td>
+                        <td className="py-3 text-gray-400">{displayType}</td>
                         <td className="py-3">
                           <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
                             {ord.side}
@@ -488,7 +551,14 @@ export default function PositionTable({
                               className="bg-brand-overlay-normal border border-brand-border rounded px-1.5 py-0.5 text-brand-text font-mono w-24 text-xs focus:outline-none focus:border-violet-500 disabled:opacity-50"
                             />
                           ) : (
-                            `$${ord.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
+                            <span className="flex items-center gap-1.5">
+                              <span>${displayPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                              {isTpSlOrder && (
+                                <span className="text-[9px] px-1 py-0.2 rounded bg-violet-500/10 text-violet-400 font-bold border border-violet-500/20">
+                                  Trigger
+                                </span>
+                              )}
+                            </span>
                           )}
                         </td>
 
@@ -503,7 +573,7 @@ export default function PositionTable({
                               className="bg-brand-overlay-normal border border-brand-border rounded px-1.5 py-0.5 text-brand-text font-mono w-20 text-xs focus:outline-none focus:border-violet-500 disabled:opacity-50"
                             />
                           ) : (
-                            `${ord.size} ${ord.symbol}`
+                            `${displaySize} ${ord.symbol}`
                           )}
                         </td>
 
