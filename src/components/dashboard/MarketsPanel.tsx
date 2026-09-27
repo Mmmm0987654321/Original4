@@ -34,7 +34,6 @@ import { useLiveAssetCtxs, useLivePrices } from "../../providers/WebSocketProvid
 
 import TVChart from "../trading/TVChart";
 import OrderBook from "../trading/OrderBook";
-import RecentTrades from "../trading/RecentTrades";
 import TradingDashboardTabs from "../trading/TradingDashboardTabs";
 import MarketSelector from "../trading/MarketSelector";
 import ClosePositionModal from "../trading/ClosePositionModal";
@@ -91,7 +90,7 @@ export default function MarketsPanel({
   onSetupRequired = () => {},
 }: MarketsPanelProps) {
   // Navigation tabs inside the terminal
-  const [activeCenterTab, setActiveCenterTab] = useState<"CHART" | "ORDER_BOOK" | "TRADES">("CHART");
+  const [activeCenterTab, setActiveCenterTab] = useState<"CHART" | "ORDER_BOOK">("CHART");
 
   // Close Position Modal state
   const [selectedClosePosition, setSelectedClosePosition] = useState<Position | null>(null);
@@ -705,9 +704,9 @@ export default function MarketsPanel({
 
       </div>
 
-      {/* 2. TOP TABS ROW: CHART | ORDER BOOK | TRADES (Single horizontal row for all screen sizes) */}
+      {/* 2. TOP TABS ROW: CHART | ORDER BOOK (Single horizontal row for all screen sizes) */}
       <div className="flex w-full bg-brand-surface p-1 rounded-xl border border-brand-border select-none shadow-sm" id="trading-view-mode-tabs">
-        {(["CHART", "ORDER_BOOK", "TRADES"] as const).map((tab) => {
+        {(["CHART", "ORDER_BOOK"] as const).map((tab) => {
           const isTabActive = activeCenterTab === tab;
           return (
             <button
@@ -747,10 +746,10 @@ export default function MarketsPanel({
           </div>
 
           {/* SIDE-BY-SIDE MIDDLE SECTION BELOW CHART */}
-          {/* Order Book & Live Trades */}
+          {/* Order Book */}
           <div className="grid grid-cols-12 gap-2.5 items-start">
             
-            {/* ORDER BOOK & RECENT TRADES (Hidden on mobile < md, visible on md+) */}
+            {/* ORDER BOOK (Hidden on mobile < md, visible on md+) */}
             <div className="hidden md:block col-span-12 space-y-2.5">
               <div className="bg-brand-surface border border-brand-border rounded-xl p-2.5 shadow-lg">
                 <OrderBook 
@@ -758,12 +757,6 @@ export default function MarketsPanel({
                   marketCoin={chartMarketCoin}
                   currentPrice={marketsCurrentPrice} 
                   onSelectPrice={() => {}} 
-                />
-              </div>
-              <div className="bg-brand-surface border border-brand-border rounded-xl p-2.5 shadow-lg">
-                <RecentTrades 
-                  symbol={selectedSymbol} 
-                  currentPrice={marketsCurrentPrice} 
                 />
               </div>
             </div>
@@ -803,39 +796,6 @@ export default function MarketsPanel({
                 marketCoin={chartMarketCoin}
                 currentPrice={marketsCurrentPrice} 
                 onSelectPrice={() => {}} 
-              />
-            </div>
-          </div>
-          <div className="w-full bg-brand-surface border border-brand-border rounded-xl p-1.5 shadow-lg">
-            <TradingDashboardTabs
-              symbol={selectedSymbol}
-              currentToken={currentToken}
-              tokens={tokens}
-              balanceUSDC={balanceUSDC}
-              tokenBalances={tokenBalances}
-              positions={positions}
-              openOrders={openOrders}
-              tradeHistory={tradeHistory}
-              fundingHistory={fundingHistory}
-              onCancelOrder={onCancelOrder}
-              onCancelAllOrders={onCancelAllOrders}
-              onClosePosition={onClosePosition}
-              onCloseAllPositions={onCloseAllPositions}
-              onSelectToken={(s) => onSelectToken(s, "spot")}
-              walletConnected={walletConnected}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* CASE C: TRADES TAB */}
-      {activeCenterTab === "TRADES" && (
-        <div className="w-full space-y-2.5">
-          <div className="grid grid-cols-12 gap-2.5">
-            <div className="col-span-12 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
-              <RecentTrades 
-                symbol={selectedSymbol} 
-                currentPrice={marketsCurrentPrice} 
               />
             </div>
           </div>

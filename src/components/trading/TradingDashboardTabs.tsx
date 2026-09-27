@@ -714,7 +714,7 @@ export default function TradingDashboardTabs({
                 const isLong = pos.type === "LONG";
                 const positionValue = pos.size * pos.markPrice;
                 const marginRatio = pos.marginRatio !== undefined ? pos.marginRatio : 0;
-                const isExpanded = expandedPositionIds[pos.id] !== false;
+                const isExpanded = expandedPositionIds[pos.id] === true;
 
                 // Static background colors for token logo dot to prevent dynamic visual pollution
                 let logoColor = "#2775ca";
