@@ -409,9 +409,17 @@ export default function PortfolioPanel({
 
   const spotAltcoinsUSDValue = useMemo(() => {
     return spotHoldingsList.reduce((sum, item) => {
-      if (typeof item.valueUSD === "number" && Number.isFinite(item.valueUSD)) {
+      if (item.symbol.toUpperCase() === "USDC") {
+        return sum;
+      }
+
+      if (
+        typeof item.valueUSD === "number" &&
+        Number.isFinite(item.valueUSD)
+      ) {
         return sum + item.valueUSD;
       }
+
       return sum;
     }, 0);
   }, [spotHoldingsList]);
@@ -716,54 +724,41 @@ export default function PortfolioPanel({
     return list;
   }, [isPooledAccount, spotUSDC, balanceUSDC, spotHoldingsList]);
 
-  // Visual Assets Allocation Data with mathematically accurate 100% distribution
-  const assetDistributionData = useMemo(() => {
-    const usdcVal = Math.max(0, isPooledAccount ? Math.max(spotUSDC, balanceUSDC) : (spotUSDC + balanceUSDC));
-    const altcoinsVal = Math.max(0, spotAltcoinsUSDValue);
-    const pnlVal = Math.max(0, perpUnrealizedPnL);
+  // Real Asset Allocation Total (USDC Collateral + Non-USDC Spot Altcoins)
+  const allocationTotal = useMemo(() => {
+    return Math.max(0, spotUSDC) + Math.max(0, spotAltcoinsUSDValue);
+  }, [spotUSDC, spotAltcoinsUSDValue]);
 
-    const rawTotal = usdcVal + altcoinsVal + pnlVal;
-    const safeTotal = rawTotal > 0 ? rawTotal : 1;
+  // Visual Assets Allocation Data from real holdings only (excludes unrealized PnL)
+  const assetDistributionData = useMemo(() => {
+    const usdcVal = Math.max(0, spotUSDC);
+    const altcoinsVal = Math.max(0, spotAltcoinsUSDValue);
+    const total = usdcVal + altcoinsVal;
 
     return [
       {
         name: "USDC Collateral",
         value: usdcVal,
         displayVal: usdcVal,
-        pct: rawTotal > 0 ? (usdcVal / safeTotal) * 100 : 100,
+        pct: total > 0 ? (usdcVal / total) * 100 : 0,
         color: "#10b981", // emerald / success
       },
       {
         name: "Spot Altcoins",
         value: altcoinsVal,
         displayVal: altcoinsVal,
-        pct: rawTotal > 0 ? (altcoinsVal / safeTotal) * 100 : 0,
+        pct: total > 0 ? (altcoinsVal / total) * 100 : 0,
         color: "#6b7280", // slate / neutral
       },
-      {
-        name: "Unrealized Perp PnL",
-        value: pnlVal,
-        displayVal: pnlVal,
-        pct: rawTotal > 0 ? (pnlVal / safeTotal) * 100 : 0,
-        color: "#06b6d4", // cyan / accent
-      },
     ];
-  }, [isPooledAccount, spotUSDC, balanceUSDC, spotAltcoinsUSDValue, perpUnrealizedPnL]);
+  }, [spotUSDC, spotAltcoinsUSDValue]);
 
   const pieChartData = useMemo(() => {
-    const hasValues = assetDistributionData.some((d) => d.value > 0);
-    if (!hasValues) {
-      return [{ name: "USDC Collateral", value: 1, color: "#10b981" }];
-    }
-    return assetDistributionData.map((d) => ({
-      name: d.name,
-      value: Math.max(0.001, d.value),
-      color: d.color,
-    }));
+    return assetDistributionData.filter((d) => d.value > 0);
   }, [assetDistributionData]);
 
   return (
-    <div className="space-y-4 sm:space-y-5 text-brand-text font-sans bg-brand-bg p-1 sm:p-2 md:p-4 rounded-3xl max-w-4xl mx-auto w-full" id="funds-dashboard-master">
+    <div className="space-y-3 sm:space-y-4 text-brand-text font-sans bg-brand-bg px-3 py-2 sm:p-4 pb-20 sm:pb-8 rounded-3xl max-w-4xl mx-auto w-full" id="funds-dashboard-master">
       
       <AnimatePresence mode="wait">
         {isLocked ? (
@@ -811,17 +806,17 @@ export default function PortfolioPanel({
             key="dashboard-body"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="space-y-4 sm:space-y-5"
+            className="space-y-3 sm:space-y-4"
           >
             {/* 1. TOTAL FUNDS HERO */}
-            <div className="relative bg-brand-surface border border-brand-border/70 rounded-2xl sm:rounded-3xl p-5 sm:p-6 overflow-hidden shadow-sm" id="funds-hero-card">
+            <div className="relative bg-brand-surface border border-brand-border/70 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 overflow-hidden shadow-sm" id="funds-hero-card">
               {/* Subtle ambient accent glow for premium finish (theme-safe) */}
               <div className="absolute top-0 right-0 w-80 h-80 bg-accent/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
 
               {/* Top Row: Total Funds label + Eye toggle; Account Type badge & Lock button */}
-              <div className="relative flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] sm:text-xs font-bold text-brand-muted uppercase tracking-wider">
+              <div className="relative flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <span className="text-[10px] sm:text-xs font-bold text-brand-muted uppercase tracking-wider">
                     Total Funds
                   </span>
                   {trustShieldMode !== "PRIVATE" && (
@@ -837,7 +832,7 @@ export default function PortfolioPanel({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 sm:gap-2">
                   {(trustShieldMode === "PRIVATE" || trustShieldMode === "ANONYMOUS") && (
                     <button
                       type="button"
@@ -851,23 +846,23 @@ export default function PortfolioPanel({
                           setShowFundsUnlockPopup(true);
                         }
                       }}
-                      className="flex items-center gap-1 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-rose-400 bg-rose-500/10 border border-rose-500/25 rounded-xl hover:bg-rose-500/20 transition-all cursor-pointer shadow-xs"
+                      className="flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[9px] font-black uppercase tracking-wider text-rose-400 bg-rose-500/10 border border-rose-500/25 rounded-lg sm:rounded-xl hover:bg-rose-500/20 transition-all cursor-pointer shadow-xs"
                       id="hero-lock-funds-btn"
                     >
-                      <Lock className="w-3 h-3" />
+                      <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                       <span>{fundsUnlocked ? "Lock" : "Unlock"}</span>
                     </button>
                   )}
-                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-brand-overlay-subtle border border-brand-border/60 text-xs font-semibold text-brand-text">
-                    <Layers className="w-3.5 h-3.5 text-accent" />
+                  <div className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 rounded-lg sm:rounded-xl bg-brand-overlay-subtle border border-brand-border/60 text-[11px] sm:text-xs font-semibold text-brand-text">
+                    <Layers className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-accent" />
                     <span>{hyperliquidAccountModeLabel} Account</span>
                   </div>
                 </div>
               </div>
 
               {/* Main Balance */}
-              <div className="relative mt-3">
-                <div className="text-3xl sm:text-4xl md:text-5xl font-black font-mono tracking-tight text-brand-text">
+              <div className="relative mt-2 sm:mt-3">
+                <div className="text-2xl sm:text-4xl md:text-5xl font-black font-mono tracking-tight text-brand-text">
                   {!tradingStateReady
                     ? (shouldHideBalances ? "••••••" : "--")
                     : formatAmount(
@@ -877,7 +872,7 @@ export default function PortfolioPanel({
                         true
                       )}
                 </div>
-                <div className="text-xs sm:text-sm font-mono font-medium text-brand-muted mt-1">
+                <div className="text-[11px] sm:text-sm font-mono font-medium text-brand-muted mt-0.5 sm:mt-1">
                   {!tradingStateReady
                     ? (shouldHideBalances ? "≈ ••••••" : "--")
                     : formatApproxUSD(
@@ -888,18 +883,18 @@ export default function PortfolioPanel({
                 </div>
               </div>
 
-              {/* Account Sub-boxes: Wallet Address + Account Type */}
-              <div className="relative grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mt-5">
+              {/* Account Sub-boxes: Wallet Address + Account Type (Side by Side on Mobile) */}
+              <div className="relative grid grid-cols-2 max-[359px]:grid-cols-1 gap-2 mt-3 sm:mt-4">
                 {/* Box 1: Wallet Address */}
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-brand-overlay-subtle border border-brand-border/50">
-                  <div className="w-9 h-9 rounded-xl bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent shrink-0">
-                    <Wallet className="w-4 h-4" />
+                <div className="flex items-center gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-xl bg-brand-overlay-subtle border border-brand-border/50 min-w-0">
+                  <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent shrink-0">
+                    <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-brand-muted block">
+                    <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-brand-muted block truncate">
                       Wallet Address
                     </span>
-                    <div className="flex items-center gap-1.5 mt-0.5">
+                    <div className="flex items-center gap-1 mt-0.5">
                       <span className="text-xs font-mono font-bold text-brand-text truncate">
                         {walletAddress ? formatWalletAddress(walletAddress) : "Not Connected"}
                       </span>
@@ -910,7 +905,7 @@ export default function PortfolioPanel({
                           className="text-brand-muted hover:text-brand-text transition-colors p-0.5 cursor-pointer shrink-0"
                           title="Copy address"
                         >
-                          {copiedText ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copiedText ? <Check className="w-3 h-3 text-success" /> : <Copy className="w-3 h-3" />}
                         </button>
                       )}
                     </div>
@@ -918,15 +913,15 @@ export default function PortfolioPanel({
                 </div>
 
                 {/* Box 2: Account Type */}
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-brand-overlay-subtle border border-brand-border/50">
-                  <div className="w-9 h-9 rounded-xl bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent shrink-0">
-                    <Layers className="w-4 h-4" />
+                <div className="flex items-center gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-xl bg-brand-overlay-subtle border border-brand-border/50 min-w-0">
+                  <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent shrink-0">
+                    <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-brand-muted block">
+                    <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-brand-muted block truncate">
                       Account Type
                     </span>
-                    <span className="text-xs font-mono font-bold text-brand-text block mt-0.5">
+                    <span className="text-xs font-mono font-bold text-brand-text block mt-0.5 truncate">
                       {hyperliquidAccountModeLabel}
                     </span>
                   </div>
@@ -934,15 +929,15 @@ export default function PortfolioPanel({
               </div>
 
               {walletConnected && accountStateError && (
-                <div className="relative flex items-center gap-1.5 text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 px-3 py-1.5 rounded-xl mt-3" id="portfolio-account-state-error">
+                <div className="relative flex items-center gap-1.5 text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 px-3 py-1.5 rounded-xl mt-2.5" id="portfolio-account-state-error">
                   <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 text-rose-400" />
                   <span className="truncate" title={accountStateError}>{accountStateError}</span>
                 </div>
               )}
             </div>
 
-            {/* 2. MAIN ACTIONS: DEPOSIT + WITHDRAWAL */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" id="funds-action-buttons-row">
+            {/* 2. MAIN ACTIONS: DEPOSIT + WITHDRAWAL (Side-by-side on mobile) */}
+            <div className="grid grid-cols-2 max-[359px]:grid-cols-1 gap-2 sm:gap-3" id="funds-action-buttons-row">
               {/* DEPOSIT ACTION CARD */}
               <button
                 type="button"
@@ -953,19 +948,19 @@ export default function PortfolioPanel({
                   }
                   setActiveModal("DEPOSIT");
                 }}
-                className="p-3.5 sm:p-4 rounded-2xl bg-accent text-brand-bg font-extrabold flex items-center justify-between transition-all hover:opacity-95 active:scale-[0.99] shadow-md cursor-pointer text-left group"
+                className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-accent text-brand-bg font-extrabold flex items-center justify-between transition-all hover:opacity-95 active:scale-[0.99] shadow-md cursor-pointer text-left group min-w-0"
                 id="deposit-modal-trigger-btn"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-brand-bg/15 border border-brand-bg/25 flex items-center justify-center shrink-0">
-                    <ArrowUpRight className="w-5 h-5 text-brand-bg" />
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                  <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-brand-bg/15 border border-brand-bg/25 flex items-center justify-center shrink-0">
+                    <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-bg" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-sm font-black tracking-wider uppercase block">DEPOSIT</span>
-                    <span className="text-[11px] font-semibold opacity-90 truncate block">Add funds to your account</span>
+                    <span className="text-xs sm:text-sm font-black tracking-wider uppercase block truncate">DEPOSIT</span>
+                    <span className="text-[9px] sm:text-[11px] font-semibold opacity-90 truncate block">Add funds</span>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 opacity-75 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 opacity-75 shrink-0 transition-transform group-hover:translate-x-0.5 ml-1" />
               </button>
 
               {/* WITHDRAWAL ACTION CARD */}
@@ -978,19 +973,19 @@ export default function PortfolioPanel({
                   }
                   setActiveModal("WITHDRAW");
                 }}
-                className="p-3.5 sm:p-4 rounded-2xl bg-brand-surface border border-brand-border hover:bg-brand-overlay-normal text-brand-text font-extrabold flex items-center justify-between transition-all active:scale-[0.99] shadow-sm cursor-pointer text-left group"
+                className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-brand-surface border border-brand-border hover:bg-brand-overlay-normal text-brand-text font-extrabold flex items-center justify-between transition-all active:scale-[0.99] shadow-sm cursor-pointer text-left group min-w-0"
                 id="withdraw-modal-trigger-btn"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/25 flex items-center justify-center text-accent shrink-0">
-                    <ArrowDownRight className="w-5 h-5" />
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                  <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-accent/10 border border-accent/25 flex items-center justify-center text-accent shrink-0">
+                    <ArrowDownRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-sm font-black tracking-wider uppercase block">WITHDRAWAL</span>
-                    <span className="text-[11px] font-medium text-brand-sub truncate block">Send funds to your wallet</span>
+                    <span className="text-xs sm:text-sm font-black tracking-wider uppercase block truncate">WITHDRAWAL</span>
+                    <span className="text-[9px] sm:text-[11px] font-medium text-brand-sub truncate block">Send funds</span>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-brand-muted shrink-0 transition-transform group-hover:translate-x-0.5" />
+                <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-muted shrink-0 transition-transform group-hover:translate-x-0.5 ml-1" />
               </button>
             </div>
 
@@ -1006,58 +1001,52 @@ export default function PortfolioPanel({
                     }
                     setActiveModal("TRANSFER");
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-surface border border-brand-border hover:bg-brand-overlay-normal text-xs font-semibold text-brand-sub hover:text-brand-text transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-surface border border-brand-border hover:bg-brand-overlay-normal text-[11px] font-semibold text-brand-sub hover:text-brand-text transition-colors cursor-pointer"
                   id="transfer-modal-trigger-btn"
                 >
-                  <ArrowRightLeft className="w-3.5 h-3.5 text-accent" />
+                  <ArrowRightLeft className="w-3 h-3 text-accent" />
                   <span>Transfer between Spot & Perps</span>
                 </button>
               </div>
             )}
 
-            {/* 3. COMPACT 2x2 BALANCE GRID */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" id="balances-grid-display">
+            {/* 3. COMPACT 2x2 BALANCE GRID (Mobile & Desktop) */}
+            <div className="grid grid-cols-2 max-[359px]:grid-cols-1 gap-2 sm:gap-3" id="balances-grid-display">
               {/* CARD 1: SPOT BALANCE */}
-              <div className="bg-brand-surface border border-brand-border/60 rounded-2xl p-4 sm:p-4.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center text-accent shrink-0">
-                      <Wallet className="w-4 h-4" />
-                    </div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
-                      Spot Balance
-                    </span>
+              <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-2.5 sm:p-3.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs min-w-0">
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center text-accent shrink-0">
+                    <Wallet className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-brand-muted/60" />
+                  <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
+                    Spot Balance
+                  </span>
                 </div>
                 <div>
-                  <div className="text-xl sm:text-2xl font-black font-mono text-brand-text">
+                  <div className="text-base sm:text-xl font-black font-mono text-brand-text truncate">
                     {formatAmount(totalSpotBalance)}
                   </div>
-                  <div className="text-[11px] font-mono text-brand-muted mt-0.5">
+                  <div className="text-[9px] sm:text-[11px] font-mono text-brand-muted mt-0.5 leading-tight line-clamp-2">
                     Spot Collateral + Altcoins
                   </div>
                 </div>
               </div>
 
               {/* CARD 2: PERPETUAL BALANCE */}
-              <div className="bg-brand-surface border border-brand-border/60 rounded-2xl p-4 sm:p-4.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-success/10 border border-success/20 flex items-center justify-center text-success shrink-0">
-                      <TrendingUp className="w-4 h-4" />
-                    </div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
-                      Perpetual Balance
-                    </span>
+              <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-2.5 sm:p-3.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs min-w-0">
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-success/10 border border-success/20 flex items-center justify-center text-success shrink-0">
+                    <TrendingUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-brand-muted/60" />
+                  <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
+                    Perpetual Balance
+                  </span>
                 </div>
                 <div>
-                  <div className="text-xl sm:text-2xl font-black font-mono text-brand-text">
+                  <div className="text-base sm:text-xl font-black font-mono text-brand-text truncate">
                     {formatAmount(perpAccountValue)}
                   </div>
-                  <div className="text-[11px] font-mono text-brand-muted mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                  <div className="text-[9px] sm:text-[11px] font-mono text-brand-muted mt-0.5 leading-tight flex flex-wrap items-center gap-x-1">
                     <span>Margin: {formatAmount(perpCashBalance)}</span>
                     {perpUnrealizedPnL !== 0 && (
                       <span className={`font-bold ${perpUnrealizedPnL >= 0 ? "text-success" : "text-brand-loss"}`}>
@@ -1070,114 +1059,104 @@ export default function PortfolioPanel({
               </div>
 
               {/* CARD 3: AVAILABLE BUYING POWER */}
-              <div className="bg-brand-surface border border-brand-border/60 rounded-2xl p-4 sm:p-4.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center text-accent shrink-0">
-                      <Unlock className="w-4 h-4" />
-                    </div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
-                      Available Buying Power
-                    </span>
+              <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-2.5 sm:p-3.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs min-w-0">
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center text-accent shrink-0">
+                    <Unlock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-brand-muted/60" />
+                  <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
+                    Available Power
+                  </span>
                 </div>
                 <div>
-                  <div className="text-xl sm:text-2xl font-black font-mono text-brand-text">
+                  <div className="text-base sm:text-xl font-black font-mono text-brand-text truncate">
                     {formatAmount(availablePerpBalance)}
                   </div>
-                  <div className="text-[11px] font-mono text-brand-muted mt-0.5">
+                  <div className="text-[9px] sm:text-[11px] font-mono text-brand-muted mt-0.5 leading-tight line-clamp-2">
                     Free margin for new positions
                   </div>
                 </div>
               </div>
 
               {/* CARD 4: LOCKED MARGIN */}
-              <div className="bg-brand-surface border border-brand-border/60 rounded-2xl p-4 sm:p-4.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 shrink-0">
-                      <Lock className="w-4 h-4" />
-                    </div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
-                      Locked Margin
-                    </span>
+              <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-2.5 sm:p-3.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs min-w-0">
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 shrink-0">
+                    <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-brand-muted/60" />
+                  <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
+                    Locked Margin
+                  </span>
                 </div>
                 <div>
-                  <div className="text-xl sm:text-2xl font-black font-mono text-brand-text">
+                  <div className="text-base sm:text-xl font-black font-mono text-brand-text truncate">
                     {formatAmount(totalLockedBalance)}
                   </div>
-                  <div className="text-[11px] font-mono text-brand-muted mt-0.5 flex items-center gap-1.5">
-                    <span>Position: {formatAmount(lockedPositionMargin, false)}</span>
-                    <span>|</span>
-                    <span>Orders: {formatAmount(lockedOrderMargin, false)}</span>
+                  <div className="text-[9px] sm:text-[11px] font-mono text-brand-muted mt-0.5 leading-tight truncate">
+                    Pos: {formatAmount(lockedPositionMargin, false)} | Ord: {formatAmount(lockedOrderMargin, false)}
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* 4. ASSET ALLOCATION CARD */}
-            <div className="bg-brand-surface border border-brand-border/60 rounded-2xl p-4 sm:p-5 shadow-xs" id="asset-allocation-section">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-brand-text text-xs font-bold uppercase tracking-wider flex items-center gap-2">
-                  <Coins className="w-4 h-4 text-accent" />
+            {/* 4. ASSET ALLOCATION CARD (Compact side-by-side on mobile, no fake chevron, no PnL) */}
+            <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="asset-allocation-section">
+              <div className="flex items-center justify-between mb-2.5 sm:mb-3">
+                <h3 className="text-brand-text text-[11px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2">
+                  <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent" />
                   <span>Asset Allocation</span>
                 </h3>
-                <ChevronRight className="w-3.5 h-3.5 text-brand-muted/60" />
               </div>
 
-              <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-8">
+              <div className="grid grid-cols-[100px_minmax(0,1fr)] sm:grid-cols-[125px_minmax(0,1fr)] gap-3 sm:gap-6 items-center">
                 {/* Donut Chart */}
-                <div className="w-32 h-32 sm:w-36 sm:h-36 relative flex items-center justify-center shrink-0 mx-auto sm:mx-0 select-none">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={pieChartData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={44}
-                        outerRadius={58}
-                        paddingAngle={2}
-                        dataKey="value"
-                        strokeWidth={0}
-                      >
-                        {pieChartData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
-                        ))}
-                      </Pie>
-                    </PieChart>
-                  </ResponsiveContainer>
+                <div className="w-[100px] h-[100px] sm:w-[120px] sm:h-[120px] relative flex items-center justify-center shrink-0 select-none">
+                  {pieChartData.length > 0 ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={pieChartData}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={36}
+                          outerRadius={48}
+                          paddingAngle={pieChartData.length > 1 ? 2 : 0}
+                          dataKey="value"
+                          strokeWidth={0}
+                        >
+                          {pieChartData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={entry.color} />
+                          ))}
+                        </Pie>
+                      </PieChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="w-[96px] h-[96px] sm:w-[110px] sm:h-[110px] rounded-full border-4 border-brand-border/40" />
+                  )}
                   <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
-                    <span className="text-[8px] text-brand-muted font-bold uppercase tracking-wider">TOTAL</span>
-                    <span className="text-xs sm:text-sm font-black text-brand-text font-mono">
+                    <span className="text-[7px] sm:text-[8px] text-brand-muted font-bold uppercase tracking-wider">TOTAL</span>
+                    <span className="text-[11px] sm:text-xs font-black text-brand-text font-mono truncate max-w-[85px]">
                       {shouldHideBalances
                         ? "••••"
-                        : formatAmount(
-                            typeof accountValueUsd === "number" && Number.isFinite(accountValueUsd)
-                              ? accountValueUsd
-                              : totalPortfolioValue,
-                            false
-                          )}
+                        : formatAmount(allocationTotal, false)}
                     </span>
-                    <span className="text-[8px] text-brand-muted font-mono font-bold">USDC</span>
+                    <span className="text-[7px] sm:text-[8px] text-brand-muted font-mono font-bold">USDC</span>
                   </div>
                 </div>
 
-                {/* Legend Rows */}
-                <div className="flex-1 w-full space-y-2.5 font-mono text-xs">
+                {/* Legend Rows (Accurate Math, No PnL) */}
+                <div className="flex-1 w-full space-y-1.5 sm:space-y-2 font-mono text-[11px] sm:text-xs min-w-0">
                   {assetDistributionData.map((item, idx) => (
                     <div key={idx} className="flex items-center justify-between py-1 border-b border-brand-border/20 last:border-b-0">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                        <span className="text-brand-sub font-sans text-xs">{item.name}</span>
+                      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                        <span className="text-brand-sub font-sans text-[11px] sm:text-xs truncate">{item.name}</span>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-bold text-brand-text">
+                      <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-2">
+                        <span className="font-bold text-brand-text text-[11px] sm:text-xs">
                           {formatAmount(item.displayVal)}
                         </span>
-                        <span className="w-12 text-right text-brand-muted font-semibold">
+                        <span className="w-10 sm:w-12 text-right text-brand-muted font-semibold text-[10px] sm:text-xs">
                           {shouldHideBalances ? "--%" : `${item.pct.toFixed(1)}%`}
                         </span>
                       </div>
@@ -1187,11 +1166,11 @@ export default function PortfolioPanel({
               </div>
             </div>
 
-            {/* 5. HOLDINGS CARD */}
-            <div className="bg-brand-surface border border-brand-border/60 rounded-2xl p-4 sm:p-5 shadow-xs" id="holdings-section">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-brand-text text-xs font-bold uppercase tracking-wider flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-accent" />
+            {/* 5. HOLDINGS CARD (Compact rows, non-zero assets) */}
+            <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="holdings-section">
+              <div className="flex items-center justify-between mb-2.5 sm:mb-3">
+                <h3 className="text-brand-text text-[11px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2">
+                  <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent" />
                   <span>Holdings</span>
                 </h3>
                 <span className="text-[10px] font-mono font-bold text-brand-muted uppercase">
@@ -1199,19 +1178,19 @@ export default function PortfolioPanel({
                 </span>
               </div>
 
-              <div className="space-y-2 font-mono">
+              <div className="space-y-1.5 sm:space-y-2 font-mono">
                 {nonZeroHoldings.map((holding) => (
                   <div
                     key={holding.symbol}
-                    className="flex items-center justify-between p-3 rounded-xl bg-brand-overlay-subtle/50 hover:bg-brand-overlay-subtle border border-brand-border/40 transition-colors"
+                    className="flex items-center justify-between p-2 sm:p-2.5 rounded-xl bg-brand-overlay-subtle/50 hover:bg-brand-overlay-subtle border border-brand-border/40 transition-colors"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                       {holding.symbol === "USDC" ? (
-                        <div className="w-9 h-9 rounded-full bg-blue-500/15 border border-blue-500/30 flex items-center justify-center font-bold text-xs text-blue-400 shrink-0 font-mono">
+                        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-blue-500/15 border border-blue-500/30 flex items-center justify-center font-bold text-xs text-blue-400 shrink-0 font-mono">
                           $
                         </div>
                       ) : (
-                        <div className="w-9 h-9 rounded-full bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center font-bold text-xs text-accent shrink-0 font-mono">
+                        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center font-bold text-xs text-accent shrink-0 font-mono">
                           {holding.symbol.slice(0, 1).toUpperCase()}
                         </div>
                       )}
@@ -1219,12 +1198,12 @@ export default function PortfolioPanel({
                         <span className="text-xs sm:text-sm font-bold text-brand-text block truncate">
                           {holding.symbol}
                         </span>
-                        <span className="text-[10px] text-brand-muted block truncate font-sans">
+                        <span className="text-[9px] sm:text-[10px] text-brand-muted block truncate font-sans">
                           {holding.name}
                         </span>
                       </div>
                     </div>
-                    <div className="text-right shrink-0 ml-3">
+                    <div className="text-right shrink-0 ml-2">
                       <span className="text-xs sm:text-sm font-mono font-bold text-brand-text block">
                         {shouldHideBalances
                           ? "••••••"
@@ -1233,7 +1212,7 @@ export default function PortfolioPanel({
                               maximumFractionDigits: holding.isUsdc ? 2 : 4,
                             })}
                       </span>
-                      <span className="text-[10px] font-mono text-brand-muted block">
+                      <span className="text-[9px] sm:text-[10px] font-mono text-brand-muted block">
                         {shouldHideBalances
                           ? "≈ ••••••"
                           : formatApproxUSD(holding.valueUSD)}
@@ -1506,7 +1485,6 @@ export default function PortfolioPanel({
                             </div>
                             <div className="flex items-center gap-1.5 text-brand-sub">
                               <span className="text-[11px] font-mono">Chain ID: <strong className="text-brand-text">42161</strong></span>
-                              <ChevronDown className="w-3.5 h-3.5 text-brand-muted" />
                             </div>
                           </div>
                         </div>
@@ -1526,7 +1504,6 @@ export default function PortfolioPanel({
                                 <span className="text-xs text-brand-muted font-normal ml-1.5 hidden sm:inline">USD Coin</span>
                               </div>
                             </div>
-                            <ChevronDown className="w-3.5 h-3.5 text-brand-muted" />
                           </div>
                         </div>
 
@@ -1642,7 +1619,6 @@ export default function PortfolioPanel({
                             </div>
                             <div className="flex items-center gap-1.5 text-brand-sub">
                               <span className="text-[11px] font-mono">Chain ID: <strong className="text-brand-text">42161</strong></span>
-                              <ChevronDown className="w-3.5 h-3.5 text-brand-muted" />
                             </div>
                           </div>
                         </div>
@@ -1662,7 +1638,6 @@ export default function PortfolioPanel({
                                 <span className="text-xs text-brand-muted font-normal ml-1.5 hidden sm:inline">USD Coin</span>
                               </div>
                             </div>
-                            <ChevronDown className="w-3.5 h-3.5 text-brand-muted" />
                           </div>
                         </div>
 
@@ -1684,7 +1659,6 @@ export default function PortfolioPanel({
                                 {walletAddress || "No wallet connected"}
                               </span>
                             </div>
-                            <ChevronRight className="w-4 h-4 text-brand-muted shrink-0 ml-2" />
                           </div>
                         </div>
 
@@ -1693,7 +1667,7 @@ export default function PortfolioPanel({
                           <div className="flex justify-between items-center text-[11px] font-semibold text-brand-sub">
                             <label className="uppercase tracking-wider">Amount</label>
                             <span className="font-mono">
-                              Available Balance: <strong className="text-brand-text">{tradingStateReady ? `${formatAmount(withdrawableUsd)}` : "--"} USDC</strong>
+                              Available Balance: <strong className="text-brand-text">{tradingStateReady ? formatAmount(withdrawableUsd) : "--"}</strong>
                             </span>
                           </div>
                           <div className="rounded-xl border border-brand-border bg-brand-bg px-3.5 py-2.5 flex items-center justify-between focus-within:border-accent transition-colors">
