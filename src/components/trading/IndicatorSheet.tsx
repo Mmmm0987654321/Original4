@@ -218,10 +218,10 @@ export function IndicatorSheet({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4">
       <button
         type="button"
-        className="absolute inset-0 bg-black/55"
+        className="absolute inset-0 bg-black/65 backdrop-blur-[1px] touch-none sm:bg-black/55 sm:backdrop-blur-0"
         aria-label="Close"
         onClick={() => {
           if (colorPick) {
@@ -233,8 +233,12 @@ export function IndicatorSheet({
         }}
       />
 
-      <div className="relative flex max-h-[min(40rem,90vh)] w-full max-w-[44rem] flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-bg shadow-xl">
-        <div className="flex shrink-0 items-center gap-4 border-b border-brand-border px-4">
+      <div className="relative flex h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border border-b-0 border-brand-border bg-brand-bg shadow-2xl sm:h-auto sm:max-h-[min(40rem,90vh)] sm:max-w-[44rem] sm:rounded-2xl sm:border-b">
+        <div className="flex h-5 shrink-0 items-center justify-center sm:hidden">
+          <div className="h-1 w-10 rounded-full bg-white/20" />
+        </div>
+
+        <div className="flex shrink-0 items-center gap-4 border-b border-brand-border px-4 pb-0 pt-0 sm:pt-0">
           {(
             [
               {
@@ -295,8 +299,8 @@ export function IndicatorSheet({
           </button>
         </div>
 
-        <div className="flex min-h-0 flex-1">
-          <div className="w-[8.5rem] shrink-0 overflow-y-auto border-r border-brand-border py-2">
+        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+          <div className="flex w-full shrink-0 overflow-x-auto border-b border-brand-border px-2 py-2 sm:block sm:w-[8.5rem] sm:overflow-y-auto sm:border-b-0 sm:border-r sm:px-0">
             {section ===
             'main'
               ? MAIN_ITEMS.map(
@@ -369,7 +373,7 @@ export function IndicatorSheet({
                 )}
           </div>
 
-          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4">
+          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(env(safe-area-inset-bottom),1rem)]">
             {section ===
             'main' ? (
               mainId ===
@@ -530,7 +534,7 @@ function NavRow({
 }) {
   return (
     <div
-      className={`flex items-center gap-1.5 px-2 py-1.5 ${
+      className={`flex min-w-[7rem] shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 sm:min-w-0 sm:rounded-none ${
         active
           ? 'bg-brand-overlay-normal'
           : 'hover:bg-brand-overlay-subtle'

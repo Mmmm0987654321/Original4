@@ -321,6 +321,7 @@ export default function KLineChartPane({
   showOhlcv,
   lines,
   showLines,
+  loadOlderCandles,
 }: {
   candles:
     KLineCandle[];
@@ -346,6 +347,13 @@ export default function KLineChartPane({
   lines?: ChartPriceLine[];
 
   showLines?: boolean;
+
+  loadOlderCandles?: (
+    beforeTimestampMs: number
+  ) => Promise<{
+    candles: KLineCandle[];
+    hasMore: boolean;
+  }>;
 }) {
   const hostRef =
     useRef<HTMLDivElement>(
@@ -359,6 +367,14 @@ export default function KLineChartPane({
 
   const candlesRef =
     useRef(candles);
+
+  const loadOlderRef =
+    useRef(
+      loadOlderCandles
+    );
+
+  loadOlderRef.current =
+    loadOlderCandles;
 
   const pushRef =
     useRef<
@@ -824,9 +840,69 @@ export default function KLineChartPane({
     );
 
     chart.setDataLoader({
-      getBars: ({
+      getBars: async ({
+        type,
+        timestamp,
         callback,
       }) => {
+        if (
+          type ===
+            'forward' &&
+          timestamp != null &&
+          loadOlderRef.current
+        ) {
+          try {
+            const page =
+              await loadOlderRef.current(
+                timestamp
+              );
+
+            callback(
+              page.candles.map(
+                toBar
+              ),
+              {
+                forward:
+                  page.hasMore,
+
+                backward:
+                  false,
+              }
+            );
+          } catch {
+            callback(
+              [],
+              {
+                forward:
+                  false,
+
+                backward:
+                  false,
+              }
+            );
+          }
+
+          return;
+        }
+
+        if (
+          type ===
+          'backward'
+        ) {
+          callback(
+            [],
+            {
+              forward:
+                true,
+
+              backward:
+                false,
+            }
+          );
+
+          return;
+        }
+
         const bars =
           candlesRef.current;
 
@@ -834,8 +910,15 @@ export default function KLineChartPane({
           bars.length < 2
             ? []
             : bars.map(
-                toBar,
+                toBar
               ),
+          {
+            forward:
+              !!loadOlderRef.current,
+
+            backward:
+              false,
+          }
         );
       },
 

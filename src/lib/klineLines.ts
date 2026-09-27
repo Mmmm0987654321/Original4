@@ -342,6 +342,7 @@ export function ensureKlinePriceLineOverlay():
       false,
 
     createPointFigures: ({
+      chart,
       coordinates,
       bounding,
       overlay,
@@ -389,9 +390,36 @@ export function ensureKlinePriceLineOverlay():
           line,
           i,
         ) => {
+          const converted =
+            chart.convertToPixel(
+              {
+                value:
+                  line.price,
+              },
+              {
+                paneId:
+                  'candle_pane',
+              }
+            );
+
+          const convertedY =
+            Array.isArray(
+              converted
+            )
+              ? converted[0]?.y
+              : converted?.y;
+
           const raw =
-            coordinates[i]
-              ?.y;
+            Number.isFinite(
+              Number(
+                convertedY
+              )
+            )
+              ? Number(
+                  convertedY
+                )
+              : coordinates[i]
+                  ?.y;
 
           if (
             raw == null ||

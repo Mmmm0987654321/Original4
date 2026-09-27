@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
   useQuery,
 } from "@tanstack/react-query";
@@ -25,6 +25,7 @@ import {
   Check,
   ChevronDown,
   Settings,
+  X,
 } from "lucide-react";
 import KLineChartPane from "./KLineChartPane";
 import {
@@ -83,45 +84,9 @@ interface Candle {
   volume: number;
 }
 
-const HISTORY_BASE_BARS:
-  Record<CandleInterval, number> = {
-    "1m": 480,
-    "3m": 400,
-    "5m": 320,
-    "15m": 320,
-    "30m": 240,
-    "1h": 240,
-    "2h": 240,
-    "4h": 240,
-    "8h": 240,
-    "12h": 240,
-    "1d": 240,
-    "3d": 240,
-    "1w": 240,
-    "1M": 240,
-  };
-
-const HISTORY_MIN_LOOKBACK_MS:
-  Record<CandleInterval, number> = {
-    "1m": 8 * 60 * 60 * 1000,
-    "3m": 16 * 60 * 60 * 1000,
-    "5m": 2 * 24 * 60 * 60 * 1000,
-    "15m": 5 * 24 * 60 * 60 * 1000,
-    "30m": 8 * 24 * 60 * 60 * 1000,
-    "1h": 14 * 24 * 60 * 60 * 1000,
-    "2h": 21 * 24 * 60 * 60 * 1000,
-    "4h": 40 * 24 * 60 * 60 * 1000,
-    "8h": 60 * 24 * 60 * 60 * 1000,
-    "12h": 90 * 24 * 60 * 60 * 1000,
-    "1d": 180 * 24 * 60 * 60 * 1000,
-    "3d": 365 * 24 * 60 * 60 * 1000,
-    "1w": 2 * 365 * 24 * 60 * 60 * 1000,
-    "1M": 5 * 365 * 24 * 60 * 60 * 1000,
-  };
-
-const MAX_CHART_HISTORY_BARS = 2500;
-const MAX_CHART_LOOKBACK_MS =
-  5 * 365 * 24 * 60 * 60 * 1000;
+const INITIAL_CHART_BARS = 600;
+const HISTORY_PAGE_BARS = 500;
+const HYPERLIQUID_MAX_RECENT_CANDLES = 5000;
 
 function TVChartComponent({ 
   symbol, 
@@ -265,60 +230,43 @@ function TVChartComponent({
       hlInterval
     ]);
 
-  const historyLookbackMs =
+  const initialHistoryBars =
     useMemo(() => {
-      const baseBars =
+      const indicatorBars =
         Math.max(
-          220,
-          HISTORY_BASE_BARS[
-            interval
-          ] ?? 240
-        );
-
-      const safePeriod =
-        Number.isFinite(
-          maxIndicatorPeriod
-        )
-          ? Math.max(
-              1,
-              Math.round(
+          1,
+          Number.isFinite(
+            maxIndicatorPeriod
+          )
+            ? Math.round(
                 maxIndicatorPeriod
               )
-            )
-          : 1;
-
-      const indicatorBars =
-        safePeriod +
+            : 1
+        ) +
         60 +
         200;
 
-      const bars =
-        Math.min(
-          MAX_CHART_HISTORY_BARS,
-          Math.max(
-            baseBars,
-            indicatorBars
-          )
-        );
-
-      const fromBars =
-        bars *
-        intervalMsValue;
-
       return Math.min(
-        MAX_CHART_LOOKBACK_MS,
+        1000,
         Math.max(
-          HISTORY_MIN_LOOKBACK_MS[
-            interval
-          ],
-          fromBars
+          INITIAL_CHART_BARS,
+          indicatorBars
         )
       );
     }, [
-      interval,
-      intervalMsValue,
       maxIndicatorPeriod,
     ]);
+
+  const historyLookbackMs =
+    useMemo(
+      () =>
+        initialHistoryBars *
+        intervalMsValue,
+      [
+        initialHistoryBars,
+        intervalMsValue,
+      ]
+    );
 
   const liveCandle =
     useLiveCandle(
@@ -337,6 +285,7 @@ function TVChartComponent({
         "candles",
         marketCoin,
         hlInterval,
+        initialHistoryBars,
         historyLookbackMs,
       ],
 
@@ -352,7 +301,7 @@ function TVChartComponent({
           return fetchCandles(
             marketCoin,
             hlInterval,
-            MAX_CHART_HISTORY_BARS,
+            initialHistoryBars,
             startTime,
             endTime
           );
@@ -407,82 +356,211 @@ function TVChartComponent({
       );
     };
 
+  const mapApiCandles = (
+    raw:
+      any[]
+  ): Candle[] => {
+    const seen =
+      new Set<number>();
+
+    return raw
+      .map((c) => {
+        const time =
+          normalizeCandleTime(
+            c?.t
+          );
+
+        const open =
+          parseFloat(
+            String(c?.o ?? "")
+          );
+
+        const high =
+          parseFloat(
+            String(c?.h ?? "")
+          );
+
+        const low =
+          parseFloat(
+            String(c?.l ?? "")
+          );
+
+        const close =
+          parseFloat(
+            String(c?.c ?? "")
+          );
+
+        const volume =
+          parseFloat(
+            String(c?.v ?? "0")
+          );
+
+        if (
+          !Number.isFinite(
+            time ?? NaN
+          ) ||
+          !Number.isFinite(open) ||
+          !Number.isFinite(high) ||
+          !Number.isFinite(low) ||
+          !Number.isFinite(close)
+        ) {
+          return null;
+        }
+
+        return {
+          time:
+            time as number,
+          open,
+          high,
+          low,
+          close,
+          volume:
+            Number.isFinite(
+              volume
+            )
+              ? volume
+              : 0,
+        };
+      })
+      .filter(
+        (
+          candle
+        ): candle is Candle =>
+          candle !== null
+      )
+      .sort(
+        (a, b) =>
+          a.time -
+          b.time
+      )
+      .filter(
+        (candle) => {
+          if (
+            seen.has(
+              candle.time
+            )
+          ) {
+            return false;
+          }
+
+          seen.add(
+            candle.time
+          );
+
+          return true;
+        }
+      );
+  };
+
+  const loadOlderCandles =
+    useCallback(
+      async (
+        beforeTimestampMs:
+          number
+      ) => {
+        if (
+          !marketCoin ||
+          !Number.isFinite(
+            beforeTimestampMs
+          )
+        ) {
+          return {
+            candles: [],
+            hasMore: false,
+          };
+        }
+
+        const now =
+          Date.now();
+
+        const earliestAllowed =
+          now -
+          intervalMsValue *
+            HYPERLIQUID_MAX_RECENT_CANDLES;
+
+        const endTime =
+          Math.floor(
+            beforeTimestampMs
+          ) -
+          1;
+
+        if (
+          endTime <=
+          earliestAllowed
+        ) {
+          return {
+            candles: [],
+            hasMore: false,
+          };
+        }
+
+        const startTime =
+          Math.max(
+            earliestAllowed,
+            endTime -
+              intervalMsValue *
+                HISTORY_PAGE_BARS
+          );
+
+        if (
+          startTime >=
+          endTime
+        ) {
+          return {
+            candles: [],
+            hasMore: false,
+          };
+        }
+
+        const result =
+          await fetchCandles(
+            marketCoin,
+            hlInterval,
+            HISTORY_PAGE_BARS,
+            startTime,
+            endTime
+          );
+
+        const page =
+          mapApiCandles(
+            result?.candles ??
+            []
+          );
+
+        const oldestMs =
+          page.length
+            ? page[0].time *
+              1000
+            : endTime;
+
+        return {
+          candles:
+            page,
+
+          hasMore:
+            page.length >
+              0 &&
+            oldestMs >
+              earliestAllowed +
+                intervalMsValue,
+        };
+      },
+      [
+        marketCoin,
+        hlInterval,
+        intervalMsValue,
+      ]
+    );
+
   useEffect(() => {
     const raw =
       candleData?.candles ??
       [];
 
-    const mapped =
-      raw
-        .map((c) => {
-          const time =
-            normalizeCandleTime(
-              c?.t
-            );
-
-          const open =
-            parseFloat(
-              String(c?.o ?? "")
-            );
-
-          const high =
-            parseFloat(
-              String(c?.h ?? "")
-            );
-
-          const low =
-            parseFloat(
-              String(c?.l ?? "")
-            );
-
-          const close =
-            parseFloat(
-              String(c?.c ?? "")
-            );
-
-          const volume =
-            parseFloat(
-              String(c?.v ?? "0")
-            );
-
-          if (
-            !Number.isFinite(
-              time ?? NaN
-            ) ||
-            !Number.isFinite(open) ||
-            !Number.isFinite(high) ||
-            !Number.isFinite(low) ||
-            !Number.isFinite(close)
-          ) {
-            return null;
-          }
-
-          return {
-            time:
-              time as number,
-
-            open,
-            high,
-            low,
-            close,
-
-            volume:
-              Number.isFinite(
-                volume
-              )
-                ? volume
-                : 0,
-          };
-        })
-        .filter(
-          (
-            candle
-          ): candle is Candle =>
-            candle !== null
-        );
-
     setCandles(
-      mapped
+      mapApiCandles(
+        raw
+      )
     );
   }, [
     candleData?.candles,
@@ -912,41 +990,69 @@ function TVChartComponent({
             </button>
 
             {timeframeMenuOpen ? (
-              <div className="absolute left-0 top-full z-40 mt-1 w-64 max-w-[calc(100vw-1rem)] rounded-xl border border-brand-border bg-brand-bg p-2 shadow-xl">
-                <p className="mb-1.5 px-0.5 text-[9px] font-bold uppercase tracking-wider text-gray-500">
-                  Timeframes
-                </p>
+              <>
+                <button
+                  type="button"
+                  aria-label="Close timeframes"
+                  onClick={() =>
+                    setTimeframeMenuOpen(false)
+                  }
+                  className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-[1px] touch-none sm:hidden"
+                />
 
-                <div className="grid grid-cols-4 gap-1">
-                  {ALL_CANDLE_INTERVALS.map(
-                    (id) => (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => {
-                          setInterval(id);
-                          saveChartInterval(id);
-                          setTimeframeMenuOpen(false);
-                          setChartDisplayMenu(null);
-                        }}
-                        className={`rounded-md px-1.5 py-1 text-[10px] font-semibold ${
-                          interval === id
-                            ? "bg-brand-overlay-active text-success"
-                            : "bg-brand-overlay-subtle text-gray-500 hover:text-brand-text"
-                        }`}
-                      >
-                        {id === "1d"
-                          ? "1D"
-                          : intervalLabel(id)}
-                      </button>
-                    )
-                  )}
+                <div className="fixed inset-x-0 bottom-0 z-[80] w-full rounded-t-2xl border border-b-0 border-brand-border bg-brand-bg p-4 pb-[max(env(safe-area-inset-bottom),1rem)] shadow-2xl sm:absolute sm:left-0 sm:top-full sm:bottom-auto sm:z-40 sm:mt-1 sm:w-64 sm:max-w-[calc(100vw-1rem)] sm:rounded-xl sm:border-b sm:p-2">
+                  <div className="mb-3 flex items-center sm:hidden">
+                    <span className="text-[14px] font-bold text-brand-text">
+                      Timeframe
+                    </span>
+
+                    <button
+                      type="button"
+                      aria-label="Close timeframes"
+                      onClick={() =>
+                        setTimeframeMenuOpen(false)
+                      }
+                      className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-lg text-brand-sub hover:bg-brand-overlay-normal hover:text-brand-text"
+                    >
+                      <X size={17} />
+                    </button>
+                  </div>
+
+                  <p className="mb-1.5 px-0.5 text-[9px] font-bold uppercase tracking-wider text-gray-500">
+                    Timeframes
+                  </p>
+
+                  <div className="grid grid-cols-4 gap-1">
+                    {ALL_CANDLE_INTERVALS.map(
+                      (id) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            setInterval(id);
+                            saveChartInterval(id);
+                            setTimeframeMenuOpen(false);
+                            setChartDisplayMenu(null);
+                          }}
+                          className={`rounded-md px-1.5 py-1 text-[10px] font-semibold ${
+                            interval === id
+                              ? "bg-brand-overlay-active text-success"
+                              : "bg-brand-overlay-subtle text-gray-500 hover:text-brand-text"
+                          }`}
+                        >
+                          {id === "1d"
+                            ? "1D"
+                            : intervalLabel(id)}
+                        </button>
+                      )
+                    )}
+                  </div>
+
+                  <p className="mt-2 px-0.5 text-[9px] text-gray-600">
+                    Choose one active chart timeframe.
+                  </p>
                 </div>
-
-                <p className="mt-2 px-0.5 text-[9px] text-gray-600">
-                  Choose one active chart timeframe.
-                </p>
-              </div>
+              </>
             ) : null}
           </div>
         </div>
@@ -1055,110 +1161,138 @@ function TVChartComponent({
 
             {chartDisplayMenu ===
             "settings" ? (
-              <div className="absolute right-0 top-full z-50 mt-1 w-56 rounded-xl border border-brand-border bg-brand-bg p-2 shadow-xl">
-                <p className="mb-1 px-1 text-[9px] font-bold uppercase tracking-wider text-gray-500">
-                  Display
-                </p>
-
+              <>
                 <button
                   type="button"
-                  onClick={() => {
-                    const next =
-                      !showHighLow;
+                  aria-label="Close chart settings"
+                  onClick={() =>
+                    setChartDisplayMenu(null)
+                  }
+                  className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-[1px] touch-none sm:hidden"
+                />
 
-                    saveShowHighLow(
-                      next
-                    );
+                <div className="fixed inset-x-0 bottom-0 z-[80] w-full rounded-t-2xl border border-b-0 border-brand-border bg-brand-bg p-4 pb-[max(env(safe-area-inset-bottom),1rem)] shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:z-50 sm:mt-1 sm:w-56 sm:rounded-xl sm:border-b sm:p-2">
+                  <div className="mb-2 flex items-center sm:hidden">
+                    <span className="text-[14px] font-bold text-brand-text">
+                      Chart display
+                    </span>
 
-                    setShowHighLow(
-                      next
-                    );
-                  }}
-                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal"
-                >
-                  <span className="text-gray-400">
-                    High / low labels
-                  </span>
+                    <button
+                      type="button"
+                      aria-label="Close chart settings"
+                      onClick={() =>
+                        setChartDisplayMenu(null)
+                      }
+                      className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-lg text-brand-sub hover:bg-brand-overlay-normal hover:text-brand-text"
+                    >
+                      <X size={17} />
+                    </button>
+                  </div>
 
-                  <span
-                    className={
-                      showHighLow
-                        ? "font-bold text-success"
-                        : "font-semibold text-gray-600"
-                    }
+                  <p className="mb-1 px-1 text-[9px] font-bold uppercase tracking-wider text-gray-500">
+                    Display
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next =
+                        !showHighLow;
+
+                      saveShowHighLow(
+                        next
+                      );
+
+                      setShowHighLow(
+                        next
+                      );
+                    }}
+                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal"
                   >
-                    {showHighLow
-                      ? "On"
-                      : "Off"}
-                  </span>
-                </button>
+                    <span className="text-gray-400">
+                      High / low labels
+                    </span>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next =
-                      !showOhlcv;
+                    <span
+                      className={
+                        showHighLow
+                          ? "font-bold text-success"
+                          : "font-semibold text-gray-600"
+                      }
+                    >
+                      {showHighLow
+                        ? "On"
+                        : "Off"}
+                    </span>
+                  </button>
 
-                    saveShowOhlcv(
-                      next
-                    );
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next =
+                        !showOhlcv;
 
-                    setShowOhlcv(
-                      next
-                    );
-                  }}
-                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal"
-                >
-                  <span className="text-gray-400">
-                    OHLCV values
-                  </span>
+                      saveShowOhlcv(
+                        next
+                      );
 
-                  <span
-                    className={
-                      showOhlcv
-                        ? "font-bold text-success"
-                        : "font-semibold text-gray-600"
-                    }
+                      setShowOhlcv(
+                        next
+                      );
+                    }}
+                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal"
                   >
-                    {showOhlcv
-                      ? "On"
-                      : "Off"}
-                  </span>
-                </button>
+                    <span className="text-gray-400">
+                      OHLCV values
+                    </span>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next =
-                      !showPositionLines;
+                    <span
+                      className={
+                        showOhlcv
+                          ? "font-bold text-success"
+                          : "font-semibold text-gray-600"
+                      }
+                    >
+                      {showOhlcv
+                        ? "On"
+                        : "Off"}
+                    </span>
+                  </button>
 
-                    saveShowPositionLines(
-                      next
-                    );
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next =
+                        !showPositionLines;
 
-                    setShowPositionLines(
-                      next
-                    );
-                  }}
-                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal"
-                >
-                  <span className="text-gray-400">
-                    Positions & orders
-                  </span>
+                      saveShowPositionLines(
+                        next
+                      );
 
-                  <span
-                    className={
-                      showPositionLines
-                        ? "font-bold text-success"
-                        : "font-semibold text-gray-600"
-                    }
+                      setShowPositionLines(
+                        next
+                      );
+                    }}
+                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal"
                   >
-                    {showPositionLines
-                      ? "On"
-                      : "Off"}
-                  </span>
-                </button>
-              </div>
+                    <span className="text-gray-400">
+                      Positions & orders
+                    </span>
+
+                    <span
+                      className={
+                        showPositionLines
+                          ? "font-bold text-success"
+                          : "font-semibold text-gray-600"
+                      }
+                    >
+                      {showPositionLines
+                        ? "On"
+                        : "Off"}
+                    </span>
+                  </button>
+                </div>
+              </>
             ) : null}
           </div>
 
@@ -1280,6 +1414,9 @@ function TVChartComponent({
               showLines={
                 !isSpotMarket &&
                 showPositionLines
+              }
+              loadOlderCandles={
+                loadOlderCandles
               }
             />
           </div>
