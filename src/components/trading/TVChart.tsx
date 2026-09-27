@@ -5,7 +5,6 @@
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
-  keepPreviousData,
   useQuery,
 } from "@tanstack/react-query";
 import {
@@ -36,8 +35,6 @@ import type {
 } from "../../lib/chartLines";
 import {
   ALL_CANDLE_INTERVALS,
-  getVisibleChartIntervals,
-  saveVisibleChartIntervals,
   getSavedChartInterval,
   saveChartInterval,
   getSavedChartMode,
@@ -57,6 +54,11 @@ import {
 import {
   resolveChartTimezone,
 } from "../../lib/chartTimezone";
+import {
+  INDICATOR_PREFS_EVENT,
+  loadIndicatorPrefs,
+  maxEnabledAveragePeriod,
+} from "../../lib/indicatorPrefs";
 
 interface TVChartProps {
   symbol: string;
@@ -81,6 +83,46 @@ interface Candle {
   volume: number;
 }
 
+const HISTORY_BASE_BARS:
+  Record<CandleInterval, number> = {
+    "1m": 480,
+    "3m": 400,
+    "5m": 320,
+    "15m": 320,
+    "30m": 240,
+    "1h": 240,
+    "2h": 240,
+    "4h": 240,
+    "8h": 240,
+    "12h": 240,
+    "1d": 240,
+    "3d": 240,
+    "1w": 240,
+    "1M": 240,
+  };
+
+const HISTORY_MIN_LOOKBACK_MS:
+  Record<CandleInterval, number> = {
+    "1m": 8 * 60 * 60 * 1000,
+    "3m": 16 * 60 * 60 * 1000,
+    "5m": 2 * 24 * 60 * 60 * 1000,
+    "15m": 5 * 24 * 60 * 60 * 1000,
+    "30m": 8 * 24 * 60 * 60 * 1000,
+    "1h": 14 * 24 * 60 * 60 * 1000,
+    "2h": 21 * 24 * 60 * 60 * 1000,
+    "4h": 40 * 24 * 60 * 60 * 1000,
+    "8h": 60 * 24 * 60 * 60 * 1000,
+    "12h": 90 * 24 * 60 * 60 * 1000,
+    "1d": 180 * 24 * 60 * 60 * 1000,
+    "3d": 365 * 24 * 60 * 60 * 1000,
+    "1w": 2 * 365 * 24 * 60 * 60 * 1000,
+    "1M": 5 * 365 * 24 * 60 * 60 * 1000,
+  };
+
+const MAX_CHART_HISTORY_BARS = 2500;
+const MAX_CHART_LOOKBACK_MS =
+  5 * 365 * 24 * 60 * 60 * 1000;
+
 function TVChartComponent({ 
   symbol, 
   marketCoin,
@@ -99,6 +141,37 @@ function TVChartComponent({
       () =>
         getSavedChartInterval()
     );
+
+  const [
+    maxIndicatorPeriod,
+    setMaxIndicatorPeriod,
+  ] = useState(
+    () =>
+      maxEnabledAveragePeriod(
+        loadIndicatorPrefs()
+      )
+  );
+
+  useEffect(() => {
+    const sync = () =>
+      setMaxIndicatorPeriod(
+        maxEnabledAveragePeriod(
+          loadIndicatorPrefs()
+        )
+      );
+
+    window.addEventListener(
+      INDICATOR_PREFS_EVENT,
+      sync
+    );
+
+    return () =>
+      window.removeEventListener(
+        INDICATOR_PREFS_EVENT,
+        sync
+      );
+  }, []);
+
   const [candles, setCandles] = useState<Candle[]>([]);
   const [chartType, setChartType] =
     useState<ChartMode>(
@@ -137,12 +210,6 @@ function TVChartComponent({
   ] = useState(
     () =>
       getShowPositionLines()
-  );
-  const [
-    visibleIntervals,
-    setVisibleIntervals,
-  ] = useState<CandleInterval[]>(
-    () => getVisibleChartIntervals()
   );
 
   const [
@@ -198,13 +265,60 @@ function TVChartComponent({
       hlInterval
     ]);
 
-  const [
-    historyEndTime,
-    setHistoryEndTime,
-  ] =
-    useState(
-      () => Date.now()
-    );
+  const historyLookbackMs =
+    useMemo(() => {
+      const baseBars =
+        Math.max(
+          220,
+          HISTORY_BASE_BARS[
+            interval
+          ] ?? 240
+        );
+
+      const safePeriod =
+        Number.isFinite(
+          maxIndicatorPeriod
+        )
+          ? Math.max(
+              1,
+              Math.round(
+                maxIndicatorPeriod
+              )
+            )
+          : 1;
+
+      const indicatorBars =
+        safePeriod +
+        60 +
+        200;
+
+      const bars =
+        Math.min(
+          MAX_CHART_HISTORY_BARS,
+          Math.max(
+            baseBars,
+            indicatorBars
+          )
+        );
+
+      const fromBars =
+        bars *
+        intervalMsValue;
+
+      return Math.min(
+        MAX_CHART_LOOKBACK_MS,
+        Math.max(
+          HISTORY_MIN_LOOKBACK_MS[
+            interval
+          ],
+          fromBars
+        )
+      );
+    }, [
+      interval,
+      intervalMsValue,
+      maxIndicatorPeriod,
+    ]);
 
   const liveCandle =
     useLiveCandle(
@@ -212,100 +326,50 @@ function TVChartComponent({
       hlInterval
     );
 
-  const shouldRefetchCandles =
-    !liveCandle;
-
   const {
     data:
       candleData,
     isLoading:
       candlesLoading,
-    isPlaceholderData,
   } =
     useQuery({
       queryKey: [
         "candles",
         marketCoin,
         hlInterval,
-        100,
-        historyEndTime,
+        historyLookbackMs,
       ],
 
       queryFn:
-        () =>
-          fetchCandles(
+        () => {
+          const endTime =
+            Date.now();
+
+          const startTime =
+            endTime -
+            historyLookbackMs;
+
+          return fetchCandles(
             marketCoin,
             hlInterval,
-            100,
-            undefined,
-            historyEndTime
-          ),
+            MAX_CHART_HISTORY_BARS,
+            startTime,
+            endTime
+          );
+        },
 
       enabled:
         !!marketCoin,
 
-      placeholderData:
-        keepPreviousData,
-
       refetchInterval:
-        shouldRefetchCandles
-          ? intervalMsValue
-          : false,
+        false,
 
       refetchIntervalInBackground:
-        true,
+        false,
 
       gcTime:
         60_000,
     });
-
-  const lastSyncTimeRef =
-    useRef<number>(
-      Date.now()
-    );
-
-  useEffect(() => {
-    const syncIntervalMs =
-      intervalMsValue * 2;
-
-    const syncTimer =
-      window.setInterval(() => {
-        const now =
-          Date.now();
-
-        if (
-          now -
-            lastSyncTimeRef.current >=
-          syncIntervalMs
-        ) {
-          lastSyncTimeRef.current =
-            now;
-
-          setHistoryEndTime(
-            now
-          );
-        }
-      }, syncIntervalMs);
-
-    return () =>
-      window.clearInterval(
-        syncTimer
-      );
-  }, [
-    intervalMsValue
-  ]);
-
-  useEffect(() => {
-    lastSyncTimeRef.current =
-      Date.now();
-
-    setHistoryEndTime(
-      Date.now()
-    );
-  }, [
-    marketCoin,
-    hlInterval
-  ]);
 
   const normalizeCandleTime =
     (
@@ -344,12 +408,6 @@ function TVChartComponent({
     };
 
   useEffect(() => {
-    if (
-      isPlaceholderData
-    ) {
-      return;
-    }
-
     const raw =
       candleData?.candles ??
       [];
@@ -428,7 +486,6 @@ function TVChartComponent({
     );
   }, [
     candleData?.candles,
-    isPlaceholderData
   ]);
 
   useEffect(() => {
@@ -701,66 +758,25 @@ function TVChartComponent({
     intervalMsValue
   ]);
 
+  const quickIntervals:
+    CandleInterval[] = [
+      "1m",
+      "5m",
+      "15m",
+      "1h",
+      "4h",
+      "1d",
+    ];
+
   const intervals =
-    visibleIntervals.includes(interval)
-      ? visibleIntervals
+    quickIntervals.includes(
+      interval
+    )
+      ? quickIntervals
       : [
           interval,
-          ...visibleIntervals,
+          ...quickIntervals,
         ];
-
-  const toggleVisibleInterval = (
-    id: CandleInterval
-  ) => {
-    setVisibleIntervals(
-      (previous) => {
-        const enabled =
-          previous.includes(id);
-
-        if (
-          enabled &&
-          previous.length <= 1
-        ) {
-          return previous;
-        }
-
-        const next =
-          enabled
-            ? previous.filter(
-                (value) =>
-                  value !== id
-              )
-            : [
-                ...previous,
-                id,
-              ].sort(
-                (a, b) =>
-                  ALL_CANDLE_INTERVALS.indexOf(a) -
-                  ALL_CANDLE_INTERVALS.indexOf(b)
-              );
-
-        saveVisibleChartIntervals(
-          next
-        );
-
-        if (
-          enabled &&
-          id === interval &&
-          next[0]
-        ) {
-          saveChartInterval(
-            next[0]
-          );
-
-          setInterval(
-            next[0]
-          );
-        }
-
-        return next;
-      }
-    );
-  };
 
   const [userHeight, setUserHeight] = useState<number>(() => {
     if (typeof window !== "undefined") {
@@ -823,7 +839,7 @@ function TVChartComponent({
   return (
     <div 
       ref={containerRef}
-      className={`bg-brand-bg/80 border border-brand-border rounded-2xl p-1 sm:p-1.5 overflow-hidden flex flex-col justify-between transition-all duration-300 ${
+      className={`bg-brand-bg/80 border border-brand-border rounded-2xl p-1 sm:p-1.5 overflow-visible flex flex-col justify-between transition-all duration-300 ${
         isFullscreen 
           ? "fixed inset-2 z-50 bg-brand-bg/95 shadow-2xl border-[#003868]" 
           : "relative"
@@ -879,11 +895,13 @@ function TVChartComponent({
               type="button"
               title="Choose chart timeframes"
               aria-expanded={timeframeMenuOpen}
-              onClick={() =>
+              onClick={() => {
+                setChartDisplayMenu(null);
+
                 setTimeframeMenuOpen(
                   (open) => !open
-                )
-              }
+                );
+              }}
               className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
                 timeframeMenuOpen
                   ? "bg-brand-overlay-active text-success"
@@ -901,38 +919,32 @@ function TVChartComponent({
 
                 <div className="grid grid-cols-4 gap-1">
                   {ALL_CANDLE_INTERVALS.map(
-                    (id) => {
-                      const enabled =
-                        visibleIntervals.includes(
-                          id
-                        );
-
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          onClick={() =>
-                            toggleVisibleInterval(
-                              id
-                            )
-                          }
-                          className={`rounded-md px-1.5 py-1 text-[10px] font-semibold ${
-                            enabled
-                              ? "bg-brand-overlay-active text-success"
-                              : "bg-brand-overlay-subtle text-gray-500 hover:text-brand-text"
-                          }`}
-                        >
-                          {id === "1d"
-                            ? "1D"
-                            : intervalLabel(id)}
-                        </button>
-                      );
-                    }
+                    (id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => {
+                          setInterval(id);
+                          saveChartInterval(id);
+                          setTimeframeMenuOpen(false);
+                          setChartDisplayMenu(null);
+                        }}
+                        className={`rounded-md px-1.5 py-1 text-[10px] font-semibold ${
+                          interval === id
+                            ? "bg-brand-overlay-active text-success"
+                            : "bg-brand-overlay-subtle text-gray-500 hover:text-brand-text"
+                        }`}
+                      >
+                        {id === "1d"
+                          ? "1D"
+                          : intervalLabel(id)}
+                      </button>
+                    )
                   )}
                 </div>
 
                 <p className="mt-2 px-0.5 text-[9px] text-gray-600">
-                  Select which timeframes appear in the chart toolbar.
+                  Choose one active chart timeframe.
                 </p>
               </div>
             ) : null}

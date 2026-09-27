@@ -361,6 +361,15 @@ export function ensureKlinePriceLineOverlay():
       const height =
         bounding.height;
 
+      const edgeTop =
+        EDGE_PAD +
+        TAG_H / 2;
+
+      const edgeBottom =
+        height -
+        EDGE_PAD -
+        TAG_H / 2;
+
       const visible:
         {
           line:
@@ -368,6 +377,11 @@ export function ensureKlinePriceLineOverlay():
 
           y:
             number;
+
+          edge:
+            "above" |
+            "below" |
+            null;
         }[] = [];
 
       lines.forEach(
@@ -388,19 +402,32 @@ export function ensureKlinePriceLineOverlay():
             return;
           }
 
-          if (
-            raw < 0 ||
-            raw > height
-          ) {
-            return;
-          }
+          const edge =
+            raw < 0
+              ? "above"
+              : raw > height
+                ? "below"
+                : null;
+
+          const y =
+            edge ===
+            "above"
+              ? Math.round(
+                  edgeTop
+                )
+              : edge ===
+                  "below"
+                ? Math.round(
+                    edgeBottom
+                  )
+                : Math.round(
+                    raw
+                  );
 
           visible.push({
             line,
-            y:
-              Math.round(
-                raw,
-              ),
+            y,
+            edge,
           });
         },
       );
@@ -411,13 +438,26 @@ export function ensureKlinePriceLineOverlay():
         return [];
       }
 
+      const displayLabel = (
+        item:
+          (typeof visible)[number],
+      ) =>
+        item.edge ===
+        "above"
+          ? `↑ ${item.line.label}`
+          : item.edge ===
+              "below"
+            ? `↓ ${item.line.label}`
+            : item.line.label;
+
       const widths =
         visible.map(
-          (v) =>
+          (item) =>
             tagWidth(
-              v.line
-                .label,
-            ),
+              displayLabel(
+                item
+              )
+            )
         );
 
       const colW =
@@ -485,6 +525,7 @@ export function ensureKlinePriceLineOverlay():
           {
             line,
             y,
+            edge,
           },
           i,
         ) => {
@@ -498,45 +539,86 @@ export function ensureKlinePriceLineOverlay():
           const tagY =
             tagYs[i];
 
-          figures.push({
-            type:
-              'line',
+          if (!edge) {
+            figures.push({
+              type:
+                'line',
 
-            attrs: {
-              coordinates: [
-                {
-                  x:
-                    xLineEnd,
+              attrs: {
+                coordinates: [
+                  {
+                    x:
+                      xLineEnd,
 
-                  y,
-                },
-                {
-                  x:
-                    0,
+                    y,
+                  },
+                  {
+                    x:
+                      0,
 
-                  y,
-                },
-              ],
-            },
+                    y,
+                  },
+                ],
+              },
 
-            styles: {
-              style:
-                line.dashed
-                  ? 'dashed'
-                  : 'solid',
+              styles: {
+                style:
+                  line.dashed
+                    ? 'dashed'
+                    : 'solid',
 
-              dashedValue:
-                DASH,
+                dashedValue:
+                  DASH,
 
-              size:
-                1,
+                size:
+                  1,
 
-              color,
-            },
+                color,
+              },
 
-            ignoreEvent:
-              true,
-          });
+              ignoreEvent:
+                true,
+            });
+          } else {
+            figures.push({
+              type:
+                'line',
+
+              attrs: {
+                coordinates: [
+                  {
+                    x:
+                      Math.max(
+                        0,
+                        xLineEnd -
+                          12,
+                      ),
+
+                    y,
+                  },
+                  {
+                    x:
+                      xLineEnd,
+
+                    y,
+                  },
+                ],
+              },
+
+              styles: {
+                style:
+                  'solid',
+
+                size:
+                  1,
+
+                color,
+              },
+
+              ignoreEvent:
+                true,
+            });
+          }
 
           const xTag =
             tagLeft(i);
@@ -642,6 +724,7 @@ export function ensureKlinePriceLineOverlay():
         (
           {
             line,
+            edge,
           },
           i,
         ) => {
@@ -703,7 +786,13 @@ export function ensureKlinePriceLineOverlay():
                 tagY,
 
               text:
-                line.label,
+                edge ===
+                "above"
+                  ? `↑ ${line.label}`
+                  : edge ===
+                      "below"
+                    ? `↓ ${line.label}`
+                    : line.label,
 
               align:
                 'right',

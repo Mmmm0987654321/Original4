@@ -111,7 +111,7 @@ export function ChartTimezone({
       </button>
 
       {open ? (
-        <div className="absolute right-0 top-full z-50 mt-1 w-[15.5rem] max-w-[calc(100vw-1rem)] overflow-hidden rounded-xl border border-brand-border bg-brand-bg shadow-xl">
+        <div className="absolute left-1/2 top-full z-50 mt-1 w-[15.5rem] max-w-[calc(100vw-1rem)] -translate-x-1/2 overflow-hidden rounded-xl border border-brand-border bg-brand-bg shadow-xl sm:left-auto sm:right-0 sm:translate-x-0">
           <div className="max-h-64 overflow-y-auto py-1">
             {zones.map(
               (zone) => {

@@ -250,7 +250,9 @@ export function buildChartLines(
         entry,
 
       label:
-        'Avg.',
+        `Avg. ${formatPx(
+          entry,
+        )}`,
 
       color:
         entryColor(

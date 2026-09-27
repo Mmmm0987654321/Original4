@@ -4133,7 +4133,7 @@ export default function RedesignedTerminal({
       </div>
 
       {/* 2.5 FEATURED VIEW PANEL AT TOP (Matching laptop/desktop/tablet layout, hidden on mobile) */}
-      <div className="hidden sm:block mb-1.5 md:mb-2 bg-brand-bg border border-brand-border rounded-xl p-1 md:p-2 shadow-xl overflow-hidden" id="terminal-top-chart-panel">
+      <div className="hidden sm:block mb-1.5 md:mb-2 bg-brand-bg border border-brand-border rounded-xl p-1 md:p-2 shadow-xl overflow-visible" id="terminal-top-chart-panel">
         {topViewMode === "chart" && (
           <TVChart
             symbol={symbol}

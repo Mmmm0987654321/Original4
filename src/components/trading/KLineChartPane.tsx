@@ -290,6 +290,27 @@ function applyDefaultViewport(
   );
 }
 
+function resetAndScrollToLatest(
+  chart: Chart,
+) {
+  chart.resetData();
+
+  window.requestAnimationFrame(
+    () => {
+      applyDefaultViewport(
+        chart
+      );
+
+      window.requestAnimationFrame(
+        () =>
+          applyDefaultViewport(
+            chart
+          )
+      );
+    }
+  );
+}
+
 export default function KLineChartPane({
   candles,
   interval,
@@ -860,8 +881,19 @@ export default function KLineChartPane({
         640,
     );
 
-    applyDefaultViewport(
-      chart,
+    window.requestAnimationFrame(
+      () => {
+        applyDefaultViewport(
+          chart
+        );
+
+        window.requestAnimationFrame(
+          () =>
+            applyDefaultViewport(
+              chart
+            )
+        );
+      }
     );
 
     let lastWidth =
@@ -978,10 +1010,8 @@ export default function KLineChartPane({
       candlesRef.current
         .length >= 2
     ) {
-      chart.resetData();
-
-      applyDefaultViewport(
-        chart,
+      resetAndScrollToLatest(
+        chart
       );
     }
   }, [
@@ -1053,10 +1083,8 @@ export default function KLineChartPane({
       lastPushRef.current =
         last;
 
-      chart.resetData();
-
-      applyDefaultViewport(
-        chart,
+      resetAndScrollToLatest(
+        chart
       );
 
       return;
