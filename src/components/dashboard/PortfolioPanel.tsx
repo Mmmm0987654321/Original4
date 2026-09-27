@@ -22,6 +22,7 @@ import {
   TrendingUp, 
   Info,
   ChevronRight,
+  ChevronDown,
   Copy,
   Check,
   QrCode,
@@ -121,6 +122,10 @@ interface PortfolioPanelProps {
   pnlTimeseries?: PnlTimeseries | null;
   lockedOrderMarginUsd?: number;
 }
+
+const MIN_DEPOSIT_USDC = 6;
+const MIN_WITHDRAWAL_USDC = 6;
+const WITHDRAWAL_FEE_USDC = 1;
 
 export default function PortfolioPanel({
   walletConnected,
@@ -304,6 +309,16 @@ export default function PortfolioPanel({
       setAmount("");
     }
   }, [activeModal, isPooledAccount]);
+
+  useEffect(() => {
+    if (activeModal === "DEPOSIT" || activeModal === "WITHDRAW") {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      return () => {
+        document.body.style.overflow = prevOverflow;
+      };
+    }
+  }, [activeModal]);
 
   const customHistory: HyperliquidTransaction[] = useMemo(() => {
     if (!Array.isArray(hlLedger) || hlLedger.length === 0) return [];
@@ -500,9 +515,9 @@ export default function PortfolioPanel({
         return;
       }
 
-      if (amt < 6) {
+      if (amt < MIN_DEPOSIT_USDC) {
         setTxErrorMessage(
-          "Minimum deposit amount is 6 USDC."
+          `Minimum deposit amount is ${MIN_DEPOSIT_USDC} USDC.`
         );
         return;
       }
@@ -572,6 +587,13 @@ export default function PortfolioPanel({
     const parsed = Number(trimmed);
     if (!Number.isFinite(parsed) || parsed <= 0) {
       setTxErrorMessage("Please enter a valid withdrawal amount");
+      return;
+    }
+
+    if (parsed < MIN_WITHDRAWAL_USDC) {
+      setTxErrorMessage(
+        `Minimum withdrawal amount is ${MIN_WITHDRAWAL_USDC} USDC`
+      );
       return;
     }
 
@@ -1610,519 +1632,564 @@ export default function PortfolioPanel({
 
       {/* --- RE-DESIGNED ASYNCHRONOUS TRANSACTION DIALOGS --- */}
       <AnimatePresence>
-        {activeModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs">
-            
-            {/* Backdrop */}
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0" 
-              onClick={() => setActiveModal(null)} 
-            />
+        {activeModal && (() => {
+          const isFundsActionModal =
+            activeModal === "DEPOSIT" ||
+            activeModal === "WITHDRAW";
 
-            {/* Dialog Panel */}
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.97, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.97, y: 10 }}
-              transition={{ type: "spring", duration: 0.25 }}
-              className="relative bg-brand-surface border border-brand-border rounded-2xl max-w-[390px] sm:max-w-[520px] md:max-w-[620px] lg:max-w-[700px] w-full p-4 sm:p-7 shadow-2xl flex flex-col max-h-[88vh] md:max-h-[92vh] overflow-hidden"
-            >
-              {/* Close Icon */}
-              <button 
-                onClick={() => setActiveModal(null)}
-                className="absolute top-3.5 right-3.5 p-1 rounded-lg text-brand-muted hover:text-brand-text hover:bg-brand-overlay-normal cursor-pointer z-10"
-                id="modal-close-btn"
-              >
-                <X className="w-4 h-4" />
-              </button>
+          if (isFundsActionModal) {
+            const isDeposit = activeModal === "DEPOSIT";
+            const parsedAmount = parseFloat(amount);
+            const estimatedDepositReceive =
+              Number.isFinite(parsedAmount) && parsedAmount >= MIN_DEPOSIT_USDC
+                ? parsedAmount
+                : 0;
+            const parsedWithdrawAmount = Number(amount);
+            const estimatedWithdrawalReceive =
+              Number.isFinite(parsedWithdrawAmount) && parsedWithdrawAmount >= MIN_WITHDRAWAL_USDC
+                ? Math.max(0, parsedWithdrawAmount - WITHDRAWAL_FEE_USDC)
+                : 0;
 
-              {/* Scrollable Modal Container */}
-              <div className="overflow-y-auto pr-0.5 space-y-3.5 scrollbar-thin flex-1 max-h-full">
+            return (
+              <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4 bg-black/70 backdrop-blur-xs">
+                {/* Backdrop */}
+                <motion.div 
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="absolute inset-0" 
+                  onClick={() => setActiveModal(null)} 
+                />
 
-                   {/* --- COMPACT DEPOSIT FORM --- */}
-                   {activeModal === "DEPOSIT" && (
-                     <div className="space-y-3.5" id="hl-deposit-form">
-                       
-                       {/* HEADER */}
-                       <div className="space-y-0.5">
-                         <span className="text-[9px] text-accent font-bold uppercase tracking-widest block font-mono">
-                           Official Hyperliquid Gateway
-                         </span>
-                         <h3 className="text-base font-black text-brand-text tracking-tight">
-                           Deposit Collateral
-                         </h3>
-                       </div>
+                {/* Dialog Panel: Mobile Bottom Sheet + Desktop Centered Modal */}
+                <motion.div 
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 20 }}
+                  transition={{ type: "spring", duration: 0.25 }}
+                  className="relative bg-brand-surface border border-b-0 sm:border-b border-brand-border rounded-t-[28px] sm:rounded-[24px] w-full h-[92dvh] max-h-[92dvh] sm:h-auto sm:max-h-[90dvh] sm:max-w-[32rem] shadow-2xl flex flex-col overflow-hidden"
+                >
+                  {/* Mobile Drag Handle */}
+                  <div className="flex h-5 shrink-0 items-center justify-center sm:hidden pt-2">
+                    <div className="h-1 w-10 rounded-full bg-brand-border/80" />
+                  </div>
 
-                       {/* WALLET & NETWORK INDICATOR BADGE */}
-                       <div className="bg-brand-bg/80 border border-brand-border/60 rounded-xl p-2 flex items-center justify-between text-[10px] font-mono">
-                         <div className="flex items-center gap-1.5">
-                           <span className={`w-2 h-2 rounded-full ${walletConnected && walletAddress ? "bg-success animate-pulse" : "bg-warning"}`} />
-                           <span className="text-brand-text font-bold">
-                             {walletConnected && walletAddress ? `Connected: ${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}` : "⚠️ Wallet Not Connected"}
-                           </span>
-                         </div>
-                         <div
-                           className="text-[9px] px-2 py-0.5 rounded bg-accent/10 text-accent font-bold border border-accent/40 flex items-center gap-1"
-                         >
-                           <span>Arbitrum (42161)</span>
-                           <RefreshCw className="w-2.5 h-2.5" />
-                         </div>
-                       </div>
-
-                       {txErrorMessage && (
-                         <div className="bg-brand-loss/10 border border-brand-loss/30 text-brand-loss text-[10px] p-2 rounded-lg flex gap-1.5 items-center font-mono">
-                           <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                           <span className="leading-tight">{txErrorMessage}</span>
-                         </div>
-                       )}
-
-                       <form onSubmit={handleDepositSubmit} className="space-y-3">
-                         {/* 1. LOCKED NETWORK DISPLAY */}
-                         <div className="space-y-1">
-                           <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">
-                             Network
-                           </label>
-                           <div className="py-1.5 px-3 rounded-lg text-[10px] font-bold border font-mono bg-accent/10 border-accent text-brand-text flex items-center justify-between">
-                             <div className="flex items-center gap-1.5">
-                               <Network className="w-3.5 h-3.5 text-accent" />
-                               <span>Arbitrum One</span>
-                             </div>
-                             <span className="text-[9px] text-accent font-mono font-bold">Chain ID: 42161</span>
-                           </div>
-                         </div>
-
-                           {/* 2. SELECT TOKEN (DYNAMIC WITH SKELETON LOADER) */}
-                           <div className="space-y-1">
-                             <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">
-                               Asset Token
-                             </label>
-                             {tokensForSelectedNetwork.length === 0 ? (
-                               <div className="flex gap-1.5 animate-pulse">
-                                 <div className="h-6 flex-1 bg-brand-border/20 rounded-lg" />
-                                 <div className="h-6 flex-1 bg-brand-border/20 rounded-lg" />
-                               </div>
-                             ) : (
-                               <div className="flex gap-1.5">
-                                 {tokensForSelectedNetwork.map((t) => (
-                                   <button
-                                     key={t.symbol}
-                                     type="button"
-                                     onClick={() => setSelectedToken(t)}
-                                     className={`flex-1 py-1.5 px-2 rounded-lg text-[10px] font-mono font-bold border transition-all flex items-center justify-center cursor-pointer ${selectedToken?.symbol === t.symbol ? "bg-brand-bg border-accent text-brand-text" : "bg-brand-bg border-brand-border/40 text-brand-muted hover:border-brand-text"}`}
-                                   >
-                                     <span>{t.symbol}</span>
-                                     
-                                   </button>
-                                 ))}
-                               </div>
-                             )}
-                           </div>
-
-                           {/* 3. AMOUNT FIELD & PRESETS */}
-                           <div className="space-y-1">
-                             <div className="flex justify-between items-center text-[9px] text-brand-muted font-bold uppercase tracking-wider">
-                               <label>Amount</label>
-                               <span className="font-mono text-brand-sub">Wallet: ${walletConnected ? realWalletUsdc.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"} USDC</span>
-                             </div>
-                             <div className="relative">
-                               <input
-                                 type="number"
-                                 step="any"
-                                 value={amount}
-                                 onChange={(e) => {
-                                   setAmount(e.target.value);
-                                   setTxErrorMessage("");
-                                 }}
-                                 placeholder="Min 6 USDC"
-                                 className="w-full bg-brand-bg border border-brand-border rounded-lg px-2.5 py-1.5 text-xs font-mono text-brand-text focus:outline-none focus:border-accent pr-12"
-                                 autoFocus
-                                 required
-                               />
-                               <span className="absolute right-2.5 top-1.5 text-[10px] font-mono font-bold text-brand-muted">{selectedToken?.symbol || "USDC"}</span>
-                             </div>
-                             {/* Percentage presets */}
-                             <div className="flex gap-1">
-                               {[25, 50, 75, 100].map((pct) => (
-                                 <button
-                                   key={pct}
-                                   type="button"
-                                   onClick={() => {
-                                     setAmount(((realWalletUsdc * pct) / 100).toFixed(2));
-                                     setTxErrorMessage("");
-                                   }}
-                                   className="flex-1 py-1 rounded-md text-[9px] font-mono font-bold bg-brand-bg hover:bg-brand-overlay-normal border border-brand-border/60 text-brand-text transition-colors cursor-pointer text-center"
-                                 >
-                                   {pct}%
-                                 </button>
-                               ))}
-                             </div>
-                           </div>
-
-                           {/* 4. FEE SUMMARY BREAKDOWN */}
-                           <div className="border border-brand-border/40 bg-brand-bg/40 rounded-xl p-2.5 font-mono text-[10px] space-y-1">
-                             <div className="flex justify-between text-brand-muted">
-                               <span>Deposit Fee:</span>
-                               <span className="text-brand-text font-bold">0.00 USDC (Free)</span>
-                             </div>
-                             <div className="flex justify-between text-brand-text font-bold border-t border-brand-border/10 pt-1">
-                               <span>Est. Receive:</span>
-                               <span className="text-success font-bold">
-                                 {amount && parseFloat(amount) >= 6 ? parseFloat(amount).toFixed(2) : "0.00"} {selectedToken?.symbol || "USDC"}
-                               </span>
-                             </div>
-                           </div>
-
-                           {/* SUBMIT BUTTON */}
-                           <button
-                             type="submit"
-                             disabled={Boolean(
-                                isDepositing ||
-                                !amount ||
-                                !Number.isFinite(
-                                  parseFloat(amount)
-                                ) ||
-                                parseFloat(amount) < 6
-                              )}
-                             className="w-full py-2.5 bg-accent hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed text-brand-bg font-black text-xs uppercase tracking-wider rounded-lg transition-all shadow-md active:scale-98 cursor-pointer text-center flex items-center justify-center gap-1.5"
-                           >
-                             {isDepositing && (
-                                <Loader2
-                                  className="w-3.5 h-3.5 animate-spin"
-                                />
-                              )}
-
-                              <span>
-                                {isDepositing
-                                  ? "Submitting..."
-                                  : "Execute Deposit"}
-                              </span>
-                             {!isDepositing && (
-                                <ArrowRight
-                                  className="w-3.5 h-3.5"
-                                />
-                              )}
-                           </button>
-                         </form>
-
-                     </div>
-                   )}
-
-                    {/* --- COMPACT WITHDRAW FORM --- */}
-                    {activeModal === "WITHDRAW" && (
-                     <form onSubmit={handleWithdrawalSubmit} className="space-y-3.5" id="hl-withdrawal-form">
-                       
-                       {/* HEADER */}
-                       <div className="space-y-0.5">
-                         <span className="text-[9px] text-accent font-bold uppercase tracking-widest block font-mono">
-                           Secure Smart Contract Escrow Release
-                         </span>
-                         <h3 className="text-base font-black text-brand-text tracking-tight">
-                           Withdraw Assets
-                         </h3>
-                       </div>
-
-                       {/* WALLET & NETWORK INDICATOR BADGE */}
-                       <div className="bg-brand-bg/80 border border-brand-border/60 rounded-xl p-2 flex items-center justify-between text-[10px] font-mono">
-                         <div className="flex items-center gap-1.5">
-                           <span className={`w-2 h-2 rounded-full ${walletConnected && walletAddress ? "bg-success animate-pulse" : "bg-warning"}`} />
-                           <span className="text-brand-text font-bold">
-                             {walletConnected && walletAddress ? `Connected: ${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}` : "⚠️ Wallet Not Connected"}
-                           </span>
-                         </div>
-                         <div
-                           className="text-[9px] px-2 py-0.5 rounded bg-success/10 text-success font-bold border border-success/40 flex items-center gap-1"
-                         >
-                           <span>Arbitrum (42161)</span>
-                           <RefreshCw className="w-2.5 h-2.5" />
-                         </div>
-                       </div>
-
-                       {txErrorMessage && (
-                         <div className="bg-brand-loss/10 border border-brand-loss/30 text-brand-loss text-[10px] p-2 rounded-lg flex gap-1.5 items-center font-mono">
-                           <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                           <span className="leading-tight">{txErrorMessage}</span>
-                         </div>
-                       )}
-
-                       {/* 1. LOCKED NETWORK DISPLAY */}
-                       <div className="space-y-1">
-                         <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">
-                           Network
-                         </label>
-                         <div className="py-1.5 px-3 rounded-lg text-[10px] font-bold border font-mono bg-success/10 border-success text-brand-text flex items-center justify-between">
-                           <div className="flex items-center gap-1.5">
-                             <Network className="w-3.5 h-3.5 text-success" />
-                             <span>Arbitrum One</span>
-                           </div>
-                           <span className="text-[9px] text-success font-mono font-bold">Chain ID: 42161</span>
-                         </div>
-                       </div>
-
-                       {/* 2. SELECT TOKEN */}
-                       <div className="space-y-1">
-                         <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">
-                           Asset Token
-                         </label>
-                         {tokensForSelectedNetwork.length === 0 ? (
-                           <div className="flex gap-1.5 animate-pulse">
-                             <div className="h-6 flex-1 bg-brand-border/20 rounded-lg" />
-                             <div className="h-6 flex-1 bg-brand-border/20 rounded-lg" />
-                           </div>
-                         ) : (
-                           <div className="flex gap-1.5">
-                             {tokensForSelectedNetwork.map((t) => (
-                               <button
-                                 key={t.symbol}
-                                 type="button"
-                                 onClick={() => {
-                                   setSelectedToken(t);
-                                   setTxErrorMessage("");
-                                 }}
-                                 className={`flex-1 py-1.5 px-2 rounded-lg text-[10px] font-mono font-bold border transition-all flex items-center justify-between cursor-pointer ${selectedToken?.symbol === t.symbol ? "bg-brand-bg border-success text-brand-text" : "bg-brand-bg border-brand-border/40 text-brand-muted hover:border-brand-text"}`}
-                               >
-                                 <span>{t.symbol}</span>
-                               </button>
-                             ))}
-                           </div>
-                         )}
-                       </div>
-
-                       {/* 3. DESTINATION WALLET ADDRESS (LOCKED TO CONNECTED WALLET) */}
-                       <div className="space-y-1">
-                         <div className="flex justify-between items-center text-[9px] text-brand-muted font-bold uppercase tracking-wider">
-                           <label>Destination EVM Address</label>
-                           <span className="text-emerald-400 font-bold text-[9px] flex items-center gap-1 font-mono">
-                             <Check className="w-3 h-3" />
-                             Locked to Connected Wallet
-                           </span>
-                         </div>
-                         <div className="w-full bg-brand-bg/80 border border-brand-border rounded-lg px-2.5 py-1.5 text-xs font-mono text-brand-text flex items-center justify-between select-none">
-                           <span className="font-bold truncate">{walletAddress || "No wallet connected"}</span>
-                           <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-bold border border-emerald-500/30 shrink-0 ml-2">Connected</span>
-                         </div>
-                       </div>
-
-                       {/* 4. AMOUNT & AVAILABLE BALANCE */}
-                       <div className="space-y-1">
-                         <div className="flex justify-between items-center text-[9px] text-brand-muted font-bold uppercase tracking-wider">
-                           <label>Amount</label>
-                           <span className="font-mono text-brand-sub">
-                             Available: {tradingStateReady ? `${formatAmount(withdrawableUsd)} USDC` : "--"}
-                           </span>
-                         </div>
-                         <div className="relative">
-                           <input
-                             type="number"
-                             step="any"
-                             value={amount}
-                             onChange={(e) => {
-                               setAmount(e.target.value);
-                               setTxErrorMessage("");
-                             }}
-                             placeholder="0.00"
-                             className="w-full bg-brand-bg border border-brand-border rounded-lg px-2.5 py-1.5 text-xs font-mono text-brand-text focus:outline-none focus:border-success pr-12"
-                             required
-                           />
-                           <span className="absolute right-2.5 top-1.5 text-[10px] font-mono font-bold text-brand-muted">{selectedToken?.symbol}</span>
-                         </div>
-                         {/* Percentage presets */}
-                         <div className="flex gap-1">
-                           {[25, 50, 75, 100].map((pct) => (
-                             <button
-                               key={pct}
-                               type="button"
-                               onClick={() => {
-                                 if (!tradingStateReady) return;
-                                 if (pct === 100) {
-                                   setAmount(String(Math.floor(withdrawableUsd * 100) / 100));
-                                 } else {
-                                   setAmount(((withdrawableUsd * pct) / 100).toFixed(2));
-                                 }
-                                 setTxErrorMessage("");
-                               }}
-                               className="flex-1 py-1 rounded-md text-[9px] font-mono font-bold bg-brand-bg hover:bg-brand-overlay-normal border border-brand-border/60 text-brand-text transition-colors cursor-pointer text-center"
-                             >
-                               {pct}%
-                             </button>
-                           ))}
-                         </div>
-                       </div>
-
-                       {/* 5. ESTIMATED FEES & RECEIVE */}
-                       <div className="border border-brand-border/40 bg-brand-bg/40 rounded-xl p-2.5 font-mono text-[10px] space-y-1">
-                         <div className="flex justify-between text-brand-muted">
-                           <span>Withdrawal Fee:</span>
-                           <span className="text-brand-text font-semibold">--</span>
-                         </div>
-                         <div className="flex justify-between text-brand-text font-bold border-t border-brand-border/10 pt-1">
-                           <span>Est. Receive:</span>
-                           <span className="text-success font-bold">
-                             {amount && parseFloat(amount) > 0 ? `${parseFloat(amount).toFixed(2)}` : "--"} {selectedToken?.symbol || "USDC"}
-                           </span>
-                         </div>
-                       </div>
-
-                       {/* SUBMIT */}
-                       <button
-                         type="submit"
-                         disabled={
-                           isWithdrawing ||
-                           !tradingStateReady ||
-                           !amount ||
-                           Number(amount) <= 0 ||
-                           Number(amount) > withdrawableUsd + 0.01
-                         }
-                         className="w-full py-2.5 bg-success hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed text-brand-bg font-black text-xs uppercase tracking-wider rounded-lg transition-all shadow-md active:scale-98 cursor-pointer text-center flex items-center justify-center gap-1.5"
-                       >
-                         {isWithdrawing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                         <span>{isWithdrawing ? "Submitting..." : "Confirm Escrow Release"}</span>
-                       </button>
-
-                     </form>
-                   )}
-
-                  {/* --- COMPACT TRANSFER SCREEN --- */}
-                  {activeModal === "TRANSFER" && (
-                    <form onSubmit={handleTransferSubmit} className="space-y-3.5" id="hl-transfer-form">
-                      
-                      {/* HEADER */}
-                      <div className="space-y-0.5">
-                        <span className="text-[9px] text-brand-primary font-bold uppercase tracking-widest block font-mono">
-                          Instant Internal Clearing House Transfer
-                        </span>
-                        <h3 className="text-base font-black text-brand-text tracking-tight">
-                          Transfer Assets
-                        </h3>
+                  {/* Header */}
+                  <div className="p-4 sm:p-6 pb-2 sm:pb-3 shrink-0">
+                    <div className="flex items-center justify-between">
+                      <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/30 flex items-center justify-center text-accent shadow-xs">
+                        {isDeposit ? (
+                          <Coins className="w-5 h-5" />
+                        ) : (
+                          <ArrowUpRight className="w-5 h-5" />
+                        )}
                       </div>
-
-                      {txErrorMessage && (
-                        <div className="bg-brand-loss/10 border border-brand-loss/30 text-brand-loss text-[10px] p-2 rounded-lg flex gap-1.5 items-center font-mono">
-                          <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                          <span className="leading-tight">{txErrorMessage}</span>
-                        </div>
-                      )}
-
-                      {/* Transfer direction toggle */}
-                      <div className="space-y-1">
-                        <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">
-                          Transfer Direction
-                        </label>
-                        <div className="grid grid-cols-2 gap-1 bg-brand-bg p-0.5 rounded-lg border border-brand-border">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTransferDirection("spot_to_perp");
-                              setAmount("");
-                              setTxErrorMessage("");
-                            }}
-                            className={`py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer ${transferDirection === "spot_to_perp" ? "bg-brand-overlay-normal text-brand-primary" : "text-brand-muted hover:text-brand-text"}`}
-                          >
-                            Spot → Perpetual
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTransferDirection("perp_to_spot");
-                              setAmount("");
-                              setTxErrorMessage("");
-                            }}
-                            className={`py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer ${transferDirection === "perp_to_spot" ? "bg-brand-overlay-normal text-brand-primary" : "text-brand-muted hover:text-brand-text"}`}
-                          >
-                            Perpetual → Spot
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* SOURCE/DESTINATION INFO */}
-                      <div className="bg-brand-bg/40 border border-brand-border/40 p-2.5 rounded-lg flex items-center justify-between text-[10px] font-mono">
-                        <div>
-                          <span className="text-[8px] text-brand-muted block uppercase font-bold leading-none mb-1">Source Available</span>
-                          <span className="text-brand-text font-bold">
-                            {transferDirection === "spot_to_perp"
-                              ? (spotBalancesHydrated ? `${formatAmount(spotAvailableUsdc)} USDC` : "--")
-                              : (tradingStateReady ? `${formatAmount(mainPerpTransferAvailableUsd)} USDC` : "--")}
-                          </span>
-                        </div>
-                        <ChevronRight className="w-3.5 h-3.5 text-brand-muted shrink-0" />
-                        <div className="text-right">
-                          <span className="text-[8px] text-brand-muted block uppercase font-bold leading-none mb-1">Dest Balance</span>
-                          <span className="text-brand-text font-bold">
-                            {transferDirection === "spot_to_perp" ? formatAmount(perpCashBalance) : formatAmount(spotUSDC)} USDC
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* AMOUNT INPUT */}
-                      <div className="space-y-1">
-                        <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">
-                          Transfer Amount (USDC)
-                        </label>
-                        <div className="relative">
-                          <input
-                            type="number"
-                            step="any"
-                            value={amount}
-                            onChange={(e) => {
-                              setAmount(e.target.value);
-                              setTxErrorMessage("");
-                            }}
-                            placeholder="0.00"
-                            className="w-full bg-brand-bg border border-brand-border rounded-lg px-2.5 py-1.5 text-xs font-mono text-brand-text focus:outline-none focus:border-brand-primary pr-12"
-                            autoFocus
-                            required
-                          />
-                          <span className="absolute right-2.5 top-1.5 text-[10px] font-mono font-bold text-brand-muted">USDC</span>
-                        </div>
-                      </div>
-
-                      {/* PRESET PERCENTAGES */}
-                      <div className="flex gap-1">
-                        {[25, 50, 75, 100].map((pct) => (
-                          <button
-                            key={pct}
-                            type="button"
-                            onClick={() => {
-                              const isHydrated = transferDirection === "spot_to_perp" ? spotBalancesHydrated : tradingStateReady;
-                              if (!isHydrated) return;
-                              const sourceMax = transferDirection === "spot_to_perp" ? spotAvailableUsdc : mainPerpTransferAvailableUsd;
-                              if (pct === 100) {
-                                setAmount(Math.max(0, sourceMax - 0.01).toFixed(2));
-                              } else {
-                                setAmount(((sourceMax * pct) / 100).toFixed(2));
-                              }
-                              setTxErrorMessage("");
-                            }}
-                            className="flex-1 py-1 rounded-md text-[9px] font-mono font-bold bg-brand-bg hover:bg-brand-overlay-normal border border-brand-border/60 text-brand-text transition-colors cursor-pointer text-center"
-                          >
-                            {pct}%
-                          </button>
-                        ))}
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={
-                          isTransferring ||
-                          !(transferDirection === "spot_to_perp" ? spotBalancesHydrated : tradingStateReady) ||
-                          !amount ||
-                          Number(amount) < 1 ||
-                          Number(amount) > (transferDirection === "spot_to_perp" ? spotAvailableUsdc : mainPerpTransferAvailableUsd) + 1e-9
-                        }
-                        className="w-full py-2.5 bg-brand-overlay-active hover:bg-brand-overlay-active border border-brand-primary/50 hover:border-brand-primary text-brand-primary font-black text-xs uppercase tracking-wider rounded-lg transition-all shadow-md active:scale-98 cursor-pointer text-center flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                      <button 
+                        type="button"
+                        onClick={() => setActiveModal(null)}
+                        className="w-9 h-9 rounded-full bg-brand-overlay-subtle hover:bg-brand-overlay-normal text-brand-muted hover:text-brand-text flex items-center justify-center transition-colors cursor-pointer"
+                        id="modal-close-btn"
+                        aria-label="Close"
                       >
-                        {isTransferring && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                        <span>{isTransferring ? "Transferring..." : "Transfer Instantly"}</span>
+                        <X className="w-4 h-4" />
                       </button>
-                    </form>
-                  )}
+                    </div>
 
-              </div> {/* Close scrollable inner container */}
-            </motion.div>
-          </div>
-        )}
+                    <h3 className="text-xl sm:text-2xl font-bold text-brand-text tracking-tight mt-3">
+                      {isDeposit ? "Deposit Collateral" : "Withdraw Assets"}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-brand-sub mt-1">
+                      {isDeposit
+                        ? "Add collateral to start trading on Anonymous Liquid."
+                        : "Withdraw your assets to your connected wallet."}
+                    </p>
+                  </div>
+
+                  {/* Scrollable Content Container */}
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 pb-[max(env(safe-area-inset-bottom),1.25rem)] space-y-4">
+                    {/* Disconnected Notice if applicable */}
+                    {(!walletConnected || !walletAddress) && (
+                      <div className="bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs p-3 rounded-xl flex items-center gap-2 font-mono">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>Wallet not connected. Connect your wallet to proceed.</span>
+                      </div>
+                    )}
+
+                    {/* Error Message */}
+                    {txErrorMessage && (
+                      <div className="bg-brand-loss/10 border border-brand-loss/30 text-brand-loss text-xs p-3 rounded-xl flex items-center gap-2 font-mono">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span className="leading-tight">{txErrorMessage}</span>
+                      </div>
+                    )}
+
+                    {isDeposit ? (
+                      /* DEPOSIT FORM */
+                      <form onSubmit={handleDepositSubmit} className="space-y-4" id="hl-deposit-form">
+                        {/* 1. Network */}
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-semibold text-brand-sub uppercase tracking-wider block">
+                            Network
+                          </label>
+                          <div className="rounded-xl border border-brand-border bg-brand-overlay-subtle p-3 flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-lg bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent">
+                                <Network className="w-4 h-4" />
+                              </div>
+                              <span className="font-bold text-sm text-brand-text">Arbitrum One</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-brand-sub">
+                              <span className="text-[11px] font-mono">Chain ID: <strong className="text-brand-text">42161</strong></span>
+                              <ChevronDown className="w-3.5 h-3.5 text-brand-muted" />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 2. Asset Token */}
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-semibold text-brand-sub uppercase tracking-wider block">
+                            Asset Token
+                          </label>
+                          <div className="rounded-xl border border-brand-border bg-brand-overlay-subtle p-3 flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-full bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400 font-bold font-mono text-xs">
+                                $
+                              </div>
+                              <div>
+                                <span className="font-bold text-sm text-brand-text">USDC</span>
+                                <span className="text-xs text-brand-muted font-normal ml-1.5 hidden sm:inline">USD Coin</span>
+                              </div>
+                            </div>
+                            <ChevronDown className="w-3.5 h-3.5 text-brand-muted" />
+                          </div>
+                        </div>
+
+                        {/* 3. Amount */}
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between items-center text-[11px] font-semibold text-brand-sub">
+                            <label className="uppercase tracking-wider">Amount</label>
+                            <span className="font-mono">
+                              Wallet Balance: <strong className="text-brand-text">${walletConnected ? displayWalletUsdc.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"} USDC</strong>
+                            </span>
+                          </div>
+                          <div className="rounded-xl border border-brand-border bg-brand-bg px-3.5 py-2.5 flex items-center justify-between focus-within:border-accent transition-colors">
+                            <input
+                              type="number"
+                              step="any"
+                              value={amount}
+                              onChange={(e) => {
+                                setAmount(e.target.value);
+                                setTxErrorMessage("");
+                              }}
+                              placeholder="Min 6 USDC"
+                              className="w-full bg-transparent text-xl sm:text-2xl font-bold font-mono text-brand-text placeholder:text-brand-muted/40 focus:outline-none"
+                              autoFocus
+                              required
+                            />
+                            <span className="text-sm font-bold font-mono text-brand-sub pl-2 shrink-0 select-none">
+                              USDC
+                            </span>
+                          </div>
+                          <p className="text-xs text-brand-muted">
+                            Minimum deposit is {MIN_DEPOSIT_USDC} USDC.
+                          </p>
+                        </div>
+
+                        {/* 4. Presets */}
+                        <div className="grid grid-cols-4 gap-2">
+                          {[25, 50, 75, 100].map((pct) => (
+                            <button
+                              key={pct}
+                              type="button"
+                              onClick={() => {
+                                setAmount(((displayWalletUsdc * pct) / 100).toFixed(2));
+                                setTxErrorMessage("");
+                              }}
+                              className="py-2 rounded-lg text-xs font-bold font-mono border border-brand-border bg-brand-overlay-subtle hover:bg-brand-overlay-normal text-brand-text transition-colors cursor-pointer text-center"
+                            >
+                              {pct}%
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* 5. Deposit Fee Card */}
+                        <div className="rounded-xl border border-brand-border/60 bg-brand-overlay-subtle p-3 space-y-2 font-mono text-xs">
+                          <div className="flex items-center justify-between text-brand-sub">
+                            <div className="flex items-center gap-1.5">
+                              <Coins className="w-3.5 h-3.5 text-brand-muted" />
+                              <span>Deposit Fee</span>
+                              <Info className="w-3 h-3 text-brand-muted/70" />
+                            </div>
+                            <span className="text-brand-text font-bold">0.00 USDC</span>
+                          </div>
+                          <div className="flex items-center justify-between text-brand-text border-t border-brand-border/40 pt-2">
+                            <div className="flex items-center gap-1.5">
+                              <ArrowDownRight className="w-3.5 h-3.5 text-accent" />
+                              <span>Est. Receive</span>
+                              <Info className="w-3 h-3 text-brand-muted/70" />
+                            </div>
+                            <span className="text-accent font-bold text-sm">
+                              {estimatedDepositReceive.toFixed(2)} USDC
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* 6. Primary CTA */}
+                        <button
+                          type="submit"
+                          disabled={Boolean(
+                            isDepositing ||
+                            !amount ||
+                            !Number.isFinite(parseFloat(amount)) ||
+                            parseFloat(amount) < MIN_DEPOSIT_USDC
+                          )}
+                          className="w-full py-3.5 px-4 rounded-xl bg-accent hover:opacity-90 active:scale-[0.99] text-brand-bg font-bold text-sm tracking-wide transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none"
+                        >
+                          {isDepositing ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Submitting...</span>
+                            </>
+                          ) : (
+                            <>
+                              <ArrowDownRight className="w-4 h-4" />
+                              <span>Deposit Collateral</span>
+                              <ArrowRight className="w-4 h-4" />
+                            </>
+                          )}
+                        </button>
+                      </form>
+                    ) : (
+                      /* WITHDRAW FORM */
+                      <form onSubmit={handleWithdrawalSubmit} className="space-y-4" id="hl-withdrawal-form">
+                        {/* 1. Network */}
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-semibold text-brand-sub uppercase tracking-wider block">
+                            Network
+                          </label>
+                          <div className="rounded-xl border border-brand-border bg-brand-overlay-subtle p-3 flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-lg bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent">
+                                <Network className="w-4 h-4" />
+                              </div>
+                              <span className="font-bold text-sm text-brand-text">Arbitrum One</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-brand-sub">
+                              <span className="text-[11px] font-mono">Chain ID: <strong className="text-brand-text">42161</strong></span>
+                              <ChevronDown className="w-3.5 h-3.5 text-brand-muted" />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 2. Asset Token */}
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-semibold text-brand-sub uppercase tracking-wider block">
+                            Asset Token
+                          </label>
+                          <div className="rounded-xl border border-brand-border bg-brand-overlay-subtle p-3 flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-full bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400 font-bold font-mono text-xs">
+                                $
+                              </div>
+                              <div>
+                                <span className="font-bold text-sm text-brand-text">USDC</span>
+                                <span className="text-xs text-brand-muted font-normal ml-1.5 hidden sm:inline">USD Coin</span>
+                              </div>
+                            </div>
+                            <ChevronDown className="w-3.5 h-3.5 text-brand-muted" />
+                          </div>
+                        </div>
+
+                        {/* 3. Destination Wallet */}
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between items-center text-[11px] font-semibold text-brand-sub">
+                            <label className="uppercase tracking-wider">Destination Wallet</label>
+                            <span className="text-emerald-400 font-bold flex items-center gap-1 font-mono text-[10px]">
+                              Connected
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            </span>
+                          </div>
+                          <div className="rounded-xl border border-brand-border bg-brand-overlay-subtle p-3 flex items-center justify-between select-none">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="w-8 h-8 rounded-lg bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent shrink-0">
+                                <Wallet className="w-4 h-4" />
+                              </div>
+                              <span className="font-mono text-sm font-bold text-brand-text truncate">
+                                {walletAddress || "No wallet connected"}
+                              </span>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-brand-muted shrink-0 ml-2" />
+                          </div>
+                        </div>
+
+                        {/* 4. Amount */}
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between items-center text-[11px] font-semibold text-brand-sub">
+                            <label className="uppercase tracking-wider">Amount</label>
+                            <span className="font-mono">
+                              Available Balance: <strong className="text-brand-text">{tradingStateReady ? `${formatAmount(withdrawableUsd)}` : "--"}</strong>
+                            </span>
+                          </div>
+                          <div className="rounded-xl border border-brand-border bg-brand-bg px-3.5 py-2.5 flex items-center justify-between focus-within:border-accent transition-colors">
+                            <input
+                              type="number"
+                              step="any"
+                              value={amount}
+                              onChange={(e) => {
+                                setAmount(e.target.value);
+                                setTxErrorMessage("");
+                              }}
+                              placeholder="Min 6 USDC"
+                              className="w-full bg-transparent text-xl sm:text-2xl font-bold font-mono text-brand-text placeholder:text-brand-muted/40 focus:outline-none"
+                              required
+                            />
+                            <span className="text-sm font-bold font-mono text-brand-sub pl-2 shrink-0 select-none">
+                              USDC
+                            </span>
+                          </div>
+                          <p className="text-xs text-brand-muted">
+                            Minimum withdrawal is {MIN_WITHDRAWAL_USDC} USDC.
+                          </p>
+                        </div>
+
+                        {/* 5. Presets */}
+                        <div className="grid grid-cols-4 gap-2">
+                          {[25, 50, 75, 100].map((pct) => (
+                            <button
+                              key={pct}
+                              type="button"
+                              onClick={() => {
+                                if (!tradingStateReady) return;
+                                if (pct === 100) {
+                                  setAmount(String(Math.floor(withdrawableUsd * 100) / 100));
+                                } else {
+                                  setAmount(((withdrawableUsd * pct) / 100).toFixed(2));
+                                }
+                                setTxErrorMessage("");
+                              }}
+                              className="py-2 rounded-lg text-xs font-bold font-mono border border-brand-border bg-brand-overlay-subtle hover:bg-brand-overlay-normal text-brand-text transition-colors cursor-pointer text-center"
+                            >
+                              {pct}%
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* 6. Network Fee & Est Receive */}
+                        <div className="rounded-xl border border-brand-border/60 bg-brand-overlay-subtle p-3 space-y-2 font-mono text-xs">
+                          <div className="flex items-center justify-between text-brand-sub">
+                            <div className="flex items-center gap-1.5">
+                              <Coins className="w-3.5 h-3.5 text-brand-muted" />
+                              <span>Network Fee</span>
+                              <Info className="w-3 h-3 text-brand-muted/70" />
+                            </div>
+                            <span className="text-brand-text font-bold">{WITHDRAWAL_FEE_USDC.toFixed(2)} USDC</span>
+                          </div>
+                          <div className="flex items-center justify-between text-brand-text border-t border-brand-border/40 pt-2">
+                            <div className="flex items-center gap-1.5">
+                              <ArrowUpRight className="w-3.5 h-3.5 text-accent" />
+                              <span>Est. Receive</span>
+                              <Info className="w-3 h-3 text-brand-muted/70" />
+                            </div>
+                            <span className="text-accent font-bold text-sm">
+                              {estimatedWithdrawalReceive.toFixed(2)} USDC
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* 7. Primary CTA */}
+                        <button
+                          type="submit"
+                          disabled={Boolean(
+                            isWithdrawing ||
+                            !tradingStateReady ||
+                            !amount ||
+                            !Number.isFinite(Number(amount)) ||
+                            Number(amount) < MIN_WITHDRAWAL_USDC ||
+                            Number(amount) > withdrawableUsd + 0.01
+                          )}
+                          className="w-full py-3.5 px-4 rounded-xl bg-accent hover:opacity-90 active:scale-[0.99] text-brand-bg font-bold text-sm tracking-wide transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none"
+                        >
+                          {isWithdrawing ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Submitting...</span>
+                            </>
+                          ) : (
+                            <>
+                              <ArrowUpRight className="w-4 h-4" />
+                              <span>Withdraw Assets</span>
+                              <ArrowRight className="w-4 h-4" />
+                            </>
+                          )}
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                </motion.div>
+              </div>
+            );
+          }
+
+          /* TRANSFER MODAL (Unchanged) */
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs">
+              <motion.div 
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="absolute inset-0" 
+                onClick={() => setActiveModal(null)} 
+              />
+              <motion.div 
+                initial={{ opacity: 0, scale: 0.97, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.97, y: 10 }}
+                transition={{ type: "spring", duration: 0.25 }}
+                className="relative bg-brand-surface border border-brand-border rounded-2xl max-w-[390px] sm:max-w-[520px] md:max-w-[620px] lg:max-w-[700px] w-full p-4 sm:p-7 shadow-2xl flex flex-col max-h-[88vh] md:max-h-[92vh] overflow-hidden"
+              >
+                <button 
+                  onClick={() => setActiveModal(null)}
+                  className="absolute top-3.5 right-3.5 p-1 rounded-lg text-brand-muted hover:text-brand-text hover:bg-brand-overlay-normal cursor-pointer z-10"
+                  id="modal-close-btn"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+                <div className="overflow-y-auto pr-0.5 space-y-3.5 scrollbar-thin flex-1 max-h-full">
+                  {/* --- COMPACT TRANSFER SCREEN --- */}
+                  <form onSubmit={handleTransferSubmit} className="space-y-3.5" id="hl-transfer-form">
+                    <div className="space-y-0.5">
+                      <span className="text-[9px] text-brand-primary font-bold uppercase tracking-widest block font-mono">
+                        Instant Internal Clearing House Transfer
+                      </span>
+                      <h3 className="text-base font-black text-brand-text tracking-tight">
+                        Transfer Assets
+                      </h3>
+                    </div>
+
+                    {txErrorMessage && (
+                      <div className="bg-brand-loss/10 border border-brand-loss/30 text-brand-loss text-[10px] p-2 rounded-lg flex gap-1.5 items-center font-mono">
+                        <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span className="leading-tight">{txErrorMessage}</span>
+                      </div>
+                    )}
+
+                    {/* Transfer direction toggle */}
+                    <div className="space-y-1">
+                      <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">
+                        Transfer Direction
+                      </label>
+                      <div className="grid grid-cols-2 gap-1 bg-brand-bg p-0.5 rounded-lg border border-brand-border">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTransferDirection("spot_to_perp");
+                            setAmount("");
+                            setTxErrorMessage("");
+                          }}
+                          className={`py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer ${transferDirection === "spot_to_perp" ? "bg-brand-overlay-normal text-brand-primary" : "text-brand-muted hover:text-brand-text"}`}
+                        >
+                          Spot → Perpetual
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTransferDirection("perp_to_spot");
+                            setAmount("");
+                            setTxErrorMessage("");
+                          }}
+                          className={`py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer ${transferDirection === "perp_to_spot" ? "bg-brand-overlay-normal text-brand-primary" : "text-brand-muted hover:text-brand-text"}`}
+                        >
+                          Perpetual → Spot
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* SOURCE/DESTINATION INFO */}
+                    <div className="bg-brand-bg/40 border border-brand-border/40 p-2.5 rounded-lg flex items-center justify-between text-[10px] font-mono">
+                      <div>
+                        <span className="text-[8px] text-brand-muted block uppercase font-bold leading-none mb-1">Source Available</span>
+                        <span className="text-brand-text font-bold">
+                          {transferDirection === "spot_to_perp"
+                            ? (spotBalancesHydrated ? `${formatAmount(spotAvailableUsdc)} USDC` : "--")
+                            : (tradingStateReady ? `${formatAmount(mainPerpTransferAvailableUsd)} USDC` : "--")}
+                        </span>
+                      </div>
+                      <ChevronRight className="w-3.5 h-3.5 text-brand-muted shrink-0" />
+                      <div className="text-right">
+                        <span className="text-[8px] text-brand-muted block uppercase font-bold leading-none mb-1">Dest Balance</span>
+                        <span className="text-brand-text font-bold">
+                          {transferDirection === "spot_to_perp" ? formatAmount(perpCashBalance) : formatAmount(spotUSDC)} USDC
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* AMOUNT INPUT */}
+                    <div className="space-y-1">
+                      <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">
+                        Transfer Amount (USDC)
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          step="any"
+                          value={amount}
+                          onChange={(e) => {
+                            setAmount(e.target.value);
+                            setTxErrorMessage("");
+                          }}
+                          placeholder="0.00"
+                          className="w-full bg-brand-bg border border-brand-border rounded-lg px-2.5 py-1.5 text-xs font-mono text-brand-text focus:outline-none focus:border-brand-primary pr-12"
+                          autoFocus
+                          required
+                        />
+                        <span className="absolute right-2.5 top-1.5 text-[10px] font-mono font-bold text-brand-muted">USDC</span>
+                      </div>
+                    </div>
+
+                    {/* PRESET PERCENTAGES */}
+                    <div className="flex gap-1">
+                      {[25, 50, 75, 100].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => {
+                            const isHydrated = transferDirection === "spot_to_perp" ? spotBalancesHydrated : tradingStateReady;
+                            if (!isHydrated) return;
+                            const sourceMax = transferDirection === "spot_to_perp" ? spotAvailableUsdc : mainPerpTransferAvailableUsd;
+                            if (pct === 100) {
+                              setAmount(Math.max(0, sourceMax - 0.01).toFixed(2));
+                            } else {
+                              setAmount(((sourceMax * pct) / 100).toFixed(2));
+                            }
+                            setTxErrorMessage("");
+                          }}
+                          className="flex-1 py-1 rounded-md text-[9px] font-mono font-bold bg-brand-bg hover:bg-brand-overlay-normal border border-brand-border/60 text-brand-text transition-colors cursor-pointer text-center"
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={
+                        isTransferring ||
+                        !(transferDirection === "spot_to_perp" ? spotBalancesHydrated : tradingStateReady) ||
+                        !amount ||
+                        Number(amount) < 1 ||
+                        Number(amount) > (transferDirection === "spot_to_perp" ? spotAvailableUsdc : mainPerpTransferAvailableUsd) + 1e-9
+                      }
+                      className="w-full py-2.5 bg-brand-overlay-active hover:bg-brand-overlay-active border border-brand-primary/50 hover:border-brand-primary text-brand-primary font-black text-xs uppercase tracking-wider rounded-lg transition-all shadow-md active:scale-98 cursor-pointer text-center flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {isTransferring && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>{isTransferring ? "Transferring..." : "Transfer Instantly"}</span>
+                    </button>
+                  </form>
+                </div>
+              </motion.div>
+            </div>
+          );
+        })()}
       </AnimatePresence>
 
 
