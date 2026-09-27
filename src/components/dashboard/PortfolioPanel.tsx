@@ -37,11 +37,6 @@ import {
 } from "lucide-react";
 import { 
   ResponsiveContainer, 
-  AreaChart, 
-  Area, 
-  XAxis, 
-  YAxis, 
-  Tooltip, 
   PieChart, 
   Pie, 
   Cell 
@@ -679,60 +674,96 @@ export default function PortfolioPanel({
     }
   };
 
-  // Visual Assets Allocation Chart Data
-  const assetDistribution = useMemo(() => {
-    const unifiedUsdc = Math.max(spotUSDC, balanceUSDC);
+  // Real holdings list for Holdings section (non-zero holdings + USDC primary)
+  const nonZeroHoldings = useMemo(() => {
+    const list: Array<{
+      symbol: string;
+      name: string;
+      quantity: number;
+      price: number | null;
+      valueUSD: number | null;
+      isUsdc?: boolean;
+    }> = [];
+
+    // 1. USDC primary holding
+    const usdcTotal = isPooledAccount
+      ? Math.max(spotUSDC, balanceUSDC)
+      : (spotUSDC + balanceUSDC);
+
+    list.push({
+      symbol: "USDC",
+      name: "USD Coin",
+      quantity: usdcTotal,
+      price: 1.0,
+      valueUSD: usdcTotal,
+      isUsdc: true,
+    });
+
+    // 2. Altcoin holdings with quantity > 0
+    spotHoldingsList.forEach((holding) => {
+      if (holding.symbol.toUpperCase() === "USDC") return;
+      if (typeof holding.quantity === "number" && holding.quantity > 0.000001) {
+        list.push({
+          symbol: holding.symbol,
+          name: holding.name,
+          quantity: holding.quantity,
+          price: holding.price,
+          valueUSD: holding.valueUSD,
+        });
+      }
+    });
+
+    return list;
+  }, [isPooledAccount, spotUSDC, balanceUSDC, spotHoldingsList]);
+
+  // Visual Assets Allocation Data with mathematically accurate 100% distribution
+  const assetDistributionData = useMemo(() => {
+    const usdcVal = Math.max(0, isPooledAccount ? Math.max(spotUSDC, balanceUSDC) : (spotUSDC + balanceUSDC));
+    const altcoinsVal = Math.max(0, spotAltcoinsUSDValue);
+    const pnlVal = Math.max(0, perpUnrealizedPnL);
+
+    const rawTotal = usdcVal + altcoinsVal + pnlVal;
+    const safeTotal = rawTotal > 0 ? rawTotal : 1;
+
     return [
-      { name: "USDC Collateral", value: Math.max(0, unifiedUsdc), color: "var(--color-profit)" },
-      { name: "Spot Altcoins", value: Math.max(0, spotAltcoinsUSDValue), color: "var(--accent-primary)" },
-      { name: "Unrealized Perp PnL", value: Math.max(0, Math.max(0, perpUnrealizedPnL)), color: "var(--accent-secondary)" }
+      {
+        name: "USDC Collateral",
+        value: usdcVal,
+        displayVal: usdcVal,
+        pct: rawTotal > 0 ? (usdcVal / safeTotal) * 100 : 100,
+        color: "#10b981", // emerald / success
+      },
+      {
+        name: "Spot Altcoins",
+        value: altcoinsVal,
+        displayVal: altcoinsVal,
+        pct: rawTotal > 0 ? (altcoinsVal / safeTotal) * 100 : 0,
+        color: "#6b7280", // slate / neutral
+      },
+      {
+        name: "Unrealized Perp PnL",
+        value: pnlVal,
+        displayVal: pnlVal,
+        pct: rawTotal > 0 ? (pnlVal / safeTotal) * 100 : 0,
+        color: "#06b6d4", // cyan / accent
+      },
     ];
-  }, [spotUSDC, balanceUSDC, spotAltcoinsUSDValue, perpUnrealizedPnL]);
+  }, [isPooledAccount, spotUSDC, balanceUSDC, spotAltcoinsUSDValue, perpUnrealizedPnL]);
 
-  // Capital Growth chart data reflecting verified portfolio valuation
-  const performanceHistory = useMemo(() => {
-    const history =
-      pnlTimeseries?.allTime
-        ?.accountValueHistory;
-
-    if (!Array.isArray(history)) {
-      return [];
+  const pieChartData = useMemo(() => {
+    const hasValues = assetDistributionData.some((d) => d.value > 0);
+    if (!hasValues) {
+      return [{ name: "USDC Collateral", value: 1, color: "#10b981" }];
     }
-
-    return history
-      .map(([timestamp, value]) => {
-        const time =
-          Number(timestamp);
-
-        const val =
-          Number(value);
-
-        if (
-          !Number.isFinite(time) ||
-          !Number.isFinite(val)
-        ) {
-          return null;
-        }
-
-        return {
-          date:
-            new Date(time)
-              .toLocaleDateString(),
-          val,
-        };
-      })
-      .filter(
-        (
-          item,
-        ): item is {
-          date: string;
-          val: number;
-        } => item !== null,
-      );
-  }, [pnlTimeseries]);
+    return assetDistributionData.map((d) => ({
+      name: d.name,
+      value: Math.max(0.001, d.value),
+      color: d.color,
+    }));
+  }, [assetDistributionData]);
 
   return (
-    <div className="space-y-6 text-brand-text font-sans bg-brand-bg p-1 md:p-4 rounded-3xl" id="funds-dashboard-master">
+    <div className="space-y-4 sm:space-y-5 text-brand-text font-sans bg-brand-bg p-1 sm:p-2 md:p-4 rounded-3xl max-w-4xl mx-auto w-full" id="funds-dashboard-master">
       
       <AnimatePresence mode="wait">
         {isLocked ? (
@@ -780,27 +811,63 @@ export default function PortfolioPanel({
             key="dashboard-body"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="space-y-6"
+            className="space-y-4 sm:space-y-5"
           >
-            
-            {/* 1. TOP PORTFOLIO BANNER */}
-            <div className="bg-brand-surface border border-brand-border/40 rounded-3xl p-6 md:p-8 relative overflow-hidden flex flex-col md:flex-row justify-between items-start md:items-center gap-6" id="portfolio-header-banner">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-brand-muted text-xs font-semibold tracking-wider uppercase">
-                  <span>Total Value</span>
+            {/* 1. TOTAL FUNDS HERO */}
+            <div className="relative bg-brand-surface border border-brand-border/70 rounded-2xl sm:rounded-3xl p-5 sm:p-6 overflow-hidden shadow-sm" id="funds-hero-card">
+              {/* Subtle ambient accent glow for premium finish (theme-safe) */}
+              <div className="absolute top-0 right-0 w-80 h-80 bg-accent/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
+
+              {/* Top Row: Total Funds label + Eye toggle; Account Type badge & Lock button */}
+              <div className="relative flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] sm:text-xs font-bold text-brand-muted uppercase tracking-wider">
+                    Total Funds
+                  </span>
                   {trustShieldMode !== "PRIVATE" && (
                     <button 
+                      type="button"
                       onClick={toggleHideBalances} 
-                      className="p-1 rounded-md hover:bg-brand-overlay-normal text-brand-text transition-colors cursor-pointer"
+                      className="p-1 rounded-md text-brand-muted hover:text-brand-text transition-colors cursor-pointer"
                       title={hideBalances ? "Show Balances" : "Hide Balances"}
                       id="toggle-balance-eye-btn"
                     >
-                      {hideBalances ? <EyeOff className="w-4 h-4 text-brand-muted" /> : <Eye className="w-4 h-4 text-brand-primary" />}
+                      {hideBalances ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
                   )}
                 </div>
-                
-                <div className="text-4xl md:text-5xl font-extrabold tracking-tight font-mono text-brand-text">
+
+                <div className="flex items-center gap-2">
+                  {(trustShieldMode === "PRIVATE" || trustShieldMode === "ANONYMOUS") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (fundsUnlocked) {
+                          localStorage.removeItem("privacy_unlocked");
+                          sessionStorage.removeItem("funds_unlocked");
+                          setFundsUnlocked(false);
+                          setShowFundsUnlockPopup(true);
+                        } else {
+                          setShowFundsUnlockPopup(true);
+                        }
+                      }}
+                      className="flex items-center gap-1 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-rose-400 bg-rose-500/10 border border-rose-500/25 rounded-xl hover:bg-rose-500/20 transition-all cursor-pointer shadow-xs"
+                      id="hero-lock-funds-btn"
+                    >
+                      <Lock className="w-3 h-3" />
+                      <span>{fundsUnlocked ? "Lock" : "Unlock"}</span>
+                    </button>
+                  )}
+                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-brand-overlay-subtle border border-brand-border/60 text-xs font-semibold text-brand-text">
+                    <Layers className="w-3.5 h-3.5 text-accent" />
+                    <span>{hyperliquidAccountModeLabel} Account</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Main Balance */}
+              <div className="relative mt-3">
+                <div className="text-3xl sm:text-4xl md:text-5xl font-black font-mono tracking-tight text-brand-text">
                   {!tradingStateReady
                     ? (shouldHideBalances ? "••••••" : "--")
                     : formatAmount(
@@ -810,10 +877,9 @@ export default function PortfolioPanel({
                         true
                       )}
                 </div>
-                
-                <div className="text-xs md:text-sm text-brand-muted font-mono font-semibold flex items-center gap-1">
+                <div className="text-xs sm:text-sm font-mono font-medium text-brand-muted mt-1">
                   {!tradingStateReady
-                    ? (shouldHideBalances ? "••••••" : "--")
+                    ? (shouldHideBalances ? "≈ ••••••" : "--")
                     : formatApproxUSD(
                         typeof accountValueUsd === "number" && Number.isFinite(accountValueUsd)
                           ? accountValueUsd
@@ -822,76 +888,64 @@ export default function PortfolioPanel({
                 </div>
               </div>
 
-              {/* Wallet Info */}
-              <div className="flex flex-col gap-1.5 items-end text-right self-stretch md:self-auto justify-between">
-                {(trustShieldMode === "PRIVATE" || trustShieldMode === "ANONYMOUS") && (
-                  <div className="flex items-center gap-2 self-stretch md:self-auto justify-between md:justify-end">
-                    {fundsUnlocked ? (
-                      <button
-                        onClick={() => {
-                          localStorage.removeItem("privacy_unlocked");
-                          sessionStorage.removeItem("funds_unlocked");
-                          setFundsUnlocked(false);
-                          setShowFundsUnlockPopup(true);
-                        }}
-                        className="flex items-center gap-1 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-rose-400 bg-rose-500/10 border border-rose-500/25 rounded-xl hover:bg-rose-500/20 transition-all cursor-pointer shadow-sm animate-pulse"
-                        id="manual-lock-funds-btn"
-                      >
-                        <Lock className="w-3 h-3" />
-                        <span>Lock Funds</span>
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => {
-                          setShowFundsUnlockPopup(true);
-                        }}
-                        className="flex items-center gap-1 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 rounded-xl hover:bg-emerald-500/20 transition-all cursor-pointer shadow-sm"
-                        id="manual-unlock-funds-btn"
-                      >
-                        <Unlock className="w-3 h-3 text-emerald-400" />
-                        <span>Unlock Funds</span>
-                      </button>
-                    )}
+              {/* Account Sub-boxes: Wallet Address + Account Type */}
+              <div className="relative grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mt-5">
+                {/* Box 1: Wallet Address */}
+                <div className="flex items-center gap-3 p-3 rounded-xl bg-brand-overlay-subtle border border-brand-border/50">
+                  <div className="w-9 h-9 rounded-xl bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent shrink-0">
+                    <Wallet className="w-4 h-4" />
                   </div>
-                )}
-                <div className="text-[11px] text-brand-muted font-mono mt-1">
-                  Wallet: <span className="text-brand-text font-bold">{walletAddress ? formatWalletAddress(walletAddress) : "Not Connected"}</span>
-                </div>
-                <div className="text-[11px] text-brand-muted font-mono">
-                  Account Type:{" "}
-                  <span className="text-brand-text font-bold">
-                    {hyperliquidAccountModeLabel}
-                  </span>
-                </div>
-                {walletConnected && accountStateError && (
-                  <div className="flex items-center gap-1.5 text-[11px] text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 rounded-lg mt-1 max-w-xs text-left" id="portfolio-account-state-error">
-                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 text-rose-400" />
-                    <span className="truncate" title={accountStateError}>{accountStateError}</span>
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-brand-muted block">
+                      Wallet Address
+                    </span>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="text-xs font-mono font-bold text-brand-text truncate">
+                        {walletAddress ? formatWalletAddress(walletAddress) : "Not Connected"}
+                      </span>
+                      {walletAddress && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyAddress(walletAddress)}
+                          className="text-brand-muted hover:text-brand-text transition-colors p-0.5 cursor-pointer shrink-0"
+                          title="Copy address"
+                        >
+                          {copiedText ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                )}
+                </div>
+
+                {/* Box 2: Account Type */}
+                <div className="flex items-center gap-3 p-3 rounded-xl bg-brand-overlay-subtle border border-brand-border/50">
+                  <div className="w-9 h-9 rounded-xl bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent shrink-0">
+                    <Layers className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-brand-muted block">
+                      Account Type
+                    </span>
+                    <span className="text-xs font-mono font-bold text-brand-text block mt-0.5">
+                      {hyperliquidAccountModeLabel}
+                    </span>
+                  </div>
+                </div>
               </div>
+
+              {walletConnected && accountStateError && (
+                <div className="relative flex items-center gap-1.5 text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 px-3 py-1.5 rounded-xl mt-3" id="portfolio-account-state-error">
+                  <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 text-rose-400" />
+                  <span className="truncate" title={accountStateError}>{accountStateError}</span>
+                </div>
+              )}
             </div>
 
-            {/* 2. THE MAIN ACTION BUTTONS (Withdrawal | Deposit | Transfer) */}
-            <div className="flex flex-row w-full gap-2 md:gap-4 justify-between" id="funds-action-buttons-row">
-              {/* WITHDRAWAL BUTTON (FIRST) */}
+            {/* 2. MAIN ACTIONS: DEPOSIT + WITHDRAWAL */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" id="funds-action-buttons-row">
+              {/* DEPOSIT ACTION CARD */}
               <button
-                onClick={() => {
-                  if (isLocked) {
-                    setShowFundsUnlockPopup(true);
-                    return;
-                  }
-                  setActiveModal("WITHDRAW");
-                }}
-                className="flex-1 py-2.5 md:py-3.5 px-3 md:px-6 rounded-xl md:rounded-2xl bg-success hover:opacity-90 text-brand-bg font-extrabold text-[10px] sm:text-xs md:text-sm uppercase tracking-wider transition-all duration-200 shadow-md flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer active:scale-[0.98] whitespace-nowrap text-center"
-                id="withdraw-modal-trigger-btn"
-              >
-                <ArrowUpRight className="w-3.5 h-3.5 md:w-4 md:h-4 flex-shrink-0" />
-                <span>Withdrawal</span>
-              </button>
-
-              {/* DEPOSIT BUTTON (SECOND) */}
-              <button
+                type="button"
                 onClick={() => {
                   if (isLocked) {
                     setShowFundsUnlockPopup(true);
@@ -899,16 +953,52 @@ export default function PortfolioPanel({
                   }
                   setActiveModal("DEPOSIT");
                 }}
-                className="flex-1 py-2.5 md:py-3.5 px-3 md:px-6 rounded-xl md:rounded-2xl bg-accent hover:opacity-90 text-brand-bg font-extrabold text-[10px] sm:text-xs md:text-sm uppercase tracking-wider transition-all duration-200 shadow-md flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer active:scale-[0.98] whitespace-nowrap text-center"
+                className="p-3.5 sm:p-4 rounded-2xl bg-accent text-brand-bg font-extrabold flex items-center justify-between transition-all hover:opacity-95 active:scale-[0.99] shadow-md cursor-pointer text-left group"
                 id="deposit-modal-trigger-btn"
               >
-                <ArrowDownRight className="w-3.5 h-3.5 md:w-4 md:h-4 flex-shrink-0" />
-                <span>Deposit</span>
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-brand-bg/15 border border-brand-bg/25 flex items-center justify-center shrink-0">
+                    <ArrowUpRight className="w-5 h-5 text-brand-bg" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-sm font-black tracking-wider uppercase block">DEPOSIT</span>
+                    <span className="text-[11px] font-semibold opacity-90 truncate block">Add funds to your account</span>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 opacity-75 shrink-0 transition-transform group-hover:translate-x-0.5" />
               </button>
 
-              {/* TRANSFER BUTTON (THIRD - ONLY FOR STANDARD ACCOUNT) */}
-              {!isPooledAccount && (
+              {/* WITHDRAWAL ACTION CARD */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (isLocked) {
+                    setShowFundsUnlockPopup(true);
+                    return;
+                  }
+                  setActiveModal("WITHDRAW");
+                }}
+                className="p-3.5 sm:p-4 rounded-2xl bg-brand-surface border border-brand-border hover:bg-brand-overlay-normal text-brand-text font-extrabold flex items-center justify-between transition-all active:scale-[0.99] shadow-sm cursor-pointer text-left group"
+                id="withdraw-modal-trigger-btn"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/25 flex items-center justify-center text-accent shrink-0">
+                    <ArrowDownRight className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-sm font-black tracking-wider uppercase block">WITHDRAWAL</span>
+                    <span className="text-[11px] font-medium text-brand-sub truncate block">Send funds to your wallet</span>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-brand-muted shrink-0 transition-transform group-hover:translate-x-0.5" />
+              </button>
+            </div>
+
+            {/* Optional Transfer action for Standard Account */}
+            {!isPooledAccount && (
+              <div className="flex justify-end -mt-1">
                 <button
+                  type="button"
                   onClick={() => {
                     if (isLocked) {
                       setShowFundsUnlockPopup(true);
@@ -916,567 +1006,243 @@ export default function PortfolioPanel({
                     }
                     setActiveModal("TRANSFER");
                   }}
-                  className="flex-1 py-2.5 md:py-3.5 px-3 md:px-6 rounded-xl md:rounded-2xl bg-brand-surface border border-brand-border/60 hover:bg-brand-overlay-normal text-brand-text font-extrabold text-[10px] sm:text-xs md:text-sm uppercase tracking-wider transition-all duration-200 shadow-md flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer active:scale-[0.98] whitespace-nowrap text-center"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-surface border border-brand-border hover:bg-brand-overlay-normal text-xs font-semibold text-brand-sub hover:text-brand-text transition-colors cursor-pointer"
                   id="transfer-modal-trigger-btn"
                 >
-                  <ArrowRightLeft className="w-3.5 h-3.5 md:w-4 md:h-4 flex-shrink-0 text-accent" />
-                  <span>Transfer</span>
+                  <ArrowRightLeft className="w-3.5 h-3.5 text-accent" />
+                  <span>Transfer between Spot & Perps</span>
                 </button>
-              )}
-            </div>
+              </div>
+            )}
 
-            {/* 3. CORE BALANCE SHEET SHEET CARDS */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6" id="balances-grid-display">
-              
-              <div className="lg:col-span-2 space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  
-                  {/* SPOT BALANCE CARD */}
-                  <div className="bg-brand-surface border border-brand-border/40 rounded-2xl p-5 hover:border-accent/20 transition-all">
-                    <div className="flex justify-between items-start mb-4">
-                      <div>
-                        <span className="text-[10px] text-brand-muted font-bold uppercase tracking-wider block mb-1">Spot Balance</span>
-                        <p className="text-2xl font-bold font-mono text-brand-text">
-                          {formatAmount(totalSpotBalance)}
-                        </p>
-                        <span className="text-[10px] text-brand-muted font-mono block mt-1">
-                          Spot Collateral + Altcoins
-                        </span>
-                      </div>
-                      <div className="p-2 rounded-xl bg-accent/10 text-accent">
-                        <Coins className="w-5 h-5" />
-                      </div>
+            {/* 3. COMPACT 2x2 BALANCE GRID */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" id="balances-grid-display">
+              {/* CARD 1: SPOT BALANCE */}
+              <div className="bg-brand-surface border border-brand-border/60 rounded-2xl p-4 sm:p-4.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center text-accent shrink-0">
+                      <Wallet className="w-4 h-4" />
                     </div>
-                    
-                    <div className="border-t border-brand-border/30 pt-3 space-y-2">
-                      <div className="flex justify-between text-xs font-mono">
-                        <span className="text-brand-muted">Spot USDC:</span>
-                        <span className="font-semibold text-brand-text">{formatAmount(spotUSDC)}</span>
-                      </div>
-                      <div className="flex justify-between text-xs font-mono">
-                        <span className="text-brand-muted">Altcoin Holdings:</span>
-                        <span className="font-semibold text-brand-text">${formatAmount(spotAltcoinsUSDValue, false)} USD</span>
-                      </div>
-                    </div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
+                      Spot Balance
+                    </span>
                   </div>
-
-                  {/* PERPETUAL BALANCE CARD */}
-                  <div className="bg-brand-surface border border-brand-border/40 rounded-2xl p-5 hover:border-success/20 transition-all">
-                    <div className="flex justify-between items-start mb-4">
-                      <div>
-                        <span className="text-[10px] text-brand-muted font-bold uppercase tracking-wider block mb-1">Perpetual Balance</span>
-                        <p className="text-2xl font-bold font-mono text-success">
-                          {formatAmount(perpAccountValue)}
-                        </p>
-                        <span className="text-[10px] text-brand-muted font-mono block mt-1">
-                          Perp Collateral + Position P&L
-                        </span>
-                      </div>
-                      <div className="p-2 rounded-xl bg-success/10 text-success">
-                        <TrendingUp className="w-5 h-5" />
-                      </div>
-                    </div>
-                    
-                    <div className="border-t border-brand-border/30 pt-3 space-y-2">
-                      <div className="flex justify-between text-xs font-mono">
-                        <span className="text-brand-muted">Margin Collateral:</span>
-                        <span className="font-semibold text-brand-text">{formatAmount(perpCashBalance)}</span>
-                      </div>
-                      <div className="flex justify-between text-xs font-mono">
-                        <span className="text-brand-muted">Unrealized P&L:</span>
-                        <span className={`font-bold ${perpUnrealizedPnL >= 0 ? "text-success" : "text-brand-loss"}`}>
-                          {perpUnrealizedPnL >= 0 ? "+" : ""}{formatAmount(perpUnrealizedPnL)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* DETAILED BUYING POWER CARD (AVAILABLE) */}
-                  <div className="bg-brand-surface border border-brand-border/40 rounded-2xl p-5 hover:border-brand-text/10 transition-all">
-                    <div className="flex justify-between items-center mb-3">
-                      <div className="flex items-center gap-2">
-                        <Unlock className="w-4 h-4 text-success" />
-                        <span className="text-[10px] text-brand-muted font-bold uppercase tracking-wider">Available Balance (Buying Power)</span>
-                      </div>
-                      <span className="text-[9px] bg-brand-overlay-normal px-2 py-0.5 rounded text-brand-muted font-mono">Perps</span>
-                    </div>
-                    <p className="text-2xl font-bold font-mono text-brand-text">
-                      {formatAmount(availablePerpBalance)}
-                    </p>
-                    <p className="text-[10px] text-brand-muted leading-relaxed mt-2">
-                      This represents your free margin to open new long/short perpetual contracts.
-                    </p>
-                  </div>
-
-                  {/* LOCKED BALANCE CARD (RESERVED MARGIN) */}
-                  <div className="bg-brand-surface border border-brand-border/40 rounded-2xl p-5 hover:border-brand-text/10 transition-all">
-                    <div className="flex justify-between items-center mb-3">
-                      <div className="flex items-center gap-2">
-                        <Lock className="w-4 h-4 text-yellow-500" />
-                        <span className="text-[10px] text-brand-muted font-bold uppercase tracking-wider">Locked Balance (Escrow/Margin)</span>
-                      </div>
-                      <span className="text-[9px] bg-brand-overlay-normal px-2 py-0.5 rounded text-brand-muted font-mono">Locked</span>
-                    </div>
-                    <p className="text-2xl font-bold font-mono text-brand-text">
-                      {formatAmount(totalLockedBalance)}
-                    </p>
-                    <div className="mt-2 flex justify-between text-[10px] text-brand-muted font-mono">
-                      <span>Position Margin: {formatAmount(lockedPositionMargin)}</span>
-                      <span>Orders Margin: {formatAmount(lockedOrderMargin)}</span>
-                    </div>
-                  </div>
-
+                  <ChevronRight className="w-3.5 h-3.5 text-brand-muted/60" />
                 </div>
-
-                {/* CAPITAL GROWTH TREND VISUALIZER */}
-                {trustShieldMode !== "PRIVATE" && trustShieldMode !== "ANONYMOUS" && (
-                  <div className="bg-brand-surface border border-brand-border/40 rounded-2xl p-5">
-                    <div className="flex justify-between items-center border-b border-brand-border/30 pb-3 mb-4">
-                      <span className="text-xs font-bold text-brand-text uppercase tracking-wider flex items-center gap-1.5">
-                        <TrendingUp className="w-4 h-4 text-brand-primary" /> Capital Growth Trend
-                      </span>
-                      <span className="text-[9px] font-mono font-bold text-brand-muted uppercase tracking-wider bg-brand-overlay-subtle border border-brand-border/30 px-2 py-0.5 rounded">
-                        Real-Time Performance
-                      </span>
-                    </div>
-
-                    <div className="w-full h-48 md:h-60">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart data={performanceHistory} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                          <defs>
-                            <linearGradient id="colorGrowth" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor="var(--accent-primary)" stopOpacity={0.15}/>
-                              <stop offset="95%" stopColor="var(--accent-primary)" stopOpacity={0}/>
-                            </linearGradient>
-                          </defs>
-                          <XAxis 
-                            dataKey="date" 
-                            stroke="var(--text-muted)" 
-                            fontSize={10} 
-                            fontFamily="monospace"
-                            tickLine={false}
-                            axisLine={false}
-                          />
-                          <YAxis 
-                            stroke="var(--text-muted)" 
-                            fontSize={10} 
-                            fontFamily="monospace"
-                            tickLine={false}
-                            axisLine={false}
-                            domain={["auto", "auto"]}
-                            tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
-                          />
-                          <Tooltip
-                            contentStyle={{ 
-                              background: "var(--bg-secondary)", 
-                              borderColor: "var(--border-brand)", 
-                              borderRadius: "12px",
-                              color: "var(--text-primary)"
-                            }}
-                            labelStyle={{ color: "var(--text-muted)", fontSize: "10px", fontFamily: "monospace" }}
-                            itemStyle={{ color: "var(--text-primary)", fontSize: "11px", fontWeight: "bold" }}
-                            formatter={(v: any) => [`$${parseFloat(v).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, "Portfolio Value"]}
-                          />
-                          <Area 
-                            type="monotone" 
-                            dataKey="val" 
-                            stroke="var(--accent-primary)" 
-                            strokeWidth={2}
-                            fillOpacity={1} 
-                            fill="url(#colorGrowth)" 
-                          />
-                        </AreaChart>
-                      </ResponsiveContainer>
-                    </div>
+                <div>
+                  <div className="text-xl sm:text-2xl font-black font-mono text-brand-text">
+                    {formatAmount(totalSpotBalance)}
                   </div>
-                )}
-
+                  <div className="text-[11px] font-mono text-brand-muted mt-0.5">
+                    Spot Collateral + Altcoins
+                  </div>
+                </div>
               </div>
 
-              {/* COLUMN 3: ASSET ALLOCATION PIE & SPOT HOLDINGS */}
-              <div className="space-y-6">
-                
-                {/* ASSET ALLOCATION PIE */}
-                {trustShieldMode !== "PRIVATE" && trustShieldMode !== "ANONYMOUS" && (
-                  <div className="bg-brand-surface border border-brand-border/40 rounded-2xl p-5 flex flex-col justify-between">
-                    <div>
-                      <h3 className="text-brand-text text-xs font-bold uppercase tracking-wider mb-4 flex items-center gap-1.5">
-                        Asset Allocation
-                      </h3>
-                      
-                      <div className="w-full h-36 relative flex items-center justify-center select-none">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
-                            <Pie
-                              data={assetDistribution}
-                              cx="50%"
-                              cy="50%"
-                              innerRadius={40}
-                              outerRadius={55}
-                              paddingAngle={3}
-                              dataKey="value"
-                            >
-                              {assetDistribution.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={entry.color} />
-                              ))}
-                            </Pie>
-                          </PieChart>
-                        </ResponsiveContainer>
-                        <div className="absolute flex flex-col items-center justify-center">
-                          <span className="text-[8px] text-brand-muted font-bold uppercase tracking-wider">Total</span>
-                          <span className="text-xs font-extrabold text-brand-text font-mono">
-                            {shouldHideBalances ? "••••" : `$${(totalPortfolioValue / 1000).toFixed(1)}k`}
-                          </span>
-                        </div>
-                      </div>
+              {/* CARD 2: PERPETUAL BALANCE */}
+              <div className="bg-brand-surface border border-brand-border/60 rounded-2xl p-4 sm:p-4.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-success/10 border border-success/20 flex items-center justify-center text-success shrink-0">
+                      <TrendingUp className="w-4 h-4" />
+                    </div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
+                      Perpetual Balance
+                    </span>
+                  </div>
+                  <ChevronRight className="w-3.5 h-3.5 text-brand-muted/60" />
+                </div>
+                <div>
+                  <div className="text-xl sm:text-2xl font-black font-mono text-brand-text">
+                    {formatAmount(perpAccountValue)}
+                  </div>
+                  <div className="text-[11px] font-mono text-brand-muted mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                    <span>Margin: {formatAmount(perpCashBalance)}</span>
+                    {perpUnrealizedPnL !== 0 && (
+                      <span className={`font-bold ${perpUnrealizedPnL >= 0 ? "text-success" : "text-brand-loss"}`}>
+                        {perpUnrealizedPnL >= 0 ? "+" : ""}{formatAmount(perpUnrealizedPnL)}
+                        {perpCashBalance > 0 ? ` (${((perpUnrealizedPnL / perpCashBalance) * 100).toFixed(1)}%)` : ""}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
 
-                      {/* Labels */}
-                      <div className="space-y-2 mt-4 border-t border-brand-border/20 pt-3">
-                        {assetDistribution.map((asset, index) => {
-                          const percentage = totalPortfolioValue > 0 ? (asset.value / totalPortfolioValue) * 100 : 0;
-                          return (
-                            <div key={index} className="flex items-center justify-between text-xs font-mono py-1 rounded">
-                              <div className="flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: asset.color }} />
-                                <span className="text-brand-muted">{asset.name}</span>
-                              </div>
-                              <div className="text-right">
-                                <span className="text-brand-text font-bold">{formatAmount(asset.value)} ({percentage.toFixed(1)}%)</span>
-                              </div>
-                            </div>
-                          );
-                        })}
+              {/* CARD 3: AVAILABLE BUYING POWER */}
+              <div className="bg-brand-surface border border-brand-border/60 rounded-2xl p-4 sm:p-4.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center text-accent shrink-0">
+                      <Unlock className="w-4 h-4" />
+                    </div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
+                      Available Buying Power
+                    </span>
+                  </div>
+                  <ChevronRight className="w-3.5 h-3.5 text-brand-muted/60" />
+                </div>
+                <div>
+                  <div className="text-xl sm:text-2xl font-black font-mono text-brand-text">
+                    {formatAmount(availablePerpBalance)}
+                  </div>
+                  <div className="text-[11px] font-mono text-brand-muted mt-0.5">
+                    Free margin for new positions
+                  </div>
+                </div>
+              </div>
+
+              {/* CARD 4: LOCKED MARGIN */}
+              <div className="bg-brand-surface border border-brand-border/60 rounded-2xl p-4 sm:p-4.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 shrink-0">
+                      <Lock className="w-4 h-4" />
+                    </div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
+                      Locked Margin
+                    </span>
+                  </div>
+                  <ChevronRight className="w-3.5 h-3.5 text-brand-muted/60" />
+                </div>
+                <div>
+                  <div className="text-xl sm:text-2xl font-black font-mono text-brand-text">
+                    {formatAmount(totalLockedBalance)}
+                  </div>
+                  <div className="text-[11px] font-mono text-brand-muted mt-0.5 flex items-center gap-1.5">
+                    <span>Position: {formatAmount(lockedPositionMargin, false)}</span>
+                    <span>|</span>
+                    <span>Orders: {formatAmount(lockedOrderMargin, false)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 4. ASSET ALLOCATION CARD */}
+            <div className="bg-brand-surface border border-brand-border/60 rounded-2xl p-4 sm:p-5 shadow-xs" id="asset-allocation-section">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-brand-text text-xs font-bold uppercase tracking-wider flex items-center gap-2">
+                  <Coins className="w-4 h-4 text-accent" />
+                  <span>Asset Allocation</span>
+                </h3>
+                <ChevronRight className="w-3.5 h-3.5 text-brand-muted/60" />
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-8">
+                {/* Donut Chart */}
+                <div className="w-32 h-32 sm:w-36 sm:h-36 relative flex items-center justify-center shrink-0 mx-auto sm:mx-0 select-none">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={pieChartData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={44}
+                        outerRadius={58}
+                        paddingAngle={2}
+                        dataKey="value"
+                        strokeWidth={0}
+                      >
+                        {pieChartData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                        ))}
+                      </Pie>
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+                    <span className="text-[8px] text-brand-muted font-bold uppercase tracking-wider">TOTAL</span>
+                    <span className="text-xs sm:text-sm font-black text-brand-text font-mono">
+                      {shouldHideBalances
+                        ? "••••"
+                        : formatAmount(
+                            typeof accountValueUsd === "number" && Number.isFinite(accountValueUsd)
+                              ? accountValueUsd
+                              : totalPortfolioValue,
+                            false
+                          )}
+                    </span>
+                    <span className="text-[8px] text-brand-muted font-mono font-bold">USDC</span>
+                  </div>
+                </div>
+
+                {/* Legend Rows */}
+                <div className="flex-1 w-full space-y-2.5 font-mono text-xs">
+                  {assetDistributionData.map((item, idx) => (
+                    <div key={idx} className="flex items-center justify-between py-1 border-b border-brand-border/20 last:border-b-0">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                        <span className="text-brand-sub font-sans text-xs">{item.name}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-bold text-brand-text">
+                          {formatAmount(item.displayVal)}
+                        </span>
+                        <span className="w-12 text-right text-brand-muted font-semibold">
+                          {shouldHideBalances ? "--%" : `${item.pct.toFixed(1)}%`}
+                        </span>
                       </div>
                     </div>
-                  </div>
-                )}
+                  ))}
+                </div>
+              </div>
+            </div>
 
-                {/* SPOT HOLDINGS TABLE */}
-                <div className="bg-brand-surface border border-brand-border/40 rounded-2xl p-5">
-                  <h3 className="text-brand-text text-xs font-bold uppercase tracking-wider mb-3">
-                    Spot Balances Holdings
-                  </h3>
-                  
-                  <div className="space-y-3 font-mono">
-                    {/* Spot USDC */}
-                    <div className="flex items-center justify-between p-2.5 rounded-xl bg-brand-overlay-subtle border border-brand-border/30">
-                      <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-full bg-brand-border flex items-center justify-center font-bold text-[10px] text-brand-text">
+            {/* 5. HOLDINGS CARD */}
+            <div className="bg-brand-surface border border-brand-border/60 rounded-2xl p-4 sm:p-5 shadow-xs" id="holdings-section">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-brand-text text-xs font-bold uppercase tracking-wider flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-accent" />
+                  <span>Holdings</span>
+                </h3>
+                <span className="text-[10px] font-mono font-bold text-brand-muted uppercase">
+                  {nonZeroHoldings.length} {nonZeroHoldings.length === 1 ? "Asset" : "Assets"}
+                </span>
+              </div>
+
+              <div className="space-y-2 font-mono">
+                {nonZeroHoldings.map((holding) => (
+                  <div
+                    key={holding.symbol}
+                    className="flex items-center justify-between p-3 rounded-xl bg-brand-overlay-subtle/50 hover:bg-brand-overlay-subtle border border-brand-border/40 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {holding.symbol === "USDC" ? (
+                        <div className="w-9 h-9 rounded-full bg-blue-500/15 border border-blue-500/30 flex items-center justify-center font-bold text-xs text-blue-400 shrink-0 font-mono">
                           $
                         </div>
-                        <div>
-                          <span className="text-xs font-bold text-brand-text">USDC</span>
-                          <span className="text-[9px] text-brand-muted block font-sans">USD Coin</span>
+                      ) : (
+                        <div className="w-9 h-9 rounded-full bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center font-bold text-xs text-accent shrink-0 font-mono">
+                          {holding.symbol.slice(0, 1).toUpperCase()}
                         </div>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-xs font-bold text-brand-text block">
-                          {formatAmount(spotUSDC, false)}
+                      )}
+                      <div className="min-w-0">
+                        <span className="text-xs sm:text-sm font-bold text-brand-text block truncate">
+                          {holding.symbol}
                         </span>
-                        <span className="text-[10px] text-brand-muted block">
-                          {formatApproxUSD(spotUSDC)}
+                        <span className="text-[10px] text-brand-muted block truncate font-sans">
+                          {holding.name}
                         </span>
                       </div>
                     </div>
-
-                    {/* Other Spot assets */}
-                    {spotHoldingsList.map((holding) => (
-                      <div key={holding.symbol} className="flex items-center justify-between p-2.5 rounded-xl bg-brand-overlay-subtle border border-brand-border/30">
-                        <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-full bg-brand-overlay-normal flex items-center justify-center font-bold text-[10px] text-brand-primary">
-                            {holding.symbol[0]}
-                          </div>
-                          <div>
-                            <span className="text-xs font-bold text-brand-text">{holding.symbol}</span>
-                            <span className="text-[9px] text-brand-muted block font-sans">{holding.name}</span>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <span className="text-xs font-bold text-brand-text block">
-                            {shouldHideBalances ? "••••••" : holding.quantity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
-                          </span>
-                          <span className="text-[10px] text-brand-muted block">
-                            {formatApproxUSD(holding.valueUSD)}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+                    <div className="text-right shrink-0 ml-3">
+                      <span className="text-xs sm:text-sm font-mono font-bold text-brand-text block">
+                        {shouldHideBalances
+                          ? "••••••"
+                          : holding.quantity.toLocaleString(undefined, {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: holding.isUsdc ? 2 : 4,
+                            })}
+                      </span>
+                      <span className="text-[10px] font-mono text-brand-muted block">
+                        {shouldHideBalances
+                          ? "≈ ••••••"
+                          : formatApproxUSD(holding.valueUSD)}
+                      </span>
+                    </div>
                   </div>
-                </div>
-
+                ))}
               </div>
-
             </div>
-
-            {/* 4. RECENT TRANSACTIONS / BRIDGE HISTORY (ANONYMOUS LIQUID L1 INTEGRATION STYLE) */}
-            {trustShieldMode !== "PRIVATE" && trustShieldMode !== "ANONYMOUS" && (
-              <>
-                <div className="bg-brand-surface border border-brand-border/40 rounded-2xl p-5" id="funds-history-section">
-                  <div className="flex justify-between items-center border-b border-brand-border/30 pb-3 mb-4">
-                    <span className="text-xs font-bold text-brand-text uppercase tracking-wider flex items-center gap-1.5">
-                      <History className="w-4 h-4 text-brand-muted" /> Anonymous Liquid Bridge Transaction History
-                    </span>
-                    <span className="text-[9px] font-mono font-bold text-success uppercase tracking-wider bg-success/10 px-2.5 py-0.5 rounded">
-                      Anonymous Liquid L1 Active
-                    </span>
-                  </div>
-
-                  {customHistory.length === 0 ? (
-                    <div className="text-center py-8 text-brand-muted text-xs">
-                      No funding transactions or transfers recorded.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse font-mono text-xs">
-                        <thead>
-                          <tr className="border-b border-brand-border/30 text-brand-muted text-[10px] font-sans uppercase tracking-wider">
-                            <th className="py-2.5 px-3">Transaction ID</th>
-                            <th className="py-2.5 px-3">Type</th>
-                            <th className="py-2.5 px-3">Asset</th>
-                            <th className="py-2.5 px-3">Network</th>
-                            <th className="py-2.5 px-3 text-right">Amount</th>
-                            <th className="py-2.5 px-3">Fee</th>
-                            <th className="py-2.5 px-3">Status</th>
-                            <th className="py-2.5 px-3">Tx Hash</th>
-                            <th className="py-2.5 px-3">Timestamp</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-brand-border/10">
-                          {customHistory.map((tx) => (
-                            <tr key={tx.id} className="hover:bg-brand-overlay-subtle/5 transition-colors">
-                              <td className="py-2.5 px-3 font-semibold text-brand-muted">{tx.id}</td>
-                              <td className={`py-2.5 px-3 font-bold ${tx.type === "DEPOSIT" ? "text-accent" : tx.type === "WITHDRAW" ? "text-success" : "text-brand-sub"}`}>
-                                {tx.type}
-                              </td>
-                              <td className="py-2.5 px-3 text-brand-text">{tx.symbol}</td>
-                              <td className="py-2.5 px-3 text-brand-muted uppercase text-[10px]">{tx.networkId || "internal"}</td>
-                              <td className="py-2.5 px-3 text-right font-bold text-brand-text">
-                                {tx.type === "WITHDRAW" ? "-" : ""}{tx.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                              </td>
-                              <td className="py-2.5 px-3 text-brand-muted">${tx.fee.toFixed(2)}</td>
-                              <td className="py-2.5 px-3">
-                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${tx.status === "CONFIRMED" ? "bg-success/10 text-success" : "bg-yellow-500/10 text-yellow-500"}`}>
-                                  {tx.status}
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-3 text-brand-muted font-sans text-[10px] truncate max-w-[100px]" title={tx.txHash}>
-                                {tx.txHash ? tx.txHash : "N/A"}
-                              </td>
-                              <td className="py-2.5 px-3 text-brand-muted">{tx.timestamp}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-
-                {/* 5. ARCHITECTURAL SERVICE LAYER BANNER */}
-                <div className="bg-brand-surface border border-brand-border/40 p-5 rounded-2xl flex gap-3.5 leading-relaxed">
-                  <Info className="w-5 h-5 text-accent flex-shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <p className="font-bold text-brand-text uppercase tracking-wider text-[10px]">Anonymous Liquid L1 Direct Bridge & Clearing Layer</p>
-                    <p className="text-[11px] text-brand-muted leading-relaxed">
-                      This interface connects directly to Anonymous Liquid L1 clearinghouse API & smart contracts for deposits, withdrawals, and clearing. Monitor transactions on Arbiscan or the Anonymous Liquid L1 block explorer.
-                    </p>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* 4b. ANONYMOUS MODE: ONLY SHOW OPEN POSITIONS AND OPEN ORDERS */}
-            {trustShieldMode === "ANONYMOUS" && (
-              <div className="space-y-6" id="anonymous-positions-orders-container">
-                {/* OPEN POSITIONS */}
-                <div className="bg-brand-surface border border-brand-border/40 rounded-2xl p-5">
-                  <h3 className="text-brand-text text-xs font-bold uppercase tracking-wider mb-4 flex items-center gap-1.5">
-                    <Layers className="w-4 h-4 text-accent" /> Open Positions ({positions.length})
-                  </h3>
-                  {positions.length === 0 ? (
-                    <div className="text-center py-8 text-brand-muted text-xs">
-                      No active positions held.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse font-mono text-xs">
-                        <thead>
-                          <tr className="border-b border-brand-border/30 text-brand-muted text-[10px] font-sans uppercase tracking-wider">
-                            <th className="py-2.5 px-3">Market</th>
-                            <th className="py-2.5 px-3">Type</th>
-                            <th className="py-2.5 px-3">Leverage</th>
-                            <th className="py-2.5 px-3 text-right">Size</th>
-                            <th className="py-2.5 px-3 text-right">Entry Price</th>
-                            <th className="py-2.5 px-3 text-right">Mark Price</th>
-                            <th className="py-2.5 px-3 text-right">Unrealized PnL</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-brand-border/10 text-brand-text">
-                          {positions.map((pos) => {
-                            const isLong = pos.type === "LONG";
-                            const pnlColor = pos.unrealizedPnl >= 0 ? "text-emerald-400" : "text-rose-400";
-                            return (
-                              <tr key={pos.id} className="hover:bg-brand-overlay-subtle/5 transition-colors">
-                                <td className="py-2.5 px-3 font-bold">{pos.symbol}-PERP</td>
-                                <td className="py-2.5 px-3">
-                                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isLong ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
-                                    {pos.type}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-3 text-brand-muted">{pos.leverage}x</td>
-                                <td className="py-2.5 px-3 text-right font-bold">{pos.size}</td>
-                                <td className="py-2.5 px-3 text-right">${pos.entryPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                                <td className="py-2.5 px-3 text-right">${pos.markPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                                <td className={`py-2.5 px-3 text-right font-bold ${pnlColor}`}>
-                                  {pos.unrealizedPnl >= 0 ? "+" : ""}${pos.unrealizedPnl.toLocaleString(undefined, { minimumFractionDigits: 2 })} ({pos.unrealizedPnlPercent >= 0 ? "+" : ""}{pos.unrealizedPnlPercent.toFixed(2)}%)
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-
-                {/* OPEN ORDERS */}
-                <div className="bg-brand-surface border border-brand-border/40 rounded-2xl p-5">
-                  <h3 className="text-brand-text text-xs font-bold uppercase tracking-wider mb-4 flex items-center gap-1.5">
-                    <History className="w-4 h-4 text-accent" /> Open Orders ({openOrders.length})
-                  </h3>
-                  {openOrders.length === 0 ? (
-                    <div className="text-center py-8 text-brand-muted text-xs">
-                      No open limit orders pending.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse font-mono text-xs">
-                        <thead>
-                          <tr className="border-b border-brand-border/30 text-brand-muted text-[10px] font-sans uppercase tracking-wider">
-                            <th className="py-2.5 px-3">Market</th>
-                            <th className="py-2.5 px-3">Side</th>
-                            <th className="py-2.5 px-3">Type</th>
-                            <th className="py-2.5 px-3 text-right">Price</th>
-                            <th className="py-2.5 px-3 text-right">Size</th>
-                            <th className="py-2.5 px-3 text-right">Filled</th>
-                            <th className="py-2.5 px-3 text-center">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-brand-border/10 text-brand-text">
-                          {openOrders.map((ord) => {
-                            const isBuy = ord.side === "BUY";
-                            const normalizeKey = (value?: string | null) =>
-                              String(value ?? "").trim().toUpperCase();
-
-                            const orderTpsl = ord.tpsl;
-                            const orderTriggerPx = ord.triggerPrice;
-                            const isTpSlOrder =
-                              orderTpsl === "tp" ||
-                              orderTpsl === "sl" ||
-                              (
-                                typeof orderTriggerPx === "number" &&
-                                Number.isFinite(orderTriggerPx) &&
-                                orderTriggerPx > 0
-                              );
-
-                            const orderCoin = ord.sourceCoin || ord.symbol;
-                            const posForOrder = isTpSlOrder
-                              ? (positions || []).find(
-                                  (p) =>
-                                    normalizeKey(p.sourceCoin || p.symbol) ===
-                                    normalizeKey(orderCoin)
-                                )
-                              : undefined;
-
-                            const rawSize =
-                              typeof ord.size === "number" &&
-                              Number.isFinite(ord.size)
-                                ? ord.size
-                                : 0;
-
-                            const numericPositionSize =
-                              typeof posForOrder?.size === "number" &&
-                              Number.isFinite(posForOrder.size)
-                                ? Math.abs(posForOrder.size)
-                                : 0;
-
-                            const rawPositionSize =
-                              Math.abs(
-                                parseFloat(
-                                  posForOrder?.rawSzi ?? "0"
-                                )
-                              ) || 0;
-
-                            const positionSize =
-                              numericPositionSize > 0
-                                ? numericPositionSize
-                                : rawPositionSize;
-
-                            const displaySize =
-                              isTpSlOrder &&
-                              rawSize === 0 &&
-                              positionSize > 0
-                                ? positionSize
-                                : rawSize;
-
-                            const displayPrice =
-                              isTpSlOrder &&
-                              typeof orderTriggerPx === "number" &&
-                              Number.isFinite(orderTriggerPx) &&
-                              orderTriggerPx > 0
-                                ? orderTriggerPx
-                                : ord.price;
-
-                            const displayType =
-                              orderTpsl === "tp"
-                                ? "Take Profit"
-                                : orderTpsl === "sl"
-                                  ? "Stop Loss"
-                                  : ord.type;
-
-                            return (
-                              <tr key={ord.id} className="hover:bg-brand-overlay-subtle/5 transition-colors">
-                                <td className="py-2.5 px-3 font-bold">{ord.symbol}-PERP</td>
-                                <td className="py-2.5 px-3">
-                                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
-                                    {ord.side}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-3 text-brand-muted uppercase">{displayType}</td>
-                                <td className="py-2.5 px-3 text-right font-bold">
-                                  <span className="inline-flex items-center justify-end gap-1.5">
-                                    <span>${displayPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-                                    {isTpSlOrder && (
-                                      <span className="text-[8px] px-1 py-0.2 rounded bg-violet-500/10 text-violet-400 font-bold border border-violet-500/20 uppercase">
-                                        Trigger
-                                      </span>
-                                    )}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-3 text-right">{displaySize}</td>
-                                <td className="py-2.5 px-3 text-right">
-                                  {typeof ord.filled === "number"
-                                    ? `${ord.filled.toFixed(1)}%`
-                                    : "--"}
-                                </td>
-                                <td className="py-2.5 px-3 text-center">
-                                  <button
-                                    onClick={() => onCancelOrder?.(ord.id)}
-                                    className="p-1 rounded text-gray-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                                    title="Cancel Order"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
 
           </motion.div>
         )}
@@ -1769,7 +1535,7 @@ export default function PortfolioPanel({
                           <div className="flex justify-between items-center text-[11px] font-semibold text-brand-sub">
                             <label className="uppercase tracking-wider">Amount</label>
                             <span className="font-mono">
-                              Wallet Balance: <strong className="text-brand-text">${walletConnected ? displayWalletUsdc.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"} USDC</strong>
+                              Wallet Balance: <strong className="text-brand-text">{walletConnected ? displayWalletUsdc.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"} USDC</strong>
                             </span>
                           </div>
                           <div className="rounded-xl border border-brand-border bg-brand-bg px-3.5 py-2.5 flex items-center justify-between focus-within:border-accent transition-colors">
@@ -1927,7 +1693,7 @@ export default function PortfolioPanel({
                           <div className="flex justify-between items-center text-[11px] font-semibold text-brand-sub">
                             <label className="uppercase tracking-wider">Amount</label>
                             <span className="font-mono">
-                              Available Balance: <strong className="text-brand-text">{tradingStateReady ? `${formatAmount(withdrawableUsd)}` : "--"}</strong>
+                              Available Balance: <strong className="text-brand-text">{tradingStateReady ? `${formatAmount(withdrawableUsd)}` : "--"} USDC</strong>
                             </span>
                           </div>
                           <div className="rounded-xl border border-brand-border bg-brand-bg px-3.5 py-2.5 flex items-center justify-between focus-within:border-accent transition-colors">
