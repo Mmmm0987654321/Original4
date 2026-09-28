@@ -124,7 +124,16 @@ export default function MarketsPanel({
   // Handle click outside of asset selector
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (selectorRef.current && !selectorRef.current.contains(e.target as Node)) {
+      const target = e.target as HTMLElement;
+      const isInsideMarketSelector =
+        target instanceof Element &&
+        target.closest('[data-market-selector-portal="true"]');
+
+      if (
+        !isInsideMarketSelector &&
+        selectorRef.current &&
+        !selectorRef.current.contains(e.target as Node)
+      ) {
         setIsSelectorOpen(false);
       }
     };
@@ -540,26 +549,15 @@ export default function MarketsPanel({
             </div>
           </div>
 
-          {/* ASSET SELECTOR DROPDOWN OVERLAY */}
-          <AnimatePresence>
-            {isSelectorOpen && (
-              <motion.div 
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 10 }}
-                transition={{ duration: 0.15 }}
-                className="absolute left-0 mt-2 w-80 sm:w-96 bg-brand-surface border border-brand-border rounded-2xl shadow-2xl z-50 p-3"
-                id="coin-selector-dropdown"
-              >
-                <MarketSelector
-                  tokens={tokens}
-                  selectedSymbol={selectedSymbol}
-                  onSelectToken={handleSelectAsset}
-                  onClose={() => setIsSelectorOpen(false)}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {/* ASSET SELECTOR MODAL / BOTTOM SHEET */}
+          {isSelectorOpen && (
+            <MarketSelector
+              tokens={tokens}
+              selectedSymbol={selectedSymbol}
+              onSelectToken={handleSelectAsset}
+              onClose={() => setIsSelectorOpen(false)}
+            />
+          )}
         </div>
 
         {/* Right Side: Market Information with dropdown trigger */}

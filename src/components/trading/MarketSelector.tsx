@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Search, Star, X, ChevronDown, Check } from "lucide-react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { createPortal } from "react-dom";
+import { Search, Star, X, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { TokenMetadata, getPerpLeverageFormatted } from "../../types";
 import {
   HOME_SPOT_MARKET_ORDER,
@@ -15,23 +16,23 @@ import { pickPrice } from "../../lib/priceKeys";
 
 const PRIMARY_MARKET_ORDER = {
   all: [
+    "BTC",
+    "ETH",
+    "SOL",
     "SP500",
     "NDX100",
     "GOLD",
     "SILVER",
-    "BTC",
     "NVDA",
     "AAPL",
     "GOOGL",
     "MSFT",
     "AMZN",
     "HYPE",
-    "ETH",
     "OIL",
     "META",
     "TSLA",
     "ANTH",
-    "SOL",
     "XRP",
     "EUR",
     "JPY",
@@ -80,11 +81,12 @@ const PRIMARY_MARKET_ORDER = {
 
   crypto: [
     "BTC",
-    "HYPE",
     "ETH",
     "SOL",
+    "HYPE",
     "XRP",
     "BNB",
+    "DOGE",
     "ZEC",
     "SUI",
     "LINK",
@@ -140,21 +142,30 @@ const PRIMARY_MARKET_ORDER = {
   ],
 
   indices: [
-    "NDX100",
     "SP500",
+    "NDX100",
     "EWY",
     "DRAM",
   ],
 } as const;
 
-export const TOP_10_LOGO_SYMBOLS = new Set([
-  "BTC", "ETH", "SOL", "HYPE", "BNB", "XRP", "DOGE", "AVAX", "SUI", "LINK"
-]);
-
 export function extractBaseSymbol(sym: string): string {
   if (!sym) return "";
-  return sym.replace("-PERP", "").replace("-SPOT", "").replace("/USDC", "").toUpperCase();
+  return sym.replace("-PERP", "").replace("-SPOT", "").replace("/USDC", "").replace("-USDC", "").toUpperCase();
 }
+
+export type MainCategory = "perps" | "spot";
+
+export type PerpSubcategory =
+  | "all"
+  | "crypto"
+  | "stocks"
+  | "commodities"
+  | "forex"
+  | "indices";
+
+export type SortField = "volume" | "symbol" | "price";
+export type SortDirection = "asc" | "desc";
 
 interface MarketSelectorProps {
   tokens: TokenMetadata[];
@@ -167,141 +178,218 @@ interface MarketSelectorProps {
   initialCategory?: MainCategory;
 }
 
-// First row category IDs - Restricted strictly to PERPETUAL and SPOT markets
-export type MainCategory = "perps" | "spot";
-
-// Second row subcategory IDs (for Perps)
-export type PerpSubcategory =
-  | "all"
-  | "crypto"
-  | "stocks"
-  | "commodities"
-  | "forex"
-  | "indices"
-  | "ai"
-  | "defi"
-  | "gaming"
-  | "layer 1"
-  | "layer 2"
-  | "memes";
-
-export type SortOption = "default" | "volume_desc" | "symbol_asc" | "symbol_desc";
-
-export const SORT_OPTIONS: { id: SortOption; label: string }[] = [
-  { id: "default", label: "Default" },
-  { id: "volume_desc", label: "Volume: High → Low" },
-  { id: "symbol_asc", label: "A → Z" },
-  { id: "symbol_desc", label: "Z → A" },
-];
-
 export function getDisplaySymbol(tok: TokenMetadata): string {
   return tok.name || tok.symbol;
 }
 
-const CATEGORIES: { id: MainCategory; name: string }[] = [
-  { id: "perps", name: "Perpetuals" },
-  { id: "spot", name: "Spot" },
-];
-
-const SUBCATEGORIES: { id: PerpSubcategory; name: string }[] = [
+const SUBCATEGORIES: { id: PerpSubcategory; name: string; icon?: string }[] = [
   { id: "all", name: "All" },
-  { id: "crypto", name: "Crypto" },
-  { id: "stocks", name: "Stocks" },
-  { id: "commodities", name: "Commodities" },
-  { id: "forex", name: "Forex" },
-  { id: "indices", name: "Indices" },
-  { id: "ai", name: "AI" },
-  { id: "defi", name: "DeFi" },
-  { id: "gaming", name: "Gaming" },
-  { id: "layer 1", name: "Layer 1" },
-  { id: "layer 2", name: "Layer 2" },
-  { id: "memes", name: "Memes" },
+  { id: "crypto", name: "Crypto", icon: "crypto" },
+  { id: "stocks", name: "Stocks", icon: "stocks" },
+  { id: "commodities", name: "Commodities", icon: "commodities" },
+  { id: "forex", name: "Forex", icon: "forex" },
+  { id: "indices", name: "Indices", icon: "indices" },
 ];
-
-export function getBaseSymbol(sym: string): string {
-  return extractBaseSymbol(sym);
-}
 
 export function tokenMatchesSubcategory(tok: TokenMetadata, sub: PerpSubcategory): boolean {
   if (sub === "all") return true;
   const tokenSub = (tok.subcategory || "").toLowerCase().trim();
-  return tokenSub === sub.toLowerCase().trim();
-}
+  const tokenCat = (tok.category || "").toLowerCase().trim();
+  const baseSym = extractBaseSymbol(tok.symbol);
 
-export function classifyToken(token: TokenMetadata): { category: MainCategory; subcategory: PerpSubcategory } {
-  const mainCat: MainCategory = token.category === "spot" ? "spot" : "perps";
-  return { category: mainCat, subcategory: (token.subcategory as PerpSubcategory) || "all" };
-}
-
-function renderTop10Logo(sym: string, displayBase?: string) {
-  const base = (displayBase && TOP_10_LOGO_SYMBOLS.has(displayBase)) ? displayBase : extractBaseSymbol(sym);
-  if (!TOP_10_LOGO_SYMBOLS.has(base)) {
-    return null;
+  if (tokenSub === sub.toLowerCase().trim() || tokenCat === sub.toLowerCase().trim()) {
+    return true;
   }
+
+  // Fallback categorization based on PRIMARY_MARKET_ORDER lists
+  if (sub === "crypto" && (PRIMARY_MARKET_ORDER.crypto as readonly string[]).includes(baseSym)) return true;
+  if (sub === "stocks" && (PRIMARY_MARKET_ORDER.stocks as readonly string[]).includes(baseSym)) return true;
+  if (sub === "commodities" && (PRIMARY_MARKET_ORDER.commodities as readonly string[]).includes(baseSym)) return true;
+  if (sub === "forex" && (PRIMARY_MARKET_ORDER.forex as readonly string[]).includes(baseSym)) return true;
+  if (sub === "indices" && (PRIMARY_MARKET_ORDER.indices as readonly string[]).includes(baseSym)) return true;
+
+  return false;
+}
+
+// Logo Renderer Component for Market Selector
+function renderAssetLogo(sym: string, displayBase?: string) {
+  const base = (displayBase ? extractBaseSymbol(displayBase) : extractBaseSymbol(sym)).toUpperCase();
 
   switch (base) {
     case "BTC":
       return (
-        <div className="w-5 h-5 rounded-full bg-[#f7931a] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#f7931a]/20 shrink-0">
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#f7931a] flex items-center justify-center font-sans font-black text-white text-xs select-none shadow shadow-[#f7931a]/30 shrink-0">
           ₿
         </div>
       );
     case "ETH":
       return (
-        <div className="w-5 h-5 rounded-full bg-[#627eea] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#627eea]/20 shrink-0">
-          Ξ
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#627eea] flex items-center justify-center select-none shadow shadow-[#627eea]/30 shrink-0">
+          <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white fill-current" viewBox="0 0 784.37 1277.39">
+            <path d="M392.07 0L383.5 29.11V874.74L392.07 883.29L784.13 651.54L392.07 0Z" fill="white" fillOpacity="0.6"/>
+            <path d="M392.07 0L0 651.54L392.07 883.29V472.33V0Z" fill="white"/>
+            <path d="M392.07 956.52L387.24 962.41V1253.52L392.07 1277.38L784.37 724.89L392.07 956.52Z" fill="white" fillOpacity="0.6"/>
+            <path d="M392.07 1277.38V956.52L0 724.89L392.07 1277.38Z" fill="white"/>
+            <path d="M392.07 883.29L784.13 651.54L392.07 472.33V883.29Z" fill="white" fillOpacity="0.2"/>
+            <path d="M0 651.54L392.07 883.29V472.33L0 651.54Z" fill="white" fillOpacity="0.6"/>
+          </svg>
         </div>
       );
     case "SOL":
       return (
-        <div className="w-5 h-5 rounded-full bg-[#9945ff] flex items-center justify-center font-sans font-black text-white text-[9px] select-none shadow shadow-[#9945ff]/20 shrink-0">
-          S
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-tr from-[#9945ff] via-[#00c2ff] to-[#14f195] flex items-center justify-center select-none shadow shadow-purple-500/30 shrink-0 p-1">
+          <div className="w-full h-full flex flex-col justify-between py-0.5">
+            <div className="h-0.5 bg-white rounded-full w-full" />
+            <div className="h-0.5 bg-white rounded-full w-4/5 ml-auto" />
+            <div className="h-0.5 bg-white rounded-full w-full" />
+          </div>
+        </div>
+      );
+    case "SP500":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#e50914] flex items-center justify-center font-sans font-black text-white text-[10px] tracking-tight select-none shadow shadow-red-500/30 shrink-0">
+          500
+        </div>
+      );
+    case "NDX100":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#1b365d] border border-blue-400/40 flex items-center justify-center relative overflow-hidden select-none shadow shadow-blue-600/30 shrink-0">
+          <div className="absolute inset-0 flex flex-col justify-center">
+            <div className="h-0.5 bg-red-600 w-full" />
+            <div className="h-0.5 bg-white w-full" />
+            <div className="h-0.5 bg-red-600 w-full" />
+            <div className="h-0.5 bg-white w-full" />
+            <div className="h-0.5 bg-red-600 w-full" />
+          </div>
+          <div className="absolute top-0 left-0 w-3 h-3 bg-[#0a2342] flex items-center justify-center">
+            <span className="text-white text-[7px] leading-none">★</span>
+          </div>
+        </div>
+      );
+    case "GOLD":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-b from-[#e5b73b] to-[#996e11] border border-amber-300/40 flex items-center justify-center select-none shadow shadow-amber-500/30 shrink-0">
+          <div className="flex flex-col items-center gap-0.5">
+            <div className="w-3 h-1 bg-[#fff3be] rounded-xs shadow-sm transform -skew-x-12" />
+            <div className="w-4 h-1 bg-[#ffd700] rounded-xs shadow-sm transform -skew-x-12" />
+          </div>
+        </div>
+      );
+    case "SILVER":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-b from-[#cfd9df] to-[#5b6a7a] border border-slate-300/40 flex items-center justify-center select-none shadow shadow-slate-400/30 shrink-0">
+          <div className="flex flex-col items-center gap-0.5">
+            <div className="w-3 h-1 bg-[#ffffff] rounded-xs shadow-sm transform -skew-x-12" />
+            <div className="w-4 h-1 bg-[#e2e8f0] rounded-xs shadow-sm transform -skew-x-12" />
+          </div>
+        </div>
+      );
+    case "NVDA":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#76b900] flex items-center justify-center font-sans select-none shadow shadow-[#76b900]/30 shrink-0 p-1">
+          <svg className="w-4 h-4 text-white fill-current" viewBox="0 0 24 24">
+            <path d="M8.7 5.8c-2.4.7-4.2 2.6-4.7 5.1-.3 1.3-.2 2.7.4 3.9.7 1.5 2 2.7 3.6 3.2 1.4.4 2.9.3 4.2-.3 2.1-1 3.5-3.1 3.7-5.5.1-1.3-.2-2.7-.9-3.8l-1.9 1.4c.5.8.7 1.7.6 2.6-.2 1.6-1.1 2.9-2.5 3.5-.9.4-1.9.4-2.8.1-1.1-.4-1.9-1.2-2.4-2.2-.4-.9-.5-1.8-.3-2.7.3-1.6 1.4-2.8 2.9-3.3 1.3-.4 2.7-.2 3.8.5l1.9-1.4C13.2 5.7 10.9 5.2 8.7 5.8z"/>
+          </svg>
+        </div>
+      );
+    case "AAPL":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#232936] border border-gray-700 flex items-center justify-center select-none shadow shrink-0">
+          <svg className="w-3.5 h-3.5 text-white fill-current" viewBox="0 0 170 170">
+            <path d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.16-1.9-14.42-6.08-3.69-3.04-7.67-7.81-11.96-14.34-6.19-9.58-10.9-20.17-14.13-31.78-3.23-11.6-4.85-22.37-4.85-32.31 0-14.56 3.63-26.68 10.89-36.36 7.26-9.68 16.5-14.59 27.72-14.73 4.8 0 10.22 1.34 16.27 4.02 6.05 2.68 10.05 4.07 12 4.07 1.57 0 5.77-1.48 12.61-4.43 6.84-2.96 12.7-4.22 17.58-3.79 13.51 1.06 24.16 6.3 31.96 15.72-12.08 7.33-18.01 17.38-17.8 30.15.22 10.03 4.02 18.42 11.41 25.17 7.39 6.75 16.25 10.51 26.58 11.29-2.35 6.94-5.23 13.49-8.63 19.64zM119.22 33.64c0-7.23 2.6-13.9 7.81-20.02 5.21-6.12 11.65-10.01 19.33-11.66.45 1.57.67 3.19.67 4.87 0 7.38-2.73 14.28-8.2 20.7-5.46 6.42-12.18 10.37-20.14 11.86-.44-1.89-.67-3.81-.67-5.75z"/>
+          </svg>
+        </div>
+      );
+    case "TSLA":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#e82127] flex items-center justify-center font-sans font-black text-white text-[11px] select-none shadow shadow-red-500/30 shrink-0">
+          T
         </div>
       );
     case "HYPE":
       return (
-        <div className="w-5 h-5 rounded-full bg-[#a3e635] flex items-center justify-center font-sans font-black text-[#030610] text-[9px] select-none shadow shadow-[#a3e635]/20 shrink-0">
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#a3e635] flex items-center justify-center font-sans font-black text-[#030610] text-[11px] select-none shadow shadow-[#a3e635]/30 shrink-0">
           H
         </div>
       );
     case "XRP":
       return (
-        <div className="w-5 h-5 rounded-full bg-[#23292f] border border-[#00aae4]/50 flex items-center justify-center font-sans font-black text-[#00aae4] text-[9px] select-none shadow shadow-[#00aae4]/20 shrink-0">
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#1e2329] border border-[#00aae4]/50 flex items-center justify-center font-sans font-black text-[#00aae4] text-[10px] select-none shadow shadow-[#00aae4]/30 shrink-0">
           ✕
         </div>
       );
     case "AVAX":
       return (
-        <div className="w-5 h-5 rounded-full bg-[#e84142] flex items-center justify-center font-sans font-black text-white text-[9px] select-none shadow shadow-[#e84142]/20 shrink-0">
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#e84142] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#e84142]/30 shrink-0">
           A
         </div>
       );
     case "SUI":
       return (
-        <div className="w-5 h-5 rounded-full bg-[#4ca2ff] flex items-center justify-center font-sans font-black text-white text-[9px] select-none shadow shadow-[#4ca2ff]/20 shrink-0">
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#4ca2ff] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#4ca2ff]/30 shrink-0">
           S
         </div>
       );
     case "ARB":
       return (
-        <div className="w-5 h-5 rounded-full bg-[#28a0f0] flex items-center justify-center font-sans font-black text-white text-[9px] select-none shadow shadow-[#28a0f0]/20 shrink-0">
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#28a0f0] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#28a0f0]/30 shrink-0">
           A
         </div>
       );
     case "OP":
       return (
-        <div className="w-5 h-5 rounded-full bg-[#ff0420] flex items-center justify-center font-sans font-black text-white text-[9px] select-none shadow shadow-[#ff0420]/20 shrink-0">
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#ff0420] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#ff0420]/30 shrink-0">
           O
         </div>
       );
     case "ONDO":
       return (
-        <div className="w-5 h-5 rounded-full bg-[#1e3a8a] flex items-center justify-center font-sans font-black text-white text-[9px] select-none shadow shadow-[#1e3a8a]/20 shrink-0">
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#1e3a8a] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#1e3a8a]/30 shrink-0">
           O
         </div>
       );
+    case "BNB":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#f3ba2f] flex items-center justify-center font-sans font-black text-[#1e2026] text-[10px] select-none shadow shadow-[#f3ba2f]/30 shrink-0">
+          B
+        </div>
+      );
+    case "DOGE":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#c2a633] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#c2a633]/30 shrink-0">
+          Ð
+        </div>
+      );
+    case "LINK":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#375bd2] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#375bd2]/30 shrink-0">
+          ⬡
+        </div>
+      );
+    case "EUR":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#003399] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-blue-800/30 shrink-0">
+          €
+        </div>
+      );
+    case "JPY":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#bc002d] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-red-700/30 shrink-0">
+          ¥
+        </div>
+      );
+    case "OIL":
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#1f2937] border border-gray-600 flex items-center justify-center select-none shadow shrink-0">
+          <span className="text-amber-400 text-[10px]">🛢</span>
+        </div>
+      );
     default:
-      return null;
+      return (
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#18202c] border border-gray-700 flex items-center justify-center font-sans font-bold text-gray-300 text-[9px] sm:text-[10px] uppercase select-none shrink-0">
+          {base.slice(0, 3)}
+        </div>
+      );
   }
 }
 
@@ -318,9 +406,10 @@ export default function MarketSelector({
     initialCategory ?? "perps"
   );
   const [activeSubcategory, setActiveSubcategory] = useState<PerpSubcategory>("all");
-  const [sortMode, setSortMode] = useState<SortOption>("default");
-  const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
-  const sortMenuRef = useRef<HTMLDivElement>(null);
+
+  // Default sort is 24H Volume High -> Low as required by PART 5
+  const [sortField, setSortField] = useState<SortField>("volume");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
   useEffect(() => {
     if (initialCategory) {
@@ -328,15 +417,36 @@ export default function MarketSelector({
     }
   }, [initialCategory]);
 
-  const getSourceMarketSymbol = (
-    tok: TokenMetadata
-  ): string =>
-    String(
-      tok.displayBaseAsset ||
-      tok.sourceCoin ||
-      extractBaseSymbol(tok.symbol) ||
-      ""
-    ).toUpperCase();
+  // Lock body scroll while modal is open
+  useEffect(() => {
+    const originalStyle = window.getComputedStyle(document.body).overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = originalStyle;
+    };
+  }, []);
+
+  // Handle escape key to close
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  const getSourceMarketSymbol = useCallback(
+    (tok: TokenMetadata): string =>
+      String(
+        tok.displayBaseAsset ||
+        tok.sourceCoin ||
+        extractBaseSymbol(tok.symbol) ||
+        ""
+      ).toUpperCase(),
+    []
+  );
 
   const [favorites, setFavorites] = useState<string[]>(() => {
     try {
@@ -347,23 +457,6 @@ export default function MarketSelector({
     }
   });
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
-      if (sortMenuRef.current && !sortMenuRef.current.contains(event.target as Node)) {
-        setIsSortMenuOpen(false);
-      }
-    };
-
-    if (isSortMenuOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-      document.addEventListener("touchstart", handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("touchstart", handleClickOutside);
-    };
-  }, [isSortMenuOpen]);
 
   useEffect(() => {
     try {
@@ -380,23 +473,122 @@ export default function MarketSelector({
     );
   };
 
-  // Combine passed tokens
+  // Header sort toggle handler - explicit event stopPropagation so it NEVER closes popup
+  const handleHeaderSort = (field: SortField, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (sortField === field) {
+      setSortDirection((prev) => (prev === "desc" ? "asc" : "desc"));
+    } else {
+      setSortField(field);
+      // Symbol defaults to A -> Z (asc), numeric fields default to High -> Low (desc)
+      setSortDirection(field === "symbol" ? "asc" : "desc");
+    }
+  };
+
   const combinedTokens = useMemo(() => {
     return tokens || [];
   }, [tokens]);
 
-  // Dynamic filtering strictly driven by tokens list
+  const getPrice = useCallback((tok: TokenMetadata): number | null => {
+    if (activeCategory === "spot") {
+      const spotKey = tok.spotSymbol;
+      const livePriceRaw = spotKey
+        ? pickPrice(pricesRef.current, {
+            coin: spotKey,
+            symbol: spotKey,
+          })
+        : undefined;
+      const parsedLivePrice =
+        livePriceRaw !== undefined && livePriceRaw !== null
+          ? parseFloat(String(livePriceRaw))
+          : NaN;
+      const spotMark =
+        tok.spotCtx?.markPx !== undefined && tok.spotCtx.markPx !== null
+          ? parseFloat(String(tok.spotCtx.markPx))
+          : null;
+      return typeof parsedLivePrice === "number" &&
+        Number.isFinite(parsedLivePrice) &&
+        parsedLivePrice > 0
+        ? parsedLivePrice
+        : spotMark !== null && Number.isFinite(spotMark) && spotMark > 0
+        ? spotMark
+        : null;
+    }
+
+    const livePriceRaw = pickPrice(pricesRef.current, {
+      coin: tok.sourceCoin,
+      symbol: tok.symbol,
+      isHip3: String(tok.sourceCoin || "").includes(":"),
+    });
+    const parsedLivePrice =
+      livePriceRaw !== undefined && livePriceRaw !== null
+        ? parseFloat(String(livePriceRaw))
+        : NaN;
+    return typeof parsedLivePrice === "number" &&
+      Number.isFinite(parsedLivePrice) &&
+      parsedLivePrice > 0
+      ? parsedLivePrice
+      : typeof tok.price === "number" &&
+        Number.isFinite(tok.price) &&
+        tok.price > 0
+      ? tok.price
+      : null;
+  }, [activeCategory, pricesRef]);
+
+  const getVolume = useCallback((tok: TokenMetadata): number | null => {
+    if (activeCategory === "spot") {
+      if (tok.spotCtx?.dayNtlVlm !== undefined && tok.spotCtx.dayNtlVlm !== null) {
+        const parsed = parseFloat(String(tok.spotCtx.dayNtlVlm));
+        if (Number.isFinite(parsed) && !isNaN(parsed) && parsed >= 0) return parsed;
+      }
+      return null;
+    }
+    const v = tok.volume24h;
+    if (typeof v === "number" && !isNaN(v) && v >= 0) return v;
+    return null;
+  }, [activeCategory]);
+
+  // Spot 24H change calculated from real current Spot price and prevDayPx (PART 11)
+  const getChange24h = useCallback(
+    (tok: TokenMetadata): number | null => {
+      if (activeCategory === "spot") {
+        const current = getPrice(tok);
+        const prevRaw = tok.spotCtx?.prevDayPx;
+        const prev =
+          prevRaw !== undefined && prevRaw !== null
+            ? parseFloat(String(prevRaw))
+            : NaN;
+        if (
+          current !== null &&
+          Number.isFinite(current) &&
+          current > 0 &&
+          Number.isFinite(prev) &&
+          prev > 0
+        ) {
+          return ((current - prev) / prev) * 100;
+        }
+        return null;
+      }
+
+      return typeof tok.change24h === "number" && Number.isFinite(tok.change24h)
+        ? tok.change24h
+        : null;
+    },
+    [activeCategory, getPrice]
+  );
+
+  // Dynamic filtering & sorting using real raw numeric data (PART 6, 9)
   const filteredTokens = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
 
     // 1. Initial Filtering
     const baseFiltered = combinedTokens.filter((tok) => {
-      // 1. Favorites filter
+      // Favorites filter
       if (showFavoritesOnly && !favorites.includes(tok.symbol)) {
         return false;
       }
 
-      // 2. Search query filter
+      // Search query filter
       if (q) {
         const matchSymbol = tok.symbol.toLowerCase().includes(q);
         const matchName = (tok.name || "").toLowerCase().includes(q);
@@ -405,33 +597,24 @@ export default function MarketSelector({
         }
       }
 
-      // 3. Category filter (Strictly PERPS vs SPOT)
-      const sourceMarketSymbol =
-        getSourceMarketSymbol(tok);
+      // Category filter (Strictly PERPS vs SPOT)
+      const sourceMarketSymbol = getSourceMarketSymbol(tok);
 
       if (activeCategory === "spot") {
         const isHomeSpotAsset =
-          (
-            tok.hasSpot === true ||
-            tok.isSpotOnly === true
-          ) &&
-          HOME_SPOT_WHITELIST.has(
-            sourceMarketSymbol
-          );
+          (tok.hasSpot === true || tok.isSpotOnly === true) &&
+          HOME_SPOT_WHITELIST.has(sourceMarketSymbol);
 
         if (!isHomeSpotAsset) {
           return false;
         }
       } else {
-        if (
-          tok.isSpotOnly === true ||
-          tok.category === "spot"
-        ) {
+        if (tok.isSpotOnly === true || tok.category === "spot") {
           return false;
         }
       }
 
-      // 4. Subcategory filter (For PERPS tab)
+      // Subcategory filter (For PERPS tab)
       if (activeCategory === "perps" && activeSubcategory !== "all") {
         if (!tokenMatchesSubcategory(tok, activeSubcategory)) {
           return false;
@@ -441,336 +624,328 @@ export default function MarketSelector({
       return true;
     });
 
-    // 2. Sorting based on selected sortMode (Non-mutating copy)
+    // 2. Sorting based on selected sortField (Symbol A-Z/Z-A, Price High-Low/Low-High, Volume High-Low/Low-High)
     return [...baseFiltered].sort((a, b) => {
-      if (
-        activeCategory === "spot" &&
-        sortMode === "default"
-      ) {
-        const rankMap = new Map(
-          HOME_SPOT_MARKET_ORDER.map(
-            (symbol, index) => [
-              symbol.toUpperCase(),
-              index,
-            ]
-          )
-        );
-
-        const aSymbol =
-          getSourceMarketSymbol(a);
-
-        const bSymbol =
-          getSourceMarketSymbol(b);
-
-        const aRank =
-          rankMap.get(aSymbol) ??
-          Number.MAX_SAFE_INTEGER;
-
-        const bRank =
-          rankMap.get(bSymbol) ??
-          Number.MAX_SAFE_INTEGER;
-
-        if (aRank !== bRank) {
-          return aRank - bRank;
-        }
-
-        return aSymbol.localeCompare(bSymbol);
-      }
-
-      if (
-        activeCategory === "perps" &&
-        sortMode === "default"
-      ) {
-        let orderList: readonly string[] | undefined = undefined;
-        if (activeSubcategory === "all") orderList = PRIMARY_MARKET_ORDER.all;
-        else if (activeSubcategory === "crypto") orderList = PRIMARY_MARKET_ORDER.crypto;
-        else if (activeSubcategory === "stocks") orderList = PRIMARY_MARKET_ORDER.stocks;
-        else if (activeSubcategory === "commodities") orderList = PRIMARY_MARKET_ORDER.commodities;
-        else if (activeSubcategory === "forex") orderList = PRIMARY_MARKET_ORDER.forex;
-        else if (activeSubcategory === "indices") orderList = PRIMARY_MARKET_ORDER.indices;
-
-        if (orderList) {
-          const rankMap = new Map(
-            orderList.map((symbol, index) => [symbol.toUpperCase(), index])
-          );
-
-          const aSym = String(a.symbol || "").toUpperCase();
-          const bSym = String(b.symbol || "").toUpperCase();
-
-          const aRank = rankMap.get(aSym) ?? Number.MAX_SAFE_INTEGER;
-          const bRank = rankMap.get(bSym) ?? Number.MAX_SAFE_INTEGER;
-
-          if (aRank !== bRank) {
-            return aRank - bRank;
-          }
-
-          if (aRank === Number.MAX_SAFE_INTEGER && bRank === Number.MAX_SAFE_INTEGER) {
-            return aSym.localeCompare(bSym);
-          }
-        }
-      }
-
-      if (sortMode === "volume_desc") {
-        const getVol = (tok: TokenMetadata): number | null => {
-          if (activeCategory === "spot") {
-            if (tok.spotCtx?.dayNtlVlm !== undefined && tok.spotCtx.dayNtlVlm !== null) {
-              const parsed = parseFloat(String(tok.spotCtx.dayNtlVlm));
-              if (Number.isFinite(parsed) && !isNaN(parsed) && parsed >= 0) return parsed;
-            }
-            return null;
-          }
-          const v = tok.volume24h;
-          if (typeof v === "number" && !isNaN(v) && v >= 0) return v;
-          return null;
-        };
-
-        const volA = getVol(a);
-        const volB = getVol(b);
-
-        if (volA !== null && volB !== null) {
-          if (volB !== volA) return volB - volA;
-        } else if (volA !== null && volB === null) {
-          return -1;
-        } else if (volA === null && volB !== null) {
-          return 1;
-        }
-        return a.symbol.localeCompare(b.symbol);
-      }
-
-      if (sortMode === "symbol_asc") {
+      if (sortField === "symbol") {
         const symA = getDisplaySymbol(a).toUpperCase();
         const symB = getDisplaySymbol(b).toUpperCase();
         const cmp = symA.localeCompare(symB);
-        if (cmp !== 0) return cmp;
-        return a.symbol.localeCompare(b.symbol);
+        return sortDirection === "asc" ? cmp : -cmp;
       }
 
-      if (sortMode === "symbol_desc") {
-        const symA = getDisplaySymbol(a).toUpperCase();
-        const symB = getDisplaySymbol(b).toUpperCase();
-        const cmp = symB.localeCompare(symA);
-        if (cmp !== 0) return cmp;
-        return a.symbol.localeCompare(b.symbol);
+      if (sortField === "price") {
+        const pxA = getPrice(a);
+        const pxB = getPrice(b);
+        const numA = pxA !== null && Number.isFinite(pxA) ? pxA : null;
+        const numB = pxB !== null && Number.isFinite(pxB) ? pxB : null;
+        if (numA === null && numB === null) return 0;
+        if (numA === null) return 1; // missing goes to bottom
+        if (numB === null) return -1;
+        return sortDirection === "asc" ? numA - numB : numB - numA;
       }
 
-      if (activeCategory === "spot") {
-        const getSpotVol = (tok: TokenMetadata): number | null => {
-          if (tok.spotCtx?.dayNtlVlm !== undefined && tok.spotCtx.dayNtlVlm !== null) {
-            const parsed = parseFloat(String(tok.spotCtx.dayNtlVlm));
-            if (Number.isFinite(parsed) && !isNaN(parsed) && parsed >= 0) return parsed;
-          }
-          return null;
-        };
-        const volA = getSpotVol(a);
-        const volB = getSpotVol(b);
-        if (volA !== null && volB !== null) {
-          if (volB !== volA) return volB - volA;
-        } else if (volA !== null && volB === null) {
-          return -1;
-        } else if (volA === null && volB !== null) {
-          return 1;
-        }
-        return a.symbol.localeCompare(b.symbol);
-      }
-
-      return (b.volume24h ?? 0) - (a.volume24h ?? 0);
+      // sortField === "volume" (Default: High -> Low)
+      const volA = getVolume(a);
+      const volB = getVolume(b);
+      const numA = volA !== null && Number.isFinite(volA) ? volA : null;
+      const numB = volB !== null && Number.isFinite(volB) ? volB : null;
+      if (numA === null && numB === null) return 0;
+      if (numA === null) return 1; // missing goes to bottom
+      if (numB === null) return -1;
+      return sortDirection === "asc" ? numA - numB : numB - numA;
     });
-  }, [combinedTokens, searchQuery, activeCategory, activeSubcategory, showFavoritesOnly, favorites, sortMode]);
+  }, [
+    combinedTokens,
+    searchQuery,
+    activeCategory,
+    activeSubcategory,
+    showFavoritesOnly,
+    favorites,
+    sortField,
+    sortDirection,
+    getSourceMarketSymbol,
+    getPrice,
+    getVolume,
+  ]);
 
   const formatVolume = (vol: number | undefined | null) => {
     if (vol === undefined || vol === null || isNaN(vol) || vol < 0) return "--";
-    if (vol === 0) return "$0";
+    if (vol === 0) return "0";
     if (vol >= 1000000000) return `${(vol / 1000000000).toFixed(1)}B`;
     if (vol >= 1000000) return `${(vol / 1000000).toFixed(1)}M`;
     if (vol >= 1000) return `${(vol / 1000).toFixed(1)}K`;
-    return `$${vol.toFixed(0)}`;
+    return vol.toFixed(0);
   };
 
-  return (
-    <div className="flex flex-col gap-2.5 max-w-full">
-      {/* Search Header and Favorites Toggle */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-brand-muted" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search market (e.g. BTC, ETH...)"
-            className="w-full bg-brand-surface border border-brand-border rounded-xl pl-8 pr-7 py-1.5 text-[11px] font-medium text-brand-text placeholder:text-brand-muted focus:outline-none focus:ring-1 focus:ring-cyan-500/50 transition-all"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-brand-muted hover:text-brand-text text-xs cursor-pointer"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          )}
+  const formatPrice = (price: number | null | undefined) => {
+    if (price === null || price === undefined || !Number.isFinite(price) || price <= 0) return "--";
+    if (price < 0.0001) return price.toExponential(2);
+    if (price < 1) return price.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+    if (price < 100) return price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+    return price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+
+  const formatChange = (change: number | null | undefined) => {
+    if (change === null || change === undefined || !Number.isFinite(change)) return "--";
+    const sign = change > 0 ? "+" : "";
+    return `${sign}${change.toFixed(2)}%`;
+  };
+
+  const content = (
+    <div
+      data-market-selector-portal="true"
+      className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-sm flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4 animate-in fade-in duration-200 select-none"
+      onClick={onClose}
+    >
+      {/* Modal / Bottom Sheet Card: Compact ~84dvh on mobile, centered modal on desktop */}
+      <div
+        className="w-full h-[84dvh] max-h-[84dvh] sm:h-[620px] sm:max-h-[85vh] sm:w-[500px] bg-[#070a0e] dark:bg-[#070a0e] border-t sm:border border-gray-800/80 rounded-t-[24px] sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-5 duration-200 pb-safe"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Mobile Centered Drag Handle */}
+        <div className="w-9 h-0.5 bg-gray-600/80 rounded-full mx-auto mt-2 mb-1 shrink-0 sm:hidden" />
+
+        {/* Top Header: Select Market + Subtitle + Close Button */}
+        <div className="px-3.5 sm:px-5 pt-1.5 pb-1 sm:pt-2.5 sm:pb-1.5 flex items-start justify-between shrink-0">
+          <div>
+            <h2 className="text-lg sm:text-2xl font-bold text-white tracking-tight leading-tight">
+              Select Market
+            </h2>
+            <p className="text-[10px] sm:text-xs text-gray-400 mt-0.5 font-normal">
+              Choose an asset to trade
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#131922] border border-gray-800 text-gray-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-3"
+            title="Close"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowFavoritesOnly(!showFavoritesOnly)}
-          className={`p-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
-            showFavoritesOnly
-              ? "bg-amber-400/15 border-amber-400/40 text-amber-400"
-              : "bg-brand-surface border-brand-border text-brand-muted hover:text-brand-text"
-          }`}
-          title="Toggle Favorites Only"
-        >
-          <Star className={`w-4 h-4 ${showFavoritesOnly ? "fill-amber-400 text-amber-400" : ""}`} />
-        </button>
-      </div>
+        {/* Search Row + Favorites Star Button */}
+        <div className="px-3.5 sm:px-5 py-1 flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="relative flex-1 bg-[#0c1017] border border-gray-800/90 rounded-xl flex items-center px-2.5 py-1.5 sm:py-2 transition-colors focus-within:border-gray-700 h-[38px] sm:h-[44px]">
+            <Search className="w-3.5 h-3.5 text-gray-400 shrink-0 mr-1.5" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onClick={(e) => e.stopPropagation()}
+              placeholder="Search market (e.g. BTC, ETH, GOLD...)"
+              className="w-full bg-transparent text-[11px] sm:text-xs text-white placeholder:text-gray-400 focus:outline-none font-medium"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSearchQuery("");
+                }}
+                className="text-gray-400 hover:text-white text-xs cursor-pointer ml-1"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
 
-      {/* Row 1: Main Category selector (Strictly Perps & Spot) */}
-      <div className="flex items-center gap-4 overflow-x-auto whitespace-nowrap scrollbar-none border-b border-brand-border/40 pb-1.5 px-1">
-        {CATEGORIES.map((cat) => {
-          const isActive = activeCategory === cat.id;
-          return (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowFavoritesOnly(!showFavoritesOnly);
+            }}
+            className={`w-[38px] h-[38px] sm:w-[44px] sm:h-[44px] rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+              showFavoritesOnly
+                ? "bg-amber-400/15 border-amber-400/50 text-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.2)]"
+                : "bg-[#0c1017] border-gray-800/90 text-gray-400 hover:text-white"
+            }`}
+            title="Toggle Favorites"
+          >
+            <Star className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${showFavoritesOnly ? "fill-amber-400 text-amber-400" : ""}`} />
+          </button>
+        </div>
+
+        {/* Tabs: Perpetuals & Spot */}
+        <div className="px-3.5 sm:px-5 py-0.5 sm:py-1 shrink-0">
+          <div className="bg-[#0c1017]/90 border border-gray-800/80 rounded-xl p-0.5 sm:p-1 flex gap-1">
             <button
-              key={cat.id}
               type="button"
-              onClick={() => {
-                setActiveCategory(cat.id);
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveCategory("perps");
                 setActiveSubcategory("all");
               }}
-              className={`relative pb-1 text-xs sm:text-sm font-bold tracking-tight transition-colors cursor-pointer select-none ${
-                isActive ? "text-brand-text font-extrabold" : "text-brand-sub hover:text-brand-text"
+              className={`flex-1 py-1.5 sm:py-2 text-center text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                activeCategory === "perps"
+                  ? "border-2 border-[#00e599] text-white bg-[#0e171b] shadow-[0_0_12px_rgba(0,229,153,0.15)]"
+                  : "text-gray-400 hover:text-white border border-transparent"
               }`}
             >
-              {cat.name}
-              {isActive && (
-                <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#ff5c4c] rounded-full" />
-              )}
+              Perpetuals
             </button>
-          );
-        })}
-      </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveCategory("spot");
+              }}
+              className={`flex-1 py-1.5 sm:py-2 text-center text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                activeCategory === "spot"
+                  ? "border-2 border-[#00e599] text-white bg-[#0e171b] shadow-[0_0_12px_rgba(0,229,153,0.15)]"
+                  : "text-gray-400 hover:text-white border border-transparent"
+              }`}
+            >
+              Spot
+            </button>
+          </div>
+        </div>
 
-      {/* Row 2: Perps Subcategory selector (ONLY visible for PERPS tab) */}
-      {activeCategory === "perps" && (
-        <div className="flex items-center gap-x-3 overflow-x-auto whitespace-nowrap scrollbar-none py-1 px-1 border-b border-brand-border/30 animate-in fade-in slide-in-from-top-1 duration-100">
+        {/* Categories Chips Row */}
+        <div className="px-3.5 sm:px-5 py-1 sm:py-1.5 flex items-center gap-1 sm:gap-1.5 overflow-x-auto scrollbar-none shrink-0 select-none">
           {SUBCATEGORIES.map((sub) => {
             const isActive = activeSubcategory === sub.id;
             return (
               <button
                 key={sub.id}
                 type="button"
-                onClick={() => setActiveSubcategory(sub.id)}
-                className={`relative pb-1 text-[10.5px] font-bold tracking-tight transition-colors cursor-pointer select-none ${
-                  isActive ? "text-brand-text" : "text-brand-muted hover:text-brand-text"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (activeCategory !== "perps") {
+                    setActiveCategory("perps");
+                  }
+                  setActiveSubcategory(sub.id);
+                }}
+                className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 shrink-0 transition-all cursor-pointer ${
+                  isActive
+                    ? "bg-[#00e599] text-black font-bold shadow-[0_0_10px_rgba(0,229,153,0.25)] border border-transparent"
+                    : "bg-[#0c1017] border border-gray-800/80 text-gray-300 hover:text-white hover:border-gray-700"
                 }`}
               >
-                {sub.name}
-                {isActive && (
-                  <div className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-[#ff5c4c] rounded-full" />
+                {sub.icon === "crypto" && (
+                  <span className="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-[#f7931a] flex items-center justify-center text-white text-[7px] sm:text-[8px] font-black leading-none shrink-0">
+                    ₿
+                  </span>
                 )}
+                {sub.icon === "stocks" && (
+                  <svg className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? "text-black" : "text-cyan-400"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/>
+                    <polyline points="16 7 22 7 22 13"/>
+                  </svg>
+                )}
+                {sub.icon === "commodities" && (
+                  <div className="flex flex-col items-center gap-0.2 shrink-0">
+                    <div className={`w-2.5 sm:w-3 h-1 rounded-xs ${isActive ? "bg-black" : "bg-amber-400"} transform -skew-x-12`} />
+                  </div>
+                )}
+                {sub.icon === "forex" && (
+                  <svg className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? "text-black" : "text-violet-400"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 12h4l3 8 4-16 3 8h4"/>
+                  </svg>
+                )}
+                {sub.icon === "indices" && (
+                  <svg className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? "text-black" : "text-blue-400"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="18" y1="20" x2="18" y2="4"/>
+                    <line x1="12" y1="20" x2="12" y2="10"/>
+                    <line x1="6" y1="20" x2="6" y2="14"/>
+                  </svg>
+                )}
+                <span>{sub.name}</span>
               </button>
             );
           })}
         </div>
-      )}
 
-      {/* Market table header */}
-      <div className="grid grid-cols-12 text-[8px] font-black tracking-wider text-brand-muted uppercase px-1 border-b border-brand-border/40 pb-1 mt-0.5 relative select-none">
-        <div className="col-span-6 text-left relative" ref={sortMenuRef}>
+        {/* Table Header: Symbol | Last Price | 24H Vol with Real Interactive Sort Buttons */}
+        <div className="px-3.5 sm:px-5 pt-1.5 pb-1 grid grid-cols-12 text-[10px] sm:text-xs font-medium text-gray-400 select-none shrink-0 border-b border-gray-800/40">
           <button
             type="button"
-            onClick={() => setIsSortMenuOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1 hover:text-brand-text transition-colors cursor-pointer"
-            title="Sort options"
+            onClick={(e) => handleHeaderSort("symbol", e)}
+            className="col-span-5 flex items-center gap-1 cursor-pointer hover:text-white transition-colors text-left"
           >
-            <span className={sortMode !== "default" ? "text-cyan-400 font-black" : ""}>
+            <span className={sortField === "symbol" ? "text-[#00e599] font-bold" : ""}>
               Symbol
             </span>
-            <ChevronDown
-              className={`w-2.5 h-2.5 transition-transform duration-150 ${
-                isSortMenuOpen ? "rotate-180 text-brand-text" : "text-brand-muted"
-              } ${sortMode !== "default" ? "text-cyan-400" : ""}`}
-            />
+            {sortField === "symbol" ? (
+              sortDirection === "asc" ? (
+                <ArrowUp className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#00e599]" />
+              ) : (
+                <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#00e599]" />
+              )
+            ) : (
+              <ArrowUpDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-gray-500" />
+            )}
           </button>
 
-          {/* Sort Dropdown Menu attached strictly to SYMBOL header */}
-          {isSortMenuOpen && (
-            <div className="absolute left-0 top-full mt-1 w-44 bg-brand-surface border border-brand-border rounded-xl shadow-2xl py-1 z-50 animate-in fade-in zoom-in-95 duration-100 backdrop-blur-md">
-              <div className="px-2.5 py-1 text-[8.5px] font-bold text-brand-muted uppercase tracking-wider border-b border-brand-border/30">
-                Sort By
-              </div>
-              {SORT_OPTIONS.map((opt) => {
-                const isSelected = sortMode === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      setSortMode(opt.id);
-                      setIsSortMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-medium text-left transition-colors cursor-pointer ${
-                      isSelected
-                        ? "bg-cyan-500/15 text-cyan-400 font-semibold"
-                        : "text-brand-sub hover:bg-brand-overlay-normal hover:text-brand-text"
-                    }`}
-                  >
-                    <span>{opt.label}</span>
-                    {isSelected && <Check className="w-3 h-3 text-cyan-400 shrink-0 ml-1" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={(e) => handleHeaderSort("price", e)}
+            className="col-span-4 flex items-center justify-end gap-1 cursor-pointer hover:text-white transition-colors text-right"
+          >
+            <span className={sortField === "price" ? "text-[#00e599] font-bold" : ""}>
+              Last Price
+            </span>
+            {sortField === "price" ? (
+              sortDirection === "asc" ? (
+                <ArrowUp className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#00e599]" />
+              ) : (
+                <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#00e599]" />
+              )
+            ) : (
+              <ArrowUpDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-gray-500" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => handleHeaderSort("volume", e)}
+            className="col-span-3 flex items-center justify-end gap-1 cursor-pointer hover:text-white transition-colors text-right"
+          >
+            <span className={sortField === "volume" ? "text-[#00e599] font-bold" : ""}>
+              24H Vol
+            </span>
+            {sortField === "volume" ? (
+              sortDirection === "asc" ? (
+                <ArrowUp className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#00e599]" />
+              ) : (
+                <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#00e599]" />
+              )
+            ) : (
+              <ArrowUpDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-gray-500" />
+            )}
+          </button>
         </div>
-        <div className="col-span-3 text-right">Last Price</div>
-        <div className="col-span-3 text-right">24h Vol</div>
-      </div>
 
-      {/* Filtered Token List */}
-      <div className="max-h-[260px] overflow-y-auto space-y-0.5 scrollbar-thin pr-0.5">
-        {filteredTokens.length === 0 ? (
-          <div className="py-12 text-center text-brand-muted text-[10px] font-mono">
-            No live markets available in this section.
-          </div>
-        ) : (
-          filteredTokens.map((tok) => {
-            const isFavorite = favorites.includes(tok.symbol);
-            const isCurrent = tok.symbol === selectedSymbol;
-            const isSpot =
-              activeCategory === "spot";
-            const spotVolNumber =
-              isSpot && tok.spotCtx?.dayNtlVlm !== undefined && tok.spotCtx.dayNtlVlm !== null
-                ? parseFloat(String(tok.spotCtx.dayNtlVlm))
-                : null;
-            const effectiveVol =
-              isSpot
-                ? (spotVolNumber !== null && Number.isFinite(spotVolNumber) && spotVolNumber >= 0 ? spotVolNumber : null)
-                : tok.volume24h;
-            const formattedVol = formatVolume(effectiveVol);
-            const coinIcon = renderTop10Logo(tok.symbol);
-
-            if (!isSpot) {
+        {/* Filtered Token List: internal scrolling only, flex-1 min-h-0 */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-5 py-1 space-y-1 scrollbar-thin">
+          {filteredTokens.length === 0 ? (
+            <div className="py-16 text-center text-gray-500 text-xs font-mono">
+              No live markets available in this section.
+            </div>
+          ) : (
+            filteredTokens.map((tok) => {
+              const isFavorite = favorites.includes(tok.symbol);
+              const cleanTokSymbol = extractBaseSymbol(tok.symbol);
+              const cleanSelected = extractBaseSymbol(selectedSymbol);
+              const isSelected =
+                tok.symbol === selectedSymbol ||
+                cleanTokSymbol === cleanSelected;
+              const isSpot = activeCategory === "spot";
               const leverage = getPerpLeverageFormatted(tok.symbol, tok.maxLeverage);
               const displayTicker = tok.name || tok.symbol;
 
-              const livePriceRaw = pickPrice(pricesRef.current, {
-                coin: tok.sourceCoin,
-                symbol: tok.symbol,
-                isHip3: String(tok.sourceCoin || "").includes(":"),
-              });
-              const parsedLivePrice =
-                livePriceRaw !== undefined && livePriceRaw !== null
-                  ? parseFloat(String(livePriceRaw))
-                  : NaN;
-              const displayPrice =
-                typeof parsedLivePrice === "number" &&
-                Number.isFinite(parsedLivePrice) &&
-                parsedLivePrice > 0
-                  ? parsedLivePrice
-                  : typeof tok.price === "number" &&
-                    Number.isFinite(tok.price) &&
-                    tok.price > 0
-                  ? tok.price
-                  : null;
+              const livePrice = getPrice(tok);
+              const effectiveVol = getVolume(tok);
+              const formattedPrice = formatPrice(livePrice);
+              const formattedVol = formatVolume(effectiveVol);
+              const change24h = getChange24h(tok);
+              const isPositive = typeof change24h === "number" && change24h >= 0;
+              const formattedChange = formatChange(change24h);
 
               return (
                 <div
@@ -778,147 +953,85 @@ export default function MarketSelector({
                   onClick={() => {
                     onSelectToken(
                       tok.symbol,
-                      (activeCategory as string) === "spot"
-                        ? "spot"
-                        : "perp"
+                      activeCategory === "spot" ? "spot" : "perp"
                     );
                     onClose();
                   }}
-                  className={`grid grid-cols-12 items-center px-1.5 py-1.5 rounded-lg transition-all cursor-pointer group text-left ${
-                    isCurrent
-                      ? "bg-cyan-500/10 border border-cyan-500/20 text-brand-text font-semibold"
-                      : "hover:bg-brand-overlay-normal border border-transparent text-brand-sub hover:text-brand-text"
+                  className={`grid grid-cols-12 items-center px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl cursor-pointer transition-all ${
+                    isSelected
+                      ? "border border-[#00e599] bg-[#00e599]/[0.06] shadow-[0_0_12px_rgba(0,229,153,0.18)] text-white"
+                      : "border border-transparent bg-transparent hover:bg-white/[0.04] text-gray-300 hover:text-white"
                   }`}
                 >
-                  <div className="col-span-6 flex items-center gap-1.5 min-w-0">
+                  {/* Left Column: Star + Logo + Symbol / Leverage */}
+                  <div className="col-span-5 flex items-center gap-1.5 sm:gap-2 min-w-0">
                     <button
                       type="button"
                       onClick={(e) => toggleFavorite(tok.symbol, e)}
-                      className={`p-0.5 rounded hover:bg-brand-overlay-normal transition-colors cursor-pointer shrink-0 ${
-                        isFavorite ? "text-amber-400" : "text-brand-muted group-hover:text-brand-text"
+                      className={`p-0.5 rounded hover:bg-white/10 transition-colors cursor-pointer shrink-0 ${
+                        isFavorite
+                          ? "text-amber-400"
+                          : isSelected
+                          ? "text-[#00e599]"
+                          : "text-gray-500 hover:text-white"
                       }`}
+                      title={isFavorite ? "Remove from Favorites" : "Add to Favorites"}
                     >
-                      <Star className={`w-3 h-3 ${isFavorite ? "fill-amber-400" : ""}`} />
+                      <Star
+                        className={`w-3.5 h-3.5 ${
+                          isFavorite ? "fill-amber-400 text-amber-400" : ""
+                        }`}
+                      />
                     </button>
 
-                    {coinIcon && (
-                      <div className="shrink-0">
-                        {coinIcon}
-                      </div>
-                    )}
+                    {renderAssetLogo(tok.symbol, tok.displayBaseAsset || tok.sourceCoin)}
 
                     <div className="flex flex-col min-w-0 ml-0.5">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-[11px] font-bold tracking-tight leading-snug text-brand-text whitespace-nowrap uppercase">
-                          {displayTicker}
-                        </span>
-                      </div>
-                      <span className="text-[9px] font-mono text-cyan-500 dark:text-cyan-400 font-medium leading-none mt-0.5">
-                        {leverage} Perp
+                      <span className="text-xs sm:text-sm font-bold tracking-tight leading-tight text-white uppercase truncate">
+                        {displayTicker}
+                      </span>
+                      <span className="text-[9px] sm:text-[10px] font-semibold text-[#00e599] leading-tight block mt-0.5 whitespace-nowrap">
+                        {isSpot ? "Spot" : `${leverage} Perp`}
                       </span>
                     </div>
                   </div>
 
-                  <div className="col-span-3 text-right font-mono text-[10px] font-bold text-brand-text">
-                    {displayPrice !== null
-                      ? `${displayPrice.toLocaleString(undefined, { minimumFractionDigits: displayPrice < 1 ? 4 : (displayPrice >= 1000 ? 0 : 2) })}`
-                      : "--"}
+                  {/* Middle Column: Last Price + 24H Change */}
+                  <div className="col-span-4 text-right flex flex-col justify-center">
+                    <span className="font-semibold text-xs sm:text-sm text-white leading-tight">
+                      {formattedPrice}
+                    </span>
+                    <span
+                      className={`text-[9px] sm:text-[10px] font-medium leading-tight mt-0.5 ${
+                        change24h === null
+                          ? "text-gray-400"
+                          : isPositive
+                          ? "text-[#00e599]"
+                          : "text-[#ff4d6d]"
+                      }`}
+                    >
+                      {formattedChange}
+                    </span>
                   </div>
 
-                  <div className="col-span-3 text-right font-mono text-[9px] text-brand-muted font-medium">
-                    {formattedVol}
+                  {/* Right Column: 24H Volume */}
+                  <div className="col-span-3 text-right flex items-center justify-end">
+                    <span className="text-[10px] sm:text-xs font-medium text-gray-300">
+                      {formattedVol}
+                    </span>
                   </div>
                 </div>
               );
-            }
-
-            // SPOT Market Item
-            return (
-              <div
-                key={tok.symbol}
-                onClick={() => {
-                  onSelectToken(
-                    tok.symbol,
-                    activeCategory === "spot"
-                      ? "spot"
-                      : "perp"
-                  );
-                  onClose();
-                }}
-                className={`grid grid-cols-12 items-center px-1.5 py-1.5 rounded-lg transition-all cursor-pointer group text-left ${
-                  isCurrent
-                    ? "bg-cyan-500/10 border border-cyan-500/20 text-brand-text font-semibold"
-                    : "hover:bg-brand-overlay-normal border border-transparent text-brand-sub hover:text-brand-text"
-                }`}
-              >
-                <div className="col-span-6 flex items-center gap-1.5 min-w-0">
-                  <button
-                    type="button"
-                    onClick={(e) => toggleFavorite(tok.symbol, e)}
-                    className={`p-0.5 rounded hover:bg-brand-overlay-normal transition-colors cursor-pointer shrink-0 ${
-                      isFavorite ? "text-amber-400" : "text-brand-muted group-hover:text-brand-text"
-                    }`}
-                  >
-                    <Star className={`w-3 h-3 ${isFavorite ? "fill-amber-400" : ""}`} />
-                  </button>
-
-                  {coinIcon && (
-                    <div className="shrink-0">
-                      {coinIcon}
-                    </div>
-                  )}
-
-                  <div className="flex flex-col min-w-0 ml-0.5">
-                    <span className="text-[11px] font-bold tracking-tight leading-snug text-brand-text whitespace-nowrap uppercase">
-                      {tok.name || tok.symbol}
-                    </span>
-                    <div className="flex items-center gap-1 mt-0.5 min-w-0">
-                      <span className="text-[8px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1 py-0.2 rounded w-fit leading-none shrink-0">
-                        Spot
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="col-span-3 text-right font-mono text-[10px] font-bold text-brand-text">
-                  {(() => {
-                    const spotKey = tok.spotSymbol;
-                    const livePriceRaw = spotKey
-                      ? pickPrice(pricesRef.current, {
-                          coin: spotKey,
-                          symbol: spotKey,
-                        })
-                      : undefined;
-                    const parsedLivePrice =
-                      livePriceRaw !== undefined && livePriceRaw !== null
-                        ? parseFloat(String(livePriceRaw))
-                        : NaN;
-                    const spotMark =
-                      tok.spotCtx?.markPx !== undefined && tok.spotCtx.markPx !== null
-                        ? parseFloat(String(tok.spotCtx.markPx))
-                        : null;
-                    const displayPrice =
-                      typeof parsedLivePrice === "number" &&
-                      Number.isFinite(parsedLivePrice) &&
-                      parsedLivePrice > 0
-                        ? parsedLivePrice
-                        : spotMark !== null && Number.isFinite(spotMark) && spotMark > 0
-                        ? spotMark
-                        : null;
-                    return displayPrice !== null
-                      ? `${displayPrice.toLocaleString(undefined, { minimumFractionDigits: displayPrice < 1 ? 4 : (displayPrice >= 1000 ? 0 : 2) })}`
-                      : "--";
-                  })()}
-                </div>
-
-                <div className="col-span-3 text-right font-mono text-[9px] text-brand-muted font-medium">
-                  {formattedVol}
-                </div>
-              </div>
-            );
-          })
-        )}
+            })
+          )}
+        </div>
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  return createPortal(content, document.body);
 }

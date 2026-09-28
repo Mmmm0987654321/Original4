@@ -1131,7 +1131,11 @@ export default function RedesignedTerminal({
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       const target = event.target as HTMLElement;
-      if (tokenDropdownRef.current && !tokenDropdownRef.current.contains(target)) {
+      const isInsideMarketSelector =
+        target instanceof Element &&
+        target.closest('[data-market-selector-portal="true"]');
+
+      if (!isInsideMarketSelector && tokenDropdownRef.current && !tokenDropdownRef.current.contains(target)) {
         setShowTokenDropdown(false);
       }
       if (orderTypeDropdownRef.current && !orderTypeDropdownRef.current.contains(target)) {
@@ -4015,24 +4019,22 @@ export default function RedesignedTerminal({
               </div>
             </button>
  
-            {/* Float Dropdown Menu */}
+            {/* Market Selector Modal / Bottom Sheet */}
             {showTokenDropdown && (
-              <div className="absolute left-1.5 right-1.5 sm:left-0 sm:right-auto mt-2 sm:w-96 bg-brand-card border border-brand-border rounded-2xl shadow-2xl z-50 p-3 animate-in fade-in slide-in-from-top-2 duration-150">
-                <MarketSelector
-                  tokens={tokens}
-                  selectedSymbol={symbol}
-                  onSelectToken={(sym, mode) => {
-                    onSelectToken(sym);
-                    setIsPerp(mode === "perp");
-                  }}
-                  initialCategory={
-                    isPerp
-                      ? "perps"
-                      : "spot"
-                  }
-                  onClose={() => setShowTokenDropdown(false)}
-                />
-              </div>
+              <MarketSelector
+                tokens={tokens}
+                selectedSymbol={symbol}
+                onSelectToken={(sym, mode) => {
+                  onSelectToken(sym);
+                  setIsPerp(mode === "perp");
+                }}
+                initialCategory={
+                  isPerp
+                    ? "perps"
+                    : "spot"
+                }
+                onClose={() => setShowTokenDropdown(false)}
+              />
             )}
           </div>
         </div>

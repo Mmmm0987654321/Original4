@@ -703,9 +703,9 @@ export default function PositionTable({
         <ClosePositionModal
           position={positions.find(p => p.id === selectedClosePosition.id) || selectedClosePosition}
           onClose={() => setSelectedClosePosition(null)}
-          onConfirmSuccess={() => {
+          onConfirmSuccess={(pos) => {
             if (onClosePosition) {
-              return onClosePosition(selectedClosePosition);
+              return onClosePosition(pos || selectedClosePosition);
             }
           }}
         />

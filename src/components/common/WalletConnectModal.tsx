@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, AlertCircle, LogOut, Wallet, Globe, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
+import { X, AlertCircle, LogOut, Globe, CheckCircle2, Loader2, ChevronRight } from 'lucide-react';
 import { WalletState } from '../../lib/web3';
 
 interface WalletConnectModalProps {
@@ -76,27 +76,52 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
   const isBusy = connecting || privyConnecting;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-      <div className="absolute inset-0" onClick={onClose} />
+    <div 
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-md animate-fade-in"
+      onClick={onClose}
+    >
+      <div 
+        className="relative w-full max-w-[420px] bg-[#0c1424] border border-[#1d2d4d] p-5 sm:p-6 rounded-3xl text-slate-100 shadow-[0_25px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(23,68,148,0.15)] z-50 space-y-6"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top-Right Circular Close Button */}
+        <button
+          onClick={onClose}
+          aria-label="Close"
+          className="absolute top-4 right-4 sm:top-5 sm:right-5 w-8 h-8 rounded-full bg-[#162238] border border-[#233554] text-slate-400 hover:text-white hover:bg-[#1f2f4c] hover:border-blue-400/40 transition-all flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
+        >
+          <X className="w-4 h-4 stroke-[2.5]" />
+        </button>
 
-      <div className="relative w-full max-w-sm bg-[#0e1726] border border-slate-800 p-6 rounded-2xl text-slate-100 shadow-2xl z-50 space-y-5 text-center">
-        
-        {/* HEADER */}
-        <div className="flex items-center justify-between pb-1">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-500/30 flex items-center justify-center text-sky-400">
-              <Wallet className="w-4.5 h-4.5" />
-            </div>
-            <h3 className="text-lg font-bold text-white tracking-tight">
-              Connect Wallet
-            </h3>
+        {/* Top Area: Header with Wallet Icon & Titles */}
+        <div className="flex items-center gap-3.5 pr-8">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-b from-[#182847] to-[#0c1629] border border-[#243c68] flex items-center justify-center shadow-lg shadow-black/40 shrink-0">
+            <svg className="w-8 h-8" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M4 11C4 8.79086 5.79086 7 8 7H24C26.2091 7 28 8.79086 28 11V23C28 25.2091 26.2091 27 24 27H8C5.79086 27 4 25.2091 4 23V11Z" fill="url(#wallet_body_grad)" stroke="#38bdf8" strokeWidth="1" />
+              <path d="M4 12C4 9.79086 5.79086 8 8 8H24C26.2091 8 28 9.79086 28 12V14H4V12Z" fill="url(#wallet_top_grad)" fillOpacity="0.9" />
+              <path d="M20 15H27C27.5523 15 28 15.4477 28 16V20C28 20.5523 27.5523 21 27 21H20C19.4477 21 19 20.5523 19 20V16C19 15.4477 19.4477 15 20 15Z" fill="#0284c7" stroke="#38bdf8" strokeWidth="1" />
+              <circle cx="23.5" cy="18" r="1.5" fill="#ffffff" />
+              <defs>
+                <linearGradient id="wallet_body_grad" x1="4" y1="7" x2="28" y2="27" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#0ea5e9" />
+                  <stop offset="1" stopColor="#0284c7" />
+                </linearGradient>
+                <linearGradient id="wallet_top_grad" x1="4" y1="8" x2="28" y2="14" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#38bdf8" />
+                  <stop offset="1" stopColor="#0ea5e9" />
+                </linearGradient>
+              </defs>
+            </svg>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="space-y-1 min-w-0">
+            <h3 className="text-xl sm:text-2xl font-bold tracking-tight leading-tight">
+              <span className="text-white">Connect </span>
+              <span className="text-[#f5a623]">Wallet</span>
+            </h3>
+            <p className="text-[10px] sm:text-[11px] font-semibold tracking-wider text-slate-400 uppercase leading-snug whitespace-pre-line">
+              CONNECT YOUR WALLET TO{"\n"}TRADE, SWAP AND EXPLORE
+            </p>
+          </div>
         </div>
 
         {displayError && (
@@ -108,7 +133,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
 
         {/* ALREADY CONNECTED STATE */}
         {walletState.connected ? (
-          <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl space-y-3 text-left">
+          <div className="p-4 bg-[#111c33]/80 border border-blue-500/20 rounded-2xl space-y-3 text-left">
             <div className="space-y-1">
               <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5" /> Connected ({walletTypeDisplay})
@@ -135,26 +160,32 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
-            {/* EXTERNAL WALLETS (REOWN APPKIT: TRUST, METAMASK, OKX, ETC) */}
+            {/* MAIN ACTION CARD: CONNECT EXTERNAL WALLET */}
             <button
+              type="button"
               onClick={handleOpenAppKit}
               disabled={isBusy}
-              className="w-full py-3 px-4 bg-gradient-to-r from-sky-600 to-indigo-600 hover:brightness-110 text-white font-bold text-sm rounded-xl shadow-lg shadow-sky-600/20 transition-all flex items-center gap-3 cursor-pointer border border-sky-400/30 active:scale-[0.99] disabled:opacity-50"
+              className="w-full p-3.5 sm:p-4 bg-gradient-to-r from-[#111e38] to-[#0e1930] hover:from-[#142444] hover:to-[#111d38] border border-[#1f355e] hover:border-blue-500/40 rounded-2xl transition-all duration-200 cursor-pointer shadow-lg shadow-black/40 flex items-center justify-between gap-3 text-left group active:scale-[0.99] disabled:opacity-60"
             >
-              <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
-                {connecting ? (
-                  <Loader2 className="w-4 h-4 text-sky-200 animate-spin" />
-                ) : (
-                  <Globe className="w-4 h-4 text-sky-200 animate-pulse" />
-                )}
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-b from-[#2563eb] to-[#1d4ed8] border border-blue-400/30 flex items-center justify-center shrink-0 shadow-md text-white">
+                  {connecting ? (
+                    <Loader2 className="w-5 h-5 text-white animate-spin" />
+                  ) : (
+                    <Globe className="w-5 h-5 sm:w-6 sm:h-6 text-white stroke-[1.8]" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-white font-bold text-sm sm:text-base tracking-tight group-hover:text-blue-200 transition-colors">
+                    {connecting ? "Connecting Wallet..." : "Connect External Wallet"}
+                  </div>
+                  <div className="text-slate-400 text-[11px] sm:text-xs leading-snug mt-0.5">
+                    Trust Wallet, MetaMask, OKX,{"\n"}WalletConnect & more
+                  </div>
+                </div>
               </div>
-              <div className="text-left">
-                <span className="block text-sm font-bold leading-tight">
-                  {connecting ? "Connecting Wallet..." : "Connect External Wallet"}
-                </span>
-                <span className="block text-[10px] text-sky-100 font-normal">
-                  Trust Wallet, MetaMask, OKX, WalletConnect & more
-                </span>
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1e40af] group-hover:bg-[#2563eb] flex items-center justify-center shrink-0 shadow-md text-white transition-colors">
+                <ChevronRight className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[2.5]" />
               </div>
             </button>
 
@@ -171,7 +202,6 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
             )}
           </div>
         )}
-
       </div>
     </div>
   );
