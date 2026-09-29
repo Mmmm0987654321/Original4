@@ -38,6 +38,20 @@ export const CHART_COLOR_PRESETS = [
   '#facc15',
   '#94a3b8',
   '#ffffff',
+  '#16a34a',
+  '#dc2626',
+  '#0891b2',
+  '#2563eb',
+  '#4f46e5',
+  '#7c3aed',
+  '#9333ea',
+  '#c026d3',
+  '#db2777',
+  '#be123c',
+  '#ca8a04',
+  '#65a30d',
+  '#0f766e',
+  '#111827',
 ];
 
 const EMA_SLOT_PERIODS = [3, 7, 20, 50, 100, 200];

@@ -23,12 +23,11 @@ export default function ClosePositionModal({
 }: ClosePositionModalProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [closePercent, setClosePercent] = useState<number>(100);
 
-  const closeFraction = Math.max(0.01, Math.min(1, closePercent / 100));
-  const closingSize = position.size * closeFraction;
-  const estimatedPnl = position.unrealizedPnl * closeFraction;
-  const closedMargin = (position.margin || (position.size * position.entryPrice / (position.leverage || 1))) * closeFraction;
+  // Full market close constants
+  const closingSize = position.size;
+  const estimatedPnl = position.unrealizedPnl;
+  const closedMargin = position.margin;
   const estReceive = Math.max(0, closedMargin + estimatedPnl);
 
   const cleanSym = (position.symbol || "").replace("-PERP", "").replace("-SPOT", "").replace("-USDC", "").toUpperCase();
@@ -54,18 +53,10 @@ export default function ClosePositionModal({
     setIsSubmitting(true);
 
     try {
-      const positionToClose: Position = {
-        ...position,
-        size: closingSize,
-        rawSzi: position.rawSzi 
-          ? (parseFloat(position.rawSzi) * closeFraction).toString() 
-          : position.rawSzi,
-      };
-
       if (onConfirmClose) {
-        await onConfirmClose(positionToClose);
+        await onConfirmClose(position);
       } else if (onConfirmSuccess) {
-        await onConfirmSuccess(positionToClose);
+        await onConfirmSuccess(position);
       }
       onClose();
     } catch (err: any) {
@@ -191,45 +182,20 @@ export default function ClosePositionModal({
           </div>
         </div>
 
-        {/* Closing Size Slider & Percentage Shortcuts */}
-        <div className="space-y-2.5">
+        {/* Closing Size UI (Full Close) */}
+        <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
               Closing Size
             </span>
             <span className="text-emerald-400 font-bold text-xs font-mono">
-              {closePercent}% ({closingSize.toLocaleString(undefined, { maximumFractionDigits: 5 })} {cleanSym || position.symbol})
+              100% ({closingSize.toLocaleString(undefined, { maximumFractionDigits: 5 })} {cleanSym || position.symbol})
             </span>
           </div>
 
-          {/* Interactive Range Slider */}
-          <div className="relative py-1">
-            <input
-              type="range"
-              min="1"
-              max="100"
-              value={closePercent}
-              onChange={(e) => setClosePercent(Number(e.target.value))}
-              className="w-full h-2 bg-[#17253b] rounded-full appearance-none cursor-pointer accent-emerald-400 transition-all"
-            />
-          </div>
-
-          {/* Shortcut Buttons 25%, 50%, 75%, 100% */}
-          <div className="grid grid-cols-4 gap-2">
-            {[25, 50, 75, 100].map((pct) => (
-              <button
-                key={pct}
-                type="button"
-                onClick={() => setClosePercent(pct)}
-                className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                  closePercent === pct
-                    ? "bg-emerald-500/20 border-emerald-400/90 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)]"
-                    : "bg-[#111928] hover:bg-[#162236] border-[#1e2c44] text-slate-300"
-                }`}
-              >
-                {pct}%
-              </button>
-            ))}
+          {/* Polished 100% filled progress bar representing full market close */}
+          <div className="w-full h-2 bg-[#17253b] rounded-full overflow-hidden">
+            <div className="w-full h-full bg-emerald-400 rounded-full shadow-[0_0_8px_rgba(52,211,153,0.5)]" />
           </div>
         </div>
 

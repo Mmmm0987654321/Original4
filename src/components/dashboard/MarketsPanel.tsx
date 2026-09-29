@@ -146,7 +146,16 @@ export default function MarketsPanel({
   // Handle click outside of info dropdown
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (infoDropdownRef.current && !infoDropdownRef.current.contains(e.target as Node)) {
+      const target = e.target as HTMLElement;
+      const isInsideInfoDropdown =
+        target instanceof Element &&
+        Boolean(target.closest('[data-market-info-dropdown="true"]'));
+
+      if (
+        !isInsideInfoDropdown &&
+        infoDropdownRef.current &&
+        !infoDropdownRef.current.contains(e.target as Node)
+      ) {
         setIsInfoOpen(false);
       }
     };
@@ -518,211 +527,223 @@ export default function MarketsPanel({
 
   return (
     <div className="w-full space-y-1.5" id="trading-terminal-markets-container">
-      {/* 1. TOP INTERACTIVE HEADER SECTION */}
-      <div className="glass-panel rounded-xl border border-brand-border bg-brand-surface py-1 px-2.5 flex items-center justify-between gap-4">
+      {/* 1. TOP INTERACTIVE HEADER SECTION: ONE compact upper market panel */}
+      <div className="relative glass-panel rounded-xl border border-brand-border bg-brand-surface py-1.5 px-2 sm:px-2.5 select-none shadow-sm" id="trading-terminal-markets-container-header">
         
-        {/* Left Side: Selected Coin Display with Dropdown trigger */}
-        <div className="relative" ref={selectorRef}>
-          <div 
-            onClick={() => setIsSelectorOpen(!isSelectorOpen)}
-            className="flex items-center gap-2.5 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border hover:border-brand-border px-3 py-1.5 rounded-lg cursor-pointer transition-all select-none"
-            id="coin-selector-trigger"
-          >
-            {/* Logo - ONLY Top 10 Assets */}
-            {currentToken && renderCoinIcon(currentToken.symbol) && (
-              <div className="shrink-0">
-                {renderCoinIcon(currentToken.symbol)}
-              </div>
-            )}
-            
-            {/* Symbols */}
-            <div className="text-left">
-              <div className="flex items-center gap-1.5">
-                <span className="font-display font-bold text-brand-text text-xs sm:text-sm tracking-tight uppercase leading-none">
-                  {currentToken?.name || (currentToken ? (isCurrentTokenPerp ? `${currentToken.symbol}-USDC` : currentToken.symbol) : (selectedSymbol || "--"))}
+        {/* ROW 1: [ BTC ] [ CHART ] [ ORDER BOOK ] [ MARKET INFO ] */}
+        <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2.5 overflow-x-auto scrollbar-none">
+          {/* Left Side: Selected Coin Display with Dropdown trigger */}
+          <div className="relative shrink-0" ref={selectorRef}>
+            <div 
+              onClick={() => setIsSelectorOpen(!isSelectorOpen)}
+              className="flex items-center gap-1.5 sm:gap-2.5 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border hover:border-brand-border px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg cursor-pointer transition-all select-none"
+              id="coin-selector-trigger"
+            >
+              {/* Logo - ONLY Top 10 Assets */}
+              {currentToken && renderCoinIcon(currentToken.symbol) && (
+                <div className="shrink-0 scale-90 sm:scale-100">
+                  {renderCoinIcon(currentToken.symbol)}
+                </div>
+              )}
+              
+              {/* Symbols */}
+              <div className="text-left">
+                <div className="flex items-center gap-1 sm:gap-1.5">
+                  <span className="font-display font-bold text-brand-text text-xs sm:text-sm tracking-tight uppercase leading-none">
+                    {currentToken?.name || (currentToken ? (isCurrentTokenPerp ? `${currentToken.symbol}-USDC` : currentToken.symbol) : (selectedSymbol || "--"))}
+                  </span>
+                  <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-gray-400" />
+                </div>
+                <span className="text-[7px] sm:text-[8px] text-gray-500 font-mono font-bold uppercase tracking-wider block leading-none mt-0.5">
+                  {isCurrentTokenPerp ? `${getPerpLeverageFormatted(currentToken?.symbol || "", currentToken?.maxLeverage)} Perpetual` : "Spot Asset"}
                 </span>
-                <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
               </div>
-              <span className="text-[8px] text-gray-500 font-mono font-bold uppercase tracking-wider block leading-none mt-0.5">
-                {isCurrentTokenPerp ? `${getPerpLeverageFormatted(currentToken?.symbol || "", currentToken?.maxLeverage)} Perpetual` : "Spot Asset"}
-              </span>
+            </div>
+
+            {/* ASSET SELECTOR MODAL / BOTTOM SHEET */}
+            {isSelectorOpen && (
+              <MarketSelector
+                tokens={tokens}
+                selectedSymbol={selectedSymbol}
+                onSelectToken={handleSelectAsset}
+                onClose={() => setIsSelectorOpen(false)}
+              />
+            )}
+          </div>
+
+          {/* Middle: CHART | ORDER BOOK Segmented Control */}
+          <div className="flex items-center bg-black/40 p-0.5 sm:p-1 rounded-lg sm:rounded-xl border border-brand-border select-none shrink-0" id="trading-view-mode-tabs">
+            {(["CHART", "ORDER_BOOK"] as const).map((tab) => {
+              const isTabActive = activeCenterTab === tab;
+              return (
+                <button
+                  key={tab}
+                  onClick={() => setActiveCenterTab(tab)}
+                  className={`px-2.5 py-1 sm:px-4 sm:py-1.5 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+                    isTabActive 
+                      ? "bg-[#00d166] text-black font-black shadow-sm" 
+                      : "text-gray-400 hover:text-white hover:bg-brand-overlay-subtle"
+                  }`}
+                >
+                  {tab.replace("_", " ")}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right Side: Market Information with dropdown trigger */}
+          <div className="flex items-center gap-1.5 sm:gap-2 select-none shrink-0">
+            {/* Market Info Dropdown Button */}
+            <div className="relative" ref={infoDropdownRef}>
+              <button
+                onClick={() => setIsInfoOpen(!isInfoOpen)}
+                className="flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-3 sm:py-1.5 text-[9px] sm:text-xs font-bold text-gray-300 hover:text-white bg-brand-overlay-subtle hover:bg-brand-overlay-normal rounded-lg border border-brand-border transition-all select-none uppercase tracking-wider cursor-pointer shadow-sm whitespace-nowrap"
+              >
+                <span>{isInfoOpen ? "▲" : "▼"} Market Info</span>
+              </button>
             </div>
           </div>
+        </div>
 
-          {/* ASSET SELECTOR MODAL / BOTTOM SHEET */}
-          {isSelectorOpen && (
-            <MarketSelector
-              tokens={tokens}
-              selectedSymbol={selectedSymbol}
-              onSelectToken={handleSelectAsset}
-              onClose={() => setIsSelectorOpen(false)}
-            />
+        {/* Market Info Dropdown Card */}
+        <AnimatePresence>
+          {isInfoOpen && (
+            <motion.div 
+              initial={{ opacity: 0, y: 5 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 5 }}
+              transition={{ duration: 0.12 }}
+              data-market-info-dropdown="true"
+              className="absolute top-full mt-2 left-2 right-2 sm:left-auto sm:right-2 sm:w-80 bg-brand-surface border border-brand-border rounded-xl shadow-2xl z-[80] p-3.5 space-y-3"
+              id="market-info-dropdown"
+            >
+              <div className="flex items-center justify-between border-b border-brand-border pb-1.5">
+                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest font-sans">
+                  {currentToken?.symbol || "--"} Market Metrics
+                </span>
+                <span className="text-[9px] font-mono font-bold text-emerald-400 uppercase">
+                  Anonymous Liquid L1 Live
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-4 gap-y-3 font-mono text-xs">
+                {/* Current Price / Mark Price */}
+                <div className="border-b border-brand-border/20 pb-1.5">
+                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Mark Price</span>
+                  <span className="text-success font-extrabold text-sm block mt-0.5">
+                    {typeof marketsCurrentPrice === "number" && Number.isFinite(marketsCurrentPrice)
+                      ? `$${marketsCurrentPrice.toLocaleString(undefined, { minimumFractionDigits: currentToken?.symbol === "PURR" ? 4 : 2 })}` 
+                      : "--"}
+                  </span>
+                </div>
+
+                {/* 24H Change */}
+                <div className="border-b border-brand-border/20 pb-1.5">
+                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Change</span>
+                  <span className={`text-xs font-extrabold flex items-center gap-0.5 mt-1 leading-none ${
+                    typeof currentToken?.change24h === "number" && Number.isFinite(currentToken.change24h)
+                      ? (currentToken.change24h >= 0 ? "text-emerald-400" : "text-rose-500") 
+                      : "text-gray-400"
+                  }`}>
+                    {typeof currentToken?.change24h === "number" && Number.isFinite(currentToken.change24h)
+                      ? `${currentToken.change24h >= 0 ? "+" : ""}${currentToken.change24h.toFixed(2)}%` 
+                      : "--"}
+                  </span>
+                </div>
+
+                {/* 24H High */}
+                <div>
+                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H High</span>
+                  <span className="text-gray-200 font-bold block mt-0.5">
+                    {typeof currentToken?.high24h === "number" && Number.isFinite(currentToken.high24h)
+                      ? `$${currentToken.high24h.toLocaleString(undefined, { minimumFractionDigits: currentToken.symbol === "PURR" ? 3 : 2 })}`
+                      : "--"}
+                  </span>
+                </div>
+
+                {/* 24H Low */}
+                <div>
+                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Low</span>
+                  <span className="text-gray-200 font-bold block mt-0.5">
+                    {typeof currentToken?.low24h === "number" && Number.isFinite(currentToken.low24h)
+                      ? `$${currentToken.low24h.toLocaleString(undefined, { minimumFractionDigits: currentToken.symbol === "PURR" ? 3 : 2 })}`
+                      : "--"}
+                  </span>
+                </div>
+
+                {/* Index Price */}
+                <div>
+                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Index Price</span>
+                  <span className="text-cyan-400 font-bold block mt-0.5">
+                    --
+                  </span>
+                </div>
+
+                {/* 24H Volume */}
+                <div>
+                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Volume</span>
+                  <span className="text-gray-200 font-bold block mt-0.5">
+                    {typeof currentToken?.volume24h === "number" && Number.isFinite(currentToken.volume24h)
+                      ? (currentToken.volume24h >= 1_000_000_000
+                          ? `$${(currentToken.volume24h / 1_000_000_000).toFixed(1)}B`
+                          : currentToken.volume24h >= 1_000_000
+                          ? `$${(currentToken.volume24h / 1_000_000).toFixed(1)}M`
+                          : currentToken.volume24h >= 1_000
+                          ? `$${(currentToken.volume24h / 1_000).toFixed(1)}K`
+                          : `$${currentToken.volume24h.toFixed(0)}`)
+                      : "--"}
+                  </span>
+                </div>
+
+                {/* Funding Rate */}
+                <div className="border-t border-brand-border/20 pt-2">
+                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Funding Rate</span>
+                  <span className={`font-bold block mt-0.5 text-xs ${
+                    typeof currentToken?.fundingRate === "number" && Number.isFinite(currentToken.fundingRate)
+                      ? (currentToken.fundingRate >= 0 ? "text-violet-400" : "text-rose-400")
+                      : "text-gray-400"
+                  }`}>
+                    {typeof currentToken?.fundingRate === "number" && Number.isFinite(currentToken.fundingRate)
+                      ? `${currentToken.fundingRate >= 0 ? "+" : ""}${currentToken.fundingRate.toFixed(4)}%`
+                      : "--"}
+                  </span>
+                </div>
+
+                {/* Next Funding Time countdown */}
+                <div className="border-t border-brand-border/20 pt-2">
+                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Next Funding</span>
+                  <span className="text-yellow-500 font-bold block mt-0.5 text-xs">
+                    {currentToken?.nextFundingIn ?? "--"}
+                  </span>
+                </div>
+
+                {/* Open Interest (if Perp) */}
+                {isCurrentTokenPerp && (
+                  <div className="col-span-2 border-t border-brand-border/20 pt-2">
+                    <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Open Interest</span>
+                    <span className="text-indigo-400 font-bold block mt-0.5">
+                      {typeof currentToken?.openInterest === "number" && Number.isFinite(currentToken.openInterest)
+                        ? `$${(currentToken.openInterest / 1_000_000).toFixed(1)}M`
+                        : "--"}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </motion.div>
           )}
-        </div>
+        </AnimatePresence>
 
-        {/* Right Side: Market Information with dropdown trigger */}
-        <div className="flex items-center gap-2 select-none">
-          {/* Market Info Dropdown Button */}
-          <div className="relative" ref={infoDropdownRef}>
-            <button
-              onClick={() => setIsInfoOpen(!isInfoOpen)}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] md:text-xs font-bold text-gray-300 hover:text-white bg-brand-overlay-subtle hover:bg-brand-overlay-normal rounded-lg border border-brand-border transition-all select-none uppercase tracking-wider cursor-pointer shadow-sm"
-            >
-              <span>{isInfoOpen ? "▲" : "▼"} Market Info</span>
-            </button>
-
-            {/* Dropdown Card */}
-            <AnimatePresence>
-              {isInfoOpen && (
-                <motion.div 
-                  initial={{ opacity: 0, y: 5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 5 }}
-                  transition={{ duration: 0.12 }}
-                  className="absolute right-0 mt-2 w-72 md:w-80 bg-brand-surface border border-brand-border rounded-xl shadow-2xl z-50 p-3.5 space-y-3"
-                  id="market-info-dropdown"
-                >
-                  <div className="flex items-center justify-between border-b border-brand-border pb-1.5">
-                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest font-sans">
-                      {currentToken?.symbol || "--"} Market Metrics
-                    </span>
-                    <span className="text-[9px] font-mono font-bold text-emerald-400 uppercase">
-                      Anonymous Liquid L1 Live
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-3 font-mono text-xs">
-                    {/* Current Price / Mark Price */}
-                    <div className="border-b border-brand-border/20 pb-1.5">
-                      <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Mark Price</span>
-                      <span className="text-success font-extrabold text-sm block mt-0.5">
-                        {typeof marketsCurrentPrice === "number" && Number.isFinite(marketsCurrentPrice)
-                          ? `$${marketsCurrentPrice.toLocaleString(undefined, { minimumFractionDigits: currentToken?.symbol === "PURR" ? 4 : 2 })}` 
-                          : "--"}
-                      </span>
-                    </div>
-
-                    {/* 24H Change */}
-                    <div className="border-b border-brand-border/20 pb-1.5">
-                      <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Change</span>
-                      <span className={`text-xs font-extrabold flex items-center gap-0.5 mt-1 leading-none ${
-                        typeof currentToken?.change24h === "number" && Number.isFinite(currentToken.change24h)
-                          ? (currentToken.change24h >= 0 ? "text-emerald-400" : "text-rose-500") 
-                          : "text-gray-400"
-                      }`}>
-                        {typeof currentToken?.change24h === "number" && Number.isFinite(currentToken.change24h)
-                          ? `${currentToken.change24h >= 0 ? "+" : ""}${currentToken.change24h.toFixed(2)}%` 
-                          : "--"}
-                      </span>
-                    </div>
-
-                    {/* 24H High */}
-                    <div>
-                      <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H High</span>
-                      <span className="text-gray-200 font-bold block mt-0.5">
-                        {typeof currentToken?.high24h === "number" && Number.isFinite(currentToken.high24h)
-                          ? `$${currentToken.high24h.toLocaleString(undefined, { minimumFractionDigits: currentToken.symbol === "PURR" ? 3 : 2 })}`
-                          : "--"}
-                      </span>
-                    </div>
-
-                    {/* 24H Low */}
-                    <div>
-                      <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Low</span>
-                      <span className="text-gray-200 font-bold block mt-0.5">
-                        {typeof currentToken?.low24h === "number" && Number.isFinite(currentToken.low24h)
-                          ? `$${currentToken.low24h.toLocaleString(undefined, { minimumFractionDigits: currentToken.symbol === "PURR" ? 3 : 2 })}`
-                          : "--"}
-                      </span>
-                    </div>
-
-                    {/* Index Price */}
-                    <div>
-                      <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Index Price</span>
-                      <span className="text-cyan-400 font-bold block mt-0.5">
-                        --
-                      </span>
-                    </div>
-
-                    {/* 24H Volume */}
-                    <div>
-                      <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Volume</span>
-                      <span className="text-gray-200 font-bold block mt-0.5">
-                        {typeof currentToken?.volume24h === "number" && Number.isFinite(currentToken.volume24h)
-                          ? (currentToken.volume24h >= 1_000_000_000
-                              ? `$${(currentToken.volume24h / 1_000_000_000).toFixed(1)}B`
-                              : currentToken.volume24h >= 1_000_000
-                              ? `$${(currentToken.volume24h / 1_000_000).toFixed(1)}M`
-                              : currentToken.volume24h >= 1_000
-                              ? `$${(currentToken.volume24h / 1_000).toFixed(1)}K`
-                              : `$${currentToken.volume24h.toFixed(0)}`)
-                          : "--"}
-                      </span>
-                    </div>
-
-                    {/* Funding Rate */}
-                    <div className="border-t border-brand-border/20 pt-2">
-                      <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Funding Rate</span>
-                      <span className={`font-bold block mt-0.5 text-xs ${
-                        typeof currentToken?.fundingRate === "number" && Number.isFinite(currentToken.fundingRate)
-                          ? (currentToken.fundingRate >= 0 ? "text-violet-400" : "text-rose-400")
-                          : "text-gray-400"
-                      }`}>
-                        {typeof currentToken?.fundingRate === "number" && Number.isFinite(currentToken.fundingRate)
-                          ? `${currentToken.fundingRate >= 0 ? "+" : ""}${currentToken.fundingRate.toFixed(4)}%`
-                          : "--"}
-                      </span>
-                    </div>
-
-                    {/* Next Funding Time countdown */}
-                    <div className="border-t border-brand-border/20 pt-2">
-                      <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Next Funding</span>
-                      <span className="text-yellow-500 font-bold block mt-0.5 text-xs">
-                        {currentToken?.nextFundingIn ?? "--"}
-                      </span>
-                    </div>
-
-                    {/* Open Interest (if Perp) */}
-                    {isCurrentTokenPerp && (
-                      <div className="col-span-2 border-t border-brand-border/20 pt-2">
-                        <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Open Interest</span>
-                        <span className="text-indigo-400 font-bold block mt-0.5">
-                          {typeof currentToken?.openInterest === "number" && Number.isFinite(currentToken.openInterest)
-                            ? `$${(currentToken.openInterest / 1_000_000).toFixed(1)}M`
-                            : "--"}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
+        {/* Below ROW 1: thin divider and ROW 2 host for chart toolbar */}
+        {activeCenterTab === "CHART" && (
+          <>
+            <div className="w-full h-px bg-brand-border/60 my-1 sm:my-1.5" />
+            <div id="market-chart-toolbar-host" className="w-full flex items-center min-h-[28px]" />
+          </>
+        )}
 
       </div>
 
-      {/* 2. TOP TABS ROW: CHART | ORDER BOOK (Single horizontal row for all screen sizes) */}
-      <div className="flex w-full bg-brand-surface p-1 rounded-xl border border-brand-border select-none shadow-sm" id="trading-view-mode-tabs">
-        {(["CHART", "ORDER_BOOK"] as const).map((tab) => {
-          const isTabActive = activeCenterTab === tab;
-          return (
-            <button
-              key={tab}
-              onClick={() => setActiveCenterTab(tab)}
-              className={`flex-1 text-center py-2 rounded-lg text-xs sm:text-sm font-black uppercase tracking-wider transition-all cursor-pointer ${
-                isTabActive 
-                  ? "bg-violet-600 text-white shadow-md font-black" 
-                  : "text-gray-400 hover:text-white hover:bg-brand-overlay-subtle"
-              }`}
-            >
-              {tab.replace("_", " ")}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 3. MAIN WORKSPACE AREA BASED ON SELECTED TOP TAB */}
+      {/* 2. MAIN WORKSPACE AREA BASED ON SELECTED TOP TAB */}
       
       {/* CASE A: CHART TAB (DEFAULT ACTIVE) */}
       {activeCenterTab === "CHART" && (
@@ -740,6 +761,7 @@ export default function MarketsPanel({
               fundingRate={currentToken?.fundingRate ?? null}
               openInterest={currentToken?.openInterest ?? null}
               change24h={currentToken?.change24h ?? null}
+              toolbarHostId="market-chart-toolbar-host"
             />
           </div>
 

@@ -4,6 +4,8 @@ import {
   useState,
 } from 'react';
 
+import { createPortal } from 'react-dom';
+
 import {
   dispose,
   init,
@@ -19,6 +21,10 @@ import {
 } from '../../lib/klineIndicators';
 
 import {
+  ensureAnonymousLiquidDrawingExtensions,
+} from '../../lib/klineDrawingExtensions';
+
+import {
   loadIndicatorPrefs,
   saveIndicatorPrefs,
   type WebIndicatorPrefs,
@@ -30,12 +36,24 @@ import {
 } from '../../lib/chartPrefs';
 
 import {
-  SlidersHorizontal,
+  MousePointer,
   TrendingUp,
   Minus,
+  MoveRight,
+  MoveUpRight,
+  Split,
+  Layers,
   Percent,
+  Paintbrush,
+  Type,
+  Tag,
+  Shapes,
+  Square,
+  Circle,
+  Triangle,
+  Activity,
+  Undo2,
   Trash2,
-  ChevronRight,
 } from 'lucide-react';
 
 import {
@@ -59,26 +77,158 @@ export type KLineCandle = {
   volume: number;
 };
 
-type DrawTool =
+export type DrawTool =
   | 'segment'
   | 'horizontalStraightLine'
-  | 'fibonacciLine';
+  | 'horizontalRayLine'
+  | 'horizontalSegment'
+  | 'rayLine'
+  | 'straightLine'
+  | 'verticalStraightLine'
+  | 'verticalRayLine'
+  | 'verticalSegment'
+  | 'priceLine'
+  | 'parallelStraightLine'
+  | 'priceChannelLine'
+  | 'fibonacciLine'
+  | 'brush'
+  | 'simpleAnnotation'
+  | 'simpleTag'
+  | 'arrow'
+  | 'rect'
+  | 'circle'
+  | 'triangle'
+  | 'parallelogram'
+  | 'abcd'
+  | 'xabcd';
 
-const DRAW_TOOLS: {
+export const ALL_DRAWING_TOOL_NAMES: DrawTool[] = [
+  'segment',
+  'horizontalStraightLine',
+  'horizontalRayLine',
+  'horizontalSegment',
+  'rayLine',
+  'straightLine',
+  'verticalStraightLine',
+  'verticalRayLine',
+  'verticalSegment',
+  'priceLine',
+  'parallelStraightLine',
+  'priceChannelLine',
+  'fibonacciLine',
+  'brush',
+  'simpleAnnotation',
+  'simpleTag',
+  'arrow',
+  'rect',
+  'circle',
+  'triangle',
+  'parallelogram',
+  'abcd',
+  'xabcd',
+];
+
+interface ToolItem {
   id: DrawTool;
-  title: string;
-}[] = [
+  name: string;
+  icon: React.ComponentType<{ className?: string; size?: number }>;
+}
+
+interface DrawCategory {
+  id: string;
+  name: string;
+  icon: React.ComponentType<{ className?: string; size?: number }>;
+  tools: ToolItem[];
+}
+
+const USER_DRAWING_GROUP = 'anonymous-liquid-user-drawings';
+
+const DRAW_CATEGORIES: DrawCategory[] = [
   {
-    id: 'segment',
-    title: 'Trend line',
+    id: 'trend',
+    name: 'Trend',
+    icon: TrendingUp,
+    tools: [
+      { id: 'segment', name: 'Trend Line', icon: TrendingUp },
+      { id: 'rayLine', name: 'Ray Line', icon: MoveUpRight },
+      { id: 'straightLine', name: 'Extended Line', icon: TrendingUp },
+    ],
   },
   {
-    id: 'horizontalStraightLine',
-    title: 'Horizontal line',
+    id: 'horizontal',
+    name: 'Horizontal',
+    icon: Minus,
+    tools: [
+      { id: 'horizontalStraightLine', name: 'Horizontal Line', icon: Minus },
+      { id: 'horizontalRayLine', name: 'Horizontal Ray', icon: MoveRight },
+      { id: 'horizontalSegment', name: 'Horizontal Segment', icon: Minus },
+      { id: 'priceLine', name: 'Price Line', icon: Minus },
+    ],
   },
   {
-    id: 'fibonacciLine',
-    title: 'Fib retracement',
+    id: 'vertical',
+    name: 'Vertical',
+    icon: Split,
+    tools: [
+      { id: 'verticalStraightLine', name: 'Vertical Line', icon: Split },
+      { id: 'verticalRayLine', name: 'Vertical Ray', icon: Split },
+      { id: 'verticalSegment', name: 'Vertical Segment', icon: Split },
+    ],
+  },
+  {
+    id: 'channel',
+    name: 'Channel',
+    icon: Layers,
+    tools: [
+      { id: 'parallelStraightLine', name: 'Parallel Channel', icon: Layers },
+      { id: 'priceChannelLine', name: 'Price Channel', icon: Layers },
+    ],
+  },
+  {
+    id: 'fib',
+    name: 'Fib',
+    icon: Percent,
+    tools: [
+      { id: 'fibonacciLine', name: 'Fib Retracement', icon: Percent },
+    ],
+  },
+  {
+    id: 'shapes',
+    name: 'Shapes',
+    icon: Shapes,
+    tools: [
+      { id: 'arrow', name: 'Arrow', icon: MoveUpRight },
+      { id: 'rect', name: 'Rectangle', icon: Square },
+      { id: 'circle', name: 'Circle', icon: Circle },
+      { id: 'triangle', name: 'Triangle', icon: Triangle },
+      { id: 'parallelogram', name: 'Parallelogram', icon: Layers },
+    ],
+  },
+  {
+    id: 'patterns',
+    name: 'Patterns',
+    icon: Activity,
+    tools: [
+      { id: 'abcd', name: 'ABCD', icon: Activity },
+      { id: 'xabcd', name: 'XABCD', icon: Activity },
+    ],
+  },
+  {
+    id: 'draw',
+    name: 'Draw',
+    icon: Paintbrush,
+    tools: [
+      { id: 'brush', name: 'Brush', icon: Paintbrush },
+    ],
+  },
+  {
+    id: 'text',
+    name: 'Text',
+    icon: Type,
+    tools: [
+      { id: 'simpleAnnotation', name: 'Annotation', icon: Type },
+      { id: 'simpleTag', name: 'Tag', icon: Tag },
+    ],
   },
 ];
 
@@ -87,6 +237,9 @@ const UP =
 
 const DOWN =
   '#ff9c9c';
+
+const CANDLE_UP = '#16a34a';
+const CANDLE_DOWN = '#dc2626';
 
 const NEON =
   '#4ef2bb';
@@ -250,10 +403,132 @@ function toPeriod(
   }
 }
 
+function getIsLightMode(): boolean {
+  if (typeof document === 'undefined') return false;
+  return (
+    document.documentElement.classList.contains('light') ||
+    document.body.classList.contains('light')
+  );
+}
+
+function getChartThemeStyles(isLight: boolean) {
+  const gridColor = isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.08)';
+  const axisTextColor = isLight ? '#475569' : AXIS;
+  const axisLineColor = isLight ? 'rgba(0, 0, 0, 0.08)' : '#ffffff1f';
+  const crosshairLine = isLight ? 'rgba(15, 23, 42, 0.4)' : CROSSHAIR;
+  const crosshairBadgeBg = isLight ? '#0f172a' : '#3a3b44';
+  const crosshairBadgeText = '#ffffff';
+
+  const drawMain = isLight ? '#2563eb' : '#00E878';
+  const drawBg = isLight ? 'rgba(37, 99, 235, 0.12)' : 'rgba(0, 232, 120, 0.15)';
+  const drawPointBorder = isLight ? '#ffffff' : '#040812';
+  const drawPointActiveBorder = isLight ? '#0f172a' : '#ffffff';
+  const textBg = isLight ? '#ffffff' : '#0d1929';
+  const textColor = isLight ? '#0f172a' : '#ffffff';
+
+  return {
+    grid: {
+      horizontal: { color: gridColor, dashedValue: [3, 3] },
+      vertical: { color: gridColor, dashedValue: [3, 3] },
+    },
+    xAxis: {
+      axisLine: { color: axisLineColor },
+      tickLine: { color: axisLineColor },
+      tickText: { color: axisTextColor, family: FONT, size: 11 },
+    },
+    yAxis: {
+      size: 64,
+      axisLine: { show: true, color: axisLineColor },
+      tickLine: { color: axisLineColor },
+      tickText: { color: axisTextColor, family: FONT, size: 11 },
+    },
+    separator: { color: axisLineColor },
+    crosshair: {
+      horizontal: {
+        line: { color: crosshairLine },
+        text: { backgroundColor: crosshairBadgeBg, color: crosshairBadgeText, family: FONT, size: 11 },
+      },
+      vertical: {
+        line: { color: crosshairLine },
+        text: { backgroundColor: crosshairBadgeBg, color: crosshairBadgeText, family: FONT, size: 11 },
+      },
+    },
+    overlay: {
+      point: {
+        color: drawMain,
+        borderColor: drawPointBorder,
+        borderSize: 2,
+        radius: 5,
+        activeColor: isLight ? '#1d4ed8' : '#00FFA3',
+        activeBorderColor: drawPointActiveBorder,
+        activeBorderSize: 2,
+        activeRadius: 6,
+      },
+      line: {
+        style: 'solid' as const,
+        smooth: false,
+        color: drawMain,
+        size: 2,
+        dashedValue: [2, 2],
+      },
+      rect: {
+        style: 'fill' as const,
+        color: drawBg,
+        borderColor: drawMain,
+        borderSize: 1.5,
+        borderStyle: 'solid' as const,
+        borderRadius: 4,
+        borderDashedValue: [2, 2],
+      },
+      polygon: {
+        style: 'fill' as const,
+        color: drawBg,
+        borderColor: drawMain,
+        borderSize: 1.5,
+        borderStyle: 'solid' as const,
+        borderDashedValue: [2, 2],
+      },
+      circle: {
+        style: 'fill' as const,
+        color: drawBg,
+        borderColor: drawMain,
+        borderSize: 1.5,
+        borderStyle: 'solid' as const,
+        borderDashedValue: [2, 2],
+      },
+      arc: {
+        style: 'solid' as const,
+        color: drawMain,
+        size: 2,
+        dashedValue: [2, 2],
+      },
+      text: {
+        style: 'fill' as const,
+        color: textColor,
+        size: 11,
+        family: FONT,
+        weight: 'bold',
+        borderStyle: 'solid' as const,
+        borderDashedValue: [2, 2],
+        borderSize: 1,
+        borderColor: drawMain,
+        borderRadius: 4,
+        backgroundColor: textBg,
+        paddingLeft: 6,
+        paddingRight: 6,
+        paddingTop: 3,
+        paddingBottom: 3,
+      },
+    },
+  };
+}
+
 function applyYAxisEdge(
   chart: Chart,
   compact: boolean,
+  isLight = false,
 ) {
+  const axisLineColor = isLight ? 'rgba(0, 0, 0, 0.08)' : '#ffffff1f';
   chart.setStyles({
     yAxis: {
       axisLine: {
@@ -263,7 +538,7 @@ function applyYAxisEdge(
         color:
           compact
             ? 'transparent'
-            : '#ffffff1f',
+            : axisLineColor,
 
         size:
           compact
@@ -322,6 +597,8 @@ export default function KLineChartPane({
   lines,
   showLines,
   loadOlderCandles,
+  indicatorsOpen,
+  onIndicatorsOpenChange,
 }: {
   candles:
     KLineCandle[];
@@ -354,6 +631,9 @@ export default function KLineChartPane({
     candles: KLineCandle[];
     hasMore: boolean;
   }>;
+
+  indicatorsOpen?: boolean;
+  onIndicatorsOpenChange?: (open: boolean) => void;
 }) {
   const hostRef =
     useRef<HTMLDivElement>(
@@ -410,10 +690,89 @@ export default function KLineChartPane({
     null,
   );
 
+  const activeDrawingIdRef =
+    useRef<string | null>(null);
+
   const [
-    drawingRailOpen,
-    setDrawingRailOpen,
-  ] = useState(false);
+    drawnOverlayIds,
+    setDrawnOverlayIds,
+  ] = useState<string[]>([]);
+
+  const [
+    activeCategoryTool,
+    setActiveCategoryTool,
+  ] = useState<Record<string, DrawTool>>({
+    trend: 'segment',
+    horizontal: 'horizontalStraightLine',
+    vertical: 'verticalStraightLine',
+    channel: 'parallelStraightLine',
+    fib: 'fibonacciLine',
+    shapes: 'rect',
+    patterns: 'abcd',
+    draw: 'brush',
+    text: 'simpleAnnotation',
+  });
+
+  const [
+    menuAnchor,
+    setMenuAnchor,
+  ] = useState<{ catId: string; top: number; left: number } | null>(null);
+
+  const [isLight, setIsLight] = useState<boolean>(() => getIsLightMode());
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+
+    const checkTheme = () => {
+      setIsLight(getIsLightMode());
+    };
+
+    checkTheme();
+
+    const observer = new MutationObserver(() => {
+      checkTheme();
+    });
+
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'style'],
+    });
+
+    window.addEventListener('storage', checkTheme);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('storage', checkTheme);
+    };
+  }, []);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+
+    const themeStyles = getChartThemeStyles(isLight);
+    chart.setStyles(themeStyles);
+
+    const userOverlays = chart.getOverlays({ groupId: USER_DRAWING_GROUP });
+    if (userOverlays && userOverlays.length > 0) {
+      for (const ov of userOverlays) {
+        chart.overrideOverlay({
+          id: ov.id,
+          styles: themeStyles.overlay,
+        });
+      }
+    }
+  }, [isLight]);
+
+  useEffect(() => {
+    const handleCloseMenu = () => setMenuAnchor(null);
+    window.addEventListener('resize', handleCloseMenu);
+    window.addEventListener('scroll', handleCloseMenu, true);
+    return () => {
+      window.removeEventListener('resize', handleCloseMenu);
+      window.removeEventListener('scroll', handleCloseMenu, true);
+    };
+  }, []);
 
   const [
     prefs,
@@ -445,6 +804,9 @@ export default function KLineChartPane({
     }
 
     ensureKlineAverages();
+    ensureAnonymousLiquidDrawingExtensions();
+
+    const initialThemeStyles = getChartThemeStyles(getIsLightMode());
 
     const chart =
       init(
@@ -456,49 +818,27 @@ export default function KLineChartPane({
           timezone,
 
           styles: {
-            grid: {
-              horizontal: {
-                color:
-                  GRID,
-
-                dashedValue:
-                  [
-                    3,
-                    3,
-                  ],
-              },
-
-              vertical: {
-                color:
-                  GRID,
-
-                dashedValue:
-                  [
-                    3,
-                    3,
-                  ],
-              },
-            },
+            ...initialThemeStyles,
 
             candle: {
               bar: {
                 upColor:
-                  UP,
+                  CANDLE_UP,
 
                 downColor:
-                  DOWN,
+                  CANDLE_DOWN,
 
                 upBorderColor:
-                  UP,
+                  CANDLE_UP,
 
                 downBorderColor:
-                  DOWN,
+                  CANDLE_DOWN,
 
                 upWickColor:
-                  UP,
+                  CANDLE_UP,
 
                 downWickColor:
-                  DOWN,
+                  CANDLE_DOWN,
 
                 noChangeColor:
                   '#888888',
@@ -677,139 +1017,6 @@ export default function KLineChartPane({
                 },
               ],
             },
-
-            xAxis: {
-              axisLine: {
-                color:
-                  '#ffffff1f',
-              },
-
-              tickLine: {
-                color:
-                  '#ffffff1f',
-              },
-
-              tickText: {
-                color:
-                  AXIS,
-
-                family:
-                  FONT,
-
-                size:
-                  11,
-              },
-            },
-
-            yAxis: {
-              size:
-                64,
-
-              axisLine: {
-                show:
-                  true,
-
-                color:
-                  '#ffffff1f',
-              },
-
-              tickLine: {
-                color:
-                  '#ffffff1f',
-              },
-
-              tickText: {
-                color:
-                  AXIS,
-
-                family:
-                  FONT,
-
-                size:
-                  11,
-              },
-            },
-
-            separator: {
-              color:
-                '#ffffff1f',
-            },
-
-            crosshair: {
-              horizontal: {
-                line: {
-                  color:
-                    CROSSHAIR,
-                },
-
-                text: {
-                  backgroundColor:
-                    '#3a3b44',
-
-                  color:
-                    '#fff',
-
-                  family:
-                    FONT,
-
-                  size:
-                    11,
-                },
-              },
-
-              vertical: {
-                line: {
-                  color:
-                    CROSSHAIR,
-                },
-
-                text: {
-                  backgroundColor:
-                    '#3a3b44',
-
-                  color:
-                    '#fff',
-
-                  family:
-                    FONT,
-
-                  size:
-                    11,
-                },
-              },
-            },
-
-            overlay: {
-              line: {
-                color:
-                  NEON,
-
-                size:
-                  1,
-              },
-
-              point: {
-                color:
-                  NEON,
-
-                borderColor:
-                  '#4ef2bb55',
-
-                activeColor:
-                  NEON,
-              },
-
-              text: {
-                backgroundColor:
-                  NEON,
-
-                color:
-                  '#0a0a0a',
-
-                family:
-                  FONT,
-              },
-            },
           },
         },
       );
@@ -962,6 +1169,7 @@ export default function KLineChartPane({
       chart,
       host.clientWidth <
         640,
+      getIsLightMode(),
     );
 
     window.requestAnimationFrame(
@@ -1012,6 +1220,7 @@ export default function KLineChartPane({
           applyYAxisEdge(
             chart,
             width < 640,
+            getIsLightMode(),
           );
 
           chart.resize();
@@ -1276,42 +1485,76 @@ export default function KLineChartPane({
     interval,
   ]);
 
-  const startDraw = (
-    next: DrawTool,
-  ) => {
-    const chart =
-      chartRef.current;
+  const startDraw = (next: DrawTool) => {
+    const chart = chartRef.current;
+    if (!chart) return;
 
-    if (!chart) {
-      return;
+    if (activeDrawingIdRef.current) {
+      chart.removeOverlay({ id: activeDrawingIdRef.current });
+      activeDrawingIdRef.current = null;
     }
 
     setDrawTool(next);
 
-    chart.createOverlay(
-      next,
-    );
+    const overlayId = chart.createOverlay({
+      name: next,
+      groupId: USER_DRAWING_GROUP,
+      styles: getChartThemeStyles(isLight).overlay,
+      onDrawEnd: () => {
+        activeDrawingIdRef.current = null;
+        setDrawTool(null);
+        return false;
+      },
+    });
+
+    if (typeof overlayId === 'string') {
+      activeDrawingIdRef.current = overlayId;
+    }
   };
 
-  const clearDrawings =
-    () => {
-      const chart =
-        chartRef.current;
+  const handleCursor = () => {
+    const chart = chartRef.current;
 
-      for (
-        const drawing of
-        DRAW_TOOLS
-      ) {
-        chart?.removeOverlay({
-          name:
-            drawing.id,
-        });
+    if (chart && activeDrawingIdRef.current) {
+      chart.removeOverlay({ id: activeDrawingIdRef.current });
+    }
+
+    activeDrawingIdRef.current = null;
+    setDrawTool(null);
+    setMenuAnchor(null);
+  };
+
+  const handleUndo = () => {
+    const chart = chartRef.current;
+    if (!chart) return;
+
+    const overlays = chart.getOverlays({
+      groupId: USER_DRAWING_GROUP,
+    });
+
+    if (overlays && overlays.length > 0) {
+      const last = overlays[overlays.length - 1];
+      chart.removeOverlay({ id: last.id });
+
+      if (activeDrawingIdRef.current === last.id) {
+        activeDrawingIdRef.current = null;
+        setDrawTool(null);
       }
+    }
+  };
 
-      setDrawTool(
-        null,
-      );
-    };
+  const handleClear = () => {
+    const chart = chartRef.current;
+    if (!chart) return;
+
+    chart.removeOverlay({
+      groupId: USER_DRAWING_GROUP,
+    });
+
+    activeDrawingIdRef.current = null;
+    setDrawTool(null);
+    setMenuAnchor(null);
+  };
 
   const patchPrefs = (
     next:
@@ -1324,122 +1567,195 @@ export default function KLineChartPane({
     );
   };
 
+  const activeToolName = drawTool
+    ? DRAW_CATEGORIES.flatMap((c) => c.tools).find((t) => t.id === drawTool)?.name || drawTool
+    : null;
+
   return (
-    <div className="relative h-full min-h-[240px] w-full overflow-hidden bg-brand-bg">
-      <div className="pointer-events-none absolute inset-y-0 left-0 z-20 flex items-center">
-        <div className="pointer-events-auto flex items-center">
-          {drawingRailOpen ? (
-            <div className="ml-1 flex flex-col rounded-md border border-brand-border bg-brand-bg/90 py-1 shadow-lg backdrop-blur-sm">
-              {DRAW_TOOLS.map(
-                (drawing) => {
-                  const active =
-                    drawTool ===
-                    drawing.id;
-
-                  const Icon =
-                    drawing.id ===
-                    'segment'
-                      ? TrendingUp
-                      : drawing.id ===
-                          'horizontalStraightLine'
-                        ? Minus
-                        : Percent;
-
-                  return (
-                    <button
-                      key={
-                        drawing.id
-                      }
-                      type="button"
-                      title={
-                        drawing.title
-                      }
-                      onClick={() =>
-                        startDraw(
-                          drawing.id,
-                        )
-                      }
-                      className={`flex h-8 w-8 items-center justify-center transition-colors ${
-                        active
-                          ? 'text-accent'
-                          : 'text-brand-sub hover:text-brand-text'
-                      }`}
-                    >
-                      <Icon
-                        size={17}
-                      />
-                    </button>
-                  );
-                },
-              )}
-
-              <div className="mx-1 my-0.5 h-px bg-brand-border" />
-
-              <button
-                type="button"
-                title="Remove drawings"
-                onClick={
-                  clearDrawings
-                }
-                className="flex h-8 w-8 items-center justify-center text-brand-sub transition-colors hover:text-red-400"
-              >
-                <Trash2
-                  size={16}
-                />
-              </button>
-            </div>
-          ) : null}
-
+    <div className="relative flex h-full min-h-[240px] w-full flex-col overflow-hidden bg-brand-bg">
+      {/* HORIZONTAL DRAWING TOOLBAR */}
+      <div className="relative z-30 flex h-7 sm:h-8 w-full shrink-0 items-center justify-between border-b border-brand-border/60 bg-brand-surface/40 px-1.5 select-none text-[9px] sm:text-[11px]">
+        <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto scrollbar-none py-0.5 flex-nowrap w-full">
+          {/* Cursor Button */}
           <button
             type="button"
-            aria-label={
-              drawingRailOpen
-                ? 'Hide drawing tools'
-                : 'Show drawing tools'
-            }
-            title="Drawing tools"
-            onClick={() =>
-              setDrawingRailOpen(
-                (open) =>
-                  !open,
-              )
-            }
-            className="flex h-8 w-4 items-center justify-center rounded-r-md border border-l-0 border-brand-border bg-brand-bg/90 text-brand-sub backdrop-blur-sm transition-colors hover:text-brand-text"
+            title="Cursor / Normal selection"
+            aria-label="Cursor"
+            onClick={handleCursor}
+            className={`flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md transition-colors shrink-0 text-[9px] sm:text-[11px] ${
+              drawTool === null
+                ? 'dark:border-accent/50 border-emerald-600/40 dark:bg-accent/20 bg-emerald-500/15 dark:text-accent text-emerald-700 font-semibold shadow-xs'
+                : 'text-brand-sub hover:text-brand-text hover:bg-brand-card border border-transparent'
+            }`}
           >
-            <ChevronRight
-              size={12}
-              className={
-                drawingRailOpen
-                  ? 'rotate-180'
-                  : ''
-              }
-            />
+            <MousePointer size={12} className="shrink-0" />
+            <span className="hidden sm:inline whitespace-nowrap">Cursor</span>
           </button>
+
+          <div className="h-3.5 w-px bg-brand-border/60 mx-0.5 shrink-0" />
+
+          {/* Categories: Lines, Channel, Fib, Brush, Text */}
+          {DRAW_CATEGORIES.map((cat) => {
+            const currentToolId = activeCategoryTool[cat.id] || cat.tools[0].id;
+            const currentTool = cat.tools.find((t) => t.id === currentToolId) || cat.tools[0];
+            const ToolIcon = currentTool.icon || cat.icon;
+            const isCatActive = drawTool !== null && cat.tools.some((t) => t.id === drawTool);
+            const isMenuOpen = menuAnchor?.catId === cat.id;
+
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                title={`${cat.name} menu`}
+                aria-label={cat.name}
+                onClick={(e) => {
+                  if (isMenuOpen) {
+                    setMenuAnchor(null);
+                  } else {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setMenuAnchor({
+                      catId: cat.id,
+                      top: rect.bottom + 4,
+                      left: Math.max(8, Math.min(rect.left, window.innerWidth - 190)),
+                    });
+                  }
+                }}
+                className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md border text-[9px] sm:text-[11px] shrink-0 transition-colors ${
+                  isCatActive
+                    ? 'dark:border-accent/50 border-emerald-600/40 dark:bg-accent/20 bg-emerald-500/15 dark:text-accent text-emerald-700 font-semibold shadow-xs'
+                    : isMenuOpen
+                    ? 'border-brand-border bg-brand-card text-brand-text shadow-xs'
+                    : 'border-brand-border/60 bg-brand-surface text-brand-sub hover:border-brand-border hover:bg-brand-card hover:text-brand-text'
+                }`}
+              >
+                <ToolIcon size={12} className="shrink-0" />
+                <span className="hidden sm:inline whitespace-nowrap">{cat.name}</span>
+              </button>
+            );
+          })}
+
+          <div className="h-3.5 w-px bg-brand-border/60 mx-0.5 shrink-0" />
+
+          {/* Undo Button */}
+          <button
+            type="button"
+            title="Undo last drawing"
+            aria-label="Undo"
+            onClick={handleUndo}
+            className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-brand-sub hover:text-brand-text hover:bg-brand-card border border-transparent transition-colors shrink-0 text-[9px] sm:text-[11px]"
+          >
+            <Undo2 size={12} className="shrink-0" />
+            <span className="hidden sm:inline whitespace-nowrap">Undo</span>
+          </button>
+
+          {/* Clear Button */}
+          <button
+            type="button"
+            title="Clear all drawings"
+            aria-label="Clear"
+            onClick={handleClear}
+            className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-brand-sub hover:text-red-500 hover:bg-red-500/10 border border-transparent transition-colors shrink-0 text-[9px] sm:text-[11px]"
+          >
+            <Trash2 size={12} className="shrink-0" />
+            <span className="hidden sm:inline whitespace-nowrap">Clear</span>
+          </button>
+
+          {/* Active drawing feedback */}
+          {activeToolName && (
+            <>
+              <div className="h-3.5 w-px bg-brand-border/60 mx-0.5 shrink-0" />
+              <span className="shrink-0 text-[9px] sm:text-[10px] dark:text-accent text-emerald-700 font-semibold dark:bg-accent/15 bg-emerald-500/15 px-2 py-0.5 rounded border dark:border-accent/30 border-emerald-600/30 animate-pulse whitespace-nowrap">
+                {activeToolName} — {drawTool === 'brush' ? 'drag to draw' : 'tap chart to draw'}
+              </span>
+            </>
+          )}
         </div>
       </div>
 
-      <button
-        type="button"
-        title="Indicators"
-        onClick={() =>
-          setIndicatorOpen(
-            true,
-          )
-        }
-        className="absolute right-2 top-2 z-20 inline-flex h-8 items-center gap-1.5 rounded-lg border border-brand-border bg-brand-bg/90 px-2.5 text-[11px] font-semibold text-brand-sub shadow-sm backdrop-blur hover:bg-brand-overlay-normal hover:text-brand-text"
-      >
-        <SlidersHorizontal
-          size={14}
+      {/* ACTUAL CHART CANVAS (Immediately below toolbar) */}
+      <div className="relative flex-1 min-h-0 w-full overflow-hidden">
+        <div
+          ref={hostRef}
+          className={`absolute inset-0 transition-opacity duration-300 ${
+            candles.length < 2 ? 'opacity-25' : 'opacity-100'
+          }`}
         />
 
-        <span>
-          Indicators
-        </span>
-      </button>
+        {candles.length < 2 ? (
+          <div
+            className="pointer-events-none absolute inset-0 z-[2] flex items-center justify-center bg-brand-bg/30 text-[11px] font-semibold text-brand-sub"
+            aria-busy
+          >
+            Loading chart...
+          </div>
+        ) : null}
+      </div>
 
+      {/* Submenu Portal */}
+      {menuAnchor &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-[100]"
+              onClick={() => setMenuAnchor(null)}
+            />
+            <div
+              className="fixed z-[101] min-w-[180px] max-h-[60dvh] overflow-y-auto rounded-lg border border-brand-border bg-brand-surface/95 dark:bg-brand-card/95 p-1 shadow-2xl backdrop-blur-md flex flex-col gap-0.5 text-xs select-none animate-in fade-in zoom-in-95 duration-100"
+              style={{
+                top: `${menuAnchor.top}px`,
+                left: `${menuAnchor.left}px`,
+              }}
+            >
+              {(() => {
+                const cat = DRAW_CATEGORIES.find((c) => c.id === menuAnchor.catId);
+                if (!cat) return null;
+                const currentToolId = activeCategoryTool[cat.id] || cat.tools[0].id;
+
+                return cat.tools.map((tool) => {
+                  const SubIcon = tool.icon;
+                  const isCurrent = currentToolId === tool.id;
+                  const isDrawingThis = drawTool === tool.id;
+
+                  return (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveCategoryTool((prev) => ({
+                          ...prev,
+                          [cat.id]: tool.id,
+                        }));
+                        setMenuAnchor(null);
+                        requestAnimationFrame(() => {
+                          startDraw(tool.id);
+                        });
+                      }}
+                      className={`flex items-center gap-2 rounded px-2.5 py-1.5 text-left transition-colors ${
+                        isDrawingThis
+                          ? 'dark:bg-accent/20 bg-emerald-500/15 dark:text-accent text-emerald-700 font-semibold'
+                          : isCurrent
+                          ? 'text-brand-text bg-brand-card font-medium shadow-xs border border-brand-border/40'
+                          : 'text-brand-sub hover:bg-brand-card/70 hover:text-brand-text border border-transparent'
+                      }`}
+                    >
+                      <SubIcon size={13} className="shrink-0 text-brand-muted" />
+                      <span className="truncate">{tool.name}</span>
+                    </button>
+                  );
+                });
+              })()}
+            </div>
+          </>,
+          document.body
+        )}
+
+      {/* IndicatorSheet (separate, preserved) */}
       <IndicatorSheet
         open={
-          indicatorOpen
+          indicatorsOpen !== undefined
+            ? indicatorsOpen
+            : indicatorOpen
         }
         prefs={
           prefs
@@ -1447,34 +1763,15 @@ export default function KLineChartPane({
         onChange={
           patchPrefs
         }
-        onClose={() =>
+        onClose={() => {
+          if (onIndicatorsOpenChange) {
+            onIndicatorsOpenChange(false);
+          }
           setIndicatorOpen(
             false,
-          )
-        }
+          );
+        }}
       />
-
-      <div
-        ref={
-          hostRef
-        }
-        className={`absolute inset-0 transition-opacity duration-300 ${
-          candles.length <
-          2
-            ? 'opacity-25'
-            : 'opacity-100'
-        }`}
-      />
-
-      {candles.length <
-      2 ? (
-        <div
-          className="pointer-events-none absolute inset-0 z-[2] flex items-center justify-center bg-brand-bg/30 text-[11px] font-semibold text-brand-sub"
-          aria-busy
-        >
-          Loading chart...
-        </div>
-      ) : null}
     </div>
   );
 }

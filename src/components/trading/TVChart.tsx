@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { createPortal } from "react-dom";
 import {
   useQuery,
 } from "@tanstack/react-query";
@@ -25,6 +26,7 @@ import {
   Check,
   ChevronDown,
   Settings,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import KLineChartPane from "./KLineChartPane";
@@ -73,6 +75,7 @@ interface TVChartProps {
   openInterest?: number | null;
   change24h?: number | null;
   priceLines?: ChartPriceLine[];
+  toolbarHostId?: string;
 }
 
 interface Candle {
@@ -100,7 +103,19 @@ function TVChartComponent({
   openInterest,
   change24h,
   priceLines,
+  toolbarHostId,
 }: TVChartProps) {
+  const [toolbarHost, setToolbarHost] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!toolbarHostId || typeof document === "undefined") {
+      setToolbarHost(null);
+      return;
+    }
+
+    setToolbarHost(document.getElementById(toolbarHostId));
+  }, [toolbarHostId]);
+
   const [interval, setInterval] =
     useState<CandleInterval>(
       () =>
@@ -191,7 +206,7 @@ function TVChartComponent({
     null
   >(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isMarketInfoExpanded, setIsMarketInfoExpanded] = useState(false);
+  const [indicatorOpen, setIndicatorOpen] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -914,6 +929,295 @@ function TVChartComponent({
 
   const displayTicker = symbol.replace("-PERP", "").replace("-SPOT", "").replace("/USDC", "");
 
+  const toolbarControls = (
+    <div className="w-full flex flex-nowrap items-center justify-between gap-1 sm:gap-1.5 overflow-x-auto scrollbar-none select-none text-xs py-0.5">
+      <div className="flex flex-nowrap items-center gap-1 sm:gap-1.5 shrink-0">
+        {/* Timeframe intervals: 5m, 15m, ... ▾ */}
+        <div className="relative flex items-center gap-0.5 bg-black/40 p-0.5 rounded-lg border border-brand-border shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setInterval("5m");
+              saveChartInterval("5m");
+            }}
+            className={`shrink-0 px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold tracking-wide transition-all cursor-pointer ${
+              interval === "5m"
+                ? "border border-[#00d166] text-[#00d166] bg-[#00d166]/10 font-bold"
+                : "text-gray-400 hover:text-white"
+            }`}
+          >
+            5m
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setInterval("15m");
+              saveChartInterval("15m");
+            }}
+            className={`shrink-0 px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold tracking-wide transition-all cursor-pointer ${
+              interval === "15m"
+                ? "border border-[#00d166] text-[#00d166] bg-[#00d166]/10 font-bold"
+                : "text-gray-400 hover:text-white"
+            }`}
+          >
+            15m
+          </button>
+
+          <div className="h-3 w-px bg-brand-border/60 mx-0.5" />
+
+          <button
+            type="button"
+            title="Choose chart timeframes"
+            aria-expanded={timeframeMenuOpen}
+            onClick={() => {
+              setChartDisplayMenu(null);
+              setTimeframeMenuOpen((open) => !open);
+            }}
+            className={`shrink-0 rounded-md px-1 sm:px-1.5 py-0.5 text-[10px] sm:text-[11px] font-bold transition-colors flex items-center gap-0.5 sm:gap-1 cursor-pointer ${
+              timeframeMenuOpen || (interval !== "5m" && interval !== "15m")
+                ? "border border-[#00d166] text-[#00d166] bg-[#00d166]/10"
+                : "text-gray-400 hover:text-white"
+            }`}
+          >
+            <span>...</span>
+            <span className="text-[8px] sm:text-[9px]">▼</span>
+          </button>
+
+          {timeframeMenuOpen ? (
+            <>
+              <button
+                type="button"
+                aria-label="Close timeframes"
+                onClick={() => setTimeframeMenuOpen(false)}
+                className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-[1px] touch-none sm:hidden"
+              />
+
+              <div className="fixed inset-x-0 bottom-0 z-[80] w-full rounded-t-2xl border border-b-0 border-brand-border bg-brand-bg p-4 pb-[max(env(safe-area-inset-bottom),1rem)] shadow-2xl sm:absolute sm:left-0 sm:top-full sm:bottom-auto sm:z-40 sm:mt-1 sm:w-64 sm:max-w-[calc(100vw-1rem)] sm:rounded-xl sm:border-b sm:p-2">
+                <div className="mb-3 flex items-center sm:hidden">
+                  <span className="text-[14px] font-bold text-brand-text">
+                    Timeframe
+                  </span>
+
+                  <button
+                    type="button"
+                    aria-label="Close timeframes"
+                    onClick={() => setTimeframeMenuOpen(false)}
+                    className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-lg text-brand-sub hover:bg-brand-overlay-normal hover:text-brand-text"
+                  >
+                    <X size={17} />
+                  </button>
+                </div>
+
+                <p className="mb-1.5 px-0.5 text-[9px] font-bold uppercase tracking-wider text-gray-500">
+                  Timeframes
+                </p>
+
+                <div className="grid grid-cols-4 gap-1">
+                  {ALL_CANDLE_INTERVALS.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setInterval(id);
+                        saveChartInterval(id);
+                        setTimeframeMenuOpen(false);
+                        setChartDisplayMenu(null);
+                      }}
+                      className={`rounded-md px-1.5 py-1 text-[10px] font-semibold ${
+                        interval === id
+                          ? "bg-brand-overlay-active text-success font-bold border border-success/40"
+                          : "bg-brand-overlay-subtle text-gray-500 hover:text-brand-text"
+                      }`}
+                    >
+                      {id === "1d" ? "1D" : intervalLabel(id)}
+                    </button>
+                  ))}
+                </div>
+
+                <p className="mt-2 px-0.5 text-[9px] text-gray-600">
+                  Choose one active chart timeframe.
+                </p>
+              </div>
+            </>
+          ) : null}
+        </div>
+
+        {/* Chart layout toggles: Candle & Line */}
+        <div className="flex items-center bg-black/40 rounded-lg p-0.5 border border-brand-border shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setChartType("candle");
+              saveChartMode("candle");
+            }}
+            className={`p-1 sm:p-1.5 rounded-md cursor-pointer transition-colors ${
+              chartType === "candle"
+                ? "bg-white/10 text-white shadow-xs"
+                : "text-gray-400 hover:text-white"
+            }`}
+            title="Candlestick Chart"
+          >
+            <BarChart3 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setChartType("line");
+              saveChartMode("line");
+            }}
+            className={`p-1 sm:p-1.5 rounded-md cursor-pointer transition-colors ${
+              chartType === "line"
+                ? "bg-white/10 text-white shadow-xs"
+                : "text-gray-400 hover:text-white"
+            }`}
+            title="Smooth Line Chart"
+          >
+            <Layers className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+          </button>
+        </div>
+
+        {/* Timezone */}
+        <div className="shrink-0">
+          <ChartTimezone
+            timezone={timezone}
+            open={chartDisplayMenu === "timezone"}
+            onToggle={() => {
+              setTimeframeMenuOpen(false);
+              setChartDisplayMenu((current) => current === "timezone" ? null : "timezone");
+            }}
+            onPick={(id) => {
+              saveChartTimezone(id);
+              setTimezone(id);
+              setChartDisplayMenu(null);
+            }}
+          />
+        </div>
+
+        {/* Settings */}
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            title="Chart display settings"
+            aria-expanded={chartDisplayMenu === "settings"}
+            onClick={() => {
+              setTimeframeMenuOpen(false);
+              setChartDisplayMenu((current) => current === "settings" ? null : "settings");
+            }}
+            className={`p-1 sm:p-1.5 rounded-lg transition-colors cursor-pointer ${
+              chartDisplayMenu === "settings"
+                ? "bg-brand-overlay-active text-success"
+                : "text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal"
+            }`}
+          >
+            <Settings className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+          </button>
+
+          {chartDisplayMenu === "settings" ? (
+            <>
+              <button
+                type="button"
+                aria-label="Close chart settings"
+                onClick={() => setChartDisplayMenu(null)}
+                className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-[1px] touch-none sm:hidden"
+              />
+
+              <div className="fixed inset-x-0 bottom-0 z-[80] w-full rounded-t-2xl border border-b-0 border-brand-border bg-brand-bg p-4 pb-[max(env(safe-area-inset-bottom),1rem)] shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:z-50 sm:mt-1 sm:w-56 sm:rounded-xl sm:border-b sm:p-2">
+                <div className="mb-2 flex items-center sm:hidden">
+                  <span className="text-[14px] font-bold text-brand-text">
+                    Chart display
+                  </span>
+
+                  <button
+                    type="button"
+                    aria-label="Close chart settings"
+                    onClick={() => setChartDisplayMenu(null)}
+                    className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-lg text-brand-sub hover:bg-brand-overlay-normal hover:text-brand-text"
+                  >
+                    <X size={17} />
+                  </button>
+                </div>
+
+                <p className="mb-1 px-1 text-[9px] font-bold uppercase tracking-wider text-gray-500">
+                  Display
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !showHighLow;
+                    saveShowHighLow(next);
+                    setShowHighLow(next);
+                  }}
+                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal cursor-pointer"
+                >
+                  <span className="text-gray-400">High / low labels</span>
+                  <span className={showHighLow ? "font-bold text-success" : "font-semibold text-gray-600"}>
+                    {showHighLow ? "On" : "Off"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !showOhlcv;
+                    saveShowOhlcv(next);
+                    setShowOhlcv(next);
+                  }}
+                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal cursor-pointer"
+                >
+                  <span className="text-gray-400">OHLCV values</span>
+                  <span className={showOhlcv ? "font-bold text-success" : "font-semibold text-gray-600"}>
+                    {showOhlcv ? "On" : "Off"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !showPositionLines;
+                    saveShowPositionLines(next);
+                    setShowPositionLines(next);
+                  }}
+                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal cursor-pointer"
+                >
+                  <span className="text-gray-400">Positions & orders</span>
+                  <span className={showPositionLines ? "font-bold text-success" : "font-semibold text-gray-600"}>
+                    {showPositionLines ? "On" : "Off"}
+                  </span>
+                </button>
+              </div>
+            </>
+          ) : null}
+        </div>
+
+        {/* Fullscreen toggle */}
+        <button 
+          type="button"
+          onClick={toggleFullscreen}
+          className="p-1 sm:p-1.5 rounded-lg text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal cursor-pointer transition-colors shrink-0"
+          title={isFullscreen ? "Exit Fullscreen" : "Fullscreen Chart"}
+        >
+          {isFullscreen ? <Minimize2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-accent" /> : <Maximize2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}
+        </button>
+
+        {/* Separator before Indicators */}
+        <div className="h-3 sm:h-4 w-px bg-brand-border/60 mx-0.5 shrink-0" />
+
+        {/* Indicators button */}
+        <button
+          type="button"
+          title="Indicators"
+          onClick={() => setIndicatorOpen(true)}
+          className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 bg-black/40 hover:bg-white/5 border border-brand-border rounded-lg text-[10px] sm:text-[11px] font-semibold text-gray-300 hover:text-white transition-colors cursor-pointer shadow-xs shrink-0 whitespace-nowrap"
+        >
+          <SlidersHorizontal className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+          <span>Indicators</span>
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div 
       ref={containerRef}
@@ -924,462 +1228,15 @@ function TVChartComponent({
       }`}
       id="tradingview-chart-container"
     >
-      {/* Header controls bar */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-brand-border pb-1.5 mb-1.5 select-none text-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Collapsible Market Info Trigger Button */}
-          <button
-            type="button"
-            onClick={() => setIsMarketInfoExpanded(!isMarketInfoExpanded)}
-            className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-gray-400 hover:text-brand-text bg-brand-overlay-subtle hover:bg-brand-overlay-normal rounded-lg border border-brand-border transition-all select-none uppercase tracking-wider cursor-pointer"
-          >
-            <span>{isMarketInfoExpanded ? "▲" : "▼"} Market Info</span>
-          </button>
-
-          <div className="flex items-center gap-1">
-            <TrendingUp className="w-3.5 h-3.5 text-success animate-pulse" />
-            <span className="font-display font-bold text-brand-text tracking-tight text-xs">
-              {displayTicker}/USDC
-            </span>
-          </div>
-
-          {/* Timeframe intervals */}
-          <div className="relative flex items-center gap-0.5 bg-black/40 p-0.5 rounded-lg border border-brand-border">
-            <div className="flex max-w-[13rem] items-center gap-0.5 overflow-x-auto sm:max-w-none">
-              {intervals.map(
-                (int) => (
-                  <button
-                    key={int}
-                    type="button"
-                    onClick={() => {
-                      setInterval(int);
-                      saveChartInterval(int);
-                    }}
-                    className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-semibold tracking-wide transition-all cursor-pointer ${
-                      interval === int
-                        ? "bg-brand-overlay-active text-success border border-success/40"
-                        : "text-gray-500 hover:text-brand-text"
-                    }`}
-                  >
-                    {int === "1d"
-                      ? "1D"
-                      : intervalLabel(int)}
-                  </button>
-                )
-              )}
-            </div>
-
-            <button
-              type="button"
-              title="Choose chart timeframes"
-              aria-expanded={timeframeMenuOpen}
-              onClick={() => {
-                setChartDisplayMenu(null);
-
-                setTimeframeMenuOpen(
-                  (open) => !open
-                );
-              }}
-              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
-                timeframeMenuOpen
-                  ? "bg-brand-overlay-active text-success"
-                  : "text-gray-500 hover:text-brand-text"
-              }`}
-            >
-              ▾
-            </button>
-
-            {timeframeMenuOpen ? (
-              <>
-                <button
-                  type="button"
-                  aria-label="Close timeframes"
-                  onClick={() =>
-                    setTimeframeMenuOpen(false)
-                  }
-                  className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-[1px] touch-none sm:hidden"
-                />
-
-                <div className="fixed inset-x-0 bottom-0 z-[80] w-full rounded-t-2xl border border-b-0 border-brand-border bg-brand-bg p-4 pb-[max(env(safe-area-inset-bottom),1rem)] shadow-2xl sm:absolute sm:left-0 sm:top-full sm:bottom-auto sm:z-40 sm:mt-1 sm:w-64 sm:max-w-[calc(100vw-1rem)] sm:rounded-xl sm:border-b sm:p-2">
-                  <div className="mb-3 flex items-center sm:hidden">
-                    <span className="text-[14px] font-bold text-brand-text">
-                      Timeframe
-                    </span>
-
-                    <button
-                      type="button"
-                      aria-label="Close timeframes"
-                      onClick={() =>
-                        setTimeframeMenuOpen(false)
-                      }
-                      className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-lg text-brand-sub hover:bg-brand-overlay-normal hover:text-brand-text"
-                    >
-                      <X size={17} />
-                    </button>
-                  </div>
-
-                  <p className="mb-1.5 px-0.5 text-[9px] font-bold uppercase tracking-wider text-gray-500">
-                    Timeframes
-                  </p>
-
-                  <div className="grid grid-cols-4 gap-1">
-                    {ALL_CANDLE_INTERVALS.map(
-                      (id) => (
-                        <button
-                          key={id}
-                          type="button"
-                          onClick={() => {
-                            setInterval(id);
-                            saveChartInterval(id);
-                            setTimeframeMenuOpen(false);
-                            setChartDisplayMenu(null);
-                          }}
-                          className={`rounded-md px-1.5 py-1 text-[10px] font-semibold ${
-                            interval === id
-                              ? "bg-brand-overlay-active text-success"
-                              : "bg-brand-overlay-subtle text-gray-500 hover:text-brand-text"
-                          }`}
-                        >
-                          {id === "1d"
-                            ? "1D"
-                            : intervalLabel(id)}
-                        </button>
-                      )
-                    )}
-                  </div>
-
-                  <p className="mt-2 px-0.5 text-[9px] text-gray-600">
-                    Choose one active chart timeframe.
-                  </p>
-                </div>
-              </>
-            ) : null}
-          </div>
+      {/* Fullscreen header controls bar */}
+      {isFullscreen && (
+        <div className="border-b border-brand-border pb-1.5 mb-1.5">
+          {toolbarControls}
         </div>
+      )}
 
-        {/* Right side controls */}
-        <div className="flex items-center gap-1.5">
-          {/* Height Adjuster Presets (Desktop/Tablet) */}
-          <div className="hidden sm:flex items-center gap-1 bg-black/40 rounded-lg p-0.5 border border-brand-border text-[9px] font-mono">
-            <span className="text-gray-500 px-1 font-bold">HEIGHT:</span>
-            {[280, 380, 480, 580].map((h) => (
-              <button
-                key={h}
-                type="button"
-                onClick={() => handleHeightChange(h)}
-                className={`px-1.5 py-0.5 rounded text-[9px] font-bold transition-all cursor-pointer ${
-                  userHeight === h
-                    ? "bg-violet-600 text-white shadow-xs"
-                    : "text-gray-400 hover:text-white"
-                }`}
-              >
-                {h}p
-              </button>
-            ))}
-          </div>
-
-          {/* Chart layout toggles */}
-          <div className="flex items-center bg-black/40 rounded-lg p-0.5 border border-brand-border">
-            <button
-              onClick={() => {
-                setChartType("candle");
-                saveChartMode("candle");
-              }}
-              className={`p-1 rounded-md cursor-pointer ${chartType === "candle" ? "bg-brand-overlay-normal text-brand-text" : "text-gray-400"}`}
-              title="Candlestick Chart"
-            >
-              <BarChart3 className="w-3 h-3" />
-            </button>
-            <button
-              onClick={() => {
-                setChartType("line");
-                saveChartMode("line");
-              }}
-              className={`p-1 rounded-md cursor-pointer ${chartType === "line" ? "bg-brand-overlay-normal text-brand-text" : "text-gray-400"}`}
-              title="Smooth Line Chart"
-            >
-              <Layers className="w-3 h-3" />
-            </button>
-          </div>
-
-          <ChartTimezone
-            timezone={timezone}
-            open={
-              chartDisplayMenu ===
-              "timezone"
-            }
-            onToggle={() => {
-              setTimeframeMenuOpen(
-                false
-              );
-
-              setChartDisplayMenu(
-                (current) =>
-                  current ===
-                  "timezone"
-                    ? null
-                    : "timezone"
-              );
-            }}
-            onPick={(id) => {
-              saveChartTimezone(id);
-              setTimezone(id);
-              setChartDisplayMenu(null);
-            }}
-          />
-
-          <div className="relative">
-            <button
-              type="button"
-              title="Chart display settings"
-              aria-expanded={
-                chartDisplayMenu ===
-                "settings"
-              }
-              onClick={() => {
-                setTimeframeMenuOpen(
-                  false
-                );
-
-                setChartDisplayMenu(
-                  (current) =>
-                    current ===
-                    "settings"
-                      ? null
-                      : "settings"
-                );
-              }}
-              className={`p-1 rounded-lg transition-colors ${
-                chartDisplayMenu ===
-                "settings"
-                  ? "bg-brand-overlay-active text-success"
-                  : "text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal"
-              }`}
-            >
-              <Settings className="w-3.5 h-3.5" />
-            </button>
-
-            {chartDisplayMenu ===
-            "settings" ? (
-              <>
-                <button
-                  type="button"
-                  aria-label="Close chart settings"
-                  onClick={() =>
-                    setChartDisplayMenu(null)
-                  }
-                  className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-[1px] touch-none sm:hidden"
-                />
-
-                <div className="fixed inset-x-0 bottom-0 z-[80] w-full rounded-t-2xl border border-b-0 border-brand-border bg-brand-bg p-4 pb-[max(env(safe-area-inset-bottom),1rem)] shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:z-50 sm:mt-1 sm:w-56 sm:rounded-xl sm:border-b sm:p-2">
-                  <div className="mb-2 flex items-center sm:hidden">
-                    <span className="text-[14px] font-bold text-brand-text">
-                      Chart display
-                    </span>
-
-                    <button
-                      type="button"
-                      aria-label="Close chart settings"
-                      onClick={() =>
-                        setChartDisplayMenu(null)
-                      }
-                      className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-lg text-brand-sub hover:bg-brand-overlay-normal hover:text-brand-text"
-                    >
-                      <X size={17} />
-                    </button>
-                  </div>
-
-                  <p className="mb-1 px-1 text-[9px] font-bold uppercase tracking-wider text-gray-500">
-                    Display
-                  </p>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next =
-                        !showHighLow;
-
-                      saveShowHighLow(
-                        next
-                      );
-
-                      setShowHighLow(
-                        next
-                      );
-                    }}
-                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal"
-                  >
-                    <span className="text-gray-400">
-                      High / low labels
-                    </span>
-
-                    <span
-                      className={
-                        showHighLow
-                          ? "font-bold text-success"
-                          : "font-semibold text-gray-600"
-                      }
-                    >
-                      {showHighLow
-                        ? "On"
-                        : "Off"}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next =
-                        !showOhlcv;
-
-                      saveShowOhlcv(
-                        next
-                      );
-
-                      setShowOhlcv(
-                        next
-                      );
-                    }}
-                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal"
-                  >
-                    <span className="text-gray-400">
-                      OHLCV values
-                    </span>
-
-                    <span
-                      className={
-                        showOhlcv
-                          ? "font-bold text-success"
-                          : "font-semibold text-gray-600"
-                      }
-                    >
-                      {showOhlcv
-                        ? "On"
-                        : "Off"}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next =
-                        !showPositionLines;
-
-                      saveShowPositionLines(
-                        next
-                      );
-
-                      setShowPositionLines(
-                        next
-                      );
-                    }}
-                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal"
-                  >
-                    <span className="text-gray-400">
-                      Positions & orders
-                    </span>
-
-                    <span
-                      className={
-                        showPositionLines
-                          ? "font-bold text-success"
-                          : "font-semibold text-gray-600"
-                      }
-                    >
-                      {showPositionLines
-                        ? "On"
-                        : "Off"}
-                    </span>
-                  </button>
-                </div>
-              </>
-            ) : null}
-          </div>
-
-          {/* Fullscreen toggle */}
-          <button 
-            onClick={toggleFullscreen}
-            className="p-1 rounded-lg text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal cursor-pointer transition-colors"
-            title={isFullscreen ? "Exit Fullscreen" : "Fullscreen Chart"}
-          >
-            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-accent" /> : <Maximize2 className="w-3.5 h-3.5" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Collapsible Market Info stats bar */}
-      {isMarketInfoExpanded && (() => {
-        const isSpot = isSpotMarket;
-
-        return (
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-1.5 bg-brand-surface/60 border border-brand-border rounded-xl p-2 mb-2 text-[9px] sm:text-[10px] font-mono animate-in slide-in-from-top-1 duration-150">
-            <div>
-              <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">Current Price</span>
-              <span className="text-brand-text font-bold">
-                {typeof currentPrice === "number" && Number.isFinite(currentPrice)
-                  ? `$${currentPrice.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}`
-                  : "--"}
-              </span>
-            </div>
-            <div>
-              <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">24h High</span>
-              <span className="text-emerald-400 font-semibold">
-                {typeof high24h === "number" && Number.isFinite(high24h) && high24h > 0
-                  ? `$${high24h.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}`
-                  : "--"}
-              </span>
-            </div>
-            <div>
-              <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">24h Low</span>
-              <span className="text-rose-400 font-semibold">
-                {typeof low24h === "number" && Number.isFinite(low24h) && low24h > 0
-                  ? `$${low24h.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}`
-                  : "--"}
-              </span>
-            </div>
-            <div>
-              <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">24h Volume</span>
-              <span className="text-gray-300 font-bold">
-                {typeof volume24h === "number" && Number.isFinite(volume24h)
-                  ? (volume24h >= 1_000_000 ? `$${(volume24h / 1_000_000).toFixed(1)}M` : `$${(volume24h / 1_000).toFixed(1)}K`)
-                  : "--"}
-              </span>
-            </div>
-            {!isSpot && (
-              <>
-                <div>
-                  <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">Funding Rate</span>
-                  <span className="text-success font-bold">
-                    {typeof fundingRate === "number" && Number.isFinite(fundingRate)
-                      ? `${(fundingRate).toFixed(4)}%`
-                      : "--"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">Open Interest</span>
-                  <span className="text-gray-300 font-bold">
-                    {typeof openInterest === "number" && Number.isFinite(openInterest)
-                      ? (openInterest >= 1_000_000 ? `$${(openInterest / 1_000_000).toFixed(1)}M` : `$${(openInterest / 1_000).toFixed(1)}K`)
-                      : "--"}
-                  </span>
-                </div>
-              </>
-            )}
-            <div>
-              <span className="text-gray-500 block uppercase tracking-wider text-[8px] font-sans font-bold">24h Change</span>
-              <span className={`font-bold ${
-                typeof change24h === "number" && Number.isFinite(change24h)
-                  ? (change24h >= 0 ? "text-emerald-400" : "text-rose-400")
-                  : "text-gray-400"
-              }`}>
-                {typeof change24h === "number" && Number.isFinite(change24h)
-                  ? `${change24h >= 0 ? "+" : ""}${change24h.toFixed(2)}%`
-                  : "--"}
-              </span>
-            </div>
-          </div>
-        );
-      })()}
+      {/* Portaled toolbar when not fullscreen */}
+      {!isFullscreen && toolbarHost && createPortal(toolbarControls, toolbarHost)}
 
       {/* Main Chart Area */}
       <div className="relative w-full flex-grow flex items-center justify-center bg-black/10 rounded-2xl overflow-hidden" style={{ height: `${chartHeight}px` }}>
@@ -1418,6 +1275,8 @@ function TVChartComponent({
               loadOlderCandles={
                 loadOlderCandles
               }
+              indicatorsOpen={indicatorOpen}
+              onIndicatorsOpenChange={setIndicatorOpen}
             />
           </div>
         )}
