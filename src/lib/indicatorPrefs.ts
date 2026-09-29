@@ -58,8 +58,22 @@ const EMA_SLOT_PERIODS = [3, 7, 20, 50, 100, 200];
 /** First three match the previous web default MA 7 / 25 / 99. */
 const MA_SLOT_PERIODS = [7, 25, 99, 50, 100, 200];
 
-const EMA_DEFAULT_COLORS = ['#ef4444', '#22d3ee', '#a855f7', '#ec4899', '#e5e7eb', '#f59e0b'];
-const MA_DEFAULT_COLORS = ['#4ef2bb', '#27d821', '#5eead4', '#f97316', '#f472b6', '#94a3b8'];
+const EMA_DEFAULT_COLORS = [
+  '#FF9600',
+  '#935EBD',
+  '#1677FF',
+  '#E11D74',
+  '#01C5C4',
+  '#76808F',
+];
+const MA_DEFAULT_COLORS = [
+  '#FF9600',
+  '#935EBD',
+  '#1677FF',
+  '#E11D74',
+  '#01C5C4',
+  '#76808F',
+];
 
 export const DEFAULT_EMA_ROWS: MaBandRow[] = EMA_SLOT_PERIODS.map((period, i) => ({
   enabled: false,
@@ -126,6 +140,7 @@ export const DEFAULT_INDICATOR_PREFS: WebIndicatorPrefs = {
 const KEY = 'builderpad:indicatorPrefs';
 /** One-shot: volume pane used to default on; hide it unless the user turns it back on. */
 const VOL_OFF_MIGRATION = 'builderpad:volOff.v1';
+const INDICATOR_COLORS_MIGRATION = 'builderpad:indicatorColors.v1';
 
 /** Volume pane default: on for desktop desks, off on phones where chart height is scarce. */
 function defaultVol(): boolean {
@@ -184,10 +199,36 @@ function migrateVolumeOff(prefs: WebIndicatorPrefs, hadSaved: boolean): WebIndic
   }
 }
 
+function migrateLegacyIndicatorColors(prefs: WebIndicatorPrefs, hadSaved: boolean): WebIndicatorPrefs {
+  try {
+    if (localStorage.getItem(INDICATOR_COLORS_MIGRATION) === '1') return prefs;
+    localStorage.setItem(INDICATOR_COLORS_MIGRATION, '1');
+    if (!hadSaved || !prefs.maRows || prefs.maRows.length < 3) return prefs;
+    const [r0, r1, r2] = prefs.maRows;
+    const isLegacy =
+      r0.period === 7 &&
+      r1.period === 25 &&
+      r2.period === 99 &&
+      r0.color.toLowerCase() === '#ef4444' &&
+      r1.color.toLowerCase() === '#22c55e' &&
+      r2.color.toLowerCase() === '#facc15';
+    if (!isLegacy) return prefs;
+    const nextMaRows = [...prefs.maRows];
+    nextMaRows[0] = { ...nextMaRows[0], color: '#FF9600' };
+    nextMaRows[1] = { ...nextMaRows[1], color: '#935EBD' };
+    nextMaRows[2] = { ...nextMaRows[2], color: '#1677FF' };
+    const next = { ...prefs, maRows: nextMaRows };
+    localStorage.setItem(KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    return prefs;
+  }
+}
+
 export function loadIndicatorPrefs(): WebIndicatorPrefs {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return migrateVolumeOff(freshPrefs(), false);
+    if (!raw) return migrateLegacyIndicatorColors(migrateVolumeOff(freshPrefs(), false), false);
     const parsed = JSON.parse(raw) as Partial<WebIndicatorPrefs>;
     const bollColors = Array.isArray(parsed.bollColors)
       ? ([0, 1, 2].map((i) =>
@@ -227,7 +268,8 @@ export function loadIndicatorPrefs(): WebIndicatorPrefs {
       rsi: !!parsed.rsi,
       rsiPeriod: clampPeriod(Number(parsed.rsiPeriod), 14) || 14,
     };
-    return migrateVolumeOff(loaded, true);
+    const volMigrated = migrateVolumeOff(loaded, true);
+    return migrateLegacyIndicatorColors(volMigrated, true);
   } catch {
     return freshPrefs();
   }

@@ -54,6 +54,9 @@ import {
   Activity,
   Undo2,
   Trash2,
+  Eraser,
+  Waves,
+  Ruler,
 } from 'lucide-react';
 
 import {
@@ -100,7 +103,17 @@ export type DrawTool =
   | 'triangle'
   | 'parallelogram'
   | 'abcd'
-  | 'xabcd';
+  | 'xabcd'
+  | 'threeWaves'
+  | 'fiveWaves'
+  | 'eightWaves'
+  | 'fibonacciSegment'
+  | 'fibonacciCircle'
+  | 'fibonacciSpiral'
+  | 'fibonacciSpeedResistanceFan'
+  | 'fibonacciExtension'
+  | 'gannBox'
+  | 'measure';
 
 export const ALL_DRAWING_TOOL_NAMES: DrawTool[] = [
   'segment',
@@ -126,6 +139,16 @@ export const ALL_DRAWING_TOOL_NAMES: DrawTool[] = [
   'parallelogram',
   'abcd',
   'xabcd',
+  'threeWaves',
+  'fiveWaves',
+  'eightWaves',
+  'fibonacciSegment',
+  'fibonacciCircle',
+  'fibonacciSpiral',
+  'fibonacciSpeedResistanceFan',
+  'fibonacciExtension',
+  'gannBox',
+  'measure',
 ];
 
 interface ToolItem {
@@ -190,6 +213,11 @@ const DRAW_CATEGORIES: DrawCategory[] = [
     icon: Percent,
     tools: [
       { id: 'fibonacciLine', name: 'Fib Retracement', icon: Percent },
+      { id: 'fibonacciSegment', name: 'Fib Segment', icon: Minus },
+      { id: 'fibonacciCircle', name: 'Fib Circle', icon: Circle },
+      { id: 'fibonacciSpiral', name: 'Fib Spiral', icon: Activity },
+      { id: 'fibonacciSpeedResistanceFan', name: 'Fib Speed Fan', icon: TrendingUp },
+      { id: 'fibonacciExtension', name: 'Fib Extension', icon: MoveUpRight },
     ],
   },
   {
@@ -214,6 +242,25 @@ const DRAW_CATEGORIES: DrawCategory[] = [
     ],
   },
   {
+    id: 'waves',
+    name: 'Waves',
+    icon: Waves,
+    tools: [
+      { id: 'threeWaves', name: '3 Wave', icon: Activity },
+      { id: 'fiveWaves', name: '5 Wave', icon: Activity },
+      { id: 'eightWaves', name: '8 Wave', icon: Activity },
+    ],
+  },
+  {
+    id: 'analysis',
+    name: 'Analysis',
+    icon: Ruler,
+    tools: [
+      { id: 'gannBox', name: 'Gann Box', icon: Square },
+      { id: 'measure', name: 'Measure', icon: Ruler },
+    ],
+  },
+  {
     id: 'draw',
     name: 'Draw',
     icon: Paintbrush,
@@ -232,14 +279,11 @@ const DRAW_CATEGORIES: DrawCategory[] = [
   },
 ];
 
-const UP =
-  '#77c7af';
+const UP = '#2DC08E';
+const DOWN = '#F92855';
 
-const DOWN =
-  '#ff9c9c';
-
-const CANDLE_UP = '#16a34a';
-const CANDLE_DOWN = '#dc2626';
+const CANDLE_UP = '#2DC08E';
+const CANDLE_DOWN = '#F92855';
 
 const NEON =
   '#4ef2bb';
@@ -419,12 +463,13 @@ function getChartThemeStyles(isLight: boolean) {
   const crosshairBadgeBg = isLight ? '#0f172a' : '#3a3b44';
   const crosshairBadgeText = '#ffffff';
 
-  const drawMain = isLight ? '#2563eb' : '#00E878';
-  const drawBg = isLight ? 'rgba(37, 99, 235, 0.12)' : 'rgba(0, 232, 120, 0.15)';
-  const drawPointBorder = isLight ? '#ffffff' : '#040812';
-  const drawPointActiveBorder = isLight ? '#0f172a' : '#ffffff';
-  const textBg = isLight ? '#ffffff' : '#0d1929';
-  const textColor = isLight ? '#0f172a' : '#ffffff';
+  const drawMain = isLight ? '#334155' : '#F8FAFC';
+  const drawBg = isLight ? 'rgba(51, 65, 85, 0.06)' : 'rgba(248, 250, 252, 0.06)';
+  const drawPointBorder = isLight ? '#FFFFFF' : '#0F172A';
+  const drawPointActiveBorder = isLight ? '#0F172A' : '#FFFFFF';
+  const drawPointActiveColor = isLight ? '#1E293B' : '#F8FAFC';
+  const textBg = isLight ? '#FFFFFF' : '#0F172A';
+  const textColor = isLight ? '#1E293B' : '#F8FAFC';
 
   return {
     grid: {
@@ -457,25 +502,25 @@ function getChartThemeStyles(isLight: boolean) {
       point: {
         color: drawMain,
         borderColor: drawPointBorder,
-        borderSize: 2,
-        radius: 5,
-        activeColor: isLight ? '#1d4ed8' : '#00FFA3',
+        borderSize: 1,
+        radius: 4,
+        activeColor: drawPointActiveColor,
         activeBorderColor: drawPointActiveBorder,
         activeBorderSize: 2,
-        activeRadius: 6,
+        activeRadius: 5,
       },
       line: {
         style: 'solid' as const,
         smooth: false,
         color: drawMain,
-        size: 2,
+        size: 1,
         dashedValue: [2, 2],
       },
       rect: {
         style: 'fill' as const,
         color: drawBg,
         borderColor: drawMain,
-        borderSize: 1.5,
+        borderSize: 1,
         borderStyle: 'solid' as const,
         borderRadius: 4,
         borderDashedValue: [2, 2],
@@ -484,7 +529,7 @@ function getChartThemeStyles(isLight: boolean) {
         style: 'fill' as const,
         color: drawBg,
         borderColor: drawMain,
-        borderSize: 1.5,
+        borderSize: 1,
         borderStyle: 'solid' as const,
         borderDashedValue: [2, 2],
       },
@@ -492,14 +537,14 @@ function getChartThemeStyles(isLight: boolean) {
         style: 'fill' as const,
         color: drawBg,
         borderColor: drawMain,
-        borderSize: 1.5,
+        borderSize: 1,
         borderStyle: 'solid' as const,
         borderDashedValue: [2, 2],
       },
       arc: {
         style: 'solid' as const,
         color: drawMain,
-        size: 2,
+        size: 1,
         dashedValue: [2, 2],
       },
       text: {
@@ -693,6 +738,9 @@ export default function KLineChartPane({
   const activeDrawingIdRef =
     useRef<string | null>(null);
 
+  const [selectedDrawingId, setSelectedDrawingId] =
+    useState<string | null>(null);
+
   const [
     drawnOverlayIds,
     setDrawnOverlayIds,
@@ -709,6 +757,8 @@ export default function KLineChartPane({
     fib: 'fibonacciLine',
     shapes: 'rect',
     patterns: 'abcd',
+    waves: 'threeWaves',
+    analysis: 'gannBox',
     draw: 'brush',
     text: 'simpleAnnotation',
   });
@@ -997,23 +1047,23 @@ export default function KLineChartPane({
               lines: [
                 {
                   color:
-                    NEON,
+                    '#FF9600',
                 },
                 {
                   color:
-                    '#27d821',
+                    '#935EBD',
                 },
                 {
                   color:
-                    '#5eead4',
+                    '#1677FF',
                 },
                 {
                   color:
-                    '#e0be70',
+                    '#E11D74',
                 },
                 {
                   color:
-                    '#c084fc',
+                    '#01C5C4',
                 },
               ],
             },
@@ -1489,6 +1539,8 @@ export default function KLineChartPane({
     const chart = chartRef.current;
     if (!chart) return;
 
+    setSelectedDrawingId(null);
+
     if (activeDrawingIdRef.current) {
       chart.removeOverlay({ id: activeDrawingIdRef.current });
       activeDrawingIdRef.current = null;
@@ -1496,20 +1548,94 @@ export default function KLineChartPane({
 
     setDrawTool(next);
 
-    const overlayId = chart.createOverlay({
+    let createdOverlayId: string | null = null;
+
+    const createParams: any = {
       name: next,
       groupId: USER_DRAWING_GROUP,
       styles: getChartThemeStyles(isLight).overlay,
+      onSelected: () => {
+        if (createdOverlayId) {
+          setSelectedDrawingId(createdOverlayId);
+        }
+        return false;
+      },
+      onDeselected: () => {
+        setSelectedDrawingId((current) =>
+          current === createdOverlayId ? null : current
+        );
+        return false;
+      },
+      onRemoved: () => {
+        setSelectedDrawingId((current) =>
+          current === createdOverlayId ? null : current
+        );
+        return false;
+      },
       onDrawEnd: () => {
         activeDrawingIdRef.current = null;
         setDrawTool(null);
         return false;
       },
-    });
+    };
+
+    if (next === 'measure') {
+      const currentOverlayStyles = (createParams.styles ?? {}) as any;
+      createParams.styles = {
+        ...currentOverlayStyles,
+        backgroundColor: currentOverlayStyles.polygon?.color,
+        lineColor: currentOverlayStyles.line?.color,
+        tipBackgroundColor: currentOverlayStyles.text?.backgroundColor,
+      };
+
+      createParams.extendData = (points: any[]) => {
+        const start = points?.[0];
+        const end = points?.[1];
+
+        if (
+          start?.value === undefined ||
+          end?.value === undefined
+        ) {
+          return [];
+        }
+
+        const change =
+          end.value - start.value;
+
+        const percent =
+          start.value === 0
+            ? 0
+            : (change / start.value) * 100;
+
+        return [
+          `Price Change: ${change.toFixed(2)}`,
+          `Change: ${percent.toFixed(2)}%`,
+        ];
+      };
+    }
+
+    const overlayId = chart.createOverlay(createParams);
 
     if (typeof overlayId === 'string') {
+      createdOverlayId = overlayId;
       activeDrawingIdRef.current = overlayId;
     }
+  };
+
+  const handleDeleteSelected = () => {
+    const chart = chartRef.current;
+    const id = selectedDrawingId;
+
+    if (!chart || !id) return;
+
+    chart.removeOverlay({ id });
+
+    if (activeDrawingIdRef.current === id) {
+      activeDrawingIdRef.current = null;
+      setDrawTool(null);
+    }
+
+    setSelectedDrawingId(null);
   };
 
   const handleCursor = () => {
@@ -1522,6 +1648,7 @@ export default function KLineChartPane({
     activeDrawingIdRef.current = null;
     setDrawTool(null);
     setMenuAnchor(null);
+    setSelectedDrawingId(null);
   };
 
   const handleUndo = () => {
@@ -1540,6 +1667,10 @@ export default function KLineChartPane({
         activeDrawingIdRef.current = null;
         setDrawTool(null);
       }
+
+      if (selectedDrawingId === last.id) {
+        setSelectedDrawingId(null);
+      }
     }
   };
 
@@ -1554,6 +1685,7 @@ export default function KLineChartPane({
     activeDrawingIdRef.current = null;
     setDrawTool(null);
     setMenuAnchor(null);
+    setSelectedDrawingId(null);
   };
 
   const patchPrefs = (
@@ -1584,7 +1716,7 @@ export default function KLineChartPane({
             onClick={handleCursor}
             className={`flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md transition-colors shrink-0 text-[9px] sm:text-[11px] ${
               drawTool === null
-                ? 'dark:border-accent/50 border-emerald-600/40 dark:bg-accent/20 bg-emerald-500/15 dark:text-accent text-emerald-700 font-semibold shadow-xs'
+                ? 'border-[#2196F3]/40 bg-[#2196F3]/15 text-[#2196F3] font-semibold shadow-xs'
                 : 'text-brand-sub hover:text-brand-text hover:bg-brand-card border border-transparent'
             }`}
           >
@@ -1609,6 +1741,7 @@ export default function KLineChartPane({
                 title={`${cat.name} menu`}
                 aria-label={cat.name}
                 onClick={(e) => {
+                  setSelectedDrawingId(null);
                   if (isMenuOpen) {
                     setMenuAnchor(null);
                   } else {
@@ -1622,7 +1755,7 @@ export default function KLineChartPane({
                 }}
                 className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md border text-[9px] sm:text-[11px] shrink-0 transition-colors ${
                   isCatActive
-                    ? 'dark:border-accent/50 border-emerald-600/40 dark:bg-accent/20 bg-emerald-500/15 dark:text-accent text-emerald-700 font-semibold shadow-xs'
+                    ? 'border-[#2196F3]/40 bg-[#2196F3]/15 text-[#2196F3] font-semibold shadow-xs'
                     : isMenuOpen
                     ? 'border-brand-border bg-brand-card text-brand-text shadow-xs'
                     : 'border-brand-border/60 bg-brand-surface text-brand-sub hover:border-brand-border hover:bg-brand-card hover:text-brand-text'
@@ -1648,15 +1781,29 @@ export default function KLineChartPane({
             <span className="hidden sm:inline whitespace-nowrap">Undo</span>
           </button>
 
-          {/* Clear Button */}
+          {/* Delete Selected Button (Conditional) */}
+          {selectedDrawingId !== null && (
+            <button
+              type="button"
+              title="Delete selected drawing"
+              aria-label="Delete selected drawing"
+              onClick={handleDeleteSelected}
+              className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-red-400 hover:text-red-300 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 transition-colors shrink-0 text-[9px] sm:text-[11px] font-medium"
+            >
+              <Trash2 size={12} className="shrink-0 text-red-400" />
+              <span className="hidden sm:inline whitespace-nowrap">Delete</span>
+            </button>
+          )}
+
+          {/* Clear All Button (Permanent) */}
           <button
             type="button"
             title="Clear all drawings"
-            aria-label="Clear"
+            aria-label="Clear all drawings"
             onClick={handleClear}
-            className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-brand-sub hover:text-red-500 hover:bg-red-500/10 border border-transparent transition-colors shrink-0 text-[9px] sm:text-[11px]"
+            className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-brand-sub hover:text-red-400 hover:bg-red-500/10 border border-transparent transition-colors shrink-0 text-[9px] sm:text-[11px]"
           >
-            <Trash2 size={12} className="shrink-0" />
+            <Eraser size={12} className="shrink-0" />
             <span className="hidden sm:inline whitespace-nowrap">Clear</span>
           </button>
 
@@ -1664,7 +1811,7 @@ export default function KLineChartPane({
           {activeToolName && (
             <>
               <div className="h-3.5 w-px bg-brand-border/60 mx-0.5 shrink-0" />
-              <span className="shrink-0 text-[9px] sm:text-[10px] dark:text-accent text-emerald-700 font-semibold dark:bg-accent/15 bg-emerald-500/15 px-2 py-0.5 rounded border dark:border-accent/30 border-emerald-600/30 animate-pulse whitespace-nowrap">
+              <span className="shrink-0 text-[9px] sm:text-[10px] text-[#2196F3] font-semibold bg-[#2196F3]/15 px-2 py-0.5 rounded border border-[#2196F3]/30 animate-pulse whitespace-nowrap">
                 {activeToolName} — {drawTool === 'brush' ? 'drag to draw' : 'tap chart to draw'}
               </span>
             </>
@@ -1722,6 +1869,7 @@ export default function KLineChartPane({
                       key={tool.id}
                       type="button"
                       onClick={() => {
+                        setSelectedDrawingId(null);
                         setActiveCategoryTool((prev) => ({
                           ...prev,
                           [cat.id]: tool.id,
@@ -1733,7 +1881,7 @@ export default function KLineChartPane({
                       }}
                       className={`flex items-center gap-2 rounded px-2.5 py-1.5 text-left transition-colors ${
                         isDrawingThis
-                          ? 'dark:bg-accent/20 bg-emerald-500/15 dark:text-accent text-emerald-700 font-semibold'
+                          ? 'bg-[#2196F3]/15 text-[#2196F3] font-semibold'
                           : isCurrent
                           ? 'text-brand-text bg-brand-card font-medium shadow-xs border border-brand-border/40'
                           : 'text-brand-sub hover:bg-brand-card/70 hover:text-brand-text border border-transparent'
