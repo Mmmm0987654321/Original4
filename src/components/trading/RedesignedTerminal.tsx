@@ -114,6 +114,8 @@ interface RedesignedTerminalProps {
   onCancelAllOrders?: () => Promise<void> | void;
   onClosePosition?: (position: Position) => Promise<void> | void;
   onCloseAllPositions?: () => Promise<void> | void;
+  onCloseSpotPosition?: (baseSymbol: string) => Promise<void> | void;
+  onCloseAllSpotPositions?: () => Promise<void> | void;
   onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   withdrawableUsd: number;
   accountValueUsd: number;
@@ -163,6 +165,8 @@ export default function RedesignedTerminal({
   onCancelAllOrders,
   onClosePosition,
   onCloseAllPositions,
+  onCloseSpotPosition,
+  onCloseAllSpotPositions,
   onSavePositionTpSl,
   withdrawableUsd,
   accountValueUsd,
@@ -5126,6 +5130,7 @@ export default function RedesignedTerminal({
         tokens={tokens}
         balanceUSDC={balanceUSDC}
         tokenBalances={tokenBalances}
+        spotAvailableBalances={spotAvailableBalances}
         positions={positions}
         openOrders={openOrders}
         tradeHistory={tradeHistory}
@@ -5134,6 +5139,8 @@ export default function RedesignedTerminal({
         onCancelAllOrders={onCancelAllOrders}
         onClosePosition={onClosePosition}
         onCloseAllPositions={onCloseAllPositions}
+        onCloseSpotPosition={onCloseSpotPosition}
+        onCloseAllSpotPositions={onCloseAllSpotPositions}
         onSavePositionTpSl={onSavePositionTpSl}
         onSelectToken={onSelectToken}
         walletConnected={!!walletAddress}

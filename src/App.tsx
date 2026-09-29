@@ -74,6 +74,7 @@ import {
   cancelOpenOrder,
   modifyOpenOrder,
   marketClosePosition,
+  marketCloseSpotPosition,
   isRateLimitError,
   withdrawFromHyperliquid,
   transferUsdBetweenSpotAndPerp,
@@ -2652,6 +2653,209 @@ export default function App() {
     }
   }, [walletConnected, walletAddress, positions, handlePerpOrderSuccess]);
 
+  // Helper for deriving eligible real spot close targets (authoritative primary-source backed)
+  const getEligibleSpotCloseTargets = useCallback((isCloseAll: boolean = true): Array<{
+    base: string;
+    symbol: string;
+    sizeUnits: string;
+    referencePx?: number;
+  }> => {
+    if (
+      !effectiveSpotClearinghouseState?.balances ||
+      !Array.isArray(effectiveSpotClearinghouseState.balances) ||
+      !spotSymbolMap
+    ) {
+      return [];
+    }
+
+    const targets: Array<{
+      base: string;
+      symbol: string;
+      sizeUnits: string;
+      referencePx?: number;
+    }> = [];
+
+    const SPOT_DUST_USD = 1;
+
+    for (const balance of effectiveSpotClearinghouseState.balances) {
+      let base = String(balance?.coin ?? '').trim().toUpperCase();
+      if (!base && balance?.token != null && spotSymbolMap?.byToken?.[String(balance.token)]) {
+        base = String(spotSymbolMap.byToken[String(balance.token)]).trim().toUpperCase();
+      }
+
+      if (!base || base === 'USDC') {
+        continue;
+      }
+
+      const rawTotal = Number(balance?.total ?? 0);
+      const rawHold = Number(balance?.hold ?? 0);
+      const total = Number.isFinite(rawTotal) ? rawTotal : 0;
+      const hold = Number.isFinite(rawHold) ? rawHold : 0;
+      const available = Math.max(0, total - hold);
+
+      if (available <= 0) {
+        continue;
+      }
+
+      const spotSymbol = spotSymbolMap?.byBase?.[base];
+      if (!spotSymbol) {
+        continue;
+      }
+
+      const szDecimals =
+        spotSymbolMap?.szDecimalsBySymbol?.[spotSymbol] ??
+        spotSymbolMap?.szDecimalsByBase?.[base];
+
+      if (typeof szDecimals === 'number' && Number.isFinite(szDecimals)) {
+        const minLot = Math.pow(10, -szDecimals);
+        if (Number.isFinite(minLot) && minLot > 0 && available < minLot) {
+          continue;
+        }
+      }
+
+      const markPrice =
+        spotSymbolMap?.markPxBySymbol?.[spotSymbol] ??
+        spotSymbolMap?.markPxByBase?.[base];
+
+      if (isCloseAll && typeof markPrice === 'number' && Number.isFinite(markPrice) && markPrice > 0) {
+        const valueUsd = available * markPrice;
+        if (valueUsd < SPOT_DUST_USD) {
+          continue;
+        }
+      }
+
+      targets.push({
+        base,
+        symbol: spotSymbol,
+        sizeUnits: String(available),
+        referencePx: typeof markPrice === 'number' && Number.isFinite(markPrice) && markPrice > 0 ? markPrice : undefined,
+      });
+    }
+
+    return targets;
+  }, [effectiveSpotClearinghouseState, spotSymbolMap]);
+
+  // Real Spot Market Close Single Position Handler
+  const handleCloseSpotPosition = useCallback(async (baseSymbol: string): Promise<void> => {
+    if (!walletConnected || !walletAddress) {
+      const errorMsg = "Wallet not connected. Please connect your wallet to close positions.";
+      addNotification("Close Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    const eligibleTargets = getEligibleSpotCloseTargets(false);
+    const target = eligibleTargets.find(
+      (t) => t.base.toUpperCase() === String(baseSymbol ?? '').trim().toUpperCase()
+    );
+
+    if (!target) {
+      const errorMsg = "No sellable spot balance available.";
+      addNotification("Close Failed", errorMsg, "error");
+      return;
+    }
+
+    const agentKey = await ensureAgentKey();
+    if (!agentKey?.agentPrivateKey) {
+      const errorMsg = "No agent private key available. Please complete trading setup.";
+      addNotification("Close Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    let lastError: any = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await marketCloseSpotPosition({
+          agentPrivateKey: agentKey.agentPrivateKey,
+          symbol: target.symbol,
+          sizeUnits: target.sizeUnits,
+          referencePx: target.referencePx,
+        });
+
+        await handleSpotOrderSuccess();
+        addNotification("Spot Position Closed", `Closed ${target.base} spot position`, "success");
+        return;
+      } catch (err: any) {
+        lastError = err;
+        if (attempt === 1 && isRateLimitError(err)) {
+          await new Promise((resolve) => setTimeout(resolve, 6000));
+          continue;
+        }
+        break;
+      }
+    }
+
+    const msg = lastError?.message ? String(lastError.message) : "Failed to close spot position";
+    addNotification("Close Spot Failed", msg, "error");
+    throw new Error(msg);
+  }, [walletConnected, walletAddress, getEligibleSpotCloseTargets, handleSpotOrderSuccess]);
+
+  // Real Spot Market Close All Positions Handler
+  const handleCloseAllSpotPositions = useCallback(async (): Promise<void> => {
+    if (!walletConnected || !walletAddress) {
+      const errorMsg = "Wallet not connected. Please connect your wallet to close positions.";
+      addNotification("Close All Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    const eligibleTargets = getEligibleSpotCloseTargets();
+    if (eligibleTargets.length === 0) {
+      addNotification("Close All Spot", "No sellable spot balances.", "info");
+      return;
+    }
+
+    const agentKey = await ensureAgentKey();
+    if (!agentKey?.agentPrivateKey) {
+      const errorMsg = "No agent private key available. Please complete trading setup.";
+      addNotification("Close All Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    let successCount = 0;
+    let failureCount = 0;
+
+    for (let i = 0; i < eligibleTargets.length; i++) {
+      const target = eligibleTargets[i];
+
+      if (i > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          await marketCloseSpotPosition({
+            agentPrivateKey: agentKey.agentPrivateKey,
+            symbol: target.symbol,
+            sizeUnits: target.sizeUnits,
+            referencePx: target.referencePx,
+          });
+          successCount++;
+          break;
+        } catch (err: any) {
+          const tag = attempt === 2 ? "final" : "retrying";
+          console.warn(`[CloseAllSpot] Failed to close ${target.symbol} (${tag}): ${err?.message ?? err}`);
+
+          if (attempt === 2) {
+            failureCount++;
+            break;
+          }
+
+          const wasRateLimited = isRateLimitError(err);
+          await new Promise((resolve) => setTimeout(resolve, wasRateLimited ? 6000 : 350));
+        }
+      }
+    }
+
+    await handleSpotOrderSuccess();
+
+    if (failureCount === 0) {
+      addNotification("Spot Positions Closed", "All eligible spot positions closed", "success");
+    } else if (successCount > 0) {
+      addNotification("Spot Positions Partially Closed", `Closed ${successCount} of ${eligibleTargets.length} spot positions`, "warning");
+    } else {
+      addNotification("Close All Spot Failed", "Failed to close spot positions", "error");
+    }
+  }, [walletConnected, walletAddress, getEligibleSpotCloseTargets, handleSpotOrderSuccess]);
+
   // Real Perpetual Position TP/SL Trigger Handler
   const handleSavePositionTpSl = useCallback(
     async (
@@ -3367,6 +3571,9 @@ export default function App() {
               onCancelAllOrders={handleCancelAllOpenOrders}
               onClosePosition={handleClosePerpPosition}
               onCloseAllPositions={handleCloseAllPerpPositions}
+              spotAvailableBalances={spotAvailableBalances}
+              onCloseSpotPosition={handleCloseSpotPosition}
+              onCloseAllSpotPositions={handleCloseAllSpotPositions}
               setupComplete={
                 tradingSetupComplete
               }
@@ -3454,6 +3661,15 @@ export default function App() {
               onCloseAllPositions={
                 handleCloseAllPerpPositions
               }
+              spotAvailableBalances={
+                spotAvailableBalances
+              }
+              onCloseSpotPosition={
+                handleCloseSpotPosition
+              }
+              onCloseAllSpotPositions={
+                handleCloseAllSpotPositions
+              }
               onSavePositionTpSl={
                 handleSavePositionTpSl
               }
@@ -3513,7 +3729,6 @@ export default function App() {
               tradingStateReady={
                 hyperliquidTradingStateReady
               }
-              spotAvailableBalances={spotAvailableBalances}
               spotBalancesHydrated={spotBalancesHydrated}
               onSpotOrderSuccess={handleSpotOrderSuccess}
               onSelectToken={(sym) => setSelectedSymbol(sym)}

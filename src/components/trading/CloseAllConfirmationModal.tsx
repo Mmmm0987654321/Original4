@@ -8,13 +8,15 @@ import { motion } from "motion/react";
 import { X, AlertTriangle } from "lucide-react";
 
 interface CloseAllConfirmationModalProps {
-  action?: "close_positions" | "cancel_orders";
+  action?: "close_positions" | "cancel_orders" | "close_spot" | "close_all_spot";
+  symbol?: string;
   onClose: () => void;
   onConfirm: () => Promise<void> | void;
 }
 
 export default function CloseAllConfirmationModal({
   action = "close_positions",
+  symbol,
   onClose,
   onConfirm,
 }: CloseAllConfirmationModalProps) {
@@ -74,11 +76,55 @@ export default function CloseAllConfirmationModal({
 
           {/* Title */}
           <h3 className="text-white font-black text-xs md:text-sm tracking-tight uppercase">
-            {isCancelOrders ? "Cancel all orders?" : "Close All Positions"}
+            {action === "close_spot"
+              ? `Close ${symbol || ""} Spot?`
+              : action === "close_all_spot"
+              ? "Close All Spot Positions"
+              : isCancelOrders
+              ? "Cancel all orders?"
+              : "Close All Positions"}
           </h3>
 
           {/* Description Section */}
-          {isCancelOrders ? (
+          {action === "close_spot" ? (
+            <div className="text-left w-full text-[9px] leading-relaxed text-gray-400 bg-white/[0.01] border border-white/[0.02] p-2 rounded-lg flex flex-col gap-1">
+              <div className="flex items-start gap-1">
+                <span className="text-amber-500 font-black">•</span>
+                <span>Available {symbol} spot balance will be sold at market price.</span>
+              </div>
+              <div className="flex items-start gap-1">
+                <span className="text-amber-500 font-black">•</span>
+                <span>Balance currently held by open orders is not included.</span>
+              </div>
+              <div className="flex items-start gap-1">
+                <span className="text-amber-500 font-black">•</span>
+                <span>This action cannot be undone.</span>
+              </div>
+            </div>
+          ) : action === "close_all_spot" ? (
+            <div className="text-left w-full text-[9px] leading-relaxed text-gray-400 bg-white/[0.01] border border-white/[0.02] p-2 rounded-lg flex flex-col gap-1">
+              <div className="flex items-start gap-1">
+                <span className="text-amber-500 font-black">•</span>
+                <span>All eligible available spot assets will be sold at market price.</span>
+              </div>
+              <div className="flex items-start gap-1">
+                <span className="text-amber-500 font-black">•</span>
+                <span>USDC will not be sold.</span>
+              </div>
+              <div className="flex items-start gap-1">
+                <span className="text-amber-500 font-black">•</span>
+                <span>Balance held by open orders will remain untouched.</span>
+              </div>
+              <div className="flex items-start gap-1">
+                <span className="text-amber-500 font-black">•</span>
+                <span>Unsellable dust/minimum-lot balances will be skipped.</span>
+              </div>
+              <div className="flex items-start gap-1">
+                <span className="text-amber-500 font-black">•</span>
+                <span>Perpetual positions are unaffected.</span>
+              </div>
+            </div>
+          ) : isCancelOrders ? (
             <div className="text-center w-full text-[10px] leading-relaxed text-gray-300 bg-white/[0.01] border border-white/[0.02] p-2.5 rounded-lg flex flex-col items-center justify-center">
               <span>This will cancel every open order</span>
             </div>
@@ -123,7 +169,15 @@ export default function CloseAllConfirmationModal({
               disabled={isSubmitting}
               className="flex-1 py-1.5 px-3 bg-amber-500 text-neutral-950 hover:bg-amber-400 font-black text-[9px] uppercase tracking-wider rounded-lg shadow-lg hover:shadow-amber-500/5 transition-all cursor-pointer text-center select-none active:scale-98"
             >
-              {isSubmitting ? "Executing..." : isCancelOrders ? "Cancel All" : "Confirm"}
+              {isSubmitting
+                ? "Executing..."
+                : action === "close_spot"
+                ? "Close"
+                : action === "close_all_spot"
+                ? "Close All Spot"
+                : isCancelOrders
+                ? "Cancel All"
+                : "Confirm"}
             </button>
           </div>
 

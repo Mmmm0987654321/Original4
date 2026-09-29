@@ -32,6 +32,7 @@ interface TradingDashboardTabsProps {
   tokens: TokenMetadata[];
   balanceUSDC: number;
   tokenBalances?: Record<string, number>;
+  spotAvailableBalances?: Record<string, number>;
   positions: Position[];
   openOrders: OpenOrder[];
   tradeHistory: TradeHistoryItem[];
@@ -40,6 +41,8 @@ interface TradingDashboardTabsProps {
   onCancelAllOrders?: () => Promise<void> | void;
   onClosePosition?: (position: Position) => Promise<void> | void;
   onCloseAllPositions?: () => Promise<void> | void;
+  onCloseSpotPosition?: (symbol: string) => Promise<void> | void;
+  onCloseAllSpotPositions?: () => Promise<void> | void;
   onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   onSelectToken: (symbol: string) => void;
   walletConnected?: boolean;
@@ -51,6 +54,7 @@ export default function TradingDashboardTabs({
   tokens,
   balanceUSDC,
   tokenBalances,
+  spotAvailableBalances,
   positions,
   openOrders,
   tradeHistory,
@@ -59,6 +63,8 @@ export default function TradingDashboardTabs({
   onCancelAllOrders,
   onClosePosition,
   onCloseAllPositions = () => {},
+  onCloseSpotPosition,
+  onCloseAllSpotPositions,
   onSavePositionTpSl,
   onSelectToken,
   walletConnected = false,
@@ -140,6 +146,10 @@ export default function TradingDashboardTabs({
   const [showCloseAllModal, setShowCloseAllModal] = useState<boolean>(false);
   // Cancel All confirmation modal state
   const [showCancelAllModal, setShowCancelAllModal] = useState<boolean>(false);
+  // Close Spot Position Modal state
+  const [selectedCloseSpotSymbol, setSelectedCloseSpotSymbol] = useState<string | null>(null);
+  // Close All Spot confirmation modal state
+  const [showCloseAllSpotModal, setShowCloseAllSpotModal] = useState<boolean>(false);
 
   const handleOpenTpSlModal = (pos: Position) => {
     setSelectedTpSlPosition(pos);
@@ -160,6 +170,18 @@ export default function TradingDashboardTabs({
   const handleConfirmCancelAll = async () => {
     if (onCancelAllOrders) {
       await onCancelAllOrders();
+    }
+  };
+
+  const handleConfirmCloseSpot = async () => {
+    if (!selectedCloseSpotSymbol || !onCloseSpotPosition) return;
+    await onCloseSpotPosition(selectedCloseSpotSymbol);
+    setSelectedCloseSpotSymbol(null);
+  };
+
+  const handleConfirmCloseAllSpot = async () => {
+    if (onCloseAllSpotPositions) {
+      await onCloseAllSpotPositions();
     }
   };
 
@@ -467,6 +489,20 @@ export default function TradingDashboardTabs({
         </div>
       </div>
 
+      {/* Sub-Header Row: Balances - Close All Spot */}
+      {activeBottomTab === "BALANCES" && typeof onCloseAllSpotPositions === "function" && (
+        <div className="flex items-center justify-end px-2.5 py-1.5 bg-brand-bg/50 border-b border-brand-border text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider relative">
+          <button 
+            onClick={() => {
+              setShowCloseAllSpotModal(true);
+            }}
+            className="text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
+          >
+            Close All Spot
+          </button>
+        </div>
+      )}
+
       {/* Sub-Header Row: Sort by, Expand All, Close All */}
       {activeBottomTab === "POSITIONS" && (
         <div className="flex items-center justify-between px-2.5 py-1.5 bg-brand-bg/50 border-b border-brand-border text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider relative">
@@ -566,7 +602,10 @@ export default function TradingDashboardTabs({
                 } else {
                   locked = openOrders.filter(o => o.symbol === item.symbol && o.side === "SELL").reduce((sum, o) => sum + o.size, 0);
                 }
-                const available = Math.max(0, item.balance - locked);
+                const available =
+                  spotAvailableBalances?.[item.symbol] !== undefined
+                    ? spotAvailableBalances[item.symbol]
+                    : Math.max(0, item.balance - locked);
                 const isTop10 = ["BTC", "ETH", "SOL", "HYPE", "XRP", "AVAX", "SUI", "ARB", "OP", "ONDO"].includes(item.symbol.replace("-SPOT", "").replace("-USDC", "").toUpperCase());
                 return (
                   <div key={item.symbol} className="bg-brand-card border border-brand-border/60 hover:border-brand-primary/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md text-brand-sub">
@@ -620,6 +659,16 @@ export default function TradingDashboardTabs({
                         </span>
                       </div>
                     </div>
+                    {item.symbol !== "USDC" && available > 0 && typeof onCloseSpotPosition === "function" && (
+                      <div className="flex justify-end pt-2 border-t border-brand-divider/20">
+                        <button
+                          onClick={() => setSelectedCloseSpotSymbol(item.symbol)}
+                          className="px-2.5 py-1 rounded bg-brand-loss/10 hover:bg-brand-loss/20 border border-brand-loss/30 hover:border-brand-loss/50 text-brand-loss text-[9px] font-extrabold uppercase tracking-wider transition-all duration-150 cursor-pointer active:scale-95 select-none"
+                        >
+                          Close
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -635,7 +684,8 @@ export default function TradingDashboardTabs({
                     <th className="py-2.5">Locked Balance</th>
                     <th className="py-2.5">Total Balance</th>
                     <th className="py-2.5">USD Value</th>
-                    <th className="py-2.5 text-right">Allocation</th>
+                    <th className="py-2.5">Allocation</th>
+                    <th className="py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-brand-divider/30 text-brand-sub">
@@ -648,7 +698,10 @@ export default function TradingDashboardTabs({
                     } else {
                       locked = openOrders.filter(o => o.symbol === item.symbol && o.side === "SELL").reduce((sum, o) => sum + o.size, 0);
                     }
-                    const available = Math.max(0, item.balance - locked);
+                    const available =
+                      spotAvailableBalances?.[item.symbol] !== undefined
+                        ? spotAvailableBalances[item.symbol]
+                        : Math.max(0, item.balance - locked);
                     const isTop10 = ["BTC", "ETH", "SOL", "HYPE", "XRP", "AVAX", "SUI", "ARB", "OP", "ONDO"].includes(item.symbol.replace("-SPOT", "").replace("-USDC", "").toUpperCase());
                     return (
                       <tr key={item.symbol} className="hover:bg-brand-overlay-subtle transition-colors">
@@ -678,7 +731,7 @@ export default function TradingDashboardTabs({
                         <td className="py-2.5 font-bold text-brand-text">
                           {hasValueUSD ? `$${item.valueUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "--"}
                         </td>
-                        <td className="py-2.5 text-right">
+                        <td className="py-2.5">
                           {allocPercent !== null ? (
                             <div className="flex items-center justify-end gap-2">
                               <span className="text-brand-sub">{allocPercent.toFixed(1)}%</span>
@@ -690,6 +743,18 @@ export default function TradingDashboardTabs({
                             <div className="flex items-center justify-end gap-2">
                               <span className="text-brand-muted">--</span>
                             </div>
+                          )}
+                        </td>
+                        <td className="py-2.5 text-right">
+                          {item.symbol !== "USDC" && available > 0 && typeof onCloseSpotPosition === "function" ? (
+                            <button
+                              onClick={() => setSelectedCloseSpotSymbol(item.symbol)}
+                              className="px-2 py-0.5 rounded bg-brand-loss/10 hover:bg-brand-loss/20 border border-brand-loss/30 hover:border-brand-loss/50 text-brand-loss text-[9px] font-extrabold uppercase tracking-wider transition-all duration-150 cursor-pointer active:scale-95 select-none"
+                            >
+                              Close
+                            </button>
+                          ) : (
+                            <span className="text-brand-muted text-[10px]">—</span>
                           )}
                         </td>
                       </tr>
@@ -1565,6 +1630,25 @@ export default function TradingDashboardTabs({
           action="cancel_orders"
           onClose={() => setShowCancelAllModal(false)}
           onConfirm={handleConfirmCancelAll}
+        />
+      )}
+
+      {/* CLOSE SPOT POSITION CONFIRMATION MODAL */}
+      {selectedCloseSpotSymbol && (
+        <CloseAllConfirmationModal
+          action="close_spot"
+          symbol={selectedCloseSpotSymbol}
+          onClose={() => setSelectedCloseSpotSymbol(null)}
+          onConfirm={handleConfirmCloseSpot}
+        />
+      )}
+
+      {/* CLOSE ALL SPOT CONFIRMATION MODAL */}
+      {showCloseAllSpotModal && (
+        <CloseAllConfirmationModal
+          action="close_all_spot"
+          onClose={() => setShowCloseAllSpotModal(false)}
+          onConfirm={handleConfirmCloseAllSpot}
         />
       )}
 

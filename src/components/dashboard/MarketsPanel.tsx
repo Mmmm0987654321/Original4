@@ -54,6 +54,9 @@ interface MarketsPanelProps {
   onCancelAllOrders?: () => Promise<void> | void;
   onClosePosition?: (position: Position) => Promise<void> | void;
   onCloseAllPositions?: () => Promise<void> | void;
+  spotAvailableBalances?: Record<string, number>;
+  onCloseSpotPosition?: (baseSymbol: string) => Promise<void> | void;
+  onCloseAllSpotPositions?: () => Promise<void> | void;
   onModifyOrder?: (id: string, newPrice: number, newSize: number) => void;
   balanceUSDC?: number;
   walletConnected?: boolean;
@@ -79,6 +82,9 @@ export default function MarketsPanel({
   onCancelAllOrders = () => {},
   onClosePosition = () => {},
   onCloseAllPositions = () => {},
+  spotAvailableBalances,
+  onCloseSpotPosition,
+  onCloseAllSpotPositions,
   onModifyOrder = () => {},
   balanceUSDC = 0,
   walletConnected = false,
@@ -799,6 +805,9 @@ export default function MarketsPanel({
               onCancelAllOrders={onCancelAllOrders}
               onClosePosition={onClosePosition}
               onCloseAllPositions={onCloseAllPositions}
+              spotAvailableBalances={spotAvailableBalances}
+              onCloseSpotPosition={onCloseSpotPosition}
+              onCloseAllSpotPositions={onCloseAllSpotPositions}
               onSelectToken={(s) => onSelectToken(s, "spot")}
               walletConnected={walletConnected}
             />
@@ -834,6 +843,9 @@ export default function MarketsPanel({
               onCancelAllOrders={onCancelAllOrders}
               onClosePosition={onClosePosition}
               onCloseAllPositions={onCloseAllPositions}
+              spotAvailableBalances={spotAvailableBalances}
+              onCloseSpotPosition={onCloseSpotPosition}
+              onCloseAllSpotPositions={onCloseAllSpotPositions}
               onSelectToken={(s) => onSelectToken(s, "spot")}
               walletConnected={walletConnected}
             />
