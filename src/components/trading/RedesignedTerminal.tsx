@@ -96,6 +96,7 @@ interface RedesignedTerminalProps {
   tokenBalances?: Record<string, number>;
   spotAvailableBalances?: Record<string, number>;
   spotBalancesHydrated?: boolean;
+  slippageTolerance?: number;
   onSelectToken: (symbol: string) => void;
   setIsPerp: (isPerp: boolean) => void;
   setupComplete: boolean;
@@ -140,6 +141,7 @@ export default function RedesignedTerminal({
   tokenBalances,
   spotAvailableBalances,
   spotBalancesHydrated,
+  slippageTolerance = 0.5,
   walletAddress,
   onConnectWallet,
   positions,
@@ -181,6 +183,16 @@ export default function RedesignedTerminal({
   spotUsdcHoldUsd,
   tradingStateReady,
 }: RedesignedTerminalProps) {
+  const effectiveSlippageBps =
+    Math.round(
+      Math.max(
+        0,
+        Number.isFinite(slippageTolerance)
+          ? slippageTolerance
+          : 0.5
+      ) * 100
+    );
+
   const perpOrderCoin =
     String(
       currentToken?.sourceCoin ||
@@ -225,7 +237,14 @@ export default function RedesignedTerminal({
   const isLockedMode = (mode === "PRIVATE" || mode === "ANONYMOUS") && hasPassword && !fundsUnlocked;
   // --- UI Layout and Input States ---
   const [orderSide, setOrderSide] = useState<"BUY" | "SELL">("BUY");
-  const [orderType, setOrderType] = useState<"LIMIT" | "MARKET" | "STOP_LIMIT" | "STOP_MARKET" | "TAKE_LIMIT" | "TAKE_MARKET">("LIMIT");
+  const [orderType, setOrderType] = useState<"LIMIT" | "MARKET" | "STOP_LIMIT" | "STOP_MARKET" | "TAKE_LIMIT" | "TAKE_MARKET">(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("pref_order_type");
+      if (saved === "LIMIT") return "LIMIT";
+      if (saved === "MARKET") return "MARKET";
+    }
+    return "MARKET";
+  });
   const [marginMode, setMarginMode] = useState<"CROSS" | "ISOLATED">("CROSS");
   const [leverage, setLeverage] = useState<number>(20);
 
@@ -456,7 +475,12 @@ export default function RedesignedTerminal({
   const [showTpUnitDropdown, setShowTpUnitDropdown] = useState<boolean>(false);
   const [showSlUnitDropdown, setShowSlUnitDropdown] = useState<boolean>(false);
   
-  const [reduceOnly, setReduceOnly] = useState<boolean>(false);
+  const [reduceOnly, setReduceOnly] = useState<boolean>(() => {
+    if (typeof window !== "undefined" && isPerp) {
+      return localStorage.getItem("pref_reduce_only") === "true";
+    }
+    return false;
+  });
   const [tif, setTif] = useState<string>("GTC");
 
   useEffect(() => {
@@ -551,7 +575,21 @@ export default function RedesignedTerminal({
     setPriceInput("");
     setSizeInput("");
     setSelectedPercentage(0);
-    setReduceOnly(false);
+
+    const savedOrderType = localStorage.getItem("pref_order_type");
+    if (savedOrderType === "LIMIT" || savedOrderType === "MARKET") {
+      setOrderType(savedOrderType);
+    } else {
+      setOrderType("MARKET");
+    }
+
+    const reduceOnlyPreference =
+      localStorage.getItem("pref_reduce_only") === "true";
+    setReduceOnly(
+      isPerp
+        ? reduceOnlyPreference
+        : false
+    );
 
     // Dynamic Leverage Clamping:
     const maxAllowed = maxLeverage;
@@ -567,6 +605,25 @@ export default function RedesignedTerminal({
     setLeverage(chosenLeverage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol, isPerp, maxLeverage]);
+
+  // Live listener for Trading Preferences updates
+  useEffect(() => {
+    const handlePreferencesUpdated = () => {
+      const savedOrderType = localStorage.getItem("pref_order_type");
+      if (savedOrderType === "LIMIT" || savedOrderType === "MARKET") {
+        setOrderType(savedOrderType);
+      }
+
+      const reduceOnlyPreference =
+        localStorage.getItem("pref_reduce_only") === "true";
+      setReduceOnly(isPerp ? reduceOnlyPreference : false);
+    };
+
+    window.addEventListener("preferences-updated", handlePreferencesUpdated);
+    return () => {
+      window.removeEventListener("preferences-updated", handlePreferencesUpdated);
+    };
+  }, [isPerp]);
 
   const currentHlPosition =
     useMemo(() => {
@@ -3091,7 +3148,7 @@ export default function RedesignedTerminal({
             spotSizePow
           : 0;
 
-      const spotSlippageBps = 50;
+      const spotSlippageBps = effectiveSlippageBps;
 
       const spotPxForCheck =
         orderType === "LIMIT"
@@ -3242,7 +3299,7 @@ export default function RedesignedTerminal({
                 : undefined,
 
             slippageBps:
-              50,
+              effectiveSlippageBps,
           });
 
         const acceptanceError =
@@ -3677,6 +3734,9 @@ export default function RedesignedTerminal({
           accountAbstractionMode:
             accountAbstractionMode ??
             null,
+
+          slippageBps:
+            effectiveSlippageBps,
 
           mainDexAvailableUsdc,
         });

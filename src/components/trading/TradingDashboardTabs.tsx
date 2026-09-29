@@ -296,6 +296,12 @@ export default function TradingDashboardTabs({
     };
   }, [balanceUSDC, tokenBalances, tokens]);
 
+  const hasAvailableSpotToClose = useMemo(() => {
+    return dynamicBalances.items.some(
+      (item) => item.symbol !== "USDC" && (spotAvailableBalances?.[item.symbol] ?? 0) > 0
+    );
+  }, [dynamicBalances.items, spotAvailableBalances]);
+
   // Funding History data derived from real user funding query
   const fundingHistoryData = useMemo(() => {
     if (
@@ -490,7 +496,7 @@ export default function TradingDashboardTabs({
       </div>
 
       {/* Sub-Header Row: Balances - Close All Spot */}
-      {activeBottomTab === "BALANCES" && typeof onCloseAllSpotPositions === "function" && (
+      {activeBottomTab === "BALANCES" && typeof onCloseAllSpotPositions === "function" && hasAvailableSpotToClose === true && (
         <div className="flex items-center justify-end px-2.5 py-1.5 bg-brand-bg/50 border-b border-brand-border text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider relative">
           <button 
             onClick={() => {

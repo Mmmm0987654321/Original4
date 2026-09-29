@@ -36,6 +36,13 @@ import {
 } from '../../lib/chartPrefs';
 
 import {
+  loadDrawings,
+  saveDrawings,
+  type SavedDrawing,
+  type SavedDrawingPoint,
+} from '../../lib/drawingStorage';
+
+import {
   MousePointer,
   TrendingUp,
   Minus,
@@ -631,10 +638,104 @@ function resetAndScrollToLatest(
   );
 }
 
+function buildMeasureTexts(points: any[]): string[] {
+  const start = points?.[0];
+  const end = points?.[1];
+
+  if (
+    start?.value === undefined ||
+    end?.value === undefined
+  ) {
+    return [];
+  }
+
+  const change =
+    end.value - start.value;
+
+  const percent =
+    start.value === 0
+      ? 0
+      : (change / start.value) * 100;
+
+  return [
+    `Price Change: ${change.toFixed(2)}`,
+    `Change: ${percent.toFixed(2)}%`,
+  ];
+}
+
+function persistCurrentDrawings(
+  chart: Chart | null,
+  storageKey: string,
+  activeOverlayId?: string | null
+) {
+  if (!chart || !storageKey) return;
+
+  const overlays = chart.getOverlays({
+    groupId: USER_DRAWING_GROUP,
+  });
+
+  if (!overlays || overlays.length === 0) {
+    saveDrawings(storageKey, []);
+    return;
+  }
+
+  const completedOverlays = overlays.filter(
+    (ov) => ov.id !== activeOverlayId
+  );
+
+  const drawingsToSave: SavedDrawing[] = [];
+
+  for (const ov of completedOverlays) {
+    if (!ov.name || !ALL_DRAWING_TOOL_NAMES.includes(ov.name as DrawTool)) {
+      continue;
+    }
+
+    if (!Array.isArray(ov.points) || ov.points.length === 0) {
+      continue;
+    }
+
+    const validPoints: SavedDrawingPoint[] = [];
+    for (const pt of ov.points) {
+      if (!pt || typeof pt !== 'object') continue;
+      const timestamp = Number(pt.timestamp);
+      if (!Number.isFinite(timestamp)) continue;
+
+      const p: SavedDrawingPoint = { timestamp };
+      if (pt.value !== undefined) {
+        const val = Number(pt.value);
+        if (Number.isFinite(val)) {
+          p.value = val;
+        }
+      }
+      validPoints.push(p);
+    }
+
+    if (validPoints.length === 0) continue;
+
+    const record: SavedDrawing = {
+      tool: ov.name,
+      points: validPoints,
+    };
+
+    if (
+      ov.name !== 'measure' &&
+      ov.extendData !== undefined &&
+      typeof ov.extendData !== 'function'
+    ) {
+      record.extendData = ov.extendData;
+    }
+
+    drawingsToSave.push(record);
+  }
+
+  saveDrawings(storageKey, drawingsToSave);
+}
+
 export default function KLineChartPane({
   candles,
   interval,
   symbol,
+  drawingStorageKey,
   timezone,
   chartMode,
   showHighLow,
@@ -652,6 +753,9 @@ export default function KLineChartPane({
     CandleInterval;
 
   symbol:
+    string;
+
+  drawingStorageKey?:
     string;
 
   timezone:
@@ -680,6 +784,17 @@ export default function KLineChartPane({
   indicatorsOpen?: boolean;
   onIndicatorsOpenChange?: (open: boolean) => void;
 }) {
+  const normalizedStorageKey = String(
+    drawingStorageKey ||
+    symbol ||
+    'PERP'
+  )
+    .trim()
+    .toUpperCase();
+
+  const currentDrawingStorageKeyRef =
+    useRef(normalizedStorageKey);
+
   const hostRef =
     useRef<HTMLDivElement>(
       null,
@@ -689,6 +804,97 @@ export default function KLineChartPane({
     useRef<Chart | null>(
       null,
     );
+
+  const restoreSavedDrawings = (
+    chart: Chart,
+    storageKey: string,
+    isLightMode: boolean
+  ) => {
+    const saved = loadDrawings(storageKey);
+    if (!saved || saved.length === 0) return;
+
+    const themeOverlayStyles = getChartThemeStyles(isLightMode).overlay;
+
+    for (const item of saved) {
+      if (!ALL_DRAWING_TOOL_NAMES.includes(item.tool as DrawTool)) {
+        continue;
+      }
+      if (!Array.isArray(item.points) || item.points.length === 0) {
+        continue;
+      }
+
+      let createdId: string | null = null;
+
+      const createParams: any = {
+        name: item.tool,
+        groupId: USER_DRAWING_GROUP,
+        points: item.points,
+        styles: themeOverlayStyles,
+        onSelected: () => {
+          if (createdId) {
+            if (createdId !== activeDrawingIdRef.current) {
+              if (activeDrawingIdRef.current) {
+                chart.removeOverlay({ id: activeDrawingIdRef.current });
+              }
+              activeDrawingIdRef.current = null;
+              activeDrawToolRef.current = null;
+              setDrawTool(null);
+              setMenuAnchor(null);
+              setSelectedDrawingId(createdId);
+            }
+          }
+          return false;
+        },
+        onDeselected: () => {
+          setSelectedDrawingId((current) =>
+            current === createdId ? null : current
+          );
+          return false;
+        },
+        onRemoved: () => {
+          setSelectedDrawingId((current) =>
+            current === createdId ? null : current
+          );
+          requestAnimationFrame(() => {
+            persistCurrentDrawings(
+              chartRef.current,
+              currentDrawingStorageKeyRef.current,
+              activeDrawingIdRef.current
+            );
+          });
+          return false;
+        },
+        onPressedMoveEnd: () => {
+          requestAnimationFrame(() => {
+            persistCurrentDrawings(
+              chartRef.current,
+              currentDrawingStorageKeyRef.current,
+              activeDrawingIdRef.current
+            );
+          });
+          return false;
+        },
+      };
+
+      if (item.tool === 'measure') {
+        const currentOverlayStyles = (createParams.styles ?? {}) as any;
+        createParams.styles = {
+          ...currentOverlayStyles,
+          backgroundColor: currentOverlayStyles.polygon?.color,
+          lineColor: currentOverlayStyles.line?.color,
+          tipBackgroundColor: currentOverlayStyles.text?.backgroundColor,
+        };
+        createParams.extendData = buildMeasureTexts;
+      } else if (item.extendData !== undefined && typeof item.extendData !== 'function') {
+        createParams.extendData = item.extendData;
+      }
+
+      const overlayId = chart.createOverlay(createParams);
+      if (typeof overlayId === 'string') {
+        createdId = overlayId;
+      }
+    }
+  };
 
   const candlesRef =
     useRef(candles);
@@ -737,6 +943,9 @@ export default function KLineChartPane({
 
   const activeDrawingIdRef =
     useRef<string | null>(null);
+
+  const activeDrawToolRef =
+    useRef<DrawTool | null>(null);
 
   const [selectedDrawingId, setSelectedDrawingId] =
     useState<string | null>(null);
@@ -1228,6 +1437,12 @@ export default function KLineChartPane({
           chart
         );
 
+        restoreSavedDrawings(
+          chart,
+          normalizedStorageKey,
+          getIsLightMode()
+        );
+
         window.requestAnimationFrame(
           () =>
             applyDefaultViewport(
@@ -1287,6 +1502,14 @@ export default function KLineChartPane({
       pushRef.current =
         null;
 
+      if (chartRef.current) {
+        persistCurrentDrawings(
+          chartRef.current,
+          currentDrawingStorageKeyRef.current,
+          activeDrawingIdRef.current
+        );
+      }
+
       dispose(
         chart,
       );
@@ -1295,6 +1518,49 @@ export default function KLineChartPane({
         null;
     };
   }, []);
+
+  /*
+   * Market / drawingStorageKey change:
+   * save old market drawings and load new market drawings.
+   */
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) {
+      currentDrawingStorageKeyRef.current = normalizedStorageKey;
+      return;
+    }
+
+    const previousKey = currentDrawingStorageKeyRef.current;
+    if (previousKey === normalizedStorageKey) {
+      return;
+    }
+
+    // A. STOP only current unfinished drawing
+    activeDrawToolRef.current = null;
+    if (activeDrawingIdRef.current) {
+      chart.removeOverlay({ id: activeDrawingIdRef.current });
+      activeDrawingIdRef.current = null;
+    }
+
+    // B. SAVE completed drawings under the PREVIOUS market key
+    persistCurrentDrawings(chart, previousKey, null);
+
+    // C. Remove current chart user drawings
+    chart.removeOverlay({
+      groupId: USER_DRAWING_GROUP,
+    });
+
+    // D. Clear only drawing UI selection state
+    setDrawTool(null);
+    setMenuAnchor(null);
+    setSelectedDrawingId(null);
+
+    // E. Update currentDrawingStorageKeyRef
+    currentDrawingStorageKeyRef.current = normalizedStorageKey;
+
+    // F. Load and restore drawings belonging to the NEW market key
+    restoreSavedDrawings(chart, normalizedStorageKey, isLight);
+  }, [normalizedStorageKey, isLight]);
 
   /*
    * Timezone can change without
@@ -1546,6 +1812,7 @@ export default function KLineChartPane({
       activeDrawingIdRef.current = null;
     }
 
+    activeDrawToolRef.current = next;
     setDrawTool(next);
 
     let createdOverlayId: string | null = null;
@@ -1556,7 +1823,16 @@ export default function KLineChartPane({
       styles: getChartThemeStyles(isLight).overlay,
       onSelected: () => {
         if (createdOverlayId) {
-          setSelectedDrawingId(createdOverlayId);
+          if (createdOverlayId !== activeDrawingIdRef.current) {
+            if (activeDrawingIdRef.current) {
+              chart.removeOverlay({ id: activeDrawingIdRef.current });
+            }
+            activeDrawingIdRef.current = null;
+            activeDrawToolRef.current = null;
+            setDrawTool(null);
+            setMenuAnchor(null);
+            setSelectedDrawingId(createdOverlayId);
+          }
         }
         return false;
       },
@@ -1570,11 +1846,38 @@ export default function KLineChartPane({
         setSelectedDrawingId((current) =>
           current === createdOverlayId ? null : current
         );
+        requestAnimationFrame(() => {
+          persistCurrentDrawings(
+            chartRef.current,
+            currentDrawingStorageKeyRef.current,
+            activeDrawingIdRef.current
+          );
+        });
+        return false;
+      },
+      onPressedMoveEnd: () => {
+        requestAnimationFrame(() => {
+          persistCurrentDrawings(
+            chartRef.current,
+            currentDrawingStorageKeyRef.current,
+            activeDrawingIdRef.current
+          );
+        });
         return false;
       },
       onDrawEnd: () => {
         activeDrawingIdRef.current = null;
-        setDrawTool(null);
+        setSelectedDrawingId(null);
+        requestAnimationFrame(() => {
+          persistCurrentDrawings(
+            chartRef.current,
+            currentDrawingStorageKeyRef.current,
+            activeDrawingIdRef.current
+          );
+          if (activeDrawToolRef.current === next) {
+            startDraw(next);
+          }
+        });
         return false;
       },
     };
@@ -1588,30 +1891,7 @@ export default function KLineChartPane({
         tipBackgroundColor: currentOverlayStyles.text?.backgroundColor,
       };
 
-      createParams.extendData = (points: any[]) => {
-        const start = points?.[0];
-        const end = points?.[1];
-
-        if (
-          start?.value === undefined ||
-          end?.value === undefined
-        ) {
-          return [];
-        }
-
-        const change =
-          end.value - start.value;
-
-        const percent =
-          start.value === 0
-            ? 0
-            : (change / start.value) * 100;
-
-        return [
-          `Price Change: ${change.toFixed(2)}`,
-          `Change: ${percent.toFixed(2)}%`,
-        ];
-      };
+      createParams.extendData = buildMeasureTexts;
     }
 
     const overlayId = chart.createOverlay(createParams);
@@ -1632,13 +1912,23 @@ export default function KLineChartPane({
 
     if (activeDrawingIdRef.current === id) {
       activeDrawingIdRef.current = null;
+      activeDrawToolRef.current = null;
       setDrawTool(null);
     }
 
     setSelectedDrawingId(null);
+
+    requestAnimationFrame(() => {
+      persistCurrentDrawings(
+        chartRef.current,
+        currentDrawingStorageKeyRef.current,
+        activeDrawingIdRef.current
+      );
+    });
   };
 
   const handleCursor = () => {
+    activeDrawToolRef.current = null;
     const chart = chartRef.current;
 
     if (chart && activeDrawingIdRef.current) {
@@ -1660,21 +1950,31 @@ export default function KLineChartPane({
     });
 
     if (overlays && overlays.length > 0) {
-      const last = overlays[overlays.length - 1];
-      chart.removeOverlay({ id: last.id });
+      const completedOverlays = overlays.filter(
+        (overlay) => overlay.id !== activeDrawingIdRef.current
+      );
 
-      if (activeDrawingIdRef.current === last.id) {
-        activeDrawingIdRef.current = null;
-        setDrawTool(null);
-      }
+      if (completedOverlays.length > 0) {
+        const last = completedOverlays[completedOverlays.length - 1];
+        chart.removeOverlay({ id: last.id });
 
-      if (selectedDrawingId === last.id) {
-        setSelectedDrawingId(null);
+        if (selectedDrawingId === last.id) {
+          setSelectedDrawingId(null);
+        }
+
+        requestAnimationFrame(() => {
+          persistCurrentDrawings(
+            chartRef.current,
+            currentDrawingStorageKeyRef.current,
+            activeDrawingIdRef.current
+          );
+        });
       }
     }
   };
 
   const handleClear = () => {
+    activeDrawToolRef.current = null;
     const chart = chartRef.current;
     if (!chart) return;
 
@@ -1686,6 +1986,8 @@ export default function KLineChartPane({
     setDrawTool(null);
     setMenuAnchor(null);
     setSelectedDrawingId(null);
+
+    saveDrawings(currentDrawingStorageKeyRef.current, []);
   };
 
   const patchPrefs = (
@@ -1699,38 +2001,32 @@ export default function KLineChartPane({
     );
   };
 
-  const activeToolName = drawTool
-    ? DRAW_CATEGORIES.flatMap((c) => c.tools).find((t) => t.id === drawTool)?.name || drawTool
-    : null;
-
   return (
     <div className="relative flex h-full min-h-[240px] w-full flex-col overflow-hidden bg-brand-bg">
       {/* HORIZONTAL DRAWING TOOLBAR */}
-      <div className="relative z-30 flex h-7 sm:h-8 w-full shrink-0 items-center justify-between border-b border-brand-border/60 bg-brand-surface/40 px-1.5 select-none text-[9px] sm:text-[11px]">
+      <div className="relative z-30 flex h-10 sm:h-11 w-full shrink-0 items-center justify-between border-b border-brand-border/60 bg-brand-surface/40 px-1.5 select-none text-[9px] sm:text-[11px]">
         <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto scrollbar-none py-0.5 flex-nowrap w-full">
           {/* Cursor Button */}
           <button
             type="button"
-            title="Cursor / Normal selection"
-            aria-label="Cursor"
+            title="Select drawing to move or delete"
+            aria-label="Select drawing"
             onClick={handleCursor}
-            className={`flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md transition-colors shrink-0 text-[9px] sm:text-[11px] ${
+            className={`flex flex-col items-center justify-center gap-0.5 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md transition-colors shrink-0 ${
               drawTool === null
                 ? 'border-[#2196F3]/40 bg-[#2196F3]/15 text-[#2196F3] font-semibold shadow-xs'
                 : 'text-brand-sub hover:text-brand-text hover:bg-brand-card border border-transparent'
             }`}
           >
             <MousePointer size={12} className="shrink-0" />
-            <span className="hidden sm:inline whitespace-nowrap">Cursor</span>
+            <span className="text-[7px] sm:text-[8px] leading-none whitespace-nowrap">Select</span>
           </button>
 
-          <div className="h-3.5 w-px bg-brand-border/60 mx-0.5 shrink-0" />
+          <div className="h-5 w-px bg-brand-border/60 mx-0.5 shrink-0" />
 
           {/* Categories: Lines, Channel, Fib, Brush, Text */}
           {DRAW_CATEGORIES.map((cat) => {
-            const currentToolId = activeCategoryTool[cat.id] || cat.tools[0].id;
-            const currentTool = cat.tools.find((t) => t.id === currentToolId) || cat.tools[0];
-            const ToolIcon = currentTool.icon || cat.icon;
+            const ToolIcon = cat.icon;
             const isCatActive = drawTool !== null && cat.tools.some((t) => t.id === drawTool);
             const isMenuOpen = menuAnchor?.catId === cat.id;
 
@@ -1753,7 +2049,7 @@ export default function KLineChartPane({
                     });
                   }
                 }}
-                className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md border text-[9px] sm:text-[11px] shrink-0 transition-colors ${
+                className={`flex flex-col items-center justify-center gap-0.5 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md border shrink-0 transition-colors ${
                   isCatActive
                     ? 'border-[#2196F3]/40 bg-[#2196F3]/15 text-[#2196F3] font-semibold shadow-xs'
                     : isMenuOpen
@@ -1762,12 +2058,12 @@ export default function KLineChartPane({
                 }`}
               >
                 <ToolIcon size={12} className="shrink-0" />
-                <span className="hidden sm:inline whitespace-nowrap">{cat.name}</span>
+                <span className="text-[7px] sm:text-[8px] leading-none whitespace-nowrap">{cat.name}</span>
               </button>
             );
           })}
 
-          <div className="h-3.5 w-px bg-brand-border/60 mx-0.5 shrink-0" />
+          <div className="h-5 w-px bg-brand-border/60 mx-0.5 shrink-0" />
 
           {/* Undo Button */}
           <button
@@ -1775,25 +2071,11 @@ export default function KLineChartPane({
             title="Undo last drawing"
             aria-label="Undo"
             onClick={handleUndo}
-            className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-brand-sub hover:text-brand-text hover:bg-brand-card border border-transparent transition-colors shrink-0 text-[9px] sm:text-[11px]"
+            className="flex flex-col items-center justify-center gap-0.5 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-brand-sub hover:text-brand-text hover:bg-brand-card border border-transparent transition-colors shrink-0"
           >
             <Undo2 size={12} className="shrink-0" />
-            <span className="hidden sm:inline whitespace-nowrap">Undo</span>
+            <span className="text-[7px] sm:text-[8px] leading-none whitespace-nowrap">Undo</span>
           </button>
-
-          {/* Delete Selected Button (Conditional) */}
-          {selectedDrawingId !== null && (
-            <button
-              type="button"
-              title="Delete selected drawing"
-              aria-label="Delete selected drawing"
-              onClick={handleDeleteSelected}
-              className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-red-400 hover:text-red-300 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 transition-colors shrink-0 text-[9px] sm:text-[11px] font-medium"
-            >
-              <Trash2 size={12} className="shrink-0 text-red-400" />
-              <span className="hidden sm:inline whitespace-nowrap">Delete</span>
-            </button>
-          )}
 
           {/* Clear All Button (Permanent) */}
           <button
@@ -1801,21 +2083,11 @@ export default function KLineChartPane({
             title="Clear all drawings"
             aria-label="Clear all drawings"
             onClick={handleClear}
-            className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-brand-sub hover:text-red-400 hover:bg-red-500/10 border border-transparent transition-colors shrink-0 text-[9px] sm:text-[11px]"
+            className="flex flex-col items-center justify-center gap-0.5 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-brand-sub hover:text-red-400 hover:bg-red-500/10 border border-transparent transition-colors shrink-0"
           >
             <Eraser size={12} className="shrink-0" />
-            <span className="hidden sm:inline whitespace-nowrap">Clear</span>
+            <span className="text-[7px] sm:text-[8px] leading-none whitespace-nowrap">Clear</span>
           </button>
-
-          {/* Active drawing feedback */}
-          {activeToolName && (
-            <>
-              <div className="h-3.5 w-px bg-brand-border/60 mx-0.5 shrink-0" />
-              <span className="shrink-0 text-[9px] sm:text-[10px] text-[#2196F3] font-semibold bg-[#2196F3]/15 px-2 py-0.5 rounded border border-[#2196F3]/30 animate-pulse whitespace-nowrap">
-                {activeToolName} — {drawTool === 'brush' ? 'drag to draw' : 'tap chart to draw'}
-              </span>
-            </>
-          )}
         </div>
       </div>
 
@@ -1827,6 +2099,20 @@ export default function KLineChartPane({
             candles.length < 2 ? 'opacity-25' : 'opacity-100'
           }`}
         />
+
+        {/* Contextual Delete button when a completed drawing is selected */}
+        {selectedDrawingId !== null && (
+          <button
+            type="button"
+            title="Delete selected drawing"
+            aria-label="Delete selected drawing"
+            onClick={handleDeleteSelected}
+            className="absolute top-2 right-2 z-20 flex items-center gap-1 px-2 py-1 rounded-md text-red-400 hover:text-red-300 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 transition-colors shadow-sm font-medium text-[10px] sm:text-xs cursor-pointer"
+          >
+            <Trash2 size={13} className="shrink-0 text-red-400" />
+            <span className="whitespace-nowrap">Delete</span>
+          </button>
+        )}
 
         {candles.length < 2 ? (
           <div

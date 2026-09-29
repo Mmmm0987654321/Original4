@@ -42,6 +42,8 @@ interface MarketsPanelProps {
   tokens: TokenMetadata[];
   onSelectToken: (symbol: string, mode: "spot" | "perp" | "prediction") => void;
   setActiveTab?: (tab: ActiveTab) => void;
+  watchlist?: string[];
+  onToggleWatchlist?: (symbol: string) => void;
   
   // Custom trading states passed from parent
   selectedSymbol?: string;
@@ -72,6 +74,8 @@ export default function MarketsPanel({
   tokens = [],
   onSelectToken,
   setActiveTab,
+  watchlist,
+  onToggleWatchlist,
   selectedSymbol = "",
   setSelectedSymbol = () => {},
   positions = [],
@@ -108,24 +112,6 @@ export default function MarketsPanel({
   // Market info dropdown state
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const infoDropdownRef = useRef<HTMLDivElement>(null);
-
-  // Favorites / Watchlist local state
-  const [watchlist, setWatchlist] = useState<string[]>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("aether_watchlist");
-      return saved ? JSON.parse(saved) : ["BTC", "ETH", "SOL", "PURR"];
-    }
-    return ["BTC", "ETH", "SOL", "PURR"];
-  });
-
-
-
-  // Save watchlist to localstorage
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem("aether_watchlist", JSON.stringify(watchlist));
-    }
-  }, [watchlist]);
 
   // Handle click outside of asset selector
   useEffect(() => {
@@ -573,12 +559,14 @@ export default function MarketsPanel({
                 selectedSymbol={selectedSymbol}
                 onSelectToken={handleSelectAsset}
                 onClose={() => setIsSelectorOpen(false)}
+                favorites={watchlist ?? []}
+                onToggleFavorite={onToggleWatchlist}
               />
             )}
           </div>
 
           {/* Middle: CHART | ORDER BOOK Segmented Control */}
-          <div className="flex items-center bg-black/40 p-0.5 sm:p-1 rounded-lg sm:rounded-xl border border-brand-border select-none shrink-0" id="trading-view-mode-tabs">
+          <div className="flex items-center bg-brand-surface p-0.5 sm:p-1 rounded-lg sm:rounded-xl border border-brand-border select-none shrink-0" id="trading-view-mode-tabs">
             {(["CHART", "ORDER_BOOK"] as const).map((tab) => {
               const isTabActive = activeCenterTab === tab;
               return (
@@ -588,7 +576,7 @@ export default function MarketsPanel({
                   className={`px-2.5 py-1 sm:px-4 sm:py-1.5 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
                     isTabActive 
                       ? "bg-[#00d166] text-black font-black shadow-sm" 
-                      : "text-gray-400 hover:text-white hover:bg-brand-overlay-subtle"
+                      : "text-brand-text hover:text-brand-text hover:bg-brand-overlay-subtle"
                   }`}
                 >
                   {tab.replace("_", " ")}
@@ -603,7 +591,7 @@ export default function MarketsPanel({
             <div className="relative" ref={infoDropdownRef}>
               <button
                 onClick={() => setIsInfoOpen(!isInfoOpen)}
-                className="flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-3 sm:py-1.5 text-[9px] sm:text-xs font-bold text-gray-300 hover:text-white bg-brand-overlay-subtle hover:bg-brand-overlay-normal rounded-lg border border-brand-border transition-all select-none uppercase tracking-wider cursor-pointer shadow-sm whitespace-nowrap"
+                className="flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-3 sm:py-1.5 text-[9px] sm:text-xs font-bold text-brand-text hover:text-brand-text bg-brand-surface hover:bg-brand-overlay-subtle rounded-lg border border-brand-border transition-all select-none uppercase tracking-wider cursor-pointer shadow-sm whitespace-nowrap"
               >
                 <span>{isInfoOpen ? "▲" : "▼"} Market Info</span>
               </button>

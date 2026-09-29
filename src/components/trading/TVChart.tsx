@@ -933,7 +933,7 @@ function TVChartComponent({
     <div className="w-full flex flex-nowrap items-center justify-between gap-1 sm:gap-1.5 overflow-x-auto scrollbar-none select-none text-xs py-0.5">
       <div className="flex flex-nowrap items-center gap-1 sm:gap-1.5 shrink-0">
         {/* Timeframe intervals: 5m, 15m, ... ▾ */}
-        <div className="relative flex items-center gap-0.5 bg-black/40 p-0.5 rounded-lg border border-brand-border shrink-0">
+        <div className="relative flex items-center gap-0.5 bg-brand-surface p-0.5 rounded-lg border border-brand-border shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -943,7 +943,7 @@ function TVChartComponent({
             className={`shrink-0 px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold tracking-wide transition-all cursor-pointer ${
               interval === "5m"
                 ? "border border-[#00d166] text-[#00d166] bg-[#00d166]/10 font-bold"
-                : "text-gray-400 hover:text-white"
+                : "text-brand-text hover:bg-brand-card"
             }`}
           >
             5m
@@ -958,7 +958,7 @@ function TVChartComponent({
             className={`shrink-0 px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold tracking-wide transition-all cursor-pointer ${
               interval === "15m"
                 ? "border border-[#00d166] text-[#00d166] bg-[#00d166]/10 font-bold"
-                : "text-gray-400 hover:text-white"
+                : "text-brand-text hover:bg-brand-card"
             }`}
           >
             15m
@@ -977,7 +977,7 @@ function TVChartComponent({
             className={`shrink-0 rounded-md px-1 sm:px-1.5 py-0.5 text-[10px] sm:text-[11px] font-bold transition-colors flex items-center gap-0.5 sm:gap-1 cursor-pointer ${
               timeframeMenuOpen || (interval !== "5m" && interval !== "15m")
                 ? "border border-[#00d166] text-[#00d166] bg-[#00d166]/10"
-                : "text-gray-400 hover:text-white"
+                : "text-brand-text hover:bg-brand-card"
             }`}
           >
             <span>...</span>
@@ -1044,7 +1044,7 @@ function TVChartComponent({
         </div>
 
         {/* Chart layout toggles: Candle & Line */}
-        <div className="flex items-center bg-black/40 rounded-lg p-0.5 border border-brand-border shrink-0">
+        <div className="flex items-center bg-brand-surface rounded-lg p-0.5 border border-brand-border shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -1053,8 +1053,8 @@ function TVChartComponent({
             }}
             className={`p-1 sm:p-1.5 rounded-md cursor-pointer transition-colors ${
               chartType === "candle"
-                ? "bg-white/10 text-white shadow-xs"
-                : "text-gray-400 hover:text-white"
+                ? "bg-brand-card text-brand-text shadow-xs"
+                : "text-brand-sub hover:text-brand-text hover:bg-brand-card"
             }`}
             title="Candlestick Chart"
           >
@@ -1068,8 +1068,8 @@ function TVChartComponent({
             }}
             className={`p-1 sm:p-1.5 rounded-md cursor-pointer transition-colors ${
               chartType === "line"
-                ? "bg-white/10 text-white shadow-xs"
-                : "text-gray-400 hover:text-white"
+                ? "bg-brand-card text-brand-text shadow-xs"
+                : "text-brand-sub hover:text-brand-text hover:bg-brand-card"
             }`}
             title="Smooth Line Chart"
           >
@@ -1209,7 +1209,7 @@ function TVChartComponent({
           type="button"
           title="Indicators"
           onClick={() => setIndicatorOpen(true)}
-          className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 bg-black/40 hover:bg-white/5 border border-brand-border rounded-lg text-[10px] sm:text-[11px] font-semibold text-gray-300 hover:text-white transition-colors cursor-pointer shadow-xs shrink-0 whitespace-nowrap"
+          className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 bg-brand-surface hover:bg-brand-card border border-brand-border rounded-lg text-[10px] sm:text-[11px] font-semibold text-brand-text transition-colors cursor-pointer shadow-xs shrink-0 whitespace-nowrap"
         >
           <SlidersHorizontal className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           <span>Indicators</span>
@@ -1259,6 +1259,7 @@ function TVChartComponent({
               candles={candles}
               interval={interval}
               symbol={displayTicker}
+              drawingStorageKey={symbol}
               timezone={timezone}
               chartMode={chartType}
               showHighLow={showHighLow}

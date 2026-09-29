@@ -819,7 +819,43 @@ export default function App() {
     { id: "al-2", symbol: "ETH", targetPrice: 3200.00, type: "BELOW", isActive: true, timestamp: "2026-07-04" },
   ]);
 
-  const [watchlist, setWatchlist] = useState<string[]>(["BTC", "ETH", "SOL"]);
+  const [watchlist, setWatchlist] = useState<string[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem("hl_market_favorites");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            return parsed;
+          }
+        }
+      } catch {
+        /* ignore localStorage read errors */
+      }
+    }
+    return ["BTC", "ETH", "SOL", "HYPE"];
+  });
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("hl_market_favorites", JSON.stringify(watchlist));
+      } catch {
+        /* ignore localStorage write errors */
+      }
+    }
+  }, [watchlist]);
+
+  const handleToggleWatchlist = useCallback((symbol: string) => {
+    const normalized = String(symbol || "").toUpperCase();
+    if (!normalized) return;
+    setWatchlist((prev) =>
+      prev.includes(normalized)
+        ? prev.filter((s) => s !== normalized)
+        : [...prev, normalized]
+    );
+  }, []);
+
   const [recentSearches, setRecentSearches] = useState<string[]>(["BTC", "ETH", "SOL", "PURR"]);
 
   // Admin System logs & announcements state (Phase 3 requirements)
@@ -834,7 +870,20 @@ export default function App() {
   // Settings State
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showPointsModal, setShowPointsModal] = useState(false);
-  const [slippageTolerance, setSlippageTolerance] = useState(0.5);
+  const [slippageTolerance, setSlippageTolerance] = useState<number>(() => {
+    if (typeof window === "undefined") return 0.5;
+
+    try {
+      const raw = localStorage.getItem("pref_slippage");
+      const parsed = raw !== null ? Number(raw) : NaN;
+
+      return Number.isFinite(parsed) && parsed >= 0
+        ? parsed
+        : 0.5;
+    } catch {
+      return 0.5;
+    }
+  });
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
   // System Notifications
@@ -2813,35 +2862,18 @@ export default function App() {
     let successCount = 0;
     let failureCount = 0;
 
-    for (let i = 0; i < eligibleTargets.length; i++) {
-      const target = eligibleTargets[i];
-
-      if (i > 0) {
-        await new Promise((resolve) => setTimeout(resolve, 200));
-      }
-
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        try {
-          await marketCloseSpotPosition({
-            agentPrivateKey: agentKey.agentPrivateKey,
-            symbol: target.symbol,
-            sizeUnits: target.sizeUnits,
-            referencePx: target.referencePx,
-          });
-          successCount++;
-          break;
-        } catch (err: any) {
-          const tag = attempt === 2 ? "final" : "retrying";
-          console.warn(`[CloseAllSpot] Failed to close ${target.symbol} (${tag}): ${err?.message ?? err}`);
-
-          if (attempt === 2) {
-            failureCount++;
-            break;
-          }
-
-          const wasRateLimited = isRateLimitError(err);
-          await new Promise((resolve) => setTimeout(resolve, wasRateLimited ? 6000 : 350));
-        }
+    for (const target of eligibleTargets) {
+      try {
+        await marketCloseSpotPosition({
+          agentPrivateKey: agentKey.agentPrivateKey,
+          symbol: target.symbol,
+          sizeUnits: target.sizeUnits,
+          referencePx: target.referencePx,
+        });
+        successCount++;
+      } catch (err: any) {
+        failureCount++;
+        console.warn(`[CloseAllSpot] Failed to close ${target.symbol}: ${err?.message ?? err}`);
       }
     }
 
@@ -3495,13 +3527,7 @@ export default function App() {
           isMobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
           watchlist={watchlist}
-          onToggleWatchlist={(symbol) => {
-            if (watchlist.includes(symbol)) {
-              setWatchlist(prev => prev.filter(s => s !== symbol));
-            } else {
-              setWatchlist(prev => [...prev, symbol]);
-            }
-          }}
+          onToggleWatchlist={handleToggleWatchlist}
           onSelectToken={(symbol) => setSelectedSymbol(symbol)}
           tokens={tokens}
           onOpenPoints={() => setShowPointsModal(true)}
@@ -3558,6 +3584,8 @@ export default function App() {
               onSelectToken={handleSelectTokenFromScreener} 
               selectedSymbol={selectedSymbol}
               setSelectedSymbol={setSelectedSymbol}
+              watchlist={watchlist}
+              onToggleWatchlist={handleToggleWatchlist}
               positions={positions}
               openOrders={openOrders}
               tradeHistory={tradeHistory}
@@ -3730,6 +3758,7 @@ export default function App() {
                 hyperliquidTradingStateReady
               }
               spotBalancesHydrated={spotBalancesHydrated}
+              slippageTolerance={slippageTolerance}
               onSpotOrderSuccess={handleSpotOrderSuccess}
               onSelectToken={(sym) => setSelectedSymbol(sym)}
               setIsPerp={(val) => setActiveTab(val ? ActiveTab.Perp : ActiveTab.Spot)}
@@ -3859,13 +3888,8 @@ export default function App() {
                 onDeletePriceAlert={(id) => {
                   setPriceAlerts(prev => prev.filter(a => a.id !== id));
                 }}
-                onToggleWatchlist={(symbol) => {
-                  if (watchlist.includes(symbol)) {
-                    setWatchlist(prev => prev.filter(s => s !== symbol));
-                  } else {
-                    setWatchlist(prev => [...prev, symbol]);
-                  }
-                }}
+                watchlist={watchlist}
+                onToggleWatchlist={handleToggleWatchlist}
                 onClearRecentSearches={() => {
                   setRecentSearches([]);
                 }}

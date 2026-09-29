@@ -176,6 +176,8 @@ interface MarketSelectorProps {
   ) => void;
   onClose: () => void;
   initialCategory?: MainCategory;
+  favorites?: string[];
+  onToggleFavorite?: (symbol: string) => void;
 }
 
 export function getDisplaySymbol(tok: TokenMetadata): string {
@@ -399,6 +401,8 @@ export default function MarketSelector({
   onSelectToken,
   onClose,
   initialCategory,
+  favorites = [],
+  onToggleFavorite,
 }: MarketSelectorProps) {
   const pricesRef = usePricesRef();
   const [searchQuery, setSearchQuery] = useState("");
@@ -448,29 +452,11 @@ export default function MarketSelector({
     []
   );
 
-  const [favorites, setFavorites] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem("hl_market_favorites");
-      return saved ? JSON.parse(saved) : ["BTC", "ETH", "SOL", "HYPE"];
-    } catch {
-      return ["BTC", "ETH", "SOL", "HYPE"];
-    }
-  });
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("hl_market_favorites", JSON.stringify(favorites));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [favorites]);
 
   const toggleFavorite = (sym: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setFavorites((prev) =>
-      prev.includes(sym) ? prev.filter((s) => s !== sym) : [...prev, sym]
-    );
+    onToggleFavorite?.(sym);
   };
 
   // Header sort toggle handler - explicit event stopPropagation so it NEVER closes popup
