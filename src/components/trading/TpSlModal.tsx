@@ -71,17 +71,19 @@ export default function TpSlModal({
 
   // Existing real position triggers derived from openOrders matching sourceCoin (PRIMARY PARITY)
   const existingPosTriggers = useMemo(() => {
-    const sourceCoin = String(position.sourceCoin ?? "");
-    if (!sourceCoin) {
+    const posKey = position.sourceCoin || position.symbol;
+    if (!posKey) {
       return [];
     }
+    const normPosKey = String(posKey).trim().toUpperCase();
 
-    return openOrders.filter(
-      (order) =>
-        String(order.sourceCoin ?? "") === sourceCoin &&
-        (order.tpsl === "tp" || order.tpsl === "sl")
-    );
-  }, [openOrders, position.sourceCoin]);
+    return openOrders.filter((order) => {
+      if (order.isSpot === true) return false;
+      if (order.tpsl !== "tp" && order.tpsl !== "sl") return false;
+      const ordKey = order.sourceCoin || order.symbol;
+      return String(ordKey ?? "").trim().toUpperCase() === normPosKey;
+    });
+  }, [openOrders, position.sourceCoin, position.symbol]);
 
   // Helper to convert TP price to other metrics
   const getTpMetricsForPrice = (priceVal: number) => {

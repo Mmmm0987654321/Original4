@@ -1438,6 +1438,21 @@ export default function App() {
           return null;
         }
 
+        const rawDex =
+          typeof (raw?._dex ?? order?._dex) === 'string'
+            ? String(raw?._dex ?? order?._dex).trim()
+            : '';
+
+        let canonicalSourceCoin = rawCoin;
+        if (
+          rawDex &&
+          rawCoin &&
+          !rawCoin.includes(':') &&
+          !rawCoin.startsWith('@')
+        ) {
+          canonicalSourceCoin = `${rawDex}:${rawCoin}`;
+        }
+
         let displaySymbol = rawCoin;
 
         if (
@@ -1448,7 +1463,7 @@ export default function App() {
             spotSymbolMap.bySymbol[rawCoin].baseCoin;
         } else {
           displaySymbol =
-            hip3DisplaySymbol(rawCoin);
+            hip3DisplaySymbol(canonicalSourceCoin);
         }
 
         const isSpotOrder =
@@ -1457,11 +1472,6 @@ export default function App() {
             order?.isSpot ??
             raw?.isSpot
           );
-
-        const rawDex =
-          typeof raw?._dex === 'string'
-            ? raw._dex
-            : '';
 
         const rawSide =
           order?.side ??
@@ -1492,13 +1502,38 @@ export default function App() {
             ? limitPriceNumber
             : null;
 
-        const orderTpsl =
+        const rawTpsl =
           order?.tpsl ??
-          raw?.tpsl;
+          order?.trigger?.tpsl ??
+          order?.t?.trigger?.tpsl ??
+          order?.orderType?.trigger?.tpsl ??
+          raw?.tpsl ??
+          raw?.trigger?.tpsl ??
+          raw?.t?.trigger?.tpsl ??
+          raw?.orderType?.trigger?.tpsl ??
+          raw?.order?.tpsl ??
+          raw?.order?.trigger?.tpsl ??
+          raw?.order?.t?.trigger?.tpsl ??
+          raw?.order?.orderType?.trigger?.tpsl;
+
+        const orderTpsl: "tp" | "sl" | undefined =
+          rawTpsl === 'tp' || rawTpsl === 'sl'
+            ? rawTpsl
+            : undefined;
 
         const rawTriggerPrice =
           order?.triggerPx ??
-          raw?.triggerPx;
+          order?.trigger?.triggerPx ??
+          order?.t?.trigger?.triggerPx ??
+          order?.orderType?.trigger?.triggerPx ??
+          raw?.triggerPx ??
+          raw?.trigger?.triggerPx ??
+          raw?.t?.trigger?.triggerPx ??
+          raw?.orderType?.trigger?.triggerPx ??
+          raw?.order?.triggerPx ??
+          raw?.order?.trigger?.triggerPx ??
+          raw?.order?.t?.trigger?.triggerPx ??
+          raw?.order?.orderType?.trigger?.triggerPx;
 
         const triggerPriceNumber =
           Number(rawTriggerPrice);
@@ -1706,7 +1741,7 @@ export default function App() {
           id,
           oid,
           cloid,
-          sourceCoin: rawCoin,
+          sourceCoin: canonicalSourceCoin,
           symbol: displaySymbol,
           isSpot: isSpotOrder,
           dex:
@@ -3001,29 +3036,53 @@ export default function App() {
       if (Array.isArray(rawOpenOrders)) {
         const existingTriggers = rawOpenOrders
           .map((item: any) => {
-            const o = item?.order ?? item;
-            const coin = o?.coin ?? item?.coin;
+            const raw = item;
+            const o = raw?.order ?? raw?.o ?? raw;
+            const rawCoin = String(o?.coin ?? raw?.coin ?? "");
+            const rawDex = typeof (raw?._dex ?? o?._dex) === "string" ? String(raw?._dex ?? o?._dex).trim() : "";
+            let canonicalCoin = rawCoin;
+            if (rawDex && rawCoin && !rawCoin.includes(":") && !rawCoin.startsWith("@")) {
+              canonicalCoin = `${rawDex}:${rawCoin}`;
+            }
             const rawTpsl =
               o?.tpsl ??
               o?.trigger?.tpsl ??
               o?.t?.trigger?.tpsl ??
               o?.orderType?.trigger?.tpsl ??
-              item?.tpsl ??
-              item?.trigger?.tpsl ??
-              item?.t?.trigger?.tpsl ??
-              item?.orderType?.trigger?.tpsl;
-            const oid = o?.oid ?? item?.oid;
-            const triggerPx = Number(o?.triggerPx ?? item?.triggerPx ?? 0);
+              raw?.tpsl ??
+              raw?.trigger?.tpsl ??
+              raw?.t?.trigger?.tpsl ??
+              raw?.orderType?.trigger?.tpsl ??
+              raw?.order?.tpsl ??
+              raw?.order?.trigger?.tpsl ??
+              raw?.order?.t?.trigger?.tpsl ??
+              raw?.order?.orderType?.trigger?.tpsl;
+            const oid = o?.oid ?? raw?.oid;
+            const rawTriggerPx =
+              o?.triggerPx ??
+              o?.trigger?.triggerPx ??
+              o?.t?.trigger?.triggerPx ??
+              o?.orderType?.trigger?.triggerPx ??
+              raw?.triggerPx ??
+              raw?.trigger?.triggerPx ??
+              raw?.t?.trigger?.triggerPx ??
+              raw?.orderType?.trigger?.triggerPx ??
+              raw?.order?.triggerPx ??
+              raw?.order?.trigger?.triggerPx ??
+              raw?.order?.t?.trigger?.triggerPx ??
+              raw?.order?.orderType?.trigger?.triggerPx;
+            const triggerPx = Number(rawTriggerPx ?? 0);
             return {
-              coin: coin ? String(coin) : "",
+              coin: canonicalCoin,
+              rawCoin,
               oid,
               triggerPx,
-              tpsl: rawTpsl,
+              tpsl: rawTpsl === "tp" || rawTpsl === "sl" ? rawTpsl : undefined,
             };
           })
           .filter(
             (o: any) =>
-              o.coin.toUpperCase() === position.sourceCoin.toUpperCase() &&
+              String(o.coin).trim().toUpperCase() === String(position.sourceCoin).trim().toUpperCase() &&
               (o.tpsl === "tp" || o.tpsl === "sl") &&
               o.oid != null
           );

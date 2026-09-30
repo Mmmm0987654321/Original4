@@ -363,13 +363,17 @@ export default function PositionTable({
                         <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">TP / SL Target</span>
                         <span className="font-semibold text-gray-300">
                           {(() => {
-                            const posSourceCoin = String(pos.sourceCoin ?? "");
-                            const matchingTriggers = posSourceCoin
-                              ? openOrders.filter(
-                                  (order) =>
-                                    String(order.sourceCoin ?? "") === posSourceCoin &&
-                                    (order.tpsl === "tp" || order.tpsl === "sl")
-                                )
+                            const posKey = pos.sourceCoin || pos.symbol;
+                            const matchingTriggers = posKey
+                              ? openOrders.filter((order) => {
+                                  if (order.isSpot === true) return false;
+                                  if (order.tpsl !== "tp" && order.tpsl !== "sl") return false;
+                                  const ordKey = order.sourceCoin || order.symbol;
+                                  return (
+                                    String(ordKey ?? "").trim().toUpperCase() ===
+                                    String(posKey ?? "").trim().toUpperCase()
+                                  );
+                                })
                               : [];
 
                             if (matchingTriggers.length === 0) {

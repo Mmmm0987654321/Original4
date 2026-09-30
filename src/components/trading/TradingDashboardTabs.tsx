@@ -923,13 +923,17 @@ export default function TradingDashboardTabs({
                               <span className="text-brand-muted uppercase text-[8px] sm:text-[9px] font-bold tracking-wider">TP / SL Target</span>
                               <div className="font-bold text-brand-text text-[10px] sm:text-[11.5px] mt-0.5 leading-tight">
                                 {(() => {
-                                  const posSourceCoin = String(pos.sourceCoin ?? "");
-                                  const matchingTriggers = posSourceCoin
-                                    ? openOrders.filter(
-                                        (order) =>
-                                          String(order.sourceCoin ?? "") === posSourceCoin &&
-                                          (order.tpsl === "tp" || order.tpsl === "sl")
-                                      )
+                                  const posKey = pos.sourceCoin || pos.symbol;
+                                  const matchingTriggers = posKey
+                                    ? openOrders.filter((order) => {
+                                        if (order.isSpot === true) return false;
+                                        if (order.tpsl !== "tp" && order.tpsl !== "sl") return false;
+                                        const ordKey = order.sourceCoin || order.symbol;
+                                        return (
+                                          String(ordKey ?? "").trim().toUpperCase() ===
+                                          String(posKey ?? "").trim().toUpperCase()
+                                        );
+                                      })
                                     : [];
 
                                   if (matchingTriggers.length === 0) {
