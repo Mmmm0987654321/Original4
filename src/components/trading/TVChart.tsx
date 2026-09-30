@@ -239,6 +239,8 @@ function TVChartComponent({
 
   const isSpotMarket = isSpot === true || symbol.endsWith("-SPOT") || symbol.includes("/");
 
+  const displayTicker = symbol.replace("-PERP", "").replace("-SPOT", "").replace("/USDC", "");
+
   const hlInterval =
     interval;
 
@@ -1115,8 +1117,6 @@ function TVChartComponent({
   const toggleFullscreen = () => {
     setIsFullscreen(!isFullscreen);
   };
-
-  const displayTicker = symbol.replace("-PERP", "").replace("-SPOT", "").replace("/USDC", "");
 
   const toolbarControls = (
     <div className="w-full flex flex-nowrap items-center justify-between gap-1 sm:gap-1.5 overflow-x-auto scrollbar-none select-none text-xs py-0.5">
