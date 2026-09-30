@@ -1100,11 +1100,11 @@ export default function TradingDashboardTabs({
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-gray-400 font-mono">
                         <div>
                           <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">{isTpSlOrder ? "Trigger Price" : "Price"}</span>
-                          <span className="font-semibold text-white">${displayPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
+                          <span className="font-semibold text-brand-text">${displayPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
                         </div>
                         <div>
                           <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Size</span>
-                          <span className="font-semibold text-white">{displaySize} {ord.symbol}</span>
+                          <span className="font-semibold text-brand-text">{displaySize} {ord.symbol}</span>
                         </div>
                         <div>
                           <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Filled / Remaining</span>
@@ -1220,7 +1220,7 @@ export default function TradingDashboardTabs({
 
                       return (
                         <tr key={ord.id} className="hover:bg-brand-overlay-subtle transition-colors">
-                          <td className="py-2.5 font-bold text-white">{ord.symbol}{ord.isSpot ? "-SPOT" : "-PERP"}</td>
+                          <td className="py-2.5 font-bold text-brand-text">{ord.symbol}{ord.isSpot ? "-SPOT" : "-PERP"}</td>
                           <td className="py-2.5">
                             <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"}`}>
                               {ord.side}
@@ -1229,7 +1229,7 @@ export default function TradingDashboardTabs({
                           <td className="py-2.5">
                             <span className="text-[10px] text-gray-400">{displayType}</span>
                           </td>
-                          <td className="py-2.5 font-semibold">
+                          <td className="py-2.5 font-semibold text-brand-text">
                             <span className="flex items-center gap-1.5">
                               <span>${displayPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
                               {isTpSlOrder && (
@@ -1239,7 +1239,7 @@ export default function TradingDashboardTabs({
                               )}
                             </span>
                           </td>
-                          <td className="py-2.5">{displaySize} {ord.symbol}</td>
+                          <td className="py-2.5 text-brand-text">{displaySize} {ord.symbol}</td>
                           <td className="py-2.5 text-gray-400">{filledDisplay}</td>
                           <td className="py-2.5 text-gray-400">{remainingDisplay}</td>
                           <td className="py-2.5">

@@ -1482,6 +1482,13 @@ export default function App() {
             ? 'BUY'
             : 'SELL';
 
+        const isPositionTpsl =
+          (
+            order?.isPositionTpsl ??
+            raw?.isPositionTpsl ??
+            raw?.order?.isPositionTpsl
+          ) === true;
+
         const rawLimitPrice =
           order?.limitPx ??
           order?.orderType?.limitPx ??
@@ -1516,10 +1523,25 @@ export default function App() {
           raw?.order?.t?.trigger?.tpsl ??
           raw?.order?.orderType?.trigger?.tpsl;
 
-        const orderTpsl: "tp" | "sl" | undefined =
-          rawTpsl === 'tp' || rawTpsl === 'sl'
-            ? rawTpsl
-            : undefined;
+        const orderTypeRaw =
+          order?.orderType ??
+          raw?.orderType;
+
+        const orderTypeLabel =
+          typeof orderTypeRaw === "string"
+            ? orderTypeRaw.trim().toLowerCase()
+            : "";
+
+        let orderTpsl: "tp" | "sl" | undefined = undefined;
+        if (rawTpsl === 'tp' || rawTpsl === 'sl') {
+          orderTpsl = rawTpsl;
+        } else if (isPositionTpsl) {
+          if (orderTypeLabel.includes('take profit')) {
+            orderTpsl = 'tp';
+          } else if (orderTypeLabel.includes('stop')) {
+            orderTpsl = 'sl';
+          }
+        }
 
         const rawTriggerPrice =
           order?.triggerPx ??
@@ -1542,10 +1564,6 @@ export default function App() {
           Number.isFinite(triggerPriceNumber)
             ? triggerPriceNumber
             : null;
-
-        const orderTypeRaw =
-          order?.orderType ??
-          raw?.orderType;
 
         const isTriggerFlag =
           (
@@ -3072,12 +3090,29 @@ export default function App() {
               raw?.order?.t?.trigger?.triggerPx ??
               raw?.order?.orderType?.trigger?.triggerPx;
             const triggerPx = Number(rawTriggerPx ?? 0);
+            const isPositionTpsl =
+              (o?.isPositionTpsl ?? raw?.isPositionTpsl ?? raw?.order?.isPositionTpsl) === true;
+            const orderTypeRaw = o?.orderType ?? raw?.orderType ?? raw?.order?.orderType;
+            const orderTypeLabel =
+              typeof orderTypeRaw === "string" ? orderTypeRaw.trim().toLowerCase() : "";
+
+            let finalTpsl: "tp" | "sl" | undefined = undefined;
+            if (rawTpsl === "tp" || rawTpsl === "sl") {
+              finalTpsl = rawTpsl;
+            } else if (isPositionTpsl) {
+              if (orderTypeLabel.includes("take profit")) {
+                finalTpsl = "tp";
+              } else if (orderTypeLabel.includes("stop")) {
+                finalTpsl = "sl";
+              }
+            }
+
             return {
               coin: canonicalCoin,
               rawCoin,
               oid,
               triggerPx,
-              tpsl: rawTpsl === "tp" || rawTpsl === "sl" ? rawTpsl : undefined,
+              tpsl: finalTpsl,
             };
           })
           .filter(
