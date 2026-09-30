@@ -50,6 +50,8 @@ import {
   saveShowOhlcv,
   getShowPositionLines,
   saveShowPositionLines,
+  getShowTradeMarkers,
+  saveShowTradeMarkers,
   intervalLabel,
   type CandleInterval,
   type ChartMode,
@@ -62,6 +64,21 @@ import {
   loadIndicatorPrefs,
   maxEnabledAveragePeriod,
 } from "../../lib/indicatorPrefs";
+import type {
+  KlineTradeMarker,
+} from "../../lib/klineTradeMarkers";
+import type {
+  TradeHistoryItem,
+} from "../../types";
+
+function normalizeTradeMarkerSymbol(value: unknown): string {
+  return String(value || "")
+    .trim()
+    .toUpperCase()
+    .replace(/-PERP$/i, "")
+    .replace(/-SPOT$/i, "")
+    .replace(/\/USDC$/i, "");
+}
 
 interface TVChartProps {
   symbol: string;
@@ -75,6 +92,7 @@ interface TVChartProps {
   openInterest?: number | null;
   change24h?: number | null;
   priceLines?: ChartPriceLine[];
+  tradeHistory?: TradeHistoryItem[];
   toolbarHostId?: string;
 }
 
@@ -103,6 +121,7 @@ function TVChartComponent({
   openInterest,
   change24h,
   priceLines,
+  tradeHistory = [],
   toolbarHostId,
 }: TVChartProps) {
   const [toolbarHost, setToolbarHost] = useState<HTMLElement | null>(null);
@@ -190,6 +209,14 @@ function TVChartComponent({
   ] = useState(
     () =>
       getShowPositionLines()
+  );
+
+  const [
+    showTradeMarkers,
+    setShowTradeMarkers,
+  ] = useState(
+    () =>
+      getShowTradeMarkers()
   );
 
   const [
@@ -851,6 +878,168 @@ function TVChartComponent({
     intervalMsValue
   ]);
 
+  const tradeMarkers = useMemo<KlineTradeMarker[]>(() => {
+    if (
+      !Array.isArray(tradeHistory) ||
+      !tradeHistory.length ||
+      !Array.isArray(candles) ||
+      !candles.length
+    ) {
+      return [];
+    }
+
+    const normSymbol = normalizeTradeMarkerSymbol(symbol);
+    const normDisplay = normalizeTradeMarkerSymbol(displayTicker);
+    const normMarketCoin = normalizeTradeMarkerSymbol(marketCoin);
+
+    const candidates = new Set<string>();
+    if (normSymbol) candidates.add(normSymbol);
+    if (normDisplay) candidates.add(normDisplay);
+    if (normMarketCoin) {
+      candidates.add(normMarketCoin);
+      if (normMarketCoin.includes(":")) {
+        const tail = normMarketCoin.split(":").pop()?.trim();
+        if (tail) candidates.add(tail);
+      }
+    }
+
+    const candleBars: Array<{
+      timeMs: number;
+      low: number;
+      high: number;
+    }> = [];
+
+    for (const c of candles) {
+      if (!c) continue;
+      const rawTime = Number(c.time);
+      if (!Number.isFinite(rawTime) || rawTime <= 0) continue;
+      const timeMs = rawTime < 1e12 ? rawTime * 1000 : rawTime;
+      const low = Number(c.low);
+      const high = Number(c.high);
+      if (
+        !Number.isFinite(low) ||
+        !Number.isFinite(high) ||
+        low <= 0 ||
+        high <= 0
+      ) {
+        continue;
+      }
+      candleBars.push({
+        timeMs,
+        low,
+        high,
+      });
+    }
+
+    if (!candleBars.length) return [];
+
+    // Find the LAST candle where candle.timeMs <= fillMs
+    const findCandleForFill = (fillMs: number) => {
+      let low = 0;
+      let high = candleBars.length - 1;
+      let bestIdx = -1;
+
+      while (low <= high) {
+        const mid = (low + high) >> 1;
+        if (candleBars[mid].timeMs <= fillMs) {
+          bestIdx = mid;
+          low = mid + 1;
+        } else {
+          high = mid - 1;
+        }
+      }
+
+      return bestIdx >= 0 ? candleBars[bestIdx] : null;
+    };
+
+    const validEntries: Array<{
+      fillMs: number;
+      marker: KlineTradeMarker;
+    }> = [];
+
+    for (const trade of tradeHistory) {
+      if (!trade) continue;
+
+      // Spot / Perp check
+      const tradeIsSpot = trade.isSpot === true;
+      if (tradeIsSpot !== isSpotMarket) {
+        continue;
+      }
+
+      // Symbol matching
+      const rawTradeSym = normalizeTradeMarkerSymbol(trade.symbol);
+      let matches = candidates.has(rawTradeSym);
+      if (!matches && rawTradeSym.includes(":")) {
+        const tail = rawTradeSym.split(":").pop()?.trim();
+        if (tail && candidates.has(tail)) {
+          matches = true;
+        }
+      }
+      if (!matches) {
+        continue;
+      }
+
+      // Real timestampMs only
+      let fillMs = Number(trade.timestampMs);
+      if (!Number.isFinite(fillMs) || fillMs <= 0) {
+        continue;
+      }
+      if (fillMs < 1e12) {
+        fillMs *= 1000;
+      }
+
+      // Real price only
+      const fillPrice = Number(trade.price);
+      if (!Number.isFinite(fillPrice) || fillPrice <= 0) {
+        continue;
+      }
+
+      // Side
+      const rawSide = String(trade.side || "").toUpperCase();
+      let side: "BUY" | "SELL";
+      if (rawSide === "BUY" || rawSide === "LONG") {
+        side = "BUY";
+      } else if (rawSide === "SELL" || rawSide === "SHORT") {
+        side = "SELL";
+      } else {
+        continue;
+      }
+
+      // Find matching candle
+      const candle = findCandleForFill(fillMs);
+      if (!candle) {
+        continue;
+      }
+
+      const value = side === "BUY" ? candle.low : candle.high;
+      if (!Number.isFinite(value) || value <= 0) {
+        continue;
+      }
+
+      validEntries.push({
+        fillMs,
+        marker: {
+          id: String(trade.id),
+          timestamp: candle.timeMs,
+          value,
+          side,
+          fillPrice,
+        },
+      });
+    }
+
+    validEntries.sort((a, b) => a.fillMs - b.fillMs);
+    const last80 = validEntries.slice(-80);
+    return last80.map((e) => e.marker);
+  }, [
+    tradeHistory,
+    candles,
+    symbol,
+    displayTicker,
+    marketCoin,
+    isSpotMarket,
+  ]);
+
   const quickIntervals:
     CandleInterval[] = [
       "1m",
@@ -1186,6 +1375,21 @@ function TVChartComponent({
                     {showPositionLines ? "On" : "Off"}
                   </span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !showTradeMarkers;
+                    saveShowTradeMarkers(next);
+                    setShowTradeMarkers(next);
+                  }}
+                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal cursor-pointer"
+                >
+                  <span className="text-gray-400">Trade markers</span>
+                  <span className={showTradeMarkers ? "font-bold text-success" : "font-semibold text-gray-600"}>
+                    {showTradeMarkers ? "On" : "Off"}
+                  </span>
+                </button>
               </div>
             </>
           ) : null}
@@ -1273,6 +1477,8 @@ function TVChartComponent({
                 !isSpotMarket &&
                 showPositionLines
               }
+              tradeMarkers={tradeMarkers}
+              showTradeMarkers={showTradeMarkers}
               loadOlderCandles={
                 loadOlderCandles
               }

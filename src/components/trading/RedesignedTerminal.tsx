@@ -4413,6 +4413,7 @@ export default function RedesignedTerminal({
             openInterest={effectiveOpenInterest}
             change24h={effectiveChange24h}
             priceLines={chartPriceLines}
+            tradeHistory={tradeHistory}
           />
         )}
 

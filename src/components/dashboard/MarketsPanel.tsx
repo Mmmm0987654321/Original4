@@ -515,8 +515,6 @@ export default function MarketsPanel({
     onSelectToken(symbol, mode);
   };
 
-
-
   return (
     <div className="w-full space-y-1.5" id="trading-terminal-markets-container">
       {/* 1. TOP INTERACTIVE HEADER SECTION: ONE compact upper market panel */}
@@ -755,6 +753,7 @@ export default function MarketsPanel({
               fundingRate={currentToken?.fundingRate ?? null}
               openInterest={currentToken?.openInterest ?? null}
               change24h={currentToken?.change24h ?? null}
+              tradeHistory={tradeHistory}
               toolbarHostId="market-chart-toolbar-host"
             />
           </div>

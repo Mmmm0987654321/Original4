@@ -78,6 +78,11 @@ import {
   syncKlinePriceLines,
 } from '../../lib/klineLines';
 
+import {
+  type KlineTradeMarker,
+  syncKlineTradeMarkers,
+} from '../../lib/klineTradeMarkers';
+
 export type KLineCandle = {
   time: number;
   open: number;
@@ -742,6 +747,8 @@ export default function KLineChartPane({
   showOhlcv,
   lines,
   showLines,
+  tradeMarkers,
+  showTradeMarkers,
   loadOlderCandles,
   indicatorsOpen,
   onIndicatorsOpenChange,
@@ -773,6 +780,10 @@ export default function KLineChartPane({
   lines?: ChartPriceLine[];
 
   showLines?: boolean;
+
+  tradeMarkers?: KlineTradeMarker[];
+
+  showTradeMarkers?: boolean;
 
   loadOlderCandles?: (
     beforeTimestampMs: number
@@ -1797,6 +1808,24 @@ export default function KLineChartPane({
   }, [
     lines,
     showLines,
+    symbol,
+    interval,
+  ]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) {
+      return;
+    }
+
+    syncKlineTradeMarkers(
+      chart,
+      tradeMarkers ?? [],
+      showTradeMarkers === true
+    );
+  }, [
+    tradeMarkers,
+    showTradeMarkers,
     symbol,
     interval,
   ]);

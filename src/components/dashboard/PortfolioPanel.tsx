@@ -39,12 +39,21 @@ import {
   ResponsiveContainer, 
   PieChart, 
   Pie, 
-  Cell 
+  Cell,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip
 } from "recharts";
 import { motion, AnimatePresence } from "motion/react";
 import { TokenMetadata, Position, OpenOrder } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
-import type { PnlTimeseries } from "../../lib/hyperliquid";
+import { 
+  type PnlTimeseries,
+  lastPnlHistoryValue,
+  windowPnlHistoryDelta
+} from "../../lib/hyperliquid";
 
 export interface HyperliquidNetwork {
   id: string;
@@ -757,6 +766,44 @@ export default function PortfolioPanel({
     return assetDistributionData.filter((d) => d.value > 0);
   }, [assetDistributionData]);
 
+  // Real performance timeseries data for Performance card
+  const [performancePeriod, setPerformancePeriod] = useState<"day" | "week" | "month" | "allTime">("day");
+
+  const selectedPerformanceEntry = pnlTimeseries?.[performancePeriod] ?? null;
+
+  const selectedNetPnl = useMemo(() => {
+    if (!selectedPerformanceEntry?.pnlHistory) return null;
+    if (performancePeriod === "allTime") {
+      return lastPnlHistoryValue(selectedPerformanceEntry.pnlHistory);
+    }
+    return windowPnlHistoryDelta(selectedPerformanceEntry.pnlHistory);
+  }, [selectedPerformanceEntry, performancePeriod]);
+
+  const selectedPerformanceVolume = useMemo(() => {
+    if (!selectedPerformanceEntry?.vlm) return null;
+    const num = parseFloat(selectedPerformanceEntry.vlm);
+    return Number.isFinite(num) ? num : null;
+  }, [selectedPerformanceEntry]);
+
+  const equityChartData = useMemo(() => {
+    if (
+      !selectedPerformanceEntry?.accountValueHistory ||
+      !Array.isArray(selectedPerformanceEntry.accountValueHistory)
+    ) {
+      return [];
+    }
+    const points: { timestamp: number; value: number }[] = [];
+    for (const item of selectedPerformanceEntry.accountValueHistory) {
+      if (!Array.isArray(item) || item.length < 2) continue;
+      const t = Number(item[0]);
+      const v = Number(item[1]);
+      if (Number.isFinite(t) && Number.isFinite(v)) {
+        points.push({ timestamp: t, value: v });
+      }
+    }
+    return points;
+  }, [selectedPerformanceEntry]);
+
   return (
     <div className="space-y-3 sm:space-y-4 text-brand-text font-sans bg-brand-bg px-3 py-2 sm:p-4 pb-20 sm:pb-8 rounded-3xl max-w-4xl mx-auto w-full" id="funds-dashboard-master">
       
@@ -1163,6 +1210,204 @@ export default function PortfolioPanel({
                     </div>
                   ))}
                 </div>
+              </div>
+            </div>
+
+            {/* PERFORMANCE CARD */}
+            <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="performance-section">
+              {/* Header: Title + Period Selector */}
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+                <h3 className="text-brand-text text-[11px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2">
+                  <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent" />
+                  <span>Performance</span>
+                </h3>
+
+                <div className="flex items-center gap-1 bg-brand-overlay-subtle p-0.5 sm:p-1 rounded-lg border border-brand-border/40">
+                  {(
+                    [
+                      { id: "day", label: "24H" },
+                      { id: "week", label: "7D" },
+                      { id: "month", label: "30D" },
+                      { id: "allTime", label: "All Time" },
+                    ] as const
+                  ).map((p) => {
+                    const isActive = performancePeriod === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setPerformancePeriod(p.id)}
+                        className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md text-[10px] sm:text-xs font-bold transition-all cursor-pointer ${
+                          isActive
+                            ? "bg-brand-surface text-brand-text shadow-xs border border-brand-border/60"
+                            : "text-brand-muted hover:text-brand-text"
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Summary Row: Net PnL + Total Volume */}
+              <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                {/* Net PnL Card */}
+                <div className="bg-brand-overlay-subtle border border-brand-border/50 rounded-xl p-2.5 sm:p-3 min-w-0">
+                  <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-brand-muted block truncate">
+                    Net PnL
+                  </span>
+                  <span
+                    className={`text-sm sm:text-lg font-mono font-black block mt-0.5 truncate ${
+                      shouldHideBalances
+                        ? "text-brand-text"
+                        : selectedNetPnl === null || !Number.isFinite(selectedNetPnl) || selectedNetPnl === 0
+                        ? "text-brand-text"
+                        : selectedNetPnl > 0
+                        ? "text-success"
+                        : "text-brand-loss"
+                    }`}
+                  >
+                    {shouldHideBalances
+                      ? "••••••"
+                      : selectedNetPnl === null || !Number.isFinite(selectedNetPnl)
+                      ? "--"
+                      : selectedNetPnl === 0
+                      ? "$0.00"
+                      : `${selectedNetPnl > 0 ? "+" : "-"}$${Math.abs(selectedNetPnl).toLocaleString(undefined, {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`}
+                  </span>
+                </div>
+
+                {/* Total Volume Card */}
+                <div className="bg-brand-overlay-subtle border border-brand-border/50 rounded-xl p-2.5 sm:p-3 min-w-0">
+                  <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-brand-muted block truncate">
+                    Total Volume
+                  </span>
+                  <span className="text-sm sm:text-lg font-mono font-black text-brand-text block mt-0.5 truncate">
+                    {shouldHideBalances
+                      ? "••••••"
+                      : selectedPerformanceVolume === null || !Number.isFinite(selectedPerformanceVolume)
+                      ? "--"
+                      : `$${selectedPerformanceVolume.toLocaleString(undefined, {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`}
+                  </span>
+                </div>
+              </div>
+
+              {/* Equity History Chart */}
+              <div className="mt-3 w-full">
+                {shouldHideBalances ? (
+                  <div className="h-[180px] sm:h-[220px] w-full rounded-xl bg-brand-overlay-subtle/50 border border-brand-border/40 flex flex-col items-center justify-center text-center p-4">
+                    <EyeOff className="w-6 h-6 text-brand-muted mb-2" />
+                    <span className="text-xs font-semibold text-brand-muted">
+                      Performance hidden
+                    </span>
+                  </div>
+                ) : !pnlTimeseries || equityChartData.length === 0 ? (
+                  <div className="h-[180px] sm:h-[220px] w-full rounded-xl bg-brand-overlay-subtle/50 border border-brand-border/40 flex flex-col items-center justify-center text-center p-4">
+                    <TrendingUp className="w-6 h-6 text-brand-muted/60 mb-2" />
+                    <span className="text-xs font-semibold text-brand-muted">
+                      No performance history yet
+                    </span>
+                  </div>
+                ) : (
+                  <div className="h-[180px] sm:h-[220px] w-full select-none">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart
+                        data={equityChartData}
+                        margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+                      >
+                        <XAxis
+                          dataKey="timestamp"
+                          tickFormatter={(ts: number) => {
+                            try {
+                              const d = new Date(ts);
+                              if (performancePeriod === "day") {
+                                return d.toLocaleTimeString(undefined, {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                  hour12: false,
+                                });
+                              }
+                              if (performancePeriod === "week" || performancePeriod === "month") {
+                                return d.toLocaleDateString(undefined, {
+                                  month: "short",
+                                  day: "numeric",
+                                });
+                              }
+                              return d.toLocaleDateString(undefined, {
+                                month: "short",
+                                year: "2-digit",
+                              });
+                            } catch {
+                              return "";
+                            }
+                          }}
+                          tick={{ fontSize: 9, fill: "var(--text-muted)" }}
+                          tickLine={false}
+                          axisLine={{ stroke: "var(--divider-brand)" }}
+                          minTickGap={25}
+                        />
+                        <YAxis
+                          domain={["auto", "auto"]}
+                          tickFormatter={(val: number) => {
+                            if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(1)}M`;
+                            if (val >= 1_000) return `$${(val / 1_000).toFixed(1)}k`;
+                            return `$${val.toFixed(0)}`;
+                          }}
+                          tick={{ fontSize: 9, fill: "var(--text-muted)" }}
+                          tickLine={false}
+                          axisLine={false}
+                          width={50}
+                        />
+                        <Tooltip
+                          content={({ active, payload }: any) => {
+                            if (!active || !payload || !payload.length) return null;
+                            const data = payload[0]?.payload;
+                            if (!data) return null;
+                            const d = new Date(data.timestamp);
+                            return (
+                              <div className="bg-brand-surface/95 border border-brand-border/80 backdrop-blur-md rounded-xl p-2.5 shadow-xl text-xs space-y-1">
+                                <div className="text-[10px] text-brand-muted font-mono">
+                                  {d.toLocaleString(undefined, {
+                                    month: "short",
+                                    day: "numeric",
+                                    year: "numeric",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-brand-sub text-[11px]">Equity:</span>
+                                  <span className="font-mono font-bold text-brand-text text-xs">
+                                    ${Number(data.value).toLocaleString(undefined, {
+                                      minimumFractionDigits: 2,
+                                      maximumFractionDigits: 2,
+                                    })}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          }}
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="value"
+                          stroke="var(--accent-primary)"
+                          strokeWidth={2}
+                          fill="var(--accent-primary)"
+                          fillOpacity={0.12}
+                          isAnimationActive={false}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
               </div>
             </div>
 

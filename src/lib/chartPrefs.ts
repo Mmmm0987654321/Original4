@@ -104,6 +104,12 @@ type ChartPrefs = {
    * resting-order chart lines.
    */
   showPositionLines?: boolean;
+
+  /**
+   * Real user trade / fill B/S markers.
+   * Default true.
+   */
+  showTradeMarkers?: boolean;
 };
 
 function read(): ChartPrefs {
@@ -392,6 +398,32 @@ export function saveShowPositionLines(
   }
 
   prefs.showPositionLines =
+    on;
+
+  write(prefs);
+}
+
+export function getShowTradeMarkers():
+  boolean {
+  return (
+    read().showTradeMarkers !==
+    false
+  );
+}
+
+export function saveShowTradeMarkers(
+  on: boolean,
+) {
+  const prefs = read();
+
+  if (
+    prefs.showTradeMarkers ===
+    on
+  ) {
+    return;
+  }
+
+  prefs.showTradeMarkers =
     on;
 
   write(prefs);
