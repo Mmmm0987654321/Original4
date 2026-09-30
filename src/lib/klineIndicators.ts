@@ -11,6 +11,7 @@ import {
 export const MA_WEB = 'MA_WEB';
 export const EMA_WEB = 'EMA_WEB';
 export const VWAP_WEB = 'VWAP_WEB';
+export const SUPERTREND_WEB = 'SUPERTREND_WEB';
 
 type AvgExtend = { sources?: MaPriceSource[] };
 
@@ -42,6 +43,109 @@ function calcAverage(kind: 'sma' | 'ema', dataList: KLineData[], indicator: { ca
       if (v != null) row[`ma${idx + 1}`] = v;
     }
     return row;
+  });
+}
+
+function computeATR(data: KLineData[], period: number) {
+  const out: Array<{ time: number; value: number }> = [];
+  let sum = 0;
+
+  for (let i = 1; i < data.length; i++) {
+    const high = data[i].high;
+    const low = data[i].low;
+    const prevClose = data[i - 1].close;
+
+    const tr = Math.max(
+      high - low,
+      Math.abs(high - prevClose),
+      Math.abs(low - prevClose)
+    );
+
+    sum += tr;
+
+    if (i >= period) {
+      const prevHigh = data[i - period].high;
+      const prevLow = data[i - period].low;
+
+      const prevPrevClose =
+        data[i - period - 1]?.close ??
+        prevClose;
+
+      const prevTr = Math.max(
+        prevHigh - prevLow,
+        Math.abs(prevHigh - prevPrevClose),
+        Math.abs(prevLow - prevPrevClose)
+      );
+
+      sum -= prevTr;
+    }
+
+    if (i >= period) {
+      const t = data[i].timestamp ?? data[i].time ?? i;
+      out.push({
+        time: t,
+        value: sum / period,
+      });
+    }
+  }
+
+  return out;
+}
+
+function calcSupertrend(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 10);
+  const multiplier = Number.isFinite(Number(indicator.calcParams[1])) ? Number(indicator.calcParams[1]) : 3;
+
+  const atr = computeATR(dataList, period);
+  const atrMap = new Map(atr.map((a) => [a.time, a.value]));
+
+  let prevUpper: number | null = null;
+  let prevLower: number | null = null;
+  let prevTrend = 1;
+
+  return dataList.map((candle, i) => {
+    const t = candle.timestamp ?? candle.time ?? i;
+    const a = atrMap.get(t);
+    if (a === undefined || a === null) {
+      return {};
+    }
+
+    const high = candle.high;
+    const low = candle.low;
+    const close = candle.close;
+    const prevClose = i > 0 ? dataList[i - 1].close : close;
+
+    const hl2 = (high + low) / 2;
+    let upper = hl2 + multiplier * a;
+    let lower = hl2 - multiplier * a;
+
+    if (prevUpper !== null) {
+      if (upper > prevUpper && prevClose <= prevUpper) {
+        upper = prevUpper;
+      }
+    }
+
+    if (prevLower !== null) {
+      if (lower < prevLower && prevClose >= prevLower) {
+        lower = prevLower;
+      }
+    }
+
+    let trend = prevTrend;
+    if (close > (prevUpper ?? upper)) {
+      trend = 1;
+    }
+    if (close < (prevLower ?? lower)) {
+      trend = -1;
+    }
+
+    const value = trend === 1 ? lower : upper;
+
+    prevUpper = upper;
+    prevLower = lower;
+    prevTrend = trend;
+
+    return { supertrend: value };
   });
 }
 
@@ -93,6 +197,15 @@ export function ensureKlineAverages() {
         return vol > 0 ? { vwap: pv / vol } : {};
       });
     },
+  });
+  registerIndicator({
+    name: SUPERTREND_WEB,
+    shortName: 'Supertrend',
+    series: 'price',
+    calcParams: [10, 3],
+    figures: [{ key: 'supertrend', title: 'ST: ', type: 'line' }],
+    regenerateFigures: () => [{ key: 'supertrend', title: 'ST: ', type: 'line' }],
+    calc: (dataList, indicator) => calcSupertrend(dataList, indicator),
   });
 }
 
@@ -254,5 +367,10 @@ export function applyIndicatorPrefs(
   syncNamed(chart, 'VOL', prefs.vol, { calcParams: [] });
   syncNamed(chart, 'MACD', prefs.macd, { calcParams: prefs.macdParams });
   syncNamed(chart, 'RSI', prefs.rsi, { calcParams: [Math.max(2, prefs.rsiPeriod || 14)] });
+  syncNamed(chart, SUPERTREND_WEB, prefs.supertrend, {
+    overlay: true,
+    calcParams: [prefs.supertrendPeriod, prefs.supertrendMultiplier],
+    styles: { lines: [{ color: prefs.supertrendColor, size: prefs.supertrendLineWidth || 1 }] },
+  });
   applyLegendVisibility(chart, legendCollapsed, showOhlcv);
 }

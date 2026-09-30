@@ -14,12 +14,13 @@ import {
 import { Check as CheckIcon, ChevronRight, X } from 'lucide-react';
 
 type Section = 'main' | 'sub';
-type MainId = 'ma' | 'ema' | 'boll' | 'vwap';
+type MainId = 'ma' | 'ema' | 'boll' | 'vwap' | 'supertrend';
 type SubId = 'vol' | 'macd' | 'rsi';
 type ColorPick =
   | { kind: 'ma' | 'ema'; index: number }
   | { kind: 'vwap' }
   | { kind: 'boll'; index: number }
+  | { kind: 'supertrend' }
   | null;
 
 const MAIN_ITEMS: { id: MainId; label: string }[] = [
@@ -27,6 +28,7 @@ const MAIN_ITEMS: { id: MainId; label: string }[] = [
   { id: 'ema', label: 'EMA' },
   { id: 'boll', label: 'BOLL' },
   { id: 'vwap', label: 'VWAP' },
+  { id: 'supertrend', label: 'Supertrend' },
 ];
 
 const SUB_ITEMS: { id: SubId; label: string }[] = [
@@ -81,6 +83,7 @@ export function IndicatorSheet({
     ema: prefs.emaVisible,
     boll: prefs.boll,
     vwap: prefs.vwap,
+    supertrend: prefs.supertrend,
   };
 
   const subOn: Record<SubId, boolean> = {
@@ -105,6 +108,11 @@ export function IndicatorSheet({
         ...prefs,
         boll: !prefs.boll,
       });
+    } else if (id === 'supertrend') {
+      onChange({
+        ...prefs,
+        supertrend: !prefs.supertrend,
+      });
     } else {
       onChange({
         ...prefs,
@@ -127,6 +135,10 @@ export function IndicatorSheet({
 
     if (colorPick.kind === 'vwap') {
       return prefs.vwapColor;
+    }
+
+    if (colorPick.kind === 'supertrend') {
+      return prefs.supertrendColor;
     }
 
     if (colorPick.kind === 'boll') {
@@ -160,6 +172,14 @@ export function IndicatorSheet({
       onChange({
         ...prefs,
         vwapColor: color,
+      });
+    } else if (
+      colorPick.kind ===
+      'supertrend'
+    ) {
+      onChange({
+        ...prefs,
+        supertrendColor: color,
       });
     } else if (
       colorPick.kind ===
@@ -429,7 +449,7 @@ export function IndicatorSheet({
                     )
                   }
                 />
-              ) : (
+              ) : mainId === 'vwap' ? (
                 <VwapEditor
                   prefs={
                     prefs
@@ -445,6 +465,26 @@ export function IndicatorSheet({
                       {
                         kind:
                           'vwap',
+                      },
+                    )
+                  }
+                />
+              ) : (
+                <SupertrendEditor
+                  prefs={
+                    prefs
+                  }
+                  onChange={
+                    onChange
+                  }
+                  onClose={
+                    onClose
+                  }
+                  onPickColor={() =>
+                    setColorPick(
+                      {
+                        kind:
+                          'supertrend',
                       },
                     )
                   }
@@ -1141,6 +1181,208 @@ function VwapEditor({
               DEFAULT_INDICATOR_PREFS.vwapColor,
             vwapLineWidth:
               2,
+          })
+        }
+        onDone={
+          onClose
+        }
+      />
+    </div>
+  );
+}
+
+function SupertrendEditor({
+  prefs,
+  onChange,
+  onClose,
+  onPickColor,
+}: {
+  prefs: WebIndicatorPrefs;
+  onChange: (
+    next: WebIndicatorPrefs,
+  ) => void;
+  onClose: () => void;
+  onPickColor: () => void;
+}) {
+  return (
+    <div>
+      <h3 className="mb-3 text-[14px] font-bold">
+        Supertrend
+      </h3>
+
+      <div className="mb-3 flex items-center justify-between">
+        <span className="text-[12px] font-semibold">
+          Show on chart
+        </span>
+
+        <Check
+          on={
+            prefs.supertrend
+          }
+          onClick={() =>
+            onChange({
+              ...prefs,
+              supertrend:
+                !prefs.supertrend,
+            })
+          }
+        />
+      </div>
+
+      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+        Parameters
+      </p>
+
+      <div className="mb-4 grid grid-cols-2 gap-2">
+        <NumField
+          label="ATR Period"
+          value={
+            prefs.supertrendPeriod
+          }
+          onChange={(
+            n,
+          ) => {
+            const period =
+              Number.isFinite(
+                n,
+              )
+                ? Math.max(
+                    1,
+                    Math.min(
+                      500,
+                      Math.round(
+                        n,
+                      ),
+                    ),
+                  )
+                : 10;
+            onChange({
+              ...prefs,
+              supertrendPeriod:
+                period,
+            });
+          }}
+        />
+
+        <label className="block">
+          <span className="mb-1 block text-[11px] text-brand-sub">
+            Multiplier
+          </span>
+
+          <input
+            inputMode="decimal"
+            value={String(
+              prefs.supertrendMultiplier,
+            )}
+            onChange={(
+              e,
+            ) => {
+              const n =
+                Number(
+                  e.target
+                    .value,
+                );
+
+              onChange({
+                ...prefs,
+
+                supertrendMultiplier:
+                  Number.isFinite(
+                    n,
+                  )
+                    ? Math.max(
+                        0.1,
+                        Math.min(
+                          50,
+                          n,
+                        ),
+                      )
+                    : prefs.supertrendMultiplier,
+              });
+            }}
+            className="h-8 w-full rounded-md border border-brand-border bg-brand-overlay-normal px-2 text-[12px] font-semibold outline-none focus:border-accent"
+          />
+        </label>
+      </div>
+
+      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+        Line Color
+      </p>
+
+      <div className="mb-4 flex items-center justify-between py-1">
+        <span className="text-[12px] font-semibold">
+          Color
+        </span>
+
+        <button
+          type="button"
+          title="Line color"
+          onClick={
+            onPickColor
+          }
+          className="h-7 w-7 rounded-md border-2"
+          style={{
+            borderColor:
+              prefs.supertrendColor,
+            background:
+              prefs.supertrendColor,
+          }}
+        />
+      </div>
+
+      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+        Line width
+      </p>
+
+      <div className="flex gap-1">
+        {(
+          [
+            1,
+            2,
+            3,
+            4,
+          ] as const
+        ).map(
+          (
+            w,
+          ) => (
+            <button
+              key={
+                w
+              }
+              type="button"
+              onClick={() =>
+                onChange({
+                  ...prefs,
+                  supertrendLineWidth:
+                    w,
+                })
+              }
+              className={`h-8 min-w-8 rounded-md px-2.5 text-[12px] font-bold ${
+                (
+                  prefs.supertrendLineWidth ||
+                  1
+                ) ===
+                w
+                  ? 'bg-accent/10 text-accent'
+                  : 'bg-brand-overlay-normal text-brand-sub hover:text-brand-text'
+              }`}
+            >
+              {w}
+            </button>
+          ),
+        )}
+      </div>
+
+      <Footer
+        onReset={() =>
+          onChange({
+            ...prefs,
+            supertrendPeriod: 10,
+            supertrendMultiplier: 3,
+            supertrendColor:
+              '#fb7185',
+            supertrendLineWidth: 1,
           })
         }
         onDone={

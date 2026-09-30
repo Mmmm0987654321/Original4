@@ -111,6 +111,11 @@ export type WebIndicatorPrefs = {
   macdParams: [number, number, number];
   rsi: boolean;
   rsiPeriod: number;
+  supertrend: boolean;
+  supertrendPeriod: number;
+  supertrendMultiplier: number;
+  supertrendColor: string;
+  supertrendLineWidth: 1 | 2 | 3 | 4;
 };
 
 export const DEFAULT_BOLL_COLORS: [string, string, string] = ['#60a5fa', '#e5e7eb', '#f472b6'];
@@ -135,6 +140,11 @@ export const DEFAULT_INDICATOR_PREFS: WebIndicatorPrefs = {
   macdParams: [12, 26, 9],
   rsi: false,
   rsiPeriod: 14,
+  supertrend: false,
+  supertrendPeriod: 10,
+  supertrendMultiplier: 3,
+  supertrendColor: '#fb7185',
+  supertrendLineWidth: 1,
 };
 
 const KEY = 'builderpad:indicatorPrefs';
@@ -267,6 +277,20 @@ export function loadIndicatorPrefs(): WebIndicatorPrefs {
       macdParams,
       rsi: !!parsed.rsi,
       rsiPeriod: clampPeriod(Number(parsed.rsiPeriod), 14) || 14,
+      supertrend: !!parsed.supertrend,
+      supertrendPeriod: Number.isFinite(Number(parsed.supertrendPeriod))
+        ? Math.max(1, Math.min(500, Math.round(Number(parsed.supertrendPeriod))))
+        : 10,
+      supertrendMultiplier: Number.isFinite(Number(parsed.supertrendMultiplier))
+        ? Math.max(0.1, Math.min(50, Number(parsed.supertrendMultiplier)))
+        : 3,
+      supertrendColor:
+        typeof parsed.supertrendColor === 'string' && HEX6.test(parsed.supertrendColor.trim())
+          ? parsed.supertrendColor.trim()
+          : '#fb7185',
+      supertrendLineWidth: ([1, 2, 3, 4] as const).includes(Number(parsed.supertrendLineWidth) as 1 | 2 | 3 | 4)
+        ? (Number(parsed.supertrendLineWidth) as 1 | 2 | 3 | 4)
+        : 1,
     };
     const volMigrated = migrateVolumeOff(loaded, true);
     return migrateLegacyIndicatorColors(volMigrated, true);
@@ -300,6 +324,7 @@ export function maxEnabledAveragePeriod(prefs: WebIndicatorPrefs): number {
   if (prefs.boll) m = Math.max(m, Math.max(2, Math.round(Number(prefs.bollLength)) || 2));
   if (prefs.vwap) m = Math.max(m, Math.max(2, Math.round(Number(prefs.vwapLength)) || 2));
   if (prefs.rsi) m = Math.max(m, Math.max(2, Math.round(Number(prefs.rsiPeriod)) || 2));
+  if (prefs.supertrend) m = Math.max(m, Math.max(1, Math.round(Number(prefs.supertrendPeriod)) || 10));
   if (prefs.macd) {
     for (const n of prefs.macdParams) {
       const period = Math.round(Number(n));

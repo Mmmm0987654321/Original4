@@ -1008,12 +1008,6 @@ export default function TradingDashboardTabs({
                       ? `${ord.filled.toFixed(1)}%`
                       : '--';
 
-                  const remainingDisplay =
-                    typeof ord.remainingSize === 'number' &&
-                    Number.isFinite(ord.remainingSize)
-                      ? `${ord.remainingSize.toFixed(4)} ${ord.symbol}`
-                      : '--';
-
                   const normalizeKey = (value?: string | null) =>
                     String(value ?? "").trim().toUpperCase();
 
@@ -1059,6 +1053,33 @@ export default function TradingDashboardTabs({
                     isTpSlOrder && rawSize === 0 && positionSize > 0
                       ? positionSize
                       : rawSize;
+
+                  const isExplicitPositionTpSl =
+                    orderTpsl === "tp" ||
+                    orderTpsl === "sl";
+
+                  const rawRemaining =
+                    typeof ord.remainingSize === "number" &&
+                    Number.isFinite(ord.remainingSize)
+                      ? Math.abs(ord.remainingSize)
+                      : null;
+
+                  const displayRemaining =
+                    isExplicitPositionTpSl &&
+                    rawSize === 0 &&
+                    positionSize > 0 &&
+                    (
+                      rawRemaining === null ||
+                      rawRemaining === 0
+                    )
+                      ? positionSize
+                      : rawRemaining;
+
+                  const remainingDisplay =
+                    typeof displayRemaining === "number" &&
+                    Number.isFinite(displayRemaining)
+                      ? `${displayRemaining.toFixed(4)} ${ord.symbol}`
+                      : "--";
 
                   const displayPrice =
                     isTpSlOrder &&
@@ -1151,12 +1172,6 @@ export default function TradingDashboardTabs({
                           ? `${ord.filled.toFixed(1)}%`
                           : '--';
 
-                      const remainingDisplay =
-                        typeof ord.remainingSize === 'number' &&
-                        Number.isFinite(ord.remainingSize)
-                          ? `${ord.remainingSize.toFixed(4)} ${ord.symbol}`
-                          : '--';
-
                       const normalizeKey = (value?: string | null) =>
                         String(value ?? "").trim().toUpperCase();
 
@@ -1202,6 +1217,33 @@ export default function TradingDashboardTabs({
                         isTpSlOrder && rawSize === 0 && positionSize > 0
                           ? positionSize
                           : rawSize;
+
+                      const isExplicitPositionTpSl =
+                        orderTpsl === "tp" ||
+                        orderTpsl === "sl";
+
+                      const rawRemaining =
+                        typeof ord.remainingSize === "number" &&
+                        Number.isFinite(ord.remainingSize)
+                          ? Math.abs(ord.remainingSize)
+                          : null;
+
+                      const displayRemaining =
+                        isExplicitPositionTpSl &&
+                        rawSize === 0 &&
+                        positionSize > 0 &&
+                        (
+                          rawRemaining === null ||
+                          rawRemaining === 0
+                        )
+                          ? positionSize
+                          : rawRemaining;
+
+                      const remainingDisplay =
+                        typeof displayRemaining === "number" &&
+                        Number.isFinite(displayRemaining)
+                          ? `${displayRemaining.toFixed(4)} ${ord.symbol}`
+                          : "--";
 
                       const displayPrice =
                         isTpSlOrder &&
