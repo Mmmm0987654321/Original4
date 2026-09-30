@@ -132,6 +132,157 @@ interface RedesignedTerminalProps {
   tradingStateReady: boolean;
 }
 
+function getSavedMarginTypeForWeb(
+  owner: string,
+  symbol: string,
+  supportsCross: boolean
+): "cross" | "isolated" {
+  try {
+    if (typeof window === "undefined") return "isolated";
+    const normalizedSymbol = String(symbol || "").trim().toUpperCase();
+    const key = `leveragePrefs:hl:${owner || "guest"}`;
+    const raw = localStorage.getItem(key);
+    if (!raw) return "isolated";
+
+    const prefs = JSON.parse(raw);
+    if (!prefs || typeof prefs !== "object") return "isolated";
+
+    let marginType: string | undefined;
+    if (
+      normalizedSymbol &&
+      prefs.bySymbol &&
+      typeof prefs.bySymbol === "object" &&
+      prefs.bySymbol[normalizedSymbol] &&
+      typeof prefs.bySymbol[normalizedSymbol] === "object"
+    ) {
+      marginType = prefs.bySymbol[normalizedSymbol].marginType;
+    }
+
+    if (!marginType) {
+      marginType = prefs.lastMarginType;
+    }
+
+    if (marginType !== "cross" && marginType !== "isolated") {
+      return "isolated";
+    }
+
+    if (marginType === "cross" && !supportsCross) {
+      return "isolated";
+    }
+
+    return marginType;
+  } catch {
+    return "isolated";
+  }
+}
+
+function saveMarginTypeForWeb(
+  owner: string,
+  symbol: string,
+  marginType: "cross" | "isolated",
+  supportsCross: boolean
+): void {
+  try {
+    if (typeof window === "undefined") return;
+    const normalizedSymbol = String(symbol || "").trim().toUpperCase();
+    const key = `leveragePrefs:hl:${owner || "guest"}`;
+    const finalMarginType: "cross" | "isolated" =
+      marginType === "cross" && !supportsCross ? "isolated" : marginType;
+
+    let prefs: Record<string, any> = {};
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          prefs = parsed;
+        }
+      } catch {
+        prefs = {};
+      }
+    }
+
+    const existingBySymbol =
+      prefs.bySymbol && typeof prefs.bySymbol === "object" && !Array.isArray(prefs.bySymbol)
+        ? prefs.bySymbol
+        : {};
+
+    const existingSymbolPrefs =
+      normalizedSymbol &&
+      existingBySymbol[normalizedSymbol] &&
+      typeof existingBySymbol[normalizedSymbol] === "object" &&
+      !Array.isArray(existingBySymbol[normalizedSymbol])
+        ? existingBySymbol[normalizedSymbol]
+        : {};
+
+    prefs.bySymbol = {
+      ...existingBySymbol,
+      ...(normalizedSymbol
+        ? {
+            [normalizedSymbol]: {
+              ...existingSymbolPrefs,
+              marginType: finalMarginType,
+            },
+          }
+        : {}),
+    };
+
+    prefs.lastMarginType = finalMarginType;
+
+    localStorage.setItem(key, JSON.stringify(prefs));
+  } catch {
+    /* ignore storage errors, never throw */
+  }
+}
+
+function getQuickOrderConfirmMode(): "ASK" | "SESSION" | "DEVICE" {
+  try {
+    if (typeof window === "undefined") return "ASK";
+    const mode = localStorage.getItem("pref_quick_order_confirm");
+    if (mode === "ASK" || mode === "SESSION" || mode === "DEVICE") {
+      return mode;
+    }
+    return "ASK";
+  } catch {
+    return "ASK";
+  }
+}
+
+let quickOrderSessionConfirmed = false;
+
+function shouldRequireQuickOrderConfirmation(): boolean {
+  try {
+    if (typeof window === "undefined") return true;
+    const mode = getQuickOrderConfirmMode();
+    if (mode === "ASK") {
+      return true;
+    }
+    if (mode === "SESSION") {
+      return !quickOrderSessionConfirmed;
+    }
+    if (mode === "DEVICE") {
+      return localStorage.getItem("quick_order_confirmed_device") !== "1";
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function markQuickOrderConfirmed(): void {
+  try {
+    if (typeof window === "undefined") return;
+    const mode = getQuickOrderConfirmMode();
+    if (mode === "SESSION") {
+      quickOrderSessionConfirmed = true;
+    } else if (mode === "DEVICE") {
+      localStorage.setItem("quick_order_confirmed_device", "1");
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 export default function RedesignedTerminal({
   symbol,
   isPerp,
@@ -245,8 +396,13 @@ export default function RedesignedTerminal({
     }
     return "MARKET";
   });
-  const [marginMode, setMarginMode] = useState<"CROSS" | "ISOLATED">("CROSS");
+  const marginOwner =
+    walletAddress
+      ? walletAddress.toLowerCase()
+      : "guest";
+  const [marginMode, setMarginMode] = useState<"CROSS" | "ISOLATED">("ISOLATED");
   const [leverage, setLeverage] = useState<number>(20);
+  const [confirmOrderOpen, setConfirmOrderOpen] = useState(false);
 
   const marginTiersCoin =
     isPerp
@@ -1131,6 +1287,33 @@ export default function RedesignedTerminal({
     marginSupport,
     effectiveSupportsCross,
     marginMode,
+  ]);
+
+  // Primary margin mode persistence: load saved margin preference for current coin
+  useEffect(() => {
+    if (!isPerp || !perpOrderCoin || !marginSupport) {
+      return;
+    }
+
+    if (lockedMarginMode) {
+      return;
+    }
+
+    const savedType = getSavedMarginTypeForWeb(
+      marginOwner,
+      perpOrderCoin,
+      effectiveSupportsCross
+    );
+
+    const targetMode = savedType === "cross" ? "CROSS" : "ISOLATED";
+    setMarginMode(targetMode);
+  }, [
+    isPerp,
+    perpOrderCoin,
+    marginSupport,
+    lockedMarginMode,
+    effectiveSupportsCross,
+    marginOwner,
   ]);
 
   const currentMarginType =
@@ -2977,9 +3160,10 @@ export default function RedesignedTerminal({
 
   // --- Submit Order Execution ---
   const handleSubmitOrder = async (
-    e: React.FormEvent
+    e?: React.FormEvent,
+    confirmationApproved = false
   ) => {
-    e.preventDefault();
+    e?.preventDefault();
 
     setPlaceStatus({
       type: null,
@@ -3234,6 +3418,14 @@ export default function RedesignedTerminal({
           });
           return;
         }
+      }
+
+      if (
+        !confirmationApproved &&
+        shouldRequireQuickOrderConfirmation()
+      ) {
+        setConfirmOrderOpen(true);
+        return;
       }
 
       try {
@@ -3605,6 +3797,14 @@ export default function RedesignedTerminal({
             realCurrentPrice ??
             0
           );
+
+    if (
+      !confirmationApproved &&
+      shouldRequireQuickOrderConfirmation()
+    ) {
+      setConfirmOrderOpen(true);
+      return;
+    }
 
     try {
       orderSubmitGuardRef.current =
@@ -4347,6 +4547,12 @@ export default function RedesignedTerminal({
                             onClick={() => {
                               if (isOptionDisabled) return;
                               setMarginMode(m);
+                              saveMarginTypeForWeb(
+                                marginOwner,
+                                perpOrderCoin,
+                                m === "CROSS" ? "cross" : "isolated",
+                                effectiveSupportsCross
+                              );
                               setShowMarginDropdown(false);
                             }}
                             className={`w-full text-left px-2 py-1 text-[10px] rounded transition-colors font-bold ${
@@ -5214,6 +5420,177 @@ export default function RedesignedTerminal({
           positionData={selectedSharePosition}
           walletAddress={walletAddress}
         />
+      )}
+
+      {/* QUICK ORDER CONFIRMATION MODAL */}
+      {confirmOrderOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div
+            className="fixed inset-0"
+            onClick={() => setConfirmOrderOpen(false)}
+          />
+          <div className="relative w-full max-w-sm rounded-2xl bg-brand-surface border border-brand-border shadow-2xl p-5 space-y-4 z-10 font-sans">
+            <div className="flex items-start justify-between pb-3 border-b border-brand-border">
+              <div>
+                <h3 className="text-base font-bold text-brand-text leading-tight">
+                  Confirm Order
+                </h3>
+                <p className="text-xs text-brand-muted mt-0.5">
+                  Review your order before placing it.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmOrderOpen(false)}
+                className="text-brand-muted hover:text-brand-text p-1 rounded-lg transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-brand-card/50 rounded-xl p-3 border border-brand-border/60 text-xs space-y-2">
+              <div className="flex justify-between items-center">
+                <span className="text-brand-muted font-medium">Side</span>
+                <span
+                  className={`font-bold font-mono px-2 py-0.5 rounded text-[11px] ${
+                    orderSide === "BUY"
+                      ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                      : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                  }`}
+                >
+                  {orderSide}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center">
+                <span className="text-brand-muted font-medium">Market</span>
+                <span className="font-semibold text-brand-text">
+                  {isPerp ? "Perpetual" : "Spot"}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center">
+                <span className="text-brand-muted font-medium">Symbol</span>
+                <span className="font-bold font-mono text-brand-text">
+                  {symbol}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center">
+                <span className="text-brand-muted font-medium">Order Type</span>
+                <span className="font-semibold text-brand-text">
+                  {orderType}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center">
+                <span className="text-brand-muted font-medium">Size</span>
+                <span className="font-bold font-mono text-brand-text">
+                  {sizeInput} {sizeUnit}
+                </span>
+              </div>
+
+              {(orderType === "LIMIT" || orderType === "STOP_LIMIT" || orderType === "TAKE_LIMIT") && priceInput && (
+                <div className="flex justify-between items-center">
+                  <span className="text-brand-muted font-medium">Price</span>
+                  <span className="font-bold font-mono text-brand-text">
+                    ${priceInput}
+                  </span>
+                </div>
+              )}
+
+              {(orderType === "STOP_MARKET" || orderType === "STOP_LIMIT") && stopTriggerPrice && (
+                <div className="flex justify-between items-center">
+                  <span className="text-brand-muted font-medium">Stop Trigger Price</span>
+                  <span className="font-bold font-mono text-brand-text">
+                    ${stopTriggerPrice}
+                  </span>
+                </div>
+              )}
+
+              {(orderType === "TAKE_MARKET" || orderType === "TAKE_LIMIT") && takeTriggerPrice && (
+                <div className="flex justify-between items-center">
+                  <span className="text-brand-muted font-medium">Take Trigger Price</span>
+                  <span className="font-bold font-mono text-brand-text">
+                    ${takeTriggerPrice}
+                  </span>
+                </div>
+              )}
+
+              {isPerp && (
+                <>
+                  <div className="flex justify-between items-center">
+                    <span className="text-brand-muted font-medium">Leverage</span>
+                    <span className="font-bold font-mono text-brand-text">
+                      {leverage}x
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center">
+                    <span className="text-brand-muted font-medium">Margin</span>
+                    <span className="font-semibold text-brand-text">
+                      {marginMode === "CROSS" ? "Cross" : "Isolated"}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center">
+                    <span className="text-brand-muted font-medium">Reduce Only</span>
+                    <span className="font-semibold text-brand-text">
+                      {reduceOnly ? "Yes" : "No"}
+                    </span>
+                  </div>
+
+                  {isTpSlEnabled && (
+                    <>
+                      {tpPriceInput && (
+                        <div className="flex justify-between items-center">
+                          <span className="text-brand-muted font-medium">Take Profit (TP)</span>
+                          <span className="font-mono font-bold text-emerald-400">
+                            ${tpPriceInput}
+                          </span>
+                        </div>
+                      )}
+                      {slPriceInput && (
+                        <div className="flex justify-between items-center">
+                          <span className="text-brand-muted font-medium">Stop Loss (SL)</span>
+                          <span className="font-mono font-bold text-rose-400">
+                            ${slPriceInput}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmOrderOpen(false)}
+                className="flex-1 py-2.5 px-4 rounded-xl border border-brand-border bg-brand-surface hover:bg-brand-card text-brand-sub hover:text-brand-text font-bold text-xs transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isPlacingOrder}
+                onClick={() => {
+                  markQuickOrderConfirmed();
+                  setConfirmOrderOpen(false);
+                  void handleSubmitOrder(undefined, true);
+                }}
+                className={`flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white shadow-lg transition-all cursor-pointer ${
+                  orderSide === "BUY"
+                    ? "bg-emerald-600 hover:bg-emerald-500 active:scale-98 shadow-emerald-500/20"
+                    : "bg-rose-600 hover:bg-rose-500 active:scale-98 shadow-rose-500/20"
+                } ${isPlacingOrder ? "opacity-50 cursor-not-allowed" : ""}`}
+              >
+                {isPlacingOrder ? "Placing..." : "Place Order"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>

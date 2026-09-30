@@ -190,6 +190,62 @@ const DEPOSIT_ERC20_ABI = [
   "function transfer(address to, uint256 amount) returns (bool)",
 ];
 
+function loadOwnerFavoritesWithMigration(owner: string): string[] {
+  if (typeof window === "undefined") {
+    return ["BTC", "ETH", "SOL", "HYPE"];
+  }
+
+  const ownerKey = `favorites:${owner}`;
+  try {
+    const raw = localStorage.getItem(ownerKey);
+    if (raw !== null) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const normalized = parsed
+          .map((s) => String(s || "").trim().toUpperCase())
+          .filter((s) => s.length > 0);
+        const unique = Array.from(new Set(normalized));
+        return unique.length > 0 ? unique : ["BTC", "ETH", "SOL", "HYPE"];
+      }
+    }
+  } catch {
+    /* ignore read errors */
+  }
+
+  // Legacy migration: try reading hl_market_favorites if owner-specific key does NOT exist
+  try {
+    const legacyRaw = localStorage.getItem("hl_market_favorites");
+    if (legacyRaw !== null) {
+      const parsedLegacy = JSON.parse(legacyRaw);
+      if (Array.isArray(parsedLegacy)) {
+        const normalizedLegacy = parsedLegacy
+          .map((s) => String(s || "").trim().toUpperCase())
+          .filter((s) => s.length > 0);
+        const uniqueLegacy = Array.from(new Set(normalizedLegacy));
+        if (uniqueLegacy.length > 0) {
+          try {
+            localStorage.setItem(ownerKey, JSON.stringify(uniqueLegacy));
+          } catch {
+            /* ignore write errors */
+          }
+          return uniqueLegacy;
+        }
+      }
+    }
+  } catch {
+    /* ignore legacy read errors */
+  }
+
+  // Default fallback
+  const defaultList = ["BTC", "ETH", "SOL", "HYPE"];
+  try {
+    localStorage.setItem(ownerKey, JSON.stringify(defaultList));
+  } catch {
+    /* ignore write errors */
+  }
+  return defaultList;
+}
+
 export default function App() {
   // Global States
   const { mode, popupSeen } = useTrustShield();
@@ -819,32 +875,47 @@ export default function App() {
     { id: "al-2", symbol: "ETH", targetPrice: 3200.00, type: "BELOW", isActive: true, timestamp: "2026-07-04" },
   ]);
 
+  const favoritesOwner =
+    walletAddress
+      ? String(walletAddress).toLowerCase()
+      : "guest";
+
   const [watchlist, setWatchlist] = useState<string[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const saved = localStorage.getItem("hl_market_favorites");
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            return parsed;
-          }
-        }
-      } catch {
-        /* ignore localStorage read errors */
-      }
-    }
-    return ["BTC", "ETH", "SOL", "HYPE"];
+    return loadOwnerFavoritesWithMigration(favoritesOwner);
   });
 
+  const loadedFavoritesOwnerRef = useRef<string>(favoritesOwner);
+  const skipFavoritesPersistRef = useRef(false);
+
+  // Load owner favorites when favoritesOwner changes
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("hl_market_favorites", JSON.stringify(watchlist));
-      } catch {
-        /* ignore localStorage write errors */
-      }
+    if (loadedFavoritesOwnerRef.current === favoritesOwner) {
+      return;
     }
-  }, [watchlist]);
+    const loaded = loadOwnerFavoritesWithMigration(favoritesOwner);
+    skipFavoritesPersistRef.current = true;
+    loadedFavoritesOwnerRef.current = favoritesOwner;
+    setWatchlist(loaded);
+  }, [favoritesOwner]);
+
+  // Persist favorites changes for current owner
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (loadedFavoritesOwnerRef.current !== favoritesOwner) {
+      return;
+    }
+
+    if (skipFavoritesPersistRef.current) {
+      skipFavoritesPersistRef.current = false;
+      return;
+    }
+
+    try {
+      localStorage.setItem(`favorites:${favoritesOwner}`, JSON.stringify(watchlist));
+    } catch {
+      /* ignore localStorage write errors */
+    }
+  }, [watchlist, favoritesOwner]);
 
   const handleToggleWatchlist = useCallback((symbol: string) => {
     const normalized = String(symbol || "").toUpperCase();
