@@ -130,6 +130,8 @@ interface RedesignedTerminalProps {
   totalCrossPositionValueUsd: number;
   spotUsdcHoldUsd: number;
   tradingStateReady: boolean;
+  pricePreset?: number;
+  onPricePresetConsumed?: () => void;
 }
 
 function getSavedMarginTypeForWeb(
@@ -333,6 +335,8 @@ export default function RedesignedTerminal({
   totalCrossPositionValueUsd,
   spotUsdcHoldUsd,
   tradingStateReady,
+  pricePreset,
+  onPricePresetConsumed,
 }: RedesignedTerminalProps) {
   const effectiveSlippageBps =
     Math.round(
@@ -761,6 +765,21 @@ export default function RedesignedTerminal({
     setLeverage(chosenLeverage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol, isPerp, maxLeverage]);
+
+  // One-shot price preset consumption (e.g. from MarketsPanel order book row click)
+  useEffect(() => {
+    if (
+      typeof pricePreset !== "number" ||
+      !Number.isFinite(pricePreset) ||
+      pricePreset <= 0
+    ) {
+      return;
+    }
+
+    setPriceInput(pricePreset.toString());
+    setSelectedPercentage(0);
+    onPricePresetConsumed?.();
+  }, [pricePreset, onPricePresetConsumed]);
 
   // Live listener for Trading Preferences updates
   useEffect(() => {

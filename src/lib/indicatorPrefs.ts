@@ -4,6 +4,7 @@
  */
 
 export const MA_BAND_SLOT_COUNT = 6;
+export const RSI_BAND_SLOT_COUNT = 3;
 
 export type MaPriceSource = 'open' | 'high' | 'low' | 'close' | 'hl2' | 'ohlc4';
 
@@ -12,6 +13,14 @@ export type MaBandRow = {
   period: number;
   source: MaPriceSource;
   color: string;
+};
+
+export type RsiBandRow = {
+  enabled: boolean;
+  period: number;
+  source: MaPriceSource;
+  color: string;
+  lineWidth: 1 | 2 | 3 | 4;
 };
 
 export const MA_SOURCE_OPTIONS: { id: MaPriceSource; label: string }[] = [
@@ -75,6 +84,17 @@ const MA_DEFAULT_COLORS = [
   '#76808F',
 ];
 
+const RSI_SLOT_PERIODS = [6, 12, 24];
+const RSI_DEFAULT_COLORS = ['#ec4899', '#a78bfa', '#facc15'];
+
+export const DEFAULT_RSI_ROWS: RsiBandRow[] = RSI_SLOT_PERIODS.map((period, i) => ({
+  enabled: true,
+  period,
+  source: 'close' as const,
+  color: RSI_DEFAULT_COLORS[i] ?? '#38bdf8',
+  lineWidth: 1 as const,
+}));
+
 export const DEFAULT_EMA_ROWS: MaBandRow[] = EMA_SLOT_PERIODS.map((period, i) => ({
   enabled: false,
   period,
@@ -111,6 +131,10 @@ export type WebIndicatorPrefs = {
   macdParams: [number, number, number];
   rsi: boolean;
   rsiPeriod: number;
+  rsiRows: RsiBandRow[];
+  cci: boolean;
+  cciColor: string;
+  cciLineWidth: 1 | 2 | 3 | 4;
   supertrend: boolean;
   supertrendPeriod: number;
   supertrendMultiplier: number;
@@ -140,6 +164,10 @@ export const DEFAULT_INDICATOR_PREFS: WebIndicatorPrefs = {
   macdParams: [12, 26, 9],
   rsi: false,
   rsiPeriod: 14,
+  rsiRows: DEFAULT_RSI_ROWS.map((row) => ({ ...row })),
+  cci: false,
+  cciColor: '#22d3ee',
+  cciLineWidth: 1,
   supertrend: false,
   supertrendPeriod: 10,
   supertrendMultiplier: 3,
@@ -188,6 +216,21 @@ export function normalizeMaBandRow(partial: Partial<MaBandRow> | undefined, fall
     period: clampPeriod(Number(partial?.period), fallback.period),
     source: src,
     color,
+  };
+}
+
+export function normalizeRsiBandRow(partial: Partial<RsiBandRow> | undefined, fallback: RsiBandRow): RsiBandRow {
+  const src = partial?.source && SOURCE_SET.has(partial.source) ? partial.source : fallback.source;
+  const color =
+    typeof partial?.color === 'string' && HEX6.test(partial.color.trim()) ? partial.color.trim() : fallback.color;
+  return {
+    enabled: partial?.enabled !== undefined ? !!partial.enabled : fallback.enabled,
+    period: clampPeriod(Number(partial?.period), fallback.period) || fallback.period,
+    source: src,
+    color,
+    lineWidth: ([1, 2, 3, 4] as const).includes(Number(partial?.lineWidth) as 1 | 2 | 3 | 4)
+      ? (Number(partial?.lineWidth) as 1 | 2 | 3 | 4)
+      : fallback.lineWidth,
   };
 }
 
@@ -254,6 +297,35 @@ export function loadIndicatorPrefs(): WebIndicatorPrefs {
           number,
         ])
       : DEFAULT_INDICATOR_PREFS.macdParams;
+
+    let rsiRows: RsiBandRow[];
+    if (Array.isArray(parsed.rsiRows)) {
+      rsiRows = DEFAULT_RSI_ROWS.map((def, i) =>
+        normalizeRsiBandRow((parsed.rsiRows as unknown[])?.[i] as Partial<RsiBandRow> | undefined, def)
+      );
+    } else if (Number.isFinite(Number(parsed.rsiPeriod)) && Number(parsed.rsiPeriod) > 0) {
+      const oldPeriod = clampPeriod(Number(parsed.rsiPeriod), 14) || 14;
+      rsiRows = [
+        {
+          enabled: true,
+          period: oldPeriod,
+          source: 'close' as const,
+          color: '#ec4899',
+          lineWidth: 1 as const,
+        },
+        {
+          ...DEFAULT_RSI_ROWS[1],
+          enabled: false,
+        },
+        {
+          ...DEFAULT_RSI_ROWS[2],
+          enabled: false,
+        },
+      ];
+    } else {
+      rsiRows = DEFAULT_RSI_ROWS.map((r) => ({ ...r }));
+    }
+
     const loaded: WebIndicatorPrefs = {
       emaRows: normalizeRows(parsed.emaRows, DEFAULT_EMA_ROWS),
       maRows: normalizeRows(parsed.maRows, DEFAULT_MA_ROWS),
@@ -277,6 +349,15 @@ export function loadIndicatorPrefs(): WebIndicatorPrefs {
       macdParams,
       rsi: !!parsed.rsi,
       rsiPeriod: clampPeriod(Number(parsed.rsiPeriod), 14) || 14,
+      rsiRows,
+      cci: !!parsed.cci,
+      cciColor:
+        typeof parsed.cciColor === 'string' && HEX6.test(parsed.cciColor.trim())
+          ? parsed.cciColor.trim()
+          : '#22d3ee',
+      cciLineWidth: ([1, 2, 3, 4] as const).includes(Number(parsed.cciLineWidth) as 1 | 2 | 3 | 4)
+        ? (Number(parsed.cciLineWidth) as 1 | 2 | 3 | 4)
+        : 1,
       supertrend: !!parsed.supertrend,
       supertrendPeriod: Number.isFinite(Number(parsed.supertrendPeriod))
         ? Math.max(1, Math.min(500, Math.round(Number(parsed.supertrendPeriod))))
@@ -323,7 +404,17 @@ export function maxEnabledAveragePeriod(prefs: WebIndicatorPrefs): number {
   scan(prefs.emaRows);
   if (prefs.boll) m = Math.max(m, Math.max(2, Math.round(Number(prefs.bollLength)) || 2));
   if (prefs.vwap) m = Math.max(m, Math.max(2, Math.round(Number(prefs.vwapLength)) || 2));
-  if (prefs.rsi) m = Math.max(m, Math.max(2, Math.round(Number(prefs.rsiPeriod)) || 2));
+  if (prefs.rsi) {
+    if (Array.isArray(prefs.rsiRows)) {
+      for (const r of prefs.rsiRows) {
+        const period = Math.round(Number(r.period));
+        if (r.enabled && Number.isFinite(period) && period > 0) m = Math.max(m, period);
+      }
+    } else {
+      m = Math.max(m, Math.max(2, Math.round(Number(prefs.rsiPeriod)) || 2));
+    }
+  }
+  if (prefs.cci) m = Math.max(m, 20);
   if (prefs.supertrend) m = Math.max(m, Math.max(1, Math.round(Number(prefs.supertrendPeriod)) || 10));
   if (prefs.macd) {
     for (const n of prefs.macdParams) {

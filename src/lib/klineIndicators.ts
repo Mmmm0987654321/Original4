@@ -4,6 +4,7 @@ import {
   barSource,
   emaSeries,
   smaSeries,
+  RSI_BAND_SLOT_COUNT,
   type MaPriceSource,
   type WebIndicatorPrefs,
 } from './indicatorPrefs';
@@ -366,7 +367,31 @@ export function applyIndicatorPrefs(
   });
   syncNamed(chart, 'VOL', prefs.vol, { calcParams: [] });
   syncNamed(chart, 'MACD', prefs.macd, { calcParams: prefs.macdParams });
-  syncNamed(chart, 'RSI', prefs.rsi, { calcParams: [Math.max(2, prefs.rsiPeriod || 14)] });
+
+  const activeRsiRows = (prefs.rsiRows ?? [])
+    .filter(
+      (row) =>
+        row.enabled &&
+        Number.isFinite(Number(row.period)) &&
+        Number(row.period) > 0,
+    )
+    .slice(0, RSI_BAND_SLOT_COUNT);
+
+  const rsiOn = prefs.rsi && activeRsiRows.length > 0;
+  syncNamed(chart, 'RSI', rsiOn, {
+    calcParams: activeRsiRows.map((r) => r.period),
+    styles: {
+      lines: activeRsiRows.map((r) => ({ color: r.color, size: r.lineWidth || 1 })),
+    },
+  });
+
+  syncNamed(chart, 'CCI', prefs.cci, {
+    calcParams: [20],
+    styles: {
+      lines: [{ color: prefs.cciColor || '#22d3ee', size: prefs.cciLineWidth || 1 }],
+    },
+  });
+
   syncNamed(chart, SUPERTREND_WEB, prefs.supertrend, {
     overlay: true,
     calcParams: [prefs.supertrendPeriod, prefs.supertrendMultiplier],

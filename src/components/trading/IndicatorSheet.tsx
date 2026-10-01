@@ -6,21 +6,25 @@ import {
   DEFAULT_EMA_ROWS,
   DEFAULT_INDICATOR_PREFS,
   DEFAULT_MA_ROWS,
+  DEFAULT_RSI_ROWS,
   MA_BAND_SLOT_COUNT,
   MA_SOURCE_OPTIONS,
   type MaBandRow,
+  type RsiBandRow,
   type WebIndicatorPrefs,
 } from '../../lib/indicatorPrefs';
 import { Check as CheckIcon, ChevronRight, X } from 'lucide-react';
 
 type Section = 'main' | 'sub';
 type MainId = 'ma' | 'ema' | 'boll' | 'vwap' | 'supertrend';
-type SubId = 'vol' | 'macd' | 'rsi';
+type SubId = 'vol' | 'macd' | 'rsi' | 'cci';
 type ColorPick =
   | { kind: 'ma' | 'ema'; index: number }
   | { kind: 'vwap' }
   | { kind: 'boll'; index: number }
   | { kind: 'supertrend' }
+  | { kind: 'rsi'; index: number }
+  | { kind: 'cci' }
   | null;
 
 const MAIN_ITEMS: { id: MainId; label: string }[] = [
@@ -35,6 +39,7 @@ const SUB_ITEMS: { id: SubId; label: string }[] = [
   { id: 'vol', label: 'VOL' },
   { id: 'macd', label: 'MACD' },
   { id: 'rsi', label: 'RSI' },
+  { id: 'cci', label: 'CCI' },
 ];
 
 export function IndicatorSheet({
@@ -90,6 +95,7 @@ export function IndicatorSheet({
     vol: prefs.vol,
     macd: prefs.macd,
     rsi: prefs.rsi,
+    cci: prefs.cci,
   };
 
   const toggleMain = (id: MainId) => {
@@ -141,6 +147,15 @@ export function IndicatorSheet({
       return prefs.supertrendColor;
     }
 
+    if (colorPick.kind === 'rsi') {
+      const rows = prefs.rsiRows ?? DEFAULT_RSI_ROWS;
+      return rows[colorPick.index]?.color ?? '#ec4899';
+    }
+
+    if (colorPick.kind === 'cci') {
+      return prefs.cciColor || '#22d3ee';
+    }
+
     if (colorPick.kind === 'boll') {
       return (
         prefs.bollColors[
@@ -180,6 +195,25 @@ export function IndicatorSheet({
       onChange({
         ...prefs,
         supertrendColor: color,
+      });
+    } else if (
+      colorPick.kind ===
+      'rsi'
+    ) {
+      const rows = prefs.rsiRows ?? DEFAULT_RSI_ROWS;
+      onChange({
+        ...prefs,
+        rsiRows: rows.map((r, i) =>
+          i === colorPick.index ? { ...r, color } : r
+        ),
+      });
+    } else if (
+      colorPick.kind ===
+      'cci'
+    ) {
+      onChange({
+        ...prefs,
+        cciColor: color,
       });
     } else if (
       colorPick.kind ===
@@ -522,7 +556,8 @@ export function IndicatorSheet({
                   onClose
                 }
               />
-            ) : (
+            ) : subId ===
+              'rsi' ? (
               <RsiEditor
                 prefs={
                   prefs
@@ -532,6 +567,37 @@ export function IndicatorSheet({
                 }
                 onClose={
                   onClose
+                }
+                onPickColor={(
+                  index,
+                ) =>
+                  setColorPick(
+                    {
+                      kind:
+                        'rsi',
+                      index,
+                    },
+                  )
+                }
+              />
+            ) : (
+              <CciEditor
+                prefs={
+                  prefs
+                }
+                onChange={
+                  onChange
+                }
+                onClose={
+                  onClose
+                }
+                onPickColor={() =>
+                  setColorPick(
+                    {
+                      kind:
+                        'cci',
+                    },
+                  )
                 }
               />
             )}
@@ -1523,13 +1589,47 @@ function RsiEditor({
   prefs,
   onChange,
   onClose,
+  onPickColor,
 }: {
   prefs: WebIndicatorPrefs;
   onChange: (
     next: WebIndicatorPrefs,
   ) => void;
   onClose: () => void;
+  onPickColor: (
+    index: number,
+  ) => void;
 }) {
+  const rows =
+    prefs.rsiRows ??
+    DEFAULT_RSI_ROWS;
+
+  const updateRow = (
+    index: number,
+    patch: Partial<RsiBandRow>,
+  ) => {
+    const nextRows =
+      rows.map((r, i) =>
+        i === index
+          ? {
+              ...r,
+              ...patch,
+            }
+          : r,
+      );
+    const firstEnabled =
+      nextRows.find(
+        (r) => r.enabled,
+      );
+    onChange({
+      ...prefs,
+      rsiRows: nextRows,
+      rsiPeriod: firstEnabled
+        ? firstEnabled.period
+        : prefs.rsiPeriod,
+    });
+  };
+
   return (
     <div>
       <h3 className="mb-3 text-[14px] font-bold">
@@ -1555,28 +1655,291 @@ function RsiEditor({
         />
       </div>
 
-      <NumField
-        label="Period"
-        value={
-          prefs.rsiPeriod
-        }
-        onChange={(
-          n,
-        ) =>
-          onChange({
-            ...prefs,
-            rsiPeriod:
-              n,
-          })
-        }
-      />
+      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+        Parameters
+      </p>
+
+      <div className="divide-y divide-brand-border">
+        {rows.map(
+          (
+            row,
+            i,
+          ) => (
+            <div
+              key={i}
+              className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+            >
+              <div className="flex items-center gap-2">
+                <Check
+                  on={
+                    row.enabled
+                  }
+                  onClick={() =>
+                    updateRow(
+                      i,
+                      {
+                        enabled:
+                          !row.enabled,
+                      },
+                    )
+                  }
+                />
+                <span className="text-[12px] font-semibold">
+                  RSI {i + 1}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label className="flex items-center gap-1.5 text-[11px] text-brand-sub">
+                  <span>
+                    Period
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={
+                      row.period
+                    }
+                    onChange={(
+                      e,
+                    ) => {
+                      const n =
+                        Math.max(
+                          1,
+                          Math.min(
+                            500,
+                            Math.round(
+                              Number(
+                                e
+                                  .target
+                                  .value,
+                              ),
+                            ) ||
+                              1,
+                          ),
+                        );
+                      updateRow(
+                        i,
+                        {
+                          period:
+                            n,
+                        },
+                      );
+                    }}
+                    className="h-8 w-16 rounded-md border border-brand-border bg-brand-overlay-normal px-2 text-[12px] font-semibold text-brand-text outline-none focus:border-accent"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  title="Line color"
+                  onClick={() =>
+                    onPickColor(
+                      i,
+                    )
+                  }
+                  className="h-7 w-7 rounded-md border-2"
+                  style={{
+                    borderColor:
+                      row.color,
+                    background:
+                      row.color,
+                  }}
+                />
+
+                <div className="flex gap-0.5">
+                  {(
+                    [
+                      1,
+                      2,
+                      3,
+                      4,
+                    ] as const
+                  ).map(
+                    (
+                      w,
+                    ) => (
+                      <button
+                        key={
+                          w
+                        }
+                        type="button"
+                        onClick={() =>
+                          updateRow(
+                            i,
+                            {
+                              lineWidth:
+                                w,
+                            },
+                          )
+                        }
+                        className={`h-7 w-6 rounded text-[11px] font-bold ${
+                          (
+                            row.lineWidth ||
+                            1
+                          ) ===
+                          w
+                            ? 'bg-accent/10 text-accent'
+                            : 'bg-brand-overlay-normal text-brand-sub hover:text-brand-text'
+                        }`}
+                      >
+                        {w}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </div>
+            </div>
+          ),
+        )}
+      </div>
 
       <Footer
         onReset={() =>
           onChange({
             ...prefs,
+            rsiRows:
+              DEFAULT_RSI_ROWS.map(
+                (
+                  r,
+                ) => ({
+                  ...r,
+                }),
+              ),
             rsiPeriod:
-              14,
+              DEFAULT_RSI_ROWS[0]
+                .period,
+          })
+        }
+        onDone={
+          onClose
+        }
+      />
+    </div>
+  );
+}
+
+function CciEditor({
+  prefs,
+  onChange,
+  onClose,
+  onPickColor,
+}: {
+  prefs: WebIndicatorPrefs;
+  onChange: (
+    next: WebIndicatorPrefs,
+  ) => void;
+  onClose: () => void;
+  onPickColor: () => void;
+}) {
+  return (
+    <div>
+      <h3 className="mb-3 text-[14px] font-bold">
+        CCI
+      </h3>
+
+      <p className="mb-4 text-[12px] text-brand-sub">
+        Commodity Channel Index (20)
+      </p>
+
+      <div className="mb-3 flex items-center justify-between">
+        <span className="text-[12px] font-semibold">
+          Show on chart
+        </span>
+
+        <Check
+          on={
+            prefs.cci
+          }
+          onClick={() =>
+            onChange({
+              ...prefs,
+              cci:
+                !prefs.cci,
+            })
+          }
+        />
+      </div>
+
+      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+        Line Color
+      </p>
+
+      <div className="mb-4 flex items-center justify-between py-1">
+        <span className="text-[12px] font-semibold">
+          Color
+        </span>
+
+        <button
+          type="button"
+          title="Line color"
+          onClick={
+            onPickColor
+          }
+          className="h-7 w-7 rounded-md border-2"
+          style={{
+            borderColor:
+              prefs.cciColor ||
+              '#22d3ee',
+            background:
+              prefs.cciColor ||
+              '#22d3ee',
+          }}
+        />
+      </div>
+
+      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+        Line width
+      </p>
+
+      <div className="flex gap-1">
+        {(
+          [
+            1,
+            2,
+            3,
+            4,
+          ] as const
+        ).map(
+          (
+            w,
+          ) => (
+            <button
+              key={
+                w
+              }
+              type="button"
+              onClick={() =>
+                onChange({
+                  ...prefs,
+                  cciLineWidth:
+                    w,
+                })
+              }
+              className={`h-8 min-w-8 rounded-md px-2.5 text-[12px] font-bold ${
+                (
+                  prefs.cciLineWidth ||
+                  1
+                ) ===
+                w
+                  ? 'bg-accent/10 text-accent'
+                  : 'bg-brand-overlay-normal text-brand-sub hover:text-brand-text'
+              }`}
+            >
+              {w}
+            </button>
+          ),
+        )}
+      </div>
+
+      <Footer
+        onReset={() =>
+          onChange({
+            ...prefs,
+            cciColor:
+              '#22d3ee',
+            cciLineWidth: 1,
           })
         }
         onDone={

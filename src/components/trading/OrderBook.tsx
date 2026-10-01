@@ -225,17 +225,17 @@ function OrderBookComponent({
   const hasLevels = asks.length > 0 || bids.length > 0;
 
   return (
-    <div className="bg-brand-bg/80 border border-brand-border rounded-2xl p-2 sm:p-2.5 flex flex-col h-[550px] relative overflow-hidden">
-      <div className="flex-grow flex flex-col min-h-0 h-full overflow-hidden">
+    <div className="bg-brand-bg/80 border border-brand-border rounded-2xl p-2 sm:p-2.5 flex flex-col h-auto sm:h-[550px] relative overflow-hidden">
+      <div className="flex-grow flex flex-col min-h-0 sm:h-full overflow-hidden">
         {/* Title & tick controls */}
-        <div className="flex items-center justify-between border-b border-brand-border pb-2.5 mb-2 flex-shrink-0 select-none">
+        <div className="flex items-center justify-between border-b border-brand-border pb-1.5 mb-1.5 sm:pb-2.5 sm:mb-2 flex-shrink-0 select-none">
           <div className="flex items-center gap-1.5">
             <span className="font-display font-bold text-brand-text text-xs sm:text-sm uppercase tracking-wider">L2 Book</span>
           </div>
           <select
             value={tickSize}
             onChange={(e) => setTickSize(Number(e.target.value))}
-            className="bg-black/60 border border-brand-border px-2 py-1 rounded-lg text-[10px] font-mono text-gray-400 focus:outline-none focus:border-violet-500 cursor-pointer"
+            className="h-6 sm:h-7 bg-brand-surface dark:bg-black/60 border border-brand-border px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-mono text-gray-300 hover:text-brand-text focus:outline-none focus:border-accent cursor-pointer transition-colors"
           >
             <option value={0.01}>0.01 tick</option>
             <option value={0.1}>0.1 tick</option>
@@ -258,7 +258,7 @@ function OrderBookComponent({
         ) : (
           <>
             {/* Asks (Sells) */}
-            <div className="flex-1 flex flex-col justify-end overflow-hidden min-h-0 pr-1" id="l2-asks-scroll-container" ref={l2AsksRef}>
+            <div className="flex-initial sm:flex-1 flex flex-col justify-end overflow-hidden min-h-0 pr-1" id="l2-asks-scroll-container" ref={l2AsksRef}>
               <div className="space-y-0.5 w-full">
                 {asks.map((ask, idx) => {
                   const depthPct = Math.min(100, Math.max(8, (ask.total / maxTotal) * 100));
@@ -301,7 +301,7 @@ function OrderBookComponent({
             </div>
 
             {/* Bids (Buys) */}
-            <div className="flex-1 flex flex-col justify-start overflow-hidden min-h-0 pr-1" id="l2-bids-scroll-container">
+            <div className="flex-initial sm:flex-1 flex flex-col justify-start overflow-hidden min-h-0 pr-1" id="l2-bids-scroll-container">
               <div className="space-y-0.5 w-full">
                 {bids.map((bid, idx) => {
                   const depthPct = Math.min(100, Math.max(8, (bid.total / maxTotal) * 100));

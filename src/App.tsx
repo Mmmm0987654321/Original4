@@ -830,6 +830,19 @@ export default function App() {
   }, []);
   const [selectedSubLegalTab, setSelectedSubLegalTab] = useState("terms");
   const [selectedPricePreset, setSelectedPricePreset] = useState<number | undefined>(undefined);
+
+  const handleMarketOrderBookPriceSelect = (
+    price: number,
+    mode: "spot" | "perp"
+  ) => {
+    if (!Number.isFinite(price) || price <= 0) {
+      return;
+    }
+
+    setSelectedPricePreset(price);
+    setActiveTab(mode === "spot" ? ActiveTab.Spot : ActiveTab.Perp);
+  };
+
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showWalletModal, setShowWalletModal] = useState(false);
   const [customAddressInput, setCustomAddressInput] = useState("");
@@ -3776,6 +3789,9 @@ export default function App() {
               onSetupRequired={
                 requestTradingSetup
               }
+              onSelectOrderBookPrice={
+                handleMarketOrderBookPriceSelect
+              }
             />
           )}
 
@@ -3785,6 +3801,8 @@ export default function App() {
               key="trading-terminal"
               symbol={selectedSymbol}
               isPerp={activeTab === ActiveTab.Perp}
+              pricePreset={selectedPricePreset}
+              onPricePresetConsumed={() => setSelectedPricePreset(undefined)}
               currentToken={currentToken}
               tokens={tokens}
               balanceUSDC={effectiveSpotUsdcBalanceUsd}

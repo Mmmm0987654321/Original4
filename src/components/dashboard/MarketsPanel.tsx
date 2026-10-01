@@ -68,6 +68,7 @@ interface MarketsPanelProps {
   setupComplete?: boolean;
   hasBalance?: boolean;
   onSetupRequired?: () => void;
+  onSelectOrderBookPrice?: (price: number, mode: "spot" | "perp") => void;
 }
 
 export default function MarketsPanel({
@@ -98,6 +99,7 @@ export default function MarketsPanel({
   setupComplete = false,
   hasBalance = false,
   onSetupRequired = () => {},
+  onSelectOrderBookPrice = () => {},
 }: MarketsPanelProps) {
   // Navigation tabs inside the terminal
   const [activeCenterTab, setActiveCenterTab] = useState<"CHART" | "ORDER_BOOK">("CHART");
@@ -521,12 +523,12 @@ export default function MarketsPanel({
       <div className="relative glass-panel rounded-xl border border-brand-border bg-brand-surface py-1.5 px-2 sm:px-2.5 select-none shadow-sm" id="trading-terminal-markets-container-header">
         
         {/* ROW 1: [ BTC ] [ CHART ] [ ORDER BOOK ] [ MARKET INFO ] */}
-        <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2.5 overflow-x-auto scrollbar-none">
+        <div className="flex flex-nowrap items-stretch justify-between gap-1.5 sm:gap-2.5 overflow-x-auto scrollbar-none">
           {/* Left Side: Selected Coin Display with Dropdown trigger */}
-          <div className="relative shrink-0" ref={selectorRef}>
+          <div className="relative shrink-0 flex items-stretch" ref={selectorRef}>
             <div 
               onClick={() => setIsSelectorOpen(!isSelectorOpen)}
-              className="flex items-center gap-1.5 sm:gap-2.5 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border hover:border-brand-border px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg cursor-pointer transition-all select-none"
+              className="h-11 sm:h-12 flex items-center gap-1.5 sm:gap-2.5 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border hover:border-brand-border px-2 sm:px-3 rounded-lg cursor-pointer transition-all select-none whitespace-nowrap"
               id="coin-selector-trigger"
             >
               {/* Logo - ONLY Top 10 Assets */}
@@ -564,14 +566,14 @@ export default function MarketsPanel({
           </div>
 
           {/* Middle: CHART | ORDER BOOK Segmented Control */}
-          <div className="flex items-center bg-brand-surface p-0.5 sm:p-1 rounded-lg sm:rounded-xl border border-brand-border select-none shrink-0" id="trading-view-mode-tabs">
+          <div className="h-11 sm:h-12 flex items-stretch bg-brand-surface p-0.5 sm:p-1 rounded-lg sm:rounded-xl border border-brand-border select-none shrink-0" id="trading-view-mode-tabs">
             {(["CHART", "ORDER_BOOK"] as const).map((tab) => {
               const isTabActive = activeCenterTab === tab;
               return (
                 <button
                   key={tab}
                   onClick={() => setActiveCenterTab(tab)}
-                  className={`px-2.5 py-1 sm:px-4 sm:py-1.5 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+                  className={`h-full flex items-center justify-center px-2.5 sm:px-4 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
                     isTabActive 
                       ? "bg-[#00d166] text-black font-black shadow-sm" 
                       : "text-brand-text hover:text-brand-text hover:bg-brand-overlay-subtle"
@@ -584,12 +586,12 @@ export default function MarketsPanel({
           </div>
 
           {/* Right Side: Market Information with dropdown trigger */}
-          <div className="flex items-center gap-1.5 sm:gap-2 select-none shrink-0">
+          <div className="flex items-stretch gap-1.5 sm:gap-2 select-none shrink-0">
             {/* Market Info Dropdown Button */}
-            <div className="relative" ref={infoDropdownRef}>
+            <div className="relative flex items-stretch" ref={infoDropdownRef}>
               <button
                 onClick={() => setIsInfoOpen(!isInfoOpen)}
-                className="flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-3 sm:py-1.5 text-[9px] sm:text-xs font-bold text-brand-text hover:text-brand-text bg-brand-surface hover:bg-brand-overlay-subtle rounded-lg border border-brand-border transition-all select-none uppercase tracking-wider cursor-pointer shadow-sm whitespace-nowrap"
+                className="h-11 sm:h-12 flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 text-[9px] sm:text-xs font-bold text-brand-text hover:text-brand-text bg-brand-surface hover:bg-brand-overlay-subtle rounded-lg border border-brand-border transition-all select-none uppercase tracking-wider cursor-pointer shadow-sm whitespace-nowrap"
               >
                 <span>{isInfoOpen ? "▲" : "▼"} Market Info</span>
               </button>
@@ -739,7 +741,7 @@ export default function MarketsPanel({
       
       {/* CASE A: CHART TAB (DEFAULT ACTIVE) */}
       {activeCenterTab === "CHART" && (
-        <div className="w-full space-y-2.5">
+        <div className="w-full space-y-2 sm:space-y-2.5">
           {/* Full Width Trading Chart - Max available area with no extra gap */}
           <div className="w-full bg-brand-surface border border-brand-border rounded-xl p-0.5 shadow-xl overflow-hidden" id="desktop-main-chart">
             <TVChart 
@@ -760,16 +762,21 @@ export default function MarketsPanel({
 
           {/* SIDE-BY-SIDE MIDDLE SECTION BELOW CHART */}
           {/* Order Book */}
-          <div className="grid grid-cols-12 gap-2.5 items-start">
+          <div className="hidden md:grid grid-cols-12 gap-2.5 items-start">
             
             {/* ORDER BOOK (Hidden on mobile < md, visible on md+) */}
-            <div className="hidden md:block col-span-12 space-y-2.5">
+            <div className="col-span-12 space-y-2.5">
               <div className="bg-brand-surface border border-brand-border rounded-xl p-2.5 shadow-lg">
                 <OrderBook 
                   symbol={selectedSymbol} 
                   marketCoin={chartMarketCoin}
                   currentPrice={marketsCurrentPrice} 
-                  onSelectPrice={() => {}} 
+                  onSelectPrice={(price) => {
+                    onSelectOrderBookPrice(
+                      price,
+                      chartIsSpot ? "spot" : "perp"
+                    );
+                  }} 
                 />
               </div>
             </div>
@@ -804,14 +811,19 @@ export default function MarketsPanel({
 
       {/* CASE B: ORDER BOOK TAB */}
       {activeCenterTab === "ORDER_BOOK" && (
-        <div className="w-full space-y-2.5">
+        <div className="w-full space-y-2 sm:space-y-2.5">
           <div className="grid grid-cols-12 gap-2.5">
             <div className="col-span-12 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
               <OrderBook 
                 symbol={selectedSymbol} 
                 marketCoin={chartMarketCoin}
                 currentPrice={marketsCurrentPrice} 
-                onSelectPrice={() => {}} 
+                onSelectPrice={(price) => {
+                  onSelectOrderBookPrice(
+                    price,
+                    chartIsSpot ? "spot" : "perp"
+                  );
+                }} 
               />
             </div>
           </div>

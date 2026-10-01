@@ -64,6 +64,25 @@ import {
   Eraser,
   Waves,
   Ruler,
+  Compass,
+  Crosshair,
+  Info,
+  Calendar,
+  DollarSign,
+  Clock,
+  Plus,
+  Dot,
+  GitCommit,
+  Target,
+  BarChart2,
+  BarChart3,
+  Eye,
+  Volume2,
+  Pin,
+  MessageSquare,
+  Flag,
+  Search,
+  X,
 } from 'lucide-react';
 
 import {
@@ -106,6 +125,7 @@ export type DrawTool =
   | 'parallelStraightLine'
   | 'priceChannelLine'
   | 'fibonacciLine'
+  | 'fibonacciRetracement'
   | 'brush'
   | 'simpleAnnotation'
   | 'simpleTag'
@@ -123,9 +143,51 @@ export type DrawTool =
   | 'fibonacciCircle'
   | 'fibonacciSpiral'
   | 'fibonacciSpeedResistanceFan'
+  | 'fibonacciSpeedResistanceArcs'
   | 'fibonacciExtension'
+  | 'fibonacciTimeZone'
   | 'gannBox'
-  | 'measure';
+  | 'gannFan'
+  | 'infoLine'
+  | 'trendAngle'
+  | 'crossLine'
+  | 'priceRange'
+  | 'dateRange'
+  | 'datePriceRange'
+  | 'crossMarker'
+  | 'dotMarker'
+  | 'measure'
+  | 'regressionTrend'
+  | 'flatTopBottom'
+  | 'disjointChannel'
+  | 'pitchfork'
+  | 'schiffPitchfork'
+  | 'modifiedSchiffPitchfork'
+  | 'insidePitchfork'
+  | 'fibonacciChannel'
+  | 'trendBasedFibTime'
+  | 'fibonacciWedge'
+  | 'pitchfan'
+  | 'gannSquareFixed'
+  | 'gannSquare'
+  | 'longPosition'
+  | 'shortPosition'
+  | 'forecast'
+  | 'barsPattern'
+  | 'ghostFeed'
+  | 'projection'
+  | 'anchoredVwap'
+  | 'fixedRangeVolumeProfile'
+  | 'text'
+  | 'anchoredText'
+  | 'note'
+  | 'anchoredNote'
+  | 'callout'
+  | 'comment'
+  | 'priceLabel'
+  | 'priceNote'
+  | 'signpost'
+  | 'flagMark';
 
 export const ALL_DRAWING_TOOL_NAMES: DrawTool[] = [
   'segment',
@@ -141,6 +203,7 @@ export const ALL_DRAWING_TOOL_NAMES: DrawTool[] = [
   'parallelStraightLine',
   'priceChannelLine',
   'fibonacciLine',
+  'fibonacciRetracement',
   'brush',
   'simpleAnnotation',
   'simpleTag',
@@ -158,15 +221,58 @@ export const ALL_DRAWING_TOOL_NAMES: DrawTool[] = [
   'fibonacciCircle',
   'fibonacciSpiral',
   'fibonacciSpeedResistanceFan',
+  'fibonacciSpeedResistanceArcs',
   'fibonacciExtension',
+  'fibonacciTimeZone',
   'gannBox',
+  'gannFan',
+  'infoLine',
+  'trendAngle',
+  'crossLine',
+  'priceRange',
+  'dateRange',
+  'datePriceRange',
+  'crossMarker',
+  'dotMarker',
   'measure',
+  'regressionTrend',
+  'flatTopBottom',
+  'disjointChannel',
+  'pitchfork',
+  'schiffPitchfork',
+  'modifiedSchiffPitchfork',
+  'insidePitchfork',
+  'fibonacciChannel',
+  'trendBasedFibTime',
+  'fibonacciWedge',
+  'pitchfan',
+  'gannSquareFixed',
+  'gannSquare',
+  'longPosition',
+  'shortPosition',
+  'forecast',
+  'barsPattern',
+  'ghostFeed',
+  'projection',
+  'anchoredVwap',
+  'fixedRangeVolumeProfile',
+  'text',
+  'anchoredText',
+  'note',
+  'anchoredNote',
+  'callout',
+  'comment',
+  'priceLabel',
+  'priceNote',
+  'signpost',
+  'flagMark',
 ];
 
 interface ToolItem {
-  id: DrawTool;
+  id: DrawTool | 'eraser';
   name: string;
   icon: React.ComponentType<{ className?: string; size?: number }>;
+  isAction?: boolean;
 }
 
 interface DrawCategory {
@@ -180,56 +286,130 @@ const USER_DRAWING_GROUP = 'anonymous-liquid-user-drawings';
 
 const DRAW_CATEGORIES: DrawCategory[] = [
   {
-    id: 'trend',
-    name: 'Trend',
+    id: 'lines',
+    name: 'Lines',
     icon: TrendingUp,
     tools: [
       { id: 'segment', name: 'Trend Line', icon: TrendingUp },
-      { id: 'rayLine', name: 'Ray Line', icon: MoveUpRight },
+      { id: 'rayLine', name: 'Ray', icon: MoveUpRight },
+      { id: 'infoLine', name: 'Info Line', icon: Info },
       { id: 'straightLine', name: 'Extended Line', icon: TrendingUp },
-    ],
-  },
-  {
-    id: 'horizontal',
-    name: 'Horizontal',
-    icon: Minus,
-    tools: [
+      { id: 'trendAngle', name: 'Trend Angle', icon: Compass },
       { id: 'horizontalStraightLine', name: 'Horizontal Line', icon: Minus },
       { id: 'horizontalRayLine', name: 'Horizontal Ray', icon: MoveRight },
-      { id: 'horizontalSegment', name: 'Horizontal Segment', icon: Minus },
-      { id: 'priceLine', name: 'Price Line', icon: Minus },
-    ],
-  },
-  {
-    id: 'vertical',
-    name: 'Vertical',
-    icon: Split,
-    tools: [
       { id: 'verticalStraightLine', name: 'Vertical Line', icon: Split },
-      { id: 'verticalRayLine', name: 'Vertical Ray', icon: Split },
-      { id: 'verticalSegment', name: 'Vertical Segment', icon: Split },
+      { id: 'crossLine', name: 'Cross Line', icon: Crosshair },
     ],
   },
   {
-    id: 'channel',
-    name: 'Channel',
+    id: 'channels',
+    name: 'Channels',
     icon: Layers,
     tools: [
       { id: 'parallelStraightLine', name: 'Parallel Channel', icon: Layers },
-      { id: 'priceChannelLine', name: 'Price Channel', icon: Layers },
+      { id: 'regressionTrend', name: 'Regression Trend', icon: TrendingUp },
+      { id: 'flatTopBottom', name: 'Flat Top/Bottom', icon: Layers },
+      { id: 'disjointChannel', name: 'Disjoint Channel', icon: Layers },
+    ],
+  },
+  {
+    id: 'pitchforks',
+    name: 'Pitchforks',
+    icon: GitCommit,
+    tools: [
+      { id: 'pitchfork', name: 'Pitchfork', icon: GitCommit },
+      { id: 'schiffPitchfork', name: 'Schiff Pitchfork', icon: GitCommit },
+      { id: 'modifiedSchiffPitchfork', name: 'Modified Schiff Pitchfork', icon: GitCommit },
+      { id: 'insidePitchfork', name: 'Inside Pitchfork', icon: GitCommit },
     ],
   },
   {
     id: 'fib',
-    name: 'Fib',
+    name: 'Fibonacci',
     icon: Percent,
     tools: [
-      { id: 'fibonacciLine', name: 'Fib Retracement', icon: Percent },
-      { id: 'fibonacciSegment', name: 'Fib Segment', icon: Minus },
-      { id: 'fibonacciCircle', name: 'Fib Circle', icon: Circle },
+      { id: 'fibonacciRetracement', name: 'Fib Retracement', icon: Percent },
+      { id: 'fibonacciExtension', name: 'Trend-Based Fib Extension', icon: MoveUpRight },
+      { id: 'fibonacciChannel', name: 'Fib Channel', icon: Layers },
+      { id: 'fibonacciTimeZone', name: 'Fib Time Zone', icon: Clock },
+      { id: 'fibonacciSpeedResistanceFan', name: 'Fib Speed Resistance Fan', icon: TrendingUp },
+      { id: 'trendBasedFibTime', name: 'Trend-Based Fib Time', icon: Clock },
+      { id: 'fibonacciCircle', name: 'Fib Circles', icon: Circle },
       { id: 'fibonacciSpiral', name: 'Fib Spiral', icon: Activity },
-      { id: 'fibonacciSpeedResistanceFan', name: 'Fib Speed Fan', icon: TrendingUp },
-      { id: 'fibonacciExtension', name: 'Fib Extension', icon: MoveUpRight },
+      { id: 'fibonacciSpeedResistanceArcs', name: 'Fib Speed Resistance Arcs', icon: Circle },
+      { id: 'fibonacciWedge', name: 'Fib Wedge', icon: Shapes },
+      { id: 'pitchfan', name: 'Pitchfan', icon: TrendingUp },
+    ],
+  },
+  {
+    id: 'gann',
+    name: 'Gann',
+    icon: Square,
+    tools: [
+      { id: 'gannBox', name: 'Gann Box', icon: Square },
+      { id: 'gannSquareFixed', name: 'Gann Square Fixed', icon: Square },
+      { id: 'gannSquare', name: 'Gann Square', icon: Square },
+      { id: 'gannFan', name: 'Gann Fan', icon: TrendingUp },
+    ],
+  },
+  {
+    id: 'projection',
+    name: 'Projection',
+    icon: Target,
+    tools: [
+      { id: 'longPosition', name: 'Long Position', icon: TrendingUp },
+      { id: 'shortPosition', name: 'Short Position', icon: TrendingUp },
+      { id: 'forecast', name: 'Forecast', icon: MoveUpRight },
+      { id: 'barsPattern', name: 'Bars Pattern', icon: BarChart2 },
+      { id: 'ghostFeed', name: 'Ghost Feed', icon: Eye },
+      { id: 'projection', name: 'Projection', icon: Target },
+    ],
+  },
+  {
+    id: 'volume',
+    name: 'Volume-Based',
+    icon: Volume2,
+    tools: [
+      { id: 'anchoredVwap', name: 'Anchored VWAP', icon: Activity },
+      { id: 'fixedRangeVolumeProfile', name: 'Fixed Range Volume Profile', icon: BarChart3 },
+    ],
+  },
+  {
+    id: 'measurer',
+    name: 'Measurer',
+    icon: Ruler,
+    tools: [
+      { id: 'priceRange', name: 'Price Range', icon: DollarSign },
+      { id: 'dateRange', name: 'Date Range', icon: Calendar },
+      { id: 'datePriceRange', name: 'Date and Price Range', icon: Ruler },
+    ],
+  },
+  {
+    id: 'text',
+    name: 'Text & Notes',
+    icon: Type,
+    tools: [
+      { id: 'text', name: 'Text', icon: Type },
+      { id: 'anchoredText', name: 'Anchored Text', icon: Pin },
+      { id: 'note', name: 'Note', icon: Pin },
+      { id: 'anchoredNote', name: 'Anchored Note', icon: Pin },
+      { id: 'callout', name: 'Callout', icon: MessageSquare },
+      { id: 'comment', name: 'Comment', icon: MessageSquare },
+      { id: 'priceLabel', name: 'Price Label', icon: Tag },
+      { id: 'priceNote', name: 'Price Note', icon: Tag },
+      { id: 'signpost', name: 'Signpost', icon: Flag },
+      { id: 'flagMark', name: 'Flag Mark', icon: Flag },
+    ],
+  },
+  {
+    id: 'markers',
+    name: 'Markers',
+    icon: Plus,
+    tools: [
+      { id: 'crossMarker', name: 'Cross', icon: Plus },
+      { id: 'dotMarker', name: 'Dot', icon: Dot },
+      { id: 'arrow', name: 'Arrow', icon: MoveUpRight },
+      { id: 'eraser', name: 'Eraser', icon: Eraser, isAction: true },
     ],
   },
   {
@@ -237,7 +417,6 @@ const DRAW_CATEGORIES: DrawCategory[] = [
     name: 'Shapes',
     icon: Shapes,
     tools: [
-      { id: 'arrow', name: 'Arrow', icon: MoveUpRight },
       { id: 'rect', name: 'Rectangle', icon: Square },
       { id: 'circle', name: 'Circle', icon: Circle },
       { id: 'triangle', name: 'Triangle', icon: Triangle },
@@ -264,29 +443,11 @@ const DRAW_CATEGORIES: DrawCategory[] = [
     ],
   },
   {
-    id: 'analysis',
-    name: 'Analysis',
-    icon: Ruler,
-    tools: [
-      { id: 'gannBox', name: 'Gann Box', icon: Square },
-      { id: 'measure', name: 'Measure', icon: Ruler },
-    ],
-  },
-  {
     id: 'draw',
     name: 'Draw',
     icon: Paintbrush,
     tools: [
       { id: 'brush', name: 'Brush', icon: Paintbrush },
-    ],
-  },
-  {
-    id: 'text',
-    name: 'Text',
-    icon: Type,
-    tools: [
-      { id: 'simpleAnnotation', name: 'Annotation', icon: Type },
-      { id: 'simpleTag', name: 'Tag', icon: Tag },
     ],
   },
 ];
@@ -489,15 +650,16 @@ function getChartThemeStyles(isLight: boolean) {
       vertical: { color: gridColor, dashedValue: [3, 3] },
     },
     xAxis: {
+      size: 24,
       axisLine: { color: axisLineColor },
-      tickLine: { color: axisLineColor },
-      tickText: { color: axisTextColor, family: FONT, size: 11 },
+      tickLine: { show: false, color: axisLineColor },
+      tickText: { color: axisTextColor, family: FONT, size: 10 },
     },
     yAxis: {
-      size: 64,
+      size: 58,
       axisLine: { show: true, color: axisLineColor },
-      tickLine: { color: axisLineColor },
-      tickText: { color: axisTextColor, family: FONT, size: 11 },
+      tickLine: { show: false, color: axisLineColor },
+      tickText: { color: axisTextColor, family: FONT, size: 10 },
     },
     separator: { color: axisLineColor },
     crosshair: {
@@ -508,6 +670,45 @@ function getChartThemeStyles(isLight: boolean) {
       vertical: {
         line: { color: crosshairLine },
         text: { backgroundColor: crosshairBadgeBg, color: crosshairBadgeText, family: FONT, size: 11 },
+      },
+    },
+    candle: {
+      priceMark: {
+        last: {
+          show: true,
+          upColor: UP,
+          downColor: DOWN,
+          noChangeColor: '#888888',
+          line: {
+            show: true,
+            style: 'dashed' as const,
+            dashedValue: [4, 4],
+            size: 1,
+          },
+          text: {
+            show: true,
+            style: 'fill' as const,
+            size: 11,
+            family: FONT,
+            weight: 'bold',
+            color: '#FFFFFF',
+            paddingLeft: 4,
+            paddingRight: 4,
+            paddingTop: 2,
+            paddingBottom: 2,
+            borderRadius: 2,
+          },
+        },
+        high: {
+          color: axisTextColor,
+          textFamily: FONT,
+          textSize: 10,
+        },
+        low: {
+          color: axisTextColor,
+          textFamily: FONT,
+          textSize: 10,
+        },
       },
     },
     overlay: {
@@ -589,21 +790,112 @@ function applyYAxisEdge(
   chart.setStyles({
     yAxis: {
       axisLine: {
-        show:
-          !compact,
-
-        color:
-          compact
-            ? 'transparent'
-            : axisLineColor,
-
-        size:
-          compact
-            ? 0
-            : 1,
+        show: !compact,
+        color: compact ? 'transparent' : axisLineColor,
+        size: compact ? 0 : 1,
+      },
+      tickLine: {
+        show: false,
+        size: 0,
       },
     },
   });
+}
+
+function applyResponsiveIndicatorPaneLayout(
+  chart: Chart | null,
+  host: HTMLElement | null,
+) {
+  if (!chart || !host) return;
+
+  const width = host.clientWidth || 320;
+  const rawHeight = host.clientHeight || 0;
+  const availableHeight = Math.max(rawHeight, 240);
+  const isMobile = width < 640;
+
+  const subIndicatorNames = ['VOL', 'MACD', 'RSI', 'CCI'];
+  const uniqueSubPaneIds: string[] = [];
+
+  for (const name of subIndicatorNames) {
+    try {
+      const indicators = chart.getIndicators({ name });
+      if (Array.isArray(indicators)) {
+        for (const ind of indicators) {
+          if (
+            ind?.paneId &&
+            ind.paneId !== 'candle_pane' &&
+            !uniqueSubPaneIds.includes(ind.paneId)
+          ) {
+            uniqueSubPaneIds.push(ind.paneId);
+          }
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const count = uniqueSubPaneIds.length;
+  const candleMin = isMobile ? 180 : 240;
+  const subMin = isMobile ? 64 : 72;
+  const xAxisHeight = 24;
+  const contentHeight = Math.max(availableHeight - xAxisHeight, candleMin);
+
+  if (count === 0) {
+    chart.setPaneOptions({
+      id: 'candle_pane',
+      height: contentHeight,
+      minHeight: Math.min(candleMin, contentHeight),
+      dragEnabled: true,
+    });
+    return;
+  }
+
+  let subTarget: number;
+  if (count === 1) {
+    subTarget = isMobile ? 100 : 120;
+  } else if (count === 2) {
+    subTarget = isMobile ? 78 : 98;
+  } else {
+    subTarget = isMobile ? 68 : 84;
+  }
+
+  let candleHeight: number;
+  let subHeight: number;
+
+  if (candleMin + subTarget * count <= contentHeight) {
+    subHeight = subTarget;
+    candleHeight = contentHeight - subTarget * count;
+  } else if (contentHeight <= candleMin) {
+    candleHeight = Math.max(Math.floor(contentHeight * 0.52), 100);
+    subHeight = Math.max(Math.floor((contentHeight - candleHeight) / count), 30);
+  } else {
+    const remainingForSubs = contentHeight - candleMin;
+    const idealSub = Math.floor(remainingForSubs / count);
+    if (idealSub >= subMin) {
+      subHeight = idealSub;
+      candleHeight = contentHeight - subHeight * count;
+    } else {
+      candleHeight = Math.max(Math.floor(contentHeight * 0.52), 100);
+      subHeight = Math.max(Math.floor((contentHeight - candleHeight) / count), 30);
+    }
+  }
+
+  chart.setPaneOptions({
+    id: 'candle_pane',
+    height: candleHeight,
+    minHeight: Math.min(candleMin, candleHeight),
+    dragEnabled: true,
+  });
+
+  for (const paneId of uniqueSubPaneIds) {
+    chart.setPaneOptions({
+      id: paneId,
+      height: subHeight,
+      minHeight: Math.min(subMin, subHeight),
+      dragEnabled: true,
+    });
+  }
 }
 
 function applyDefaultViewport(
@@ -816,6 +1108,129 @@ export default function KLineChartPane({
       null,
     );
 
+  type TextEditTool =
+    | 'text'
+    | 'anchoredText'
+    | 'note'
+    | 'anchoredNote'
+    | 'callout'
+    | 'comment'
+    | 'priceNote'
+    | 'signpost';
+
+  const TEXT_EDIT_TOOLS: DrawTool[] = [
+    'text',
+    'anchoredText',
+    'note',
+    'anchoredNote',
+    'callout',
+    'comment',
+    'priceNote',
+    'signpost',
+  ];
+
+  const [eraserMode, setEraserMode] = useState(false);
+  const eraserModeRef = useRef(false);
+  eraserModeRef.current = eraserMode;
+
+  const [pendingDrawingText, setPendingDrawingText] = useState<{
+    overlayId: string;
+    tool: TextEditTool;
+    text: string;
+  } | null>(null);
+
+  const [toolFinderOpen, setToolFinderOpen] = useState(false);
+  const [toolSearch, setToolSearch] = useState('');
+  const [toolFinderCategory, setToolFinderCategory] = useState<string>('all');
+
+  const normalizeToolSearch = (value: string) =>
+    value
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  const discardPendingTextDrawing = (resumeTool = false) => {
+    const pending = pendingDrawingText;
+    if (!pending) return;
+
+    const chart = chartRef.current;
+    if (chart) {
+      chart.removeOverlay({
+        id: pending.overlayId,
+      });
+
+      persistCurrentDrawings(
+        chart,
+        currentDrawingStorageKeyRef.current,
+        activeDrawingIdRef.current
+      );
+    }
+
+    setPendingDrawingText(null);
+
+    if (
+      resumeTool &&
+      activeDrawToolRef.current === pending.tool
+    ) {
+      requestAnimationFrame(() => {
+        if (activeDrawToolRef.current === pending.tool && !eraserModeRef.current) {
+          startDraw(pending.tool);
+        }
+      });
+    }
+  };
+
+  const enableEraserMode = () => {
+    if (pendingDrawingText) {
+      discardPendingTextDrawing(false);
+    }
+    activeDrawToolRef.current = null;
+    const chart = chartRef.current;
+    if (chart && activeDrawingIdRef.current) {
+      chart.removeOverlay({ id: activeDrawingIdRef.current });
+    }
+    activeDrawingIdRef.current = null;
+    setDrawTool(null);
+    setSelectedDrawingId(null);
+    setMenuAnchor(null);
+    setToolFinderOpen(false);
+    setEraserMode(true);
+    eraserModeRef.current = true;
+  };
+
+  const handleSavePendingText = (trimmedText: string) => {
+    const pending = pendingDrawingText;
+    if (!pending) return;
+    const chart = chartRef.current;
+    const { overlayId, tool } = pending;
+    if (chart) {
+      const overlays = chart.getOverlays({ id: overlayId });
+      const existingExtendData = overlays?.[0]?.extendData;
+      const nextExtendData =
+        existingExtendData && typeof existingExtendData === 'object'
+          ? { ...existingExtendData, text: trimmedText }
+          : { text: trimmedText };
+
+      chart.overrideOverlay({
+        id: overlayId,
+        extendData: nextExtendData,
+      });
+
+      persistCurrentDrawings(
+        chart,
+        currentDrawingStorageKeyRef.current,
+        activeDrawingIdRef.current
+      );
+    }
+    setPendingDrawingText(null);
+    requestAnimationFrame(() => {
+      if (activeDrawToolRef.current === tool && !eraserModeRef.current) {
+        startDraw(tool);
+      }
+    });
+  };
+
   const restoreSavedDrawings = (
     chart: Chart,
     storageKey: string,
@@ -842,17 +1257,30 @@ export default function KLineChartPane({
         points: item.points,
         styles: themeOverlayStyles,
         onSelected: () => {
-          if (createdId) {
-            if (createdId !== activeDrawingIdRef.current) {
-              if (activeDrawingIdRef.current) {
-                chart.removeOverlay({ id: activeDrawingIdRef.current });
-              }
-              activeDrawingIdRef.current = null;
-              activeDrawToolRef.current = null;
-              setDrawTool(null);
-              setMenuAnchor(null);
-              setSelectedDrawingId(createdId);
+          if (eraserModeRef.current && createdId) {
+            const matches = chart.getOverlays({
+              id: createdId,
+              groupId: USER_DRAWING_GROUP,
+            });
+            if (matches && matches.length > 0) {
+              chart.removeOverlay({ id: createdId });
+              requestAnimationFrame(() => {
+                persistCurrentDrawings(
+                  chartRef.current,
+                  currentDrawingStorageKeyRef.current,
+                  activeDrawingIdRef.current
+                );
+              });
             }
+            return false;
+          }
+
+          if (activeDrawToolRef.current !== null) {
+            return false;
+          }
+
+          if (createdId) {
+            setSelectedDrawingId(createdId);
           }
           return false;
         },
@@ -970,17 +1398,20 @@ export default function KLineChartPane({
     activeCategoryTool,
     setActiveCategoryTool,
   ] = useState<Record<string, DrawTool>>({
-    trend: 'segment',
-    horizontal: 'horizontalStraightLine',
-    vertical: 'verticalStraightLine',
-    channel: 'parallelStraightLine',
-    fib: 'fibonacciLine',
+    lines: 'segment',
+    channels: 'parallelStraightLine',
+    pitchforks: 'pitchfork',
+    fib: 'fibonacciRetracement',
+    gann: 'gannBox',
+    projection: 'longPosition',
+    volume: 'anchoredVwap',
+    measurer: 'priceRange',
+    text: 'text',
+    markers: 'crossMarker',
     shapes: 'rect',
     patterns: 'abcd',
     waves: 'threeWaves',
-    analysis: 'gannBox',
     draw: 'brush',
-    text: 'simpleAnnotation',
   });
 
   const [
@@ -1116,21 +1547,35 @@ export default function KLineChartPane({
 
               priceMark: {
                 last: {
+                  show: true,
                   upColor:
                     UP,
 
                   downColor:
                     DOWN,
 
-                  text: {
-                    size:
-                      11,
+                  line: {
+                    show: true,
+                    style: 'dashed',
+                    dashedValue: [4, 4],
+                    size: 1,
+                  },
 
+                  text: {
+                    show: true,
+                    style: 'fill',
+                    size: 11,
                     family:
                       FONT,
-
+                    weight:
+                      'bold',
                     color:
-                      '#0a0a0a',
+                      '#FFFFFF',
+                    paddingLeft: 4,
+                    paddingRight: 4,
+                    paddingTop: 2,
+                    paddingBottom: 2,
+                    borderRadius: 2,
                   },
                 },
 
@@ -1435,6 +1880,10 @@ export default function KLineChartPane({
       },
     );
 
+    window.requestAnimationFrame(() => {
+      applyResponsiveIndicatorPaneLayout(chart, host);
+    });
+
     applyYAxisEdge(
       chart,
       host.clientWidth <
@@ -1500,6 +1949,10 @@ export default function KLineChartPane({
           );
 
           chart.resize();
+
+          window.requestAnimationFrame(() => {
+            applyResponsiveIndicatorPaneLayout(chart, host);
+          });
         },
       );
 
@@ -1781,6 +2234,10 @@ export default function KLineChartPane({
           false,
       },
     );
+
+    window.requestAnimationFrame(() => {
+      applyResponsiveIndicatorPaneLayout(chart, hostRef.current);
+    });
   }, [
     prefs,
     chartMode,
@@ -1830,10 +2287,33 @@ export default function KLineChartPane({
     interval,
   ]);
 
+  const handleToolPick = (catId: string, tool: ToolItem) => {
+    if (pendingDrawingText) {
+      discardPendingTextDrawing(false);
+    }
+    setSelectedDrawingId(null);
+    setMenuAnchor(null);
+    setToolFinderOpen(false);
+
+    if (tool.id === 'eraser' || tool.isAction) {
+      enableEraserMode();
+      return;
+    }
+
+    setActiveCategoryTool((prev) => ({
+      ...prev,
+      [catId]: tool.id as DrawTool,
+    }));
+
+    startDraw(tool.id as DrawTool);
+  };
+
   const startDraw = (next: DrawTool) => {
     const chart = chartRef.current;
     if (!chart) return;
 
+    setEraserMode(false);
+    eraserModeRef.current = false;
     setSelectedDrawingId(null);
 
     if (activeDrawingIdRef.current) {
@@ -1851,17 +2331,30 @@ export default function KLineChartPane({
       groupId: USER_DRAWING_GROUP,
       styles: getChartThemeStyles(isLight).overlay,
       onSelected: () => {
-        if (createdOverlayId) {
-          if (createdOverlayId !== activeDrawingIdRef.current) {
-            if (activeDrawingIdRef.current) {
-              chart.removeOverlay({ id: activeDrawingIdRef.current });
-            }
-            activeDrawingIdRef.current = null;
-            activeDrawToolRef.current = null;
-            setDrawTool(null);
-            setMenuAnchor(null);
-            setSelectedDrawingId(createdOverlayId);
+        if (eraserModeRef.current && createdOverlayId) {
+          const matches = chart.getOverlays({
+            id: createdOverlayId,
+            groupId: USER_DRAWING_GROUP,
+          });
+          if (matches && matches.length > 0) {
+            chart.removeOverlay({ id: createdOverlayId });
+            requestAnimationFrame(() => {
+              persistCurrentDrawings(
+                chartRef.current,
+                currentDrawingStorageKeyRef.current,
+                activeDrawingIdRef.current
+              );
+            });
           }
+          return false;
+        }
+
+        if (activeDrawToolRef.current !== null) {
+          return false;
+        }
+
+        if (createdOverlayId) {
+          setSelectedDrawingId(createdOverlayId);
         }
         return false;
       },
@@ -1895,6 +2388,7 @@ export default function KLineChartPane({
         return false;
       },
       onDrawEnd: () => {
+        const finishedId = createdOverlayId;
         activeDrawingIdRef.current = null;
         setSelectedDrawingId(null);
         requestAnimationFrame(() => {
@@ -1903,6 +2397,14 @@ export default function KLineChartPane({
             currentDrawingStorageKeyRef.current,
             activeDrawingIdRef.current
           );
+          if (TEXT_EDIT_TOOLS.includes(next) && finishedId) {
+            setPendingDrawingText({
+              overlayId: finishedId,
+              tool: next as TextEditTool,
+              text: '',
+            });
+            return;
+          }
           if (activeDrawToolRef.current === next) {
             startDraw(next);
           }
@@ -1932,6 +2434,9 @@ export default function KLineChartPane({
   };
 
   const handleDeleteSelected = () => {
+    if (pendingDrawingText) {
+      discardPendingTextDrawing(false);
+    }
     const chart = chartRef.current;
     const id = selectedDrawingId;
 
@@ -1957,6 +2462,11 @@ export default function KLineChartPane({
   };
 
   const handleCursor = () => {
+    if (pendingDrawingText) {
+      discardPendingTextDrawing(false);
+    }
+    setEraserMode(false);
+    eraserModeRef.current = false;
     activeDrawToolRef.current = null;
     const chart = chartRef.current;
 
@@ -1967,10 +2477,14 @@ export default function KLineChartPane({
     activeDrawingIdRef.current = null;
     setDrawTool(null);
     setMenuAnchor(null);
+    setToolFinderOpen(false);
     setSelectedDrawingId(null);
   };
 
   const handleUndo = () => {
+    if (pendingDrawingText) {
+      discardPendingTextDrawing(false);
+    }
     const chart = chartRef.current;
     if (!chart) return;
 
@@ -2003,6 +2517,9 @@ export default function KLineChartPane({
   };
 
   const handleClear = () => {
+    if (pendingDrawingText) {
+      discardPendingTextDrawing(false);
+    }
     activeDrawToolRef.current = null;
     const chart = chartRef.current;
     if (!chart) return;
@@ -2014,6 +2531,7 @@ export default function KLineChartPane({
     activeDrawingIdRef.current = null;
     setDrawTool(null);
     setMenuAnchor(null);
+    setToolFinderOpen(false);
     setSelectedDrawingId(null);
 
     saveDrawings(currentDrawingStorageKeyRef.current, []);
@@ -2030,6 +2548,22 @@ export default function KLineChartPane({
     );
   };
 
+  const searchKeywords = normalizeToolSearch(toolSearch).split(/\s+/).filter(Boolean);
+
+  const filteredCategories = DRAW_CATEGORIES.map((cat) => {
+    if (toolFinderCategory !== 'all' && cat.id !== toolFinderCategory) {
+      return { ...cat, tools: [] };
+    }
+    if (searchKeywords.length === 0) {
+      return cat;
+    }
+    const matchingTools = cat.tools.filter((tool) => {
+      const searchStr = normalizeToolSearch(`${tool.name} ${tool.id} ${cat.name}`);
+      return searchKeywords.every((kw) => searchStr.includes(kw));
+    });
+    return { ...cat, tools: matchingTools };
+  }).filter((cat) => cat.tools.length > 0);
+
   return (
     <div className="relative flex h-full min-h-[240px] w-full flex-col overflow-hidden bg-brand-bg">
       {/* HORIZONTAL DRAWING TOOLBAR */}
@@ -2042,7 +2576,7 @@ export default function KLineChartPane({
             aria-label="Select drawing"
             onClick={handleCursor}
             className={`flex flex-col items-center justify-center gap-0.5 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md transition-colors shrink-0 ${
-              drawTool === null
+              drawTool === null && !eraserMode
                 ? 'border-[#2196F3]/40 bg-[#2196F3]/15 text-[#2196F3] font-semibold shadow-xs'
                 : 'text-brand-sub hover:text-brand-text hover:bg-brand-card border border-transparent'
             }`}
@@ -2051,12 +2585,33 @@ export default function KLineChartPane({
             <span className="text-[7px] sm:text-[8px] leading-none whitespace-nowrap">Select</span>
           </button>
 
+          {/* Search Button */}
+          <button
+            type="button"
+            title="Search drawing tools"
+            aria-label="Search drawing tools"
+            onClick={() => {
+              setMenuAnchor(null);
+              setToolFinderOpen(true);
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md transition-colors shrink-0 ${
+              toolFinderOpen
+                ? 'border-[#2196F3]/40 bg-[#2196F3]/15 text-[#2196F3] font-semibold shadow-xs'
+                : 'text-brand-sub hover:text-brand-text hover:bg-brand-card border border-transparent'
+            }`}
+          >
+            <Search size={12} className="shrink-0" />
+            <span className="text-[7px] sm:text-[8px] leading-none whitespace-nowrap">Search</span>
+          </button>
+
           <div className="h-5 w-px bg-brand-border/60 mx-0.5 shrink-0" />
 
           {/* Categories: Lines, Channel, Fib, Brush, Text */}
           {DRAW_CATEGORIES.map((cat) => {
             const ToolIcon = cat.icon;
-            const isCatActive = drawTool !== null && cat.tools.some((t) => t.id === drawTool);
+            const isCatActive =
+              (drawTool !== null && cat.tools.some((t) => t.id === drawTool)) ||
+              (eraserMode && cat.id === 'markers');
             const isMenuOpen = menuAnchor?.catId === cat.id;
 
             return (
@@ -2177,23 +2732,13 @@ export default function KLineChartPane({
                 return cat.tools.map((tool) => {
                   const SubIcon = tool.icon;
                   const isCurrent = currentToolId === tool.id;
-                  const isDrawingThis = drawTool === tool.id;
+                  const isDrawingThis = drawTool === tool.id || (tool.id === 'eraser' && eraserMode);
 
                   return (
                     <button
                       key={tool.id}
                       type="button"
-                      onClick={() => {
-                        setSelectedDrawingId(null);
-                        setActiveCategoryTool((prev) => ({
-                          ...prev,
-                          [cat.id]: tool.id,
-                        }));
-                        setMenuAnchor(null);
-                        requestAnimationFrame(() => {
-                          startDraw(tool.id);
-                        });
-                      }}
+                      onClick={() => handleToolPick(cat.id, tool)}
                       className={`flex items-center gap-2 rounded px-2.5 py-1.5 text-left transition-colors ${
                         isDrawingThis
                           ? 'bg-[#2196F3]/15 text-[#2196F3] font-semibold'
@@ -2208,6 +2753,208 @@ export default function KLineChartPane({
                   );
                 });
               })()}
+            </div>
+          </>,
+          document.body
+        )}
+
+      {/* ALL TOOLS FINDER MODAL / BOTTOM SHEET */}
+      {toolFinderOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+              onClick={() => setToolFinderOpen(false)}
+            />
+            <div
+              className="fixed z-[111] bg-brand-surface dark:bg-brand-card border border-brand-border shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-150
+              bottom-0 left-0 right-0 max-h-[80dvh] rounded-t-2xl pb-safe
+              sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-[560px] sm:max-w-[calc(100vw-32px)] sm:max-h-[70vh] sm:rounded-xl"
+            >
+              {/* Mobile Drag Indicator */}
+              <div className="w-10 h-1 rounded-full bg-brand-border mx-auto mt-2 sm:hidden shrink-0" />
+
+              {/* Header */}
+              <div className="flex items-center justify-between px-4 py-3 border-b border-brand-border shrink-0">
+                <div className="flex items-center gap-2">
+                  <Search size={16} className="text-[#2196F3]" />
+                  <h3 className="text-sm font-semibold text-brand-text">Drawing Tools</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setToolFinderOpen(false)}
+                  className="p-1 rounded-md text-brand-sub hover:text-brand-text hover:bg-brand-muted/20 transition-colors"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* Search Input */}
+              <div className="p-3 border-b border-brand-border shrink-0">
+                <div className="relative flex items-center">
+                  <Search size={14} className="absolute left-3 text-brand-muted pointer-events-none" />
+                  <input
+                    type="text"
+                    value={toolSearch}
+                    onChange={(e) => setToolSearch(e.target.value)}
+                    placeholder="Search drawing tools..."
+                    autoFocus
+                    className="w-full pl-9 pr-8 py-2 rounded-lg bg-brand-bg border border-brand-border text-xs text-brand-text placeholder:text-brand-muted focus:outline-hidden focus:border-[#2196F3] focus:ring-1 focus:ring-[#2196F3]/30 transition-colors"
+                  />
+                  {toolSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setToolSearch('')}
+                      className="absolute right-2.5 p-0.5 text-brand-muted hover:text-brand-text"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Category Chips */}
+              <div className="flex items-center gap-1.5 px-3 py-2 border-b border-brand-border overflow-x-auto scrollbar-none shrink-0 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setToolFinderCategory('all')}
+                  className={`px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
+                    toolFinderCategory === 'all'
+                      ? 'bg-[#2196F3] text-white font-medium shadow-xs'
+                      : 'bg-brand-bg text-brand-sub hover:text-brand-text border border-brand-border'
+                  }`}
+                >
+                  All
+                </button>
+                {DRAW_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setToolFinderCategory(cat.id)}
+                    className={`px-2.5 py-1 rounded-full whitespace-nowrap transition-colors ${
+                      toolFinderCategory === cat.id
+                        ? 'bg-[#2196F3] text-white font-medium shadow-xs'
+                        : 'bg-brand-bg text-brand-sub hover:text-brand-text border border-brand-border'
+                    }`}
+                  >
+                    {cat.name}
+                  </button>
+                ))}
+              </div>
+
+              {/* Results List */}
+              <div className="flex-1 overflow-y-auto p-3 space-y-4">
+                {filteredCategories.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-brand-muted">
+                    No drawing tools found
+                  </div>
+                ) : (
+                  filteredCategories.map((cat) => (
+                    <div key={cat.id} className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-muted tracking-wider uppercase px-1">
+                        {cat.name}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                        {cat.tools.map((tool) => {
+                          const ToolIcon = tool.icon;
+                          const isCurrent = drawTool === tool.id || (tool.id === 'eraser' && eraserMode);
+                          return (
+                            <button
+                              key={tool.id}
+                              type="button"
+                              onClick={() => handleToolPick(cat.id, tool)}
+                              className={`flex items-center justify-between p-2 rounded-lg text-left transition-colors ${
+                                isCurrent
+                                  ? 'bg-[#2196F3]/15 text-[#2196F3] font-semibold border border-[#2196F3]/30'
+                                  : 'bg-brand-bg/50 hover:bg-brand-bg text-brand-text border border-brand-border/40 hover:border-brand-border'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <ToolIcon size={14} className="shrink-0 text-brand-muted" />
+                                <span className="text-xs truncate">{tool.name}</span>
+                              </div>
+                              <span className="text-[9px] text-brand-muted shrink-0 ml-2">
+                                {cat.name}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </>,
+          document.body
+        )}
+
+      {/* TEXT / NOTE COMPACT MODAL */}
+      {pendingDrawingText &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs animate-in fade-in duration-100"
+              onClick={() => discardPendingTextDrawing(true)}
+            />
+            <div className="fixed z-[111] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-24px)] max-w-[360px] rounded-xl border border-brand-border bg-brand-surface dark:bg-brand-card p-4 shadow-2xl animate-in zoom-in-95 duration-100 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold text-brand-text">
+                  {pendingDrawingText.tool === 'note' || pendingDrawingText.tool === 'anchoredNote'
+                    ? 'Add Note'
+                    : pendingDrawingText.tool === 'comment'
+                    ? 'Add Comment'
+                    : pendingDrawingText.tool === 'signpost'
+                    ? 'Add Signpost Text'
+                    : 'Add Text'}
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => discardPendingTextDrawing(true)}
+                  className="p-1 rounded-md text-brand-sub hover:text-brand-text hover:bg-brand-muted/20"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <textarea
+                autoFocus
+                rows={3}
+                value={pendingDrawingText.text}
+                onChange={(e) =>
+                  setPendingDrawingText((prev) =>
+                    prev ? { ...prev, text: e.target.value } : null
+                  )
+                }
+                placeholder="Enter text..."
+                className="w-full p-2 rounded-lg bg-brand-bg border border-brand-border text-xs text-brand-text placeholder:text-brand-muted focus:outline-hidden focus:border-[#2196F3] focus:ring-1 focus:ring-[#2196F3]/30 resize-none"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    handleSavePendingText(pendingDrawingText.text.trim());
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    discardPendingTextDrawing(true);
+                  }
+                }}
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => discardPendingTextDrawing(true)}
+                  className="px-3 py-1.5 rounded-md text-xs font-medium text-brand-sub hover:text-brand-text hover:bg-brand-muted/20 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSavePendingText(pendingDrawingText.text.trim())}
+                  className="px-3.5 py-1.5 rounded-md text-xs font-medium bg-[#2196F3] hover:bg-[#2196F3]/90 text-white shadow-xs transition-colors"
+                >
+                  Save
+                </button>
+              </div>
             </div>
           </>,
           document.body
