@@ -1445,6 +1445,20 @@ function TVChartComponent({
       {/* Main Chart Area */}
       <div className="relative w-full flex-grow flex items-center justify-center bg-black/10 rounded-2xl overflow-hidden" style={{ height: `${chartHeight}px` }}>
         
+        {/* Top-Left Market Badge: BTC/USDC + 24H Percentage Change */}
+        <div className="absolute top-2 left-2 z-10 flex items-center gap-1.5 px-2 py-0.5 rounded bg-brand-surface/80 backdrop-blur-sm border border-brand-border/50 pointer-events-none select-none shadow-xs" id="tvchart-top-left-market-label">
+          <span className="text-[11px] font-mono font-bold text-brand-text">
+            {displayTicker}/USDC
+          </span>
+          {typeof change24h === "number" && Number.isFinite(change24h) && (
+            <span className={`text-[10px] font-mono font-bold ${
+              change24h >= 0 ? "text-emerald-400" : "text-rose-500"
+            }`}>
+              {change24h >= 0 ? "+" : ""}{change24h.toFixed(2)}%
+            </span>
+          )}
+        </div>
+
         {/* Skeleton loading state */}
         {candlesLoading ? (
           <div className="absolute inset-0 bg-brand-surface/90 flex flex-col items-center justify-center space-y-3 z-20">

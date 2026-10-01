@@ -148,16 +148,15 @@ export default function LeftSidebar({
         )}
 
         {/* Flat Compact Navigation List - No Scrollbars */}
-        <div className="flex-1 space-y-1 overflow-hidden">
+        <div className="shrink-0 space-y-1">
           {menuItems.map((item, idx) => {
             const Icon = item.icon;
             const isSelected = activeTab === item.id || (item.id === ActiveTab.Perp && activeTab === ActiveTab.Spot);
-            const isMarketItem = item.id === ActiveTab.Markets;
             return (
               <button
                 key={idx}
                 onClick={() => handleItemClick(item.id)}
-                className={`w-full ${isMarketItem ? "md:hidden" : ""} flex items-center rounded-lg text-left transition-all group relative cursor-pointer ${
+                className={`w-full flex items-center rounded-lg text-left transition-all group relative cursor-pointer ${
                   isCollapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-1.5"
                 } ${
                   isSelected 
@@ -181,11 +180,9 @@ export default function LeftSidebar({
               </button>
             );
           })}
-        </div>
 
-        {/* Watchlist Section (Standard Mode Only) */}
-        {trustShieldMode === "STANDARD" && (
-          <div className="mt-1 pt-1 border-t border-brand-border/40 shrink-0">
+          {/* Watchlist Section (Standard Mode Only) - Connected with Main Navigation */}
+          {trustShieldMode === "STANDARD" && (
             <button
               onClick={() => setShowWatchlistPopup(true)}
               className={`w-full flex items-center rounded-lg text-left transition-all group relative cursor-pointer ${
@@ -194,7 +191,7 @@ export default function LeftSidebar({
               title={isCollapsed ? "My Watchlist" : undefined}
               id="sidebar-watchlist-trigger"
             >
-              <Star className="w-3.5 h-3.5 shrink-0 text-gray-500 group-hover:text-brand-text group-hover:scale-105" />
+              <Star className="w-3.5 h-3.5 shrink-0 text-amber-400 group-hover:scale-105" />
               {!isCollapsed && (
                 <div className="flex-grow min-w-0 flex items-center justify-between">
                   <div>
@@ -207,8 +204,11 @@ export default function LeftSidebar({
                 </div>
               )}
             </button>
-          </div>
-        )}
+          )}
+        </div>
+
+        {/* Spacer pushing footers to bottom */}
+        <div className="flex-1 min-h-0" />
 
       </div>
 
@@ -285,9 +285,14 @@ export default function LeftSidebar({
 
   return (
     <>
-      {/* Unified Overlay Drawer for Desktop, Laptop, Tablet & Mobile */}
+      {/* Desktop Permanent Sidebar on md+ */}
+      <aside className="hidden md:flex flex-col shrink-0 h-full">
+        {sidebarContent}
+      </aside>
+
+      {/* Unified Overlay Drawer for Mobile (< md) */}
       {isMobileOpen && (
-        <div className="fixed inset-0 z-50 flex">
+        <div className="fixed inset-0 z-50 flex md:hidden">
           {/* Backdrop */}
           <div 
             className="absolute inset-0 bg-black/70 backdrop-blur-sm" 

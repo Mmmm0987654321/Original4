@@ -760,29 +760,6 @@ export default function MarketsPanel({
             />
           </div>
 
-          {/* SIDE-BY-SIDE MIDDLE SECTION BELOW CHART */}
-          {/* Order Book */}
-          <div className="hidden md:grid grid-cols-12 gap-2.5 items-start">
-            
-            {/* ORDER BOOK (Hidden on mobile < md, visible on md+) */}
-            <div className="col-span-12 space-y-2.5">
-              <div className="bg-brand-surface border border-brand-border rounded-xl p-2.5 shadow-lg">
-                <OrderBook 
-                  symbol={selectedSymbol} 
-                  marketCoin={chartMarketCoin}
-                  currentPrice={marketsCurrentPrice} 
-                  onSelectPrice={(price) => {
-                    onSelectOrderBookPrice(
-                      price,
-                      chartIsSpot ? "spot" : "perp"
-                    );
-                  }} 
-                />
-              </div>
-            </div>
-
-          </div>
-
           {/* BOTTOM SECTION: POSITIONS / OPEN ORDERS / HISTORY TABS */}
           <div className="w-full bg-brand-surface border border-brand-border rounded-xl p-1.5 shadow-lg">
             <TradingDashboardTabs

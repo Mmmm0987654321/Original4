@@ -3172,6 +3172,51 @@ export default function RedesignedTerminal({
     }
   };
 
+  // --- Toggle Trade Size Unit (USDC <-> Base coin) with number conversion ---
+  const handleToggleSizeUnit = () => {
+    const nextUnit = sizeUnit === "USDC" ? symbol : "USDC";
+    if (sizeInput && Number(sizeInput) > 0 && currentPriceNum && currentPriceNum > 0) {
+      const currentVal = Number(sizeInput);
+      if (sizeUnit === "USDC") {
+        // Converting from USDC to base coin
+        const baseVal = currentVal / currentPriceNum;
+        const decimals = isPerp ? (symbol === "PURR" ? 1 : 4) : spotSzDecimals;
+        setSizeInput(baseVal > 0 ? parseFloat(baseVal.toFixed(decimals)).toString() : "");
+      } else {
+        // Converting from base coin to USDC
+        const usdcVal = currentVal * currentPriceNum;
+        setSizeInput(usdcVal > 0 ? parseFloat(usdcVal.toFixed(2)).toString() : "");
+      }
+    }
+    setSizeUnit(nextUnit);
+  };
+
+  // --- Percentage size calculate eligibility guard ---
+  const canCalculatePercentageSize = useMemo(() => {
+    if (!walletAddress) return false;
+    if (!isPerp) {
+      if (orderSide === "BUY") {
+        return spotBuyMaxUsableUsd > 0 && (sizeUnit === "USDC" || (currentPriceNum !== null && currentPriceNum > 0));
+      } else {
+        return spotAvailableBase > 0 && (sizeUnit !== "USDC" || (currentPriceNum !== null && currentPriceNum > 0));
+      }
+    } else {
+      if (!showOrderAvailableAmount || maxUsableMarginUsd <= 0) return false;
+      if (sizeUnit !== "USDC" && (!currentPriceNum || currentPriceNum <= 0)) return false;
+      return true;
+    }
+  }, [
+    walletAddress,
+    isPerp,
+    orderSide,
+    spotBuyMaxUsableUsd,
+    spotAvailableBase,
+    sizeUnit,
+    currentPriceNum,
+    showOrderAvailableAmount,
+    maxUsableMarginUsd,
+  ]);
+
   // --- Order Book row click sets price ---
   const handleOrderBookRowClick = (price: number) => {
     setPriceInput(price.toString());
@@ -4764,7 +4809,7 @@ export default function RedesignedTerminal({
                   <div className="flex items-center select-none shrink-0">
                     <button
                       type="button"
-                      onClick={() => setSizeUnit(sizeUnit === "USDC" ? symbol : "USDC")}
+                      onClick={handleToggleSizeUnit}
                       className="text-[8px] md:text-[9px] font-black uppercase bg-brand-overlay-normal hover:bg-brand-overlay-active border border-brand-border px-1.5 py-0.5 rounded text-gray-300 transition-colors cursor-pointer"
                     >
                       {sizeUnit}
@@ -4846,7 +4891,7 @@ export default function RedesignedTerminal({
                   <div className="flex items-center select-none shrink-0">
                     <button
                       type="button"
-                      onClick={() => setSizeUnit(sizeUnit === "USDC" ? symbol : "USDC")}
+                      onClick={handleToggleSizeUnit}
                       className="text-[8px] md:text-[9px] font-black uppercase bg-brand-overlay-normal hover:bg-brand-overlay-active border border-brand-border px-1.5 py-0.5 rounded text-gray-300 transition-colors cursor-pointer"
                     >
                       {sizeUnit}
@@ -4909,7 +4954,7 @@ export default function RedesignedTerminal({
                   <div className="flex items-center select-none shrink-0">
                     <button
                       type="button"
-                      onClick={() => setSizeUnit(sizeUnit === "USDC" ? symbol : "USDC")}
+                      onClick={handleToggleSizeUnit}
                       className="text-[8px] md:text-[9px] font-black uppercase bg-brand-overlay-normal hover:bg-brand-overlay-active border border-brand-border px-1.5 py-0.5 rounded text-gray-300 transition-colors cursor-pointer"
                     >
                       {sizeUnit}
@@ -4925,11 +4970,18 @@ export default function RedesignedTerminal({
                 <button
                   key={pct}
                   type="button"
-                  onClick={() => handlePercentagePreset(pct)}
-                  className={`py-1 text-center border rounded-lg text-[9px] md:text-[10px] font-mono font-bold transition-all cursor-pointer ${
-                    selectedPercentage === pct
-                      ? "bg-[#18c29c]/10 text-[#18c29c] border-[#18c29c]"
-                      : "bg-brand-overlay-subtle border-brand-border text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal"
+                  disabled={!canCalculatePercentageSize}
+                  onClick={() => {
+                    if (canCalculatePercentageSize) {
+                      handlePercentagePreset(pct);
+                    }
+                  }}
+                  className={`py-1 text-center border rounded-lg text-[9px] md:text-[10px] font-mono font-bold transition-all ${
+                    !canCalculatePercentageSize
+                      ? "opacity-35 cursor-not-allowed bg-brand-overlay-subtle/50 border-brand-border/40 text-gray-600"
+                      : selectedPercentage === pct
+                      ? "bg-[#18c29c]/10 text-[#18c29c] border-[#18c29c] cursor-pointer"
+                      : "bg-brand-overlay-subtle border-brand-border text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal cursor-pointer"
                   }`}
                 >
                   {pct}%

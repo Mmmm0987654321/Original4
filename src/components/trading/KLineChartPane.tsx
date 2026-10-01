@@ -838,53 +838,78 @@ function applyResponsiveIndicatorPaneLayout(
   const count = uniqueSubPaneIds.length;
   const candleMin = isMobile ? 180 : 240;
   const subMin = isMobile ? 64 : 72;
-  const xAxisHeight = 24;
-  const contentHeight = Math.max(availableHeight - xAxisHeight, candleMin);
 
   if (count === 0) {
     chart.setPaneOptions({
       id: 'candle_pane',
-      height: contentHeight,
-      minHeight: Math.min(candleMin, contentHeight),
+      height: availableHeight,
+      minHeight: Math.min(candleMin, availableHeight),
       dragEnabled: true,
     });
     return;
   }
 
   let subTarget: number;
+
   if (count === 1) {
-    subTarget = isMobile ? 100 : 120;
+    subTarget = isMobile ? 105 : 130;
   } else if (count === 2) {
-    subTarget = isMobile ? 78 : 98;
+    subTarget = isMobile ? 82 : 105;
   } else {
-    subTarget = isMobile ? 68 : 84;
+    subTarget = isMobile ? 72 : 90;
   }
 
   let candleHeight: number;
   let subHeight: number;
 
-  if (candleMin + subTarget * count <= contentHeight) {
+  if (candleMin + subTarget * count <= availableHeight) {
     subHeight = subTarget;
-    candleHeight = contentHeight - subTarget * count;
-  } else if (contentHeight <= candleMin) {
-    candleHeight = Math.max(Math.floor(contentHeight * 0.52), 100);
-    subHeight = Math.max(Math.floor((contentHeight - candleHeight) / count), 30);
+    candleHeight = availableHeight - subTarget * count;
+  } else if (availableHeight <= candleMin) {
+    candleHeight = Math.max(
+      Math.floor(availableHeight * 0.52),
+      100,
+    );
+
+    subHeight = Math.max(
+      Math.floor(
+        (availableHeight - candleHeight) / count,
+      ),
+      30,
+    );
   } else {
-    const remainingForSubs = contentHeight - candleMin;
-    const idealSub = Math.floor(remainingForSubs / count);
+    const remainingForSubs =
+      availableHeight - candleMin;
+
+    const idealSub =
+      Math.floor(remainingForSubs / count);
+
     if (idealSub >= subMin) {
       subHeight = idealSub;
-      candleHeight = contentHeight - subHeight * count;
+      candleHeight =
+        availableHeight - subHeight * count;
     } else {
-      candleHeight = Math.max(Math.floor(contentHeight * 0.52), 100);
-      subHeight = Math.max(Math.floor((contentHeight - candleHeight) / count), 30);
+      candleHeight = Math.max(
+        Math.floor(availableHeight * 0.52),
+        100,
+      );
+
+      subHeight = Math.max(
+        Math.floor(
+          (availableHeight - candleHeight) / count,
+        ),
+        30,
+      );
     }
   }
 
   chart.setPaneOptions({
     id: 'candle_pane',
     height: candleHeight,
-    minHeight: Math.min(candleMin, candleHeight),
+    minHeight: Math.min(
+      candleMin,
+      candleHeight,
+    ),
     dragEnabled: true,
   });
 
@@ -892,7 +917,10 @@ function applyResponsiveIndicatorPaneLayout(
     chart.setPaneOptions({
       id: paneId,
       height: subHeight,
-      minHeight: Math.min(subMin, subHeight),
+      minHeight: Math.min(
+        subMin,
+        subHeight,
+      ),
       dragEnabled: true,
     });
   }
