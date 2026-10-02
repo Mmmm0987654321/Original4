@@ -5,9 +5,12 @@ import {
   emaSeries,
   smaSeries,
   RSI_BAND_SLOT_COUNT,
+  EXTRA_INDICATOR_SPECS,
+  CUSTOM_INDICATOR_SPECS,
   type MaPriceSource,
   type WebIndicatorPrefs,
 } from './indicatorPrefs';
+import type { ChartMode } from './chartPrefs';
 
 export const MA_WEB = 'MA_WEB';
 export const EMA_WEB = 'EMA_WEB';
@@ -150,6 +153,1837 @@ function calcSupertrend(dataList: KLineData[], indicator: { calcParams: unknown[
   });
 }
 
+function trueRangeSeries(dataList: KLineData[]): number[] {
+  const tr: number[] = [];
+  for (let i = 0; i < dataList.length; i++) {
+    const high = dataList[i].high;
+    const low = dataList[i].low;
+    if (i === 0) {
+      tr.push(high - low);
+    } else {
+      const prevClose = dataList[i - 1].close;
+      tr.push(Math.max(high - low, Math.abs(high - prevClose), Math.abs(low - prevClose)));
+    }
+  }
+  return tr;
+}
+
+function wilderAtrSeries(
+  dataList: KLineData[],
+  period: number,
+): Array<number | undefined> {
+  const out: Array<number | undefined> = new Array(dataList.length);
+  if (period < 1 || dataList.length < period) return out;
+  const tr = trueRangeSeries(dataList);
+  let sum = 0;
+  for (let i = 0; i < period; i++) {
+    sum += tr[i];
+  }
+  let atr = sum / period;
+  out[period - 1] = atr;
+  for (let i = period; i < dataList.length; i++) {
+    atr = (atr * (period - 1) + tr[i]) / period;
+    out[i] = atr;
+  }
+  return out;
+}
+
+function wmaSeries(values: number[], period: number): Array<number | undefined> {
+  const out: Array<number | undefined> = new Array(values.length);
+  if (period < 1 || values.length < period) return out;
+  const denom = (period * (period + 1)) / 2;
+  for (let i = period - 1; i < values.length; i++) {
+    let num = 0;
+    for (let j = 0; j < period; j++) {
+      num += (j + 1) * values[i - period + 1 + j];
+    }
+    out[i] = num / denom;
+  }
+  return out;
+}
+
+function wmaNullableSeries(
+  values: Array<number | undefined>,
+  period: number,
+): Array<number | undefined> {
+  const out: Array<number | undefined> = new Array(values.length);
+  if (period < 1 || values.length < period) return out;
+  const denom = (period * (period + 1)) / 2;
+  for (let i = period - 1; i < values.length; i++) {
+    let num = 0;
+    let valid = true;
+    for (let j = 0; j < period; j++) {
+      const val = values[i - period + 1 + j];
+      if (val == null) {
+        valid = false;
+        break;
+      }
+      num += (j + 1) * val;
+    }
+    if (valid) {
+      out[i] = num / denom;
+    }
+  }
+  return out;
+}
+
+function smaNullableSeries(
+  values: Array<number | undefined>,
+  period: number,
+): Array<number | undefined> {
+  const out: Array<number | undefined> = new Array(values.length);
+  if (period < 1 || values.length < period) return out;
+  for (let i = period - 1; i < values.length; i++) {
+    let sum = 0;
+    let valid = true;
+    for (let j = 0; j < period; j++) {
+      const val = values[i - period + 1 + j];
+      if (val == null) {
+        valid = false;
+        break;
+      }
+      sum += val;
+    }
+    if (valid) {
+      out[i] = sum / period;
+    }
+  }
+  return out;
+}
+
+function emaNullableSeries(
+  values: Array<number | undefined>,
+  period: number,
+): Array<number | undefined> {
+  const out: Array<number | undefined> = new Array(values.length);
+  if (period < 1) return out;
+  const k = 2 / (period + 1);
+  let ema: number | null = null;
+  let validCount = 0;
+
+  for (let i = 0; i < values.length; i++) {
+    const val = values[i];
+    if (val === undefined || val === null) {
+      ema = null;
+      validCount = 0;
+      continue;
+    }
+    if (ema === null) {
+      ema = val;
+      validCount = 1;
+    } else {
+      ema = val * k + ema * (1 - k);
+      validCount += 1;
+    }
+    if (validCount >= period) {
+      out[i] = ema;
+    }
+  }
+
+  return out;
+}
+
+function wilderRsiSeries(values: number[], period: number): Array<number | undefined> {
+  const out: Array<number | undefined> = new Array(values.length);
+  if (values.length <= period || period < 1) return out;
+  const gains: number[] = [0];
+  const losses: number[] = [0];
+  for (let i = 1; i < values.length; i++) {
+    const diff = values[i] - values[i - 1];
+    gains.push(diff > 0 ? diff : 0);
+    losses.push(diff < 0 ? -diff : 0);
+  }
+
+  let sumG = 0;
+  let sumL = 0;
+  for (let i = 1; i <= period; i++) {
+    sumG += gains[i];
+    sumL += losses[i];
+  }
+  let avgG = sumG / period;
+  let avgL = sumL / period;
+
+  const computeRsi = (g: number, l: number) => {
+    if (g === 0 && l === 0) return 50;
+    if (l === 0) return 100;
+    if (g === 0) return 0;
+    const rs = g / l;
+    return 100 - 100 / (1 + rs);
+  };
+
+  out[period] = computeRsi(avgG, avgL);
+  for (let i = period + 1; i < values.length; i++) {
+    avgG = (avgG * (period - 1) + gains[i]) / period;
+    avgL = (avgL * (period - 1) + losses[i]) / period;
+    out[i] = computeRsi(avgG, avgL);
+  }
+  return out;
+}
+
+function calcAlma(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const window = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 9);
+  const offset = Number.isFinite(Number(indicator.calcParams[1])) ? Number(indicator.calcParams[1]) : 0.85;
+  const sigma = Number.isFinite(Number(indicator.calcParams[2])) ? Number(indicator.calcParams[2]) : 6;
+  const m = offset * (window - 1);
+  const s = window / (sigma || 6);
+  const weights: number[] = [];
+  let sumW = 0;
+  for (let i = 0; i < window; i++) {
+    const w = Math.exp(-Math.pow(i - m, 2) / (2 * s * s));
+    weights.push(w);
+    sumW += w;
+  }
+
+  return dataList.map((_, i) => {
+    if (i < window - 1) return {};
+    let weightedSum = 0;
+    for (let k = 0; k < window; k++) {
+      weightedSum += dataList[i - window + 1 + k].close * weights[k];
+    }
+    return { alma: sumW > 0 ? weightedSum / sumW : dataList[i].close };
+  });
+}
+
+function calcAroon(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 14);
+  return dataList.map((_, i) => {
+    if (i < period) return {};
+    let highIdx = i - period;
+    let lowIdx = i - period;
+    let maxH = dataList[highIdx].high;
+    let minL = dataList[lowIdx].low;
+    for (let j = i - period; j <= i; j++) {
+      if (dataList[j].high >= maxH) {
+        maxH = dataList[j].high;
+        highIdx = j;
+      }
+      if (dataList[j].low <= minL) {
+        minL = dataList[j].low;
+        lowIdx = j;
+      }
+    }
+    const daysSinceHigh = i - highIdx;
+    const daysSinceLow = i - lowIdx;
+    const up = ((period - daysSinceHigh) / period) * 100;
+    const down = ((period - daysSinceLow) / period) * 100;
+    return { up, down };
+  });
+}
+
+function calcBollPercentB(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(2, Math.round(Number(indicator.calcParams[0])) || 20);
+  const mult = Number.isFinite(Number(indicator.calcParams[1])) ? Number(indicator.calcParams[1]) : 2;
+  return dataList.map((candle, i) => {
+    if (i < period - 1) return {};
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j++) sum += dataList[j].close;
+    const sma = sum / period;
+    let sumSq = 0;
+    for (let j = i - period + 1; j <= i; j++) sumSq += Math.pow(dataList[j].close - sma, 2);
+    const stdDev = Math.sqrt(sumSq / period);
+    const upper = sma + mult * stdDev;
+    const lower = sma - mult * stdDev;
+    const diff = upper - lower;
+    const percentB = diff !== 0 ? (candle.close - lower) / diff : 0;
+    return { percentB };
+  });
+}
+
+function calcBollWidth(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(2, Math.round(Number(indicator.calcParams[0])) || 20);
+  const mult = Number.isFinite(Number(indicator.calcParams[1])) ? Number(indicator.calcParams[1]) : 2;
+  return dataList.map((_, i) => {
+    if (i < period - 1) return {};
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j++) sum += dataList[j].close;
+    const sma = sum / period;
+    let sumSq = 0;
+    for (let j = i - period + 1; j <= i; j++) sumSq += Math.pow(dataList[j].close - sma, 2);
+    const stdDev = Math.sqrt(sumSq / period);
+    const upper = sma + mult * stdDev;
+    const lower = sma - mult * stdDev;
+    const width = sma !== 0 ? ((upper - lower) / sma) * 100 : 0;
+    return { width };
+  });
+}
+
+function calcCmf(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(2, Math.round(Number(indicator.calcParams[0])) || 20);
+  const mfvList = dataList.map((b) => {
+    const hl = b.high - b.low;
+    const mfm = hl > 0 ? ((b.close - b.low) - (b.high - b.close)) / hl : 0;
+    return mfm * (b.volume ?? 0);
+  });
+  return dataList.map((_, i) => {
+    if (i < period - 1) return {};
+    let sumMfv = 0;
+    let sumVol = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      sumMfv += mfvList[j];
+      sumVol += dataList[j].volume ?? 0;
+    }
+    return { cmf: sumVol > 0 ? sumMfv / sumVol : 0 };
+  });
+}
+
+function calcChop(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(2, Math.round(Number(indicator.calcParams[0])) || 14);
+  const trList = dataList.map((b, i) => {
+    if (i === 0) return b.high - b.low;
+    const prevC = dataList[i - 1].close;
+    return Math.max(b.high - b.low, Math.abs(b.high - prevC), Math.abs(b.low - prevC));
+  });
+  const logPeriod = Math.log10(period);
+  return dataList.map((_, i) => {
+    if (i < period - 1) return {};
+    let sumTr = 0;
+    let maxH = dataList[i - period + 1].high;
+    let minL = dataList[i - period + 1].low;
+    for (let j = i - period + 1; j <= i; j++) {
+      sumTr += trList[j];
+      if (dataList[j].high > maxH) maxH = dataList[j].high;
+      if (dataList[j].low < minL) minL = dataList[j].low;
+    }
+    const range = maxH - minL;
+    const chop = range > 0 && sumTr > 0 ? 100 * (Math.log10(sumTr / range) / logPeriod) : 50;
+    return { chop };
+  });
+}
+
+function calcDonchian(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 20);
+  return dataList.map((_, i) => {
+    if (i < period - 1) return {};
+    let upper = dataList[i - period + 1].high;
+    let lower = dataList[i - period + 1].low;
+    for (let j = i - period + 1; j <= i; j++) {
+      if (dataList[j].high > upper) upper = dataList[j].high;
+      if (dataList[j].low < lower) lower = dataList[j].low;
+    }
+    const middle = (upper + lower) / 2;
+    return { upper, middle, lower };
+  });
+}
+
+function calcHma(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(2, Math.round(Number(indicator.calcParams[0])) || 9);
+  const closes = dataList.map((d) => d.close);
+  const halfPeriod = Math.max(1, Math.floor(period / 2));
+  const sqrtPeriod = Math.max(1, Math.round(Math.sqrt(period)));
+
+  const wmaHalf = wmaSeries(closes, halfPeriod);
+  const wmaFull = wmaSeries(closes, period);
+
+  const diffSeries: Array<number | undefined> = new Array(closes.length);
+  for (let i = 0; i < closes.length; i++) {
+    const h = wmaHalf[i];
+    const f = wmaFull[i];
+    if (h != null && f != null) {
+      diffSeries[i] = 2 * h - f;
+    } else {
+      diffSeries[i] = undefined;
+    }
+  }
+
+  const hma = wmaNullableSeries(diffSeries, sqrtPeriod);
+  return dataList.map((_, i) => {
+    const v = hma[i];
+    return v != null ? { hma: v } : {};
+  });
+}
+
+function calcKeltner(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const emaPeriod = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 20);
+  const atrPeriod = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 10);
+  const mult = Number.isFinite(Number(indicator.calcParams[2])) ? Number(indicator.calcParams[2]) : 2;
+
+  const closes = dataList.map((d) => d.close);
+  const ema = emaSeries(closes, emaPeriod);
+  const atr = wilderAtrSeries(dataList, atrPeriod);
+
+  return dataList.map((_, i) => {
+    const mid = ema[i];
+    const a = atr[i];
+    if (mid == null || a == null) return {};
+    return {
+      upper: mid + mult * a,
+      middle: mid,
+      lower: mid - mult * a,
+    };
+  });
+}
+
+function calcMfi(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 14);
+  const tpList = dataList.map((d) => (d.high + d.low + d.close) / 3);
+
+  return dataList.map((_, i) => {
+    if (i < period) return {};
+    let posMf = 0;
+    let negMf = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      const rawMf = tpList[j] * (dataList[j].volume ?? 0);
+      if (tpList[j] > tpList[j - 1]) posMf += rawMf;
+      else if (tpList[j] < tpList[j - 1]) negMf += rawMf;
+    }
+    const totalMf = posMf + negMf;
+    const mfi = totalMf > 0 ? (100 * posMf) / totalMf : 50;
+    return { mfi };
+  });
+}
+
+function calcStoch(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const kPeriod = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 14);
+  const kSmooth = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 3);
+  const dSmooth = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 3);
+
+  const rawK: Array<number | undefined> = new Array(dataList.length);
+  for (let i = 0; i < dataList.length; i++) {
+    if (i < kPeriod - 1) {
+      rawK[i] = undefined;
+      continue;
+    }
+    let minL = dataList[i - kPeriod + 1].low;
+    let maxH = dataList[i - kPeriod + 1].high;
+    for (let j = i - kPeriod + 1; j <= i; j++) {
+      if (dataList[j].low < minL) minL = dataList[j].low;
+      if (dataList[j].high > maxH) maxH = dataList[j].high;
+    }
+    const range = maxH - minL;
+    rawK[i] = range > 0 ? ((dataList[i].close - minL) / range) * 100 : 50;
+  }
+
+  const smoothK = smaNullableSeries(rawK, kSmooth);
+  const smoothD = smaNullableSeries(smoothK, dSmooth);
+
+  return dataList.map((_, i) => {
+    const k = smoothK[i];
+    const d = smoothD[i];
+    const res: Record<string, number> = {};
+    if (k != null) res.k = k;
+    if (d != null) res.d = d;
+    return res;
+  });
+}
+
+function calcStochRsi(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const rsiPeriod = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 14);
+  const stochPeriod = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 14);
+  const kSmooth = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 3);
+  const dSmooth = Math.max(1, Math.round(Number(indicator.calcParams[3])) || 3);
+
+  const rsiList: Array<number | undefined> = new Array(dataList.length);
+  if (dataList.length > rsiPeriod) {
+    let sumGain = 0;
+    let sumLoss = 0;
+    for (let i = 1; i <= rsiPeriod; i++) {
+      const diff = dataList[i].close - dataList[i - 1].close;
+      if (diff > 0) sumGain += diff;
+      else if (diff < 0) sumLoss += -diff;
+    }
+    let avgGain = sumGain / rsiPeriod;
+    let avgLoss = sumLoss / rsiPeriod;
+
+    const computeRsiVal = (g: number, l: number): number => {
+      if (g === 0 && l === 0) return 50;
+      if (l === 0) return 100;
+      if (g === 0) return 0;
+      const rs = g / l;
+      return 100 - 100 / (1 + rs);
+    };
+
+    rsiList[rsiPeriod] = computeRsiVal(avgGain, avgLoss);
+
+    for (let i = rsiPeriod + 1; i < dataList.length; i++) {
+      const diff = dataList[i].close - dataList[i - 1].close;
+      const currentGain = diff > 0 ? diff : 0;
+      const currentLoss = diff < 0 ? -diff : 0;
+      avgGain = (avgGain * (rsiPeriod - 1) + currentGain) / rsiPeriod;
+      avgLoss = (avgLoss * (rsiPeriod - 1) + currentLoss) / rsiPeriod;
+      rsiList[i] = computeRsiVal(avgGain, avgLoss);
+    }
+  }
+
+  const rawStochRsi: Array<number | undefined> = new Array(dataList.length);
+  for (let i = 0; i < dataList.length; i++) {
+    if (i < rsiPeriod + stochPeriod - 1) {
+      rawStochRsi[i] = undefined;
+      continue;
+    }
+    let minR: number | undefined = undefined;
+    let maxR: number | undefined = undefined;
+    let valid = true;
+    for (let j = i - stochPeriod + 1; j <= i; j++) {
+      const val = rsiList[j];
+      if (val == null) {
+        valid = false;
+        break;
+      }
+      if (minR === undefined || val < minR) minR = val;
+      if (maxR === undefined || val > maxR) maxR = val;
+    }
+    if (!valid || minR === undefined || maxR === undefined || rsiList[i] == null) {
+      rawStochRsi[i] = undefined;
+      continue;
+    }
+    const range = maxR - minR;
+    rawStochRsi[i] = range > 0 ? (100 * (rsiList[i]! - minR)) / range : 50;
+  }
+
+  const smoothK = smaNullableSeries(rawStochRsi, kSmooth);
+  const smoothD = smaNullableSeries(smoothK, dSmooth);
+
+  return dataList.map((_, i) => {
+    const k = smoothK[i];
+    const d = smoothD[i];
+    const res: Record<string, number> = {};
+    if (k != null) res.k = k;
+    if (d != null) res.d = d;
+    return res;
+  });
+}
+
+function calcVortex(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 14);
+  const vmPlus: number[] = [0];
+  const vmMinus: number[] = [0];
+  const trList: number[] = [dataList[0]?.high - dataList[0]?.low || 0];
+
+  for (let i = 1; i < dataList.length; i++) {
+    vmPlus.push(Math.abs(dataList[i].high - dataList[i - 1].low));
+    vmMinus.push(Math.abs(dataList[i].low - dataList[i - 1].high));
+    const prevC = dataList[i - 1].close;
+    trList.push(Math.max(dataList[i].high - dataList[i].low, Math.abs(dataList[i].high - prevC), Math.abs(dataList[i].low - prevC)));
+  }
+
+  return dataList.map((_, i) => {
+    if (i < period) return {};
+    let sumVp = 0;
+    let sumVm = 0;
+    let sumTr = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      sumVp += vmPlus[j];
+      sumVm += vmMinus[j];
+      sumTr += trList[j];
+    }
+    if (sumTr <= 0) return {};
+    return {
+      vip: sumVp / sumTr,
+      vim: sumVm / sumTr,
+    };
+  });
+}
+
+function calcVwma(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 20);
+  return dataList.map((candle, i) => {
+    if (i < period - 1) return {};
+    let sumPv = 0;
+    let sumVol = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      const v = dataList[j].volume ?? 0;
+      sumPv += dataList[j].close * v;
+      sumVol += v;
+    }
+    if (sumVol <= 0) return {};
+    return { vwma: sumPv / sumVol };
+  });
+}
+
+function calcCmo(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 14);
+  const gains: number[] = [0];
+  const losses: number[] = [0];
+  for (let i = 1; i < dataList.length; i++) {
+    const d = dataList[i].close - dataList[i - 1].close;
+    gains.push(Math.max(d, 0));
+    losses.push(Math.max(-d, 0));
+  }
+
+  return dataList.map((_, i) => {
+    if (i < period) return {};
+    let sumGain = 0;
+    let sumLoss = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      sumGain += gains[j];
+      sumLoss += losses[j];
+    }
+    const denom = sumGain + sumLoss;
+    const cmo = denom === 0 ? 0 : (100 * (sumGain - sumLoss)) / denom;
+    return { cmo };
+  });
+}
+
+function calcEfi(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 13);
+  const rawForce: Array<number | undefined> = new Array(dataList.length);
+  rawForce[0] = undefined;
+  for (let i = 1; i < dataList.length; i++) {
+    const volume = dataList[i].volume;
+    if (!Number.isFinite(volume)) {
+      rawForce[i] = undefined;
+    } else {
+      rawForce[i] = (dataList[i].close - dataList[i - 1].close) * (volume as number);
+    }
+  }
+  const efiEma = emaNullableSeries(rawForce, period);
+  return dataList.map((_, i) => {
+    const v = efiEma[i];
+    return v != null ? { efi: v } : {};
+  });
+}
+
+function calcChaikinOsc(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const fastPeriod = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 3);
+  const slowPeriod = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 10);
+
+  const adl: Array<number | undefined> = new Array(dataList.length);
+  let cumAdl = 0;
+  for (let i = 0; i < dataList.length; i++) {
+    const b = dataList[i];
+    const volume = b.volume;
+    if (!Number.isFinite(volume)) {
+      adl[i] = undefined;
+      continue;
+    }
+    const range = b.high - b.low;
+    const mfm = range === 0 ? 0 : ((b.close - b.low) - (b.high - b.close)) / range;
+    const mfv = mfm * (volume as number);
+    cumAdl += mfv;
+    adl[i] = cumAdl;
+  }
+
+  const fastEma = emaNullableSeries(adl, fastPeriod);
+  const slowEma = emaNullableSeries(adl, slowPeriod);
+
+  return dataList.map((_, i) => {
+    const f = fastEma[i];
+    const s = slowEma[i];
+    if (f == null || s == null) return {};
+    return { chaikin: f - s };
+  });
+}
+
+function calcFisher(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 9);
+  const medians = dataList.map((d) => (d.high + d.low) / 2);
+
+  const out: Array<{ fisher?: number; trigger?: number }> = new Array(dataList.length);
+  let prevValue = 0;
+  let prevFish = 0;
+
+  for (let i = 0; i < dataList.length; i++) {
+    if (i < period - 1) {
+      out[i] = {};
+      continue;
+    }
+    let minL = medians[i - period + 1];
+    let maxH = medians[i - period + 1];
+    for (let j = i - period + 1; j <= i; j++) {
+      if (medians[j] < minL) minL = medians[j];
+      if (medians[j] > maxH) maxH = medians[j];
+    }
+    const range = maxH - minL;
+    const normalized = range === 0 ? 0 : 2 * ((medians[i] - minL) / range - 0.5);
+    const rawVal = 0.33 * normalized + 0.67 * prevValue;
+    const clampedVal = Math.max(-0.999, Math.min(0.999, rawVal));
+    const fish = 0.5 * Math.log((1 + clampedVal) / (1 - clampedVal)) + 0.5 * prevFish;
+    const trigger = prevFish;
+
+    prevValue = clampedVal;
+    prevFish = fish;
+
+    out[i] = { fisher: fish, trigger };
+  }
+
+  return out;
+}
+
+function calcUltimateOsc(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const p1 = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 7);
+  const p2 = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 14);
+  const p3 = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 28);
+  const maxP = Math.max(p1, p2, p3);
+
+  const bp: number[] = [0];
+  const tr: number[] = [0];
+  for (let i = 1; i < dataList.length; i++) {
+    const prevC = dataList[i - 1].close;
+    const minL = Math.min(dataList[i].low, prevC);
+    const maxH = Math.max(dataList[i].high, prevC);
+    bp.push(dataList[i].close - minL);
+    tr.push(maxH - minL);
+  }
+
+  return dataList.map((_, i) => {
+    if (i < maxP) return {};
+    let sumBp1 = 0;
+    let sumTr1 = 0;
+    for (let j = i - p1 + 1; j <= i; j++) {
+      sumBp1 += bp[j];
+      sumTr1 += tr[j];
+    }
+    let sumBp2 = 0;
+    let sumTr2 = 0;
+    for (let j = i - p2 + 1; j <= i; j++) {
+      sumBp2 += bp[j];
+      sumTr2 += tr[j];
+    }
+    let sumBp3 = 0;
+    let sumTr3 = 0;
+    for (let j = i - p3 + 1; j <= i; j++) {
+      sumBp3 += bp[j];
+      sumTr3 += tr[j];
+    }
+
+    if (sumTr1 <= 0 || sumTr2 <= 0 || sumTr3 <= 0) return {};
+    const avg1 = sumBp1 / sumTr1;
+    const avg2 = sumBp2 / sumTr2;
+    const avg3 = sumBp3 / sumTr3;
+    const ultimate = (100 * (4 * avg1 + 2 * avg2 + avg3)) / 7;
+    return { ultimate };
+  });
+}
+
+function calcDema(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 20);
+  const closes = dataList.map((d) => d.close);
+  const ema1 = emaSeries(closes, period);
+  const ema2 = emaNullableSeries(ema1, period);
+
+  return dataList.map((_, i) => {
+    const e1 = ema1[i];
+    const e2 = ema2[i];
+    if (e1 == null || e2 == null) return {};
+    return { dema: 2 * e1 - e2 };
+  });
+}
+
+function calcTema(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 20);
+  const closes = dataList.map((d) => d.close);
+  const ema1 = emaSeries(closes, period);
+  const ema2 = emaNullableSeries(ema1, period);
+  const ema3 = emaNullableSeries(ema2, period);
+
+  return dataList.map((_, i) => {
+    const e1 = ema1[i];
+    const e2 = ema2[i];
+    const e3 = ema3[i];
+    if (e1 == null || e2 == null || e3 == null) return {};
+    return { tema: 3 * e1 - 3 * e2 + e3 };
+  });
+}
+
+function calcWma(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 20);
+  const closes = dataList.map((d) => d.close);
+  const wma = wmaSeries(closes, period);
+  return dataList.map((_, i) => {
+    const v = wma[i];
+    return v != null ? { wma: v } : {};
+  });
+}
+
+function calcEnvelopes(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 20);
+  const percent = Number.isFinite(Number(indicator.calcParams[1])) ? Number(indicator.calcParams[1]) : 2.5;
+  const closes = dataList.map((d) => d.close);
+  const sma = smaSeries(closes, period);
+
+  return dataList.map((_, i) => {
+    const mid = sma[i];
+    if (mid == null) return {};
+    const factor = percent / 100;
+    return {
+      upper: mid * (1 + factor),
+      middle: mid,
+      lower: mid * (1 - factor),
+    };
+  });
+}
+
+function calcMassIndex(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const emaPeriod = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 9);
+  const sumPeriod = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 25);
+
+  const ranges = dataList.map((d) => d.high - d.low);
+  const ema1 = emaSeries(ranges, emaPeriod);
+  const ema2 = emaNullableSeries(ema1, emaPeriod);
+
+  const ratios: Array<number | undefined> = new Array(dataList.length);
+  for (let i = 0; i < dataList.length; i++) {
+    const e1 = ema1[i];
+    const e2 = ema2[i];
+    if (e1 != null && e2 != null && e2 !== 0) {
+      ratios[i] = e1 / e2;
+    } else {
+      ratios[i] = undefined;
+    }
+  }
+
+  return dataList.map((_, i) => {
+    if (i < emaPeriod + emaPeriod + sumPeriod - 3) return {};
+    let sum = 0;
+    for (let j = i - sumPeriod + 1; j <= i; j++) {
+      const r = ratios[j];
+      if (r == null) return {};
+      sum += r;
+    }
+    return { mass: sum };
+  });
+}
+
+function calcLinregHelper(dataList: KLineData[], period: number, returnSlope: boolean) {
+  const n = Math.max(2, period);
+  const sumX = (n * (n - 1)) / 2;
+  const sumXX = ((n - 1) * n * (2 * n - 1)) / 6;
+  const denom = n * sumXX - sumX * sumX;
+
+  return dataList.map((_, i) => {
+    if (i < n - 1 || denom === 0) return {};
+    let sumY = 0;
+    let sumXY = 0;
+    for (let j = 0; j < n; j++) {
+      const y = dataList[i - n + 1 + j].close;
+      sumY += y;
+      sumXY += j * y;
+    }
+    const slope = (n * sumXY - sumX * sumY) / denom;
+    if (returnSlope) {
+      return { slope };
+    }
+    const intercept = (sumY - slope * sumX) / n;
+    const linreg = intercept + slope * (n - 1);
+    return { linreg };
+  });
+}
+
+function calcLinreg(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(2, Math.round(Number(indicator.calcParams[0])) || 14);
+  return calcLinregHelper(dataList, period, false);
+}
+
+function calcLinregSlope(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(2, Math.round(Number(indicator.calcParams[0])) || 14);
+  return calcLinregHelper(dataList, period, true);
+}
+
+function calcKlinger(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const fastPeriod = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 34);
+  const slowPeriod = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 55);
+  const signalPeriod = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 13);
+
+  const hlc = dataList.map((d) => d.high + d.low + d.close);
+  const volumeForce: Array<number | undefined> = new Array(dataList.length);
+  volumeForce[0] = undefined;
+
+  let prevTrend = 1;
+  let prevCm = 0;
+  let prevDm = 0;
+
+  for (let i = 1; i < dataList.length; i++) {
+    let trend = prevTrend;
+    if (hlc[i] > hlc[i - 1]) trend = 1;
+    else if (hlc[i] < hlc[i - 1]) trend = -1;
+
+    const dm = dataList[i].high - dataList[i].low;
+    let cm = 0;
+    if (trend === prevTrend) {
+      cm = prevCm + dm;
+    } else {
+      cm = prevDm + dm;
+    }
+
+    const volume = dataList[i].volume;
+    if (!Number.isFinite(volume)) {
+      volumeForce[i] = undefined;
+    } else if (cm <= 0) {
+      volumeForce[i] = 0;
+    } else {
+      volumeForce[i] = (volume as number) * Math.abs(2 * (dm / cm - 1)) * trend * 100;
+    }
+
+    prevTrend = trend;
+    prevCm = cm;
+    prevDm = dm;
+  }
+
+  const fastEma = emaNullableSeries(volumeForce, fastPeriod);
+  const slowEma = emaNullableSeries(volumeForce, slowPeriod);
+
+  const ko: Array<number | undefined> = new Array(dataList.length);
+  for (let i = 0; i < dataList.length; i++) {
+    const f = fastEma[i];
+    const s = slowEma[i];
+    if (f != null && s != null) {
+      ko[i] = f - s;
+    } else {
+      ko[i] = undefined;
+    }
+  }
+
+  const signalEma = emaNullableSeries(ko, signalPeriod);
+
+  return dataList.map((_, i) => {
+    const k = ko[i];
+    const sig = signalEma[i];
+    const res: Record<string, number> = {};
+    if (k != null) res.klinger = k;
+    if (sig != null) res.signal = sig;
+    return res;
+  });
+}
+
+function calcKama(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 10);
+  const fast = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 2);
+  const slow = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 30);
+
+  const fastSC = 2 / (fast + 1);
+  const slowSC = 2 / (slow + 1);
+  const closes = dataList.map((d) => d.close);
+
+  const out: Array<{ kama?: number }> = new Array(dataList.length);
+  let prevKama: number | null = null;
+
+  for (let i = 0; i < dataList.length; i++) {
+    if (i < period - 1) {
+      out[i] = {};
+      continue;
+    }
+    if (i === period - 1) {
+      let sum = 0;
+      for (let j = 0; j < period; j++) sum += closes[j];
+      prevKama = sum / period;
+      out[i] = { kama: prevKama };
+      continue;
+    }
+
+    const change = Math.abs(closes[i] - closes[i - period]);
+    let volatility = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      volatility += Math.abs(closes[j] - closes[j - 1]);
+    }
+    const er = volatility === 0 ? 0 : change / volatility;
+    const sc = Math.pow(er * (fastSC - slowSC) + slowSC, 2);
+    const kama = (prevKama ?? closes[i]) + sc * (closes[i] - (prevKama ?? closes[i]));
+    prevKama = kama;
+    out[i] = { kama };
+  }
+
+  return out;
+}
+
+function calcStdDev(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 20);
+  const closes = dataList.map((d) => d.close);
+
+  return dataList.map((_, i) => {
+    if (i < period - 1) return {};
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j++) sum += closes[j];
+    const mean = sum / period;
+    let sumSq = 0;
+    for (let j = i - period + 1; j <= i; j++) sumSq += Math.pow(closes[j] - mean, 2);
+    const stddev = Math.sqrt(sumSq / period);
+    return { stddev };
+  });
+}
+
+function calcIchimoku(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const convP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 9);
+  const baseP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 26);
+  const spanBP = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 52);
+
+  return dataList.map((candle, i) => {
+    let conv: number | undefined = undefined;
+    let base: number | undefined = undefined;
+    let spanA: number | undefined = undefined;
+    let spanB: number | undefined = undefined;
+
+    if (i >= convP - 1) {
+      let maxH = dataList[i - convP + 1].high;
+      let minL = dataList[i - convP + 1].low;
+      for (let j = i - convP + 1; j <= i; j++) {
+        if (dataList[j].high > maxH) maxH = dataList[j].high;
+        if (dataList[j].low < minL) minL = dataList[j].low;
+      }
+      conv = (maxH + minL) / 2;
+    }
+
+    if (i >= baseP - 1) {
+      let maxH = dataList[i - baseP + 1].high;
+      let minL = dataList[i - baseP + 1].low;
+      for (let j = i - baseP + 1; j <= i; j++) {
+        if (dataList[j].high > maxH) maxH = dataList[j].high;
+        if (dataList[j].low < minL) minL = dataList[j].low;
+      }
+      base = (maxH + minL) / 2;
+    }
+
+    if (conv !== undefined && base !== undefined) {
+      spanA = (conv + base) / 2;
+    }
+
+    if (i >= spanBP - 1) {
+      let maxH = dataList[i - spanBP + 1].high;
+      let minL = dataList[i - spanBP + 1].low;
+      for (let j = i - spanBP + 1; j <= i; j++) {
+        if (dataList[j].high > maxH) maxH = dataList[j].high;
+        if (dataList[j].low < minL) minL = dataList[j].low;
+      }
+      spanB = (maxH + minL) / 2;
+    }
+
+    const res: Record<string, number> = {};
+    if (conv !== undefined) res.conversion = conv;
+    if (base !== undefined) res.base = base;
+    if (spanA !== undefined) res.spanA = spanA;
+    if (spanB !== undefined) res.spanB = spanB;
+    res.lagging = candle.close;
+    return res;
+  });
+}
+
+function calcConnorsRsi(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const priceRsiP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 3);
+  const streakRsiP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 2);
+  const pctRankP = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 100);
+
+  const closes = dataList.map((d) => d.close);
+  const priceRsi = wilderRsiSeries(closes, priceRsiP);
+
+  const streaks: number[] = new Array(dataList.length);
+  streaks[0] = 0;
+  for (let i = 1; i < dataList.length; i++) {
+    if (closes[i] > closes[i - 1]) {
+      streaks[i] = streaks[i - 1] > 0 ? streaks[i - 1] + 1 : 1;
+    } else if (closes[i] < closes[i - 1]) {
+      streaks[i] = streaks[i - 1] < 0 ? streaks[i - 1] - 1 : -1;
+    } else {
+      streaks[i] = 0;
+    }
+  }
+
+  const streakRsi = wilderRsiSeries(streaks, streakRsiP);
+
+  const roc: Array<number | undefined> = new Array(dataList.length);
+  roc[0] = undefined;
+  for (let i = 1; i < dataList.length; i++) {
+    const prev = closes[i - 1];
+    if (!Number.isFinite(prev) || prev === 0) {
+      roc[i] = undefined;
+    } else {
+      roc[i] = ((closes[i] - prev) / prev) * 100;
+    }
+  }
+
+  return dataList.map((_, i) => {
+    const pRsi = priceRsi[i];
+    const sRsi = streakRsi[i];
+    const currentRoc = roc[i];
+    if (pRsi == null || sRsi == null || currentRoc == null || i < pctRankP) return {};
+
+    let count = 0;
+    for (let j = i - pctRankP; j < i; j++) {
+      const r = roc[j];
+      if (r == null) return {};
+      if (r < currentRoc) count++;
+    }
+    const pctRank = (100 * count) / pctRankP;
+    const connorsRsi = (pRsi + sRsi + pctRank) / 3;
+    return { connorsRsi };
+  });
+}
+
+function calcChandeKroll(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const atrP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 10);
+  const mult = Number.isFinite(Number(indicator.calcParams[1])) ? Number(indicator.calcParams[1]) : 1;
+  const stopP = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 9);
+
+  const atr = wilderAtrSeries(dataList, atrP);
+  const highStopBase: Array<number | undefined> = new Array(dataList.length);
+  const lowStopBase: Array<number | undefined> = new Array(dataList.length);
+
+  for (let i = 0; i < dataList.length; i++) {
+    const a = atr[i];
+    if (a == null || i < atrP - 1) {
+      highStopBase[i] = undefined;
+      lowStopBase[i] = undefined;
+      continue;
+    }
+    let maxH = dataList[i - atrP + 1].high;
+    let minL = dataList[i - atrP + 1].low;
+    for (let j = i - atrP + 1; j <= i; j++) {
+      if (dataList[j].high > maxH) maxH = dataList[j].high;
+      if (dataList[j].low < minL) minL = dataList[j].low;
+    }
+    highStopBase[i] = maxH - mult * a;
+    lowStopBase[i] = minL + mult * a;
+  }
+
+  return dataList.map((_, i) => {
+    if (i < atrP + stopP - 2) return {};
+    let maxHighStop = -Infinity;
+    let minLowStop = Infinity;
+    let valid = true;
+
+    for (let j = i - stopP + 1; j <= i; j++) {
+      const hb = highStopBase[j];
+      const lb = lowStopBase[j];
+      if (hb == null || lb == null) {
+        valid = false;
+        break;
+      }
+      if (hb > maxHighStop) maxHighStop = hb;
+      if (lb < minLowStop) minLowStop = lb;
+    }
+
+    if (!valid || !Number.isFinite(maxHighStop) || !Number.isFinite(minLowStop)) return {};
+    return {
+      longStop: maxHighStop,
+      shortStop: minLowStop,
+    };
+  });
+}
+
+function calcHistVol(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(2, Math.round(Number(indicator.calcParams[0])) || 20);
+  const annual = Number.isFinite(Number(indicator.calcParams[1])) ? Number(indicator.calcParams[1]) : 365;
+
+  const logReturns: Array<number | undefined> = new Array(dataList.length);
+  logReturns[0] = undefined;
+  for (let i = 1; i < dataList.length; i++) {
+    const prevC = dataList[i - 1].close;
+    const currC = dataList[i].close;
+    if (prevC > 0 && currC > 0) {
+      logReturns[i] = Math.log(currC / prevC);
+    } else {
+      logReturns[i] = undefined;
+    }
+  }
+
+  return dataList.map((_, i) => {
+    if (i < period) return {};
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      const r = logReturns[j];
+      if (r == null) return {};
+      sum += r;
+    }
+    const mean = sum / period;
+    let sumSq = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      const r = logReturns[j]!;
+      sumSq += Math.pow(r - mean, 2);
+    }
+    const variance = sumSq / period;
+    const stdDev = Math.sqrt(variance);
+    const histVol = stdDev * Math.sqrt(annual) * 100;
+    return { histVol };
+  });
+}
+
+function smmaSeries(values: number[], period: number): Array<number | undefined> {
+  const out: Array<number | undefined> = new Array(values.length);
+  if (period < 1 || values.length < period) return out;
+  let sum = 0;
+  for (let i = 0; i < period; i++) sum += values[i];
+  let smma = sum / period;
+  out[period - 1] = smma;
+  for (let i = period; i < values.length; i++) {
+    smma = (smma * (period - 1) + values[i]) / period;
+    out[i] = smma;
+  }
+  return out;
+}
+
+function calcWilliamsAlligator(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const jawP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 13);
+  const teethP = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 8);
+  const lipsP = Math.max(1, Math.round(Number(indicator.calcParams[4])) || 5);
+
+  const medians = dataList.map((d) => (d.high + d.low) / 2);
+  const jaw = smmaSeries(medians, jawP);
+  const teeth = smmaSeries(medians, teethP);
+  const lips = smmaSeries(medians, lipsP);
+
+  return dataList.map((_, i) => {
+    const j = jaw[i];
+    const t = teeth[i];
+    const l = lips[i];
+    const res: Record<string, number> = {};
+    if (j != null) res.jaw = j;
+    if (t != null) res.teeth = t;
+    if (l != null) res.lips = l;
+    return res;
+  });
+}
+
+function calcBop(dataList: KLineData[]) {
+  return dataList.map((candle) => {
+    const denom = candle.high - candle.low;
+    const bop = denom === 0 ? 0 : (candle.close - candle.open) / denom;
+    return { bop };
+  });
+}
+
+function calcChaikinVol(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const emaP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 10);
+  const rocP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 10);
+
+  const ranges = dataList.map((d) => d.high - d.low);
+  const emaRange = emaSeries(ranges, emaP);
+
+  return dataList.map((_, i) => {
+    if (i < rocP) return {};
+    const curr = emaRange[i];
+    const prev = emaRange[i - rocP];
+    if (curr == null || prev == null || prev === 0) return {};
+    return { chaikinVol: (100 * (curr - prev)) / prev };
+  });
+}
+
+function calcCoppock(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const longRocP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 14);
+  const shortRocP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 11);
+  const wmaP = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 10);
+
+  const combined: Array<number | undefined> = new Array(dataList.length);
+  for (let i = 0; i < dataList.length; i++) {
+    if (i < longRocP) {
+      combined[i] = undefined;
+      continue;
+    }
+    const closeCurr = dataList[i].close;
+    const closeLong = dataList[i - longRocP]?.close;
+    const closeShort = dataList[i - shortRocP]?.close;
+    if (closeLong > 0 && closeShort > 0) {
+      const rLong = 100 * (closeCurr / closeLong - 1);
+      const rShort = 100 * (closeCurr / closeShort - 1);
+      combined[i] = rLong + rShort;
+    } else {
+      combined[i] = undefined;
+    }
+  }
+
+  const coppock = wmaNullableSeries(combined, wmaP);
+  return dataList.map((_, i) => {
+    const v = coppock[i];
+    return v != null ? { coppock: v } : {};
+  });
+}
+
+function calcDpo(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(2, Math.round(Number(indicator.calcParams[0])) || 20);
+  const shift = Math.floor(period / 2) + 1;
+  const closes = dataList.map((d) => d.close);
+  const sma = smaSeries(closes, period);
+
+  return dataList.map((_, i) => {
+    if (i < period - 1 || i - shift < 0) return {};
+    const s = sma[i];
+    if (s == null) return {};
+    return { dpo: closes[i - shift] - s };
+  });
+}
+
+function calcEom(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 14);
+  const rawEom: Array<number | undefined> = new Array(dataList.length);
+  rawEom[0] = undefined;
+
+  for (let i = 1; i < dataList.length; i++) {
+    const currMid = (dataList[i].high + dataList[i].low) / 2;
+    const prevMid = (dataList[i - 1].high + dataList[i - 1].low) / 2;
+    const dm = currMid - prevMid;
+    const vol = dataList[i].volume ?? 0;
+    const hl = dataList[i].high - dataList[i].low;
+    if (vol <= 0 || hl <= 0) {
+      rawEom[i] = undefined;
+    } else {
+      const boxRatio = (vol / 100000000) / hl;
+      rawEom[i] = boxRatio > 0 ? dm / boxRatio : undefined;
+    }
+  }
+
+  const eom = smaNullableSeries(rawEom, period);
+  return dataList.map((_, i) => {
+    const v = eom[i];
+    return v != null ? { eom: v } : {};
+  });
+}
+
+function calcGmma(dataList: KLineData[]) {
+  const periods = [3, 5, 8, 10, 12, 15, 30, 35, 40, 45, 50, 60];
+  const closes = dataList.map((d) => d.close);
+  const emas = periods.map((p) => emaSeries(closes, p));
+
+  return dataList.map((_, i) => {
+    const res: Record<string, number> = {};
+    for (let idx = 0; idx < periods.length; idx++) {
+      const v = emas[idx][i];
+      if (v != null) res[`ema${periods[idx]}`] = v;
+    }
+    return res;
+  });
+}
+
+function calcMcGinley(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(2, Math.round(Number(indicator.calcParams[0])) || 14);
+  const closes = dataList.map((d) => d.close);
+  const out: Array<{ mcginley?: number }> = new Array(dataList.length);
+  let prevMg: number | null = null;
+
+  for (let i = 0; i < dataList.length; i++) {
+    if (i < period - 1) {
+      out[i] = {};
+      continue;
+    }
+    if (i === period - 1) {
+      let sum = 0;
+      for (let j = 0; j < period; j++) sum += closes[j];
+      prevMg = sum / period;
+      out[i] = { mcginley: prevMg };
+      continue;
+    }
+
+    const c = closes[i];
+    if (prevMg == null || prevMg <= 0) {
+      prevMg = c;
+      out[i] = { mcginley: prevMg };
+      continue;
+    }
+    const ratio = c / prevMg;
+    const mg = prevMg + (c - prevMg) / (period * Math.pow(ratio, 4));
+    prevMg = mg;
+    out[i] = { mcginley: mg };
+  }
+
+  return out;
+}
+
+function calcRvi(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 10);
+  const num: Array<number | undefined> = new Array(dataList.length);
+  const den: Array<number | undefined> = new Array(dataList.length);
+
+  for (let i = 0; i < dataList.length; i++) {
+    if (i < 3) {
+      num[i] = undefined;
+      den[i] = undefined;
+      continue;
+    }
+    const co0 = dataList[i].close - dataList[i].open;
+    const co1 = dataList[i - 1].close - dataList[i - 1].open;
+    const co2 = dataList[i - 2].close - dataList[i - 2].open;
+    const co3 = dataList[i - 3].close - dataList[i - 3].open;
+    num[i] = (co0 + 2 * co1 + 2 * co2 + co3) / 6;
+
+    const hl0 = dataList[i].high - dataList[i].low;
+    const hl1 = dataList[i - 1].high - dataList[i - 1].low;
+    const hl2 = dataList[i - 2].high - dataList[i - 2].low;
+    const hl3 = dataList[i - 3].high - dataList[i - 3].low;
+    den[i] = (hl0 + 2 * hl1 + 2 * hl2 + hl3) / 6;
+  }
+
+  const smaNum = smaNullableSeries(num, period);
+  const smaDen = smaNullableSeries(den, period);
+
+  const rviRaw: Array<number | undefined> = new Array(dataList.length);
+  for (let i = 0; i < dataList.length; i++) {
+    const sn = smaNum[i];
+    const sd = smaDen[i];
+    if (sn != null && sd != null && sd !== 0) {
+      rviRaw[i] = sn / sd;
+    } else {
+      rviRaw[i] = undefined;
+    }
+  }
+
+  return dataList.map((_, i) => {
+    const r = rviRaw[i];
+    if (r == null) return {};
+    const res: Record<string, number> = { rvi: r };
+    if (i >= 3 && rviRaw[i - 1] != null && rviRaw[i - 2] != null && rviRaw[i - 3] != null) {
+      res.signal = (r + 2 * rviRaw[i - 1]! + 2 * rviRaw[i - 2]! + rviRaw[i - 3]!) / 6;
+    }
+    return res;
+  });
+}
+
+function calcTsi(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const longP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 25);
+  const shortP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 13);
+  const sigP = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 7);
+
+  const m: Array<number | undefined> = new Array(dataList.length);
+  const absM: Array<number | undefined> = new Array(dataList.length);
+  m[0] = undefined;
+  absM[0] = undefined;
+
+  for (let i = 1; i < dataList.length; i++) {
+    const diff = dataList[i].close - dataList[i - 1].close;
+    m[i] = diff;
+    absM[i] = Math.abs(diff);
+  }
+
+  const ema1_m = emaNullableSeries(m, longP);
+  const ema2_m = emaNullableSeries(ema1_m, shortP);
+  const ema1_abs = emaNullableSeries(absM, longP);
+  const ema2_abs = emaNullableSeries(ema1_abs, shortP);
+
+  const tsiRaw: Array<number | undefined> = new Array(dataList.length);
+  for (let i = 0; i < dataList.length; i++) {
+    const e2m = ema2_m[i];
+    const e2abs = ema2_abs[i];
+    if (e2m != null && e2abs != null) {
+      tsiRaw[i] = e2abs === 0 ? 0 : (100 * e2m) / e2abs;
+    } else {
+      tsiRaw[i] = undefined;
+    }
+  }
+
+  const sigEma = emaNullableSeries(tsiRaw, sigP);
+  return dataList.map((_, i) => {
+    const t = tsiRaw[i];
+    const s = sigEma[i];
+    const res: Record<string, number> = {};
+    if (t != null) res.tsi = t;
+    if (s != null) res.signal = s;
+    return res;
+  });
+}
+
+function calcVolumeOsc(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const fastP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 5);
+  const slowP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 10);
+
+  const volumes: Array<number | undefined> = dataList.map((d) =>
+    Number.isFinite(d.volume) ? (d.volume as number) : undefined,
+  );
+  const fastEma = emaNullableSeries(volumes, fastP);
+  const slowEma = emaNullableSeries(volumes, slowP);
+
+  return dataList.map((_, i) => {
+    const f = fastEma[i];
+    const s = slowEma[i];
+    if (f == null || s == null || s === 0) return {};
+    return { volOsc: (100 * (f - s)) / s };
+  });
+}
+
+function calcAdl(dataList: KLineData[]) {
+  const out: Array<{ adl?: number }> = new Array(dataList.length);
+  let cumAdl = 0;
+
+  for (let i = 0; i < dataList.length; i++) {
+    const b = dataList[i];
+    const volume = b.volume;
+    if (!Number.isFinite(volume)) {
+      out[i] = {};
+      continue;
+    }
+    const range = b.high - b.low;
+    const mfm = range === 0 ? 0 : ((b.close - b.low) - (b.high - b.close)) / range;
+    const mfv = mfm * (volume as number);
+    cumAdl += mfv;
+    out[i] = { adl: cumAdl };
+  }
+
+  return out;
+}
+
+function calcBullBearPower(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 13);
+  const closes = dataList.map((d) => d.close);
+  const ema = emaSeries(closes, period);
+
+  return dataList.map((candle, i) => {
+    const e = ema[i];
+    if (e == null) return {};
+    return {
+      bull: candle.high - e,
+      bear: candle.low - e,
+    };
+  });
+}
+
+function calcKst(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const r1 = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 10);
+  const r2 = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 15);
+  const r3 = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 20);
+  const r4 = Math.max(1, Math.round(Number(indicator.calcParams[3])) || 30);
+  const s1 = Math.max(1, Math.round(Number(indicator.calcParams[4])) || 10);
+  const s2 = Math.max(1, Math.round(Number(indicator.calcParams[5])) || 10);
+  const s3 = Math.max(1, Math.round(Number(indicator.calcParams[6])) || 10);
+  const s4 = Math.max(1, Math.round(Number(indicator.calcParams[7])) || 15);
+  const sigP = Math.max(1, Math.round(Number(indicator.calcParams[8])) || 9);
+
+  const closes = dataList.map((d) => d.close);
+  const getRoc = (p: number) => {
+    const roc: Array<number | undefined> = new Array(closes.length);
+    for (let i = 0; i < closes.length; i++) {
+      if (i < p) {
+        roc[i] = undefined;
+      } else {
+        const prev = closes[i - p];
+        roc[i] = prev > 0 ? ((closes[i] - prev) / prev) * 100 : undefined;
+      }
+    }
+    return roc;
+  };
+
+  const rcma1 = smaNullableSeries(getRoc(r1), s1);
+  const rcma2 = smaNullableSeries(getRoc(r2), s2);
+  const rcma3 = smaNullableSeries(getRoc(r3), s3);
+  const rcma4 = smaNullableSeries(getRoc(r4), s4);
+
+  const kstList: Array<number | undefined> = new Array(dataList.length);
+  for (let i = 0; i < dataList.length; i++) {
+    const m1 = rcma1[i];
+    const m2 = rcma2[i];
+    const m3 = rcma3[i];
+    const m4 = rcma4[i];
+    if (m1 != null && m2 != null && m3 != null && m4 != null) {
+      kstList[i] = m1 + 2 * m2 + 3 * m3 + 4 * m4;
+    } else {
+      kstList[i] = undefined;
+    }
+  }
+
+  const signal = smaNullableSeries(kstList, sigP);
+
+  return dataList.map((_, i) => {
+    const k = kstList[i];
+    const s = signal[i];
+    const res: Record<string, number> = {};
+    if (k != null) res.kst = k;
+    if (s != null) res.signal = s;
+    return res;
+  });
+}
+
+function calcMedianPrice(dataList: KLineData[]) {
+  return dataList.map((candle) => ({
+    median: (candle.high + candle.low) / 2,
+  }));
+}
+
+function calcNetVolume(dataList: KLineData[]) {
+  return dataList.map((candle, i) => {
+    if (i === 0) return {};
+    const volume = candle.volume;
+    if (!Number.isFinite(volume)) return {};
+    const prevC = dataList[i - 1].close;
+    const currC = candle.close;
+    let net = 0;
+    if (currC > prevC) net = volume as number;
+    else if (currC < prevC) net = -(volume as number);
+    else net = 0;
+    return { netVolume: net };
+  });
+}
+
+function calcNvi(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const seed = Number.isFinite(Number(indicator.calcParams[0])) ? Number(indicator.calcParams[0]) : 1000;
+  const out: Array<{ nvi?: number }> = new Array(dataList.length);
+  if (!dataList.length) return out;
+
+  let nvi = seed;
+  const firstVol = dataList[0].volume;
+  if (Number.isFinite(firstVol)) {
+    out[0] = { nvi };
+  } else {
+    out[0] = {};
+  }
+
+  for (let i = 1; i < dataList.length; i++) {
+    const currV = dataList[i].volume;
+    const prevV = dataList[i - 1].volume;
+    const currC = dataList[i].close;
+    const prevC = dataList[i - 1].close;
+
+    if (
+      !Number.isFinite(currV) ||
+      !Number.isFinite(prevV) ||
+      !Number.isFinite(currC) ||
+      !Number.isFinite(prevC) ||
+      prevC === 0
+    ) {
+      out[i] = {};
+      continue;
+    }
+
+    if ((currV as number) < (prevV as number)) {
+      nvi = nvi * (1 + (currC - prevC) / prevC);
+    }
+    out[i] = { nvi };
+  }
+
+  return out;
+}
+
+function calcPvi(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const seed = Number.isFinite(Number(indicator.calcParams[0])) ? Number(indicator.calcParams[0]) : 1000;
+  const out: Array<{ pvi?: number }> = new Array(dataList.length);
+  if (!dataList.length) return out;
+
+  let pvi = seed;
+  const firstVol = dataList[0].volume;
+  if (Number.isFinite(firstVol)) {
+    out[0] = { pvi };
+  } else {
+    out[0] = {};
+  }
+
+  for (let i = 1; i < dataList.length; i++) {
+    const currV = dataList[i].volume;
+    const prevV = dataList[i - 1].volume;
+    const currC = dataList[i].close;
+    const prevC = dataList[i - 1].close;
+
+    if (
+      !Number.isFinite(currV) ||
+      !Number.isFinite(prevV) ||
+      !Number.isFinite(currC) ||
+      !Number.isFinite(prevC) ||
+      prevC === 0
+    ) {
+      out[i] = {};
+      continue;
+    }
+
+    if ((currV as number) > (prevV as number)) {
+      pvi = pvi * (1 + (currC - prevC) / prevC);
+    }
+    out[i] = { pvi };
+  }
+
+  return out;
+}
+
+function calcPpo(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const fastP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 12);
+  const slowP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 26);
+  const sigP = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 9);
+
+  const closes = dataList.map((d) => d.close);
+  const fastEma = emaSeries(closes, fastP);
+  const slowEma = emaSeries(closes, slowP);
+
+  const ppoList: Array<number | undefined> = new Array(dataList.length);
+  for (let i = 0; i < dataList.length; i++) {
+    const f = fastEma[i];
+    const s = slowEma[i];
+    if (f != null && s != null && s !== 0) {
+      ppoList[i] = (100 * (f - s)) / s;
+    } else {
+      ppoList[i] = undefined;
+    }
+  }
+
+  const signal = emaNullableSeries(ppoList, sigP);
+
+  return dataList.map((_, i) => {
+    const p = ppoList[i];
+    const s = signal[i];
+    const res: Record<string, number> = {};
+    if (p != null) res.ppo = p;
+    if (s != null) res.signal = s;
+    if (p != null && s != null) res.histogram = p - s;
+    return res;
+  });
+}
+
+function calcRci(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(2, Math.round(Number(indicator.calcParams[0])) || 14);
+  const closes = dataList.map((d) => d.close);
+
+  const meanT = (period + 1) / 2;
+  let ssT = 0;
+  for (let k = 1; k <= period; k++) {
+    ssT += Math.pow(k - meanT, 2);
+  }
+
+  return dataList.map((_, i) => {
+    if (i < period - 1) return {};
+    const windowCloses = closes.slice(i - period + 1, i + 1);
+
+    const items = windowCloses.map((val, idx) => ({ val, idx }));
+    items.sort((a, b) => a.val - b.val);
+
+    const priceRanks = new Array<number>(period);
+    let start = 0;
+    while (start < period) {
+      let end = start;
+      while (end < period - 1 && items[end + 1].val === items[start].val) {
+        end++;
+      }
+      const avgRank = (start + 1 + (end + 1)) / 2;
+      for (let k = start; k <= end; k++) {
+        priceRanks[items[k].idx] = avgRank;
+      }
+      start = end + 1;
+    }
+
+    const meanR = (period + 1) / 2;
+    let ssR = 0;
+    let sp = 0;
+    for (let k = 0; k < period; k++) {
+      const tRank = k + 1;
+      const pRank = priceRanks[k];
+      const diffT = tRank - meanT;
+      const diffR = pRank - meanR;
+      ssR += diffR * diffR;
+      sp += diffT * diffR;
+    }
+
+    if (ssT <= 0 || ssR <= 0) return { rci: 0 };
+    const r = sp / Math.sqrt(ssT * ssR);
+    const rci = Math.max(-100, Math.min(100, r * 100));
+    return { rci };
+  });
+}
+
+function calcSmma(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 14);
+  const closes = dataList.map((d) => d.close);
+  const smma = smmaSeries(closes, period);
+  return dataList.map((_, i) => {
+    const v = smma[i];
+    return v != null ? { smma: v } : {};
+  });
+}
+
+function calcZlema(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 20);
+  const lag = Math.floor((period - 1) / 2);
+  const closes = dataList.map((d) => d.close);
+
+  const adjusted: Array<number | undefined> = new Array(closes.length);
+  for (let i = 0; i < closes.length; i++) {
+    if (i < lag) {
+      adjusted[i] = undefined;
+    } else {
+      adjusted[i] = closes[i] + (closes[i] - closes[i - lag]);
+    }
+  }
+
+  const zlema = emaNullableSeries(adjusted, period);
+  return dataList.map((_, i) => {
+    const v = zlema[i];
+    return v != null ? { zlema: v } : {};
+  });
+}
+
+function calcHammingMa(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 20);
+  const closes = dataList.map((d) => d.close);
+
+  const weights: number[] = [];
+  let sumW = 0;
+  if (period === 1) {
+    weights.push(1);
+    sumW = 1;
+  } else {
+    for (let k = 0; k < period; k++) {
+      const w = 0.54 - 0.46 * Math.cos((2 * Math.PI * k) / (period - 1));
+      weights.push(w);
+      sumW += w;
+    }
+  }
+
+  return dataList.map((_, i) => {
+    if (i < period - 1) return {};
+    let sum = 0;
+    for (let k = 0; k < period; k++) {
+      sum += closes[i - period + 1 + k] * weights[k];
+    }
+    return { hammingMa: sumW > 0 ? sum / sumW : closes[i] };
+  });
+}
+
+function calcChandelierExit(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 22);
+  const mult = Number.isFinite(Number(indicator.calcParams[1])) ? Number(indicator.calcParams[1]) : 3;
+  const atr = wilderAtrSeries(dataList, period);
+
+  return dataList.map((_, i) => {
+    const a = atr[i];
+    if (a == null || i < period - 1) return {};
+    let maxH = dataList[i - period + 1].high;
+    let minL = dataList[i - period + 1].low;
+    for (let j = i - period + 1; j <= i; j++) {
+      if (dataList[j].high > maxH) maxH = dataList[j].high;
+      if (dataList[j].low < minL) minL = dataList[j].low;
+    }
+    return {
+      longExit: maxH - mult * a,
+      shortExit: minL + mult * a,
+    };
+  });
+}
+
+function calcSmiErgodic(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const shortP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 5);
+  const longP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 20);
+  const sigP = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 5);
+
+  const m: Array<number | undefined> = new Array(dataList.length);
+  const absM: Array<number | undefined> = new Array(dataList.length);
+  m[0] = undefined;
+  absM[0] = undefined;
+
+  for (let i = 1; i < dataList.length; i++) {
+    const diff = dataList[i].close - dataList[i - 1].close;
+    m[i] = diff;
+    absM[i] = Math.abs(diff);
+  }
+
+  const ema1_m = emaNullableSeries(m, shortP);
+  const ema2_m = emaNullableSeries(ema1_m, longP);
+  const ema1_abs = emaNullableSeries(absM, shortP);
+  const ema2_abs = emaNullableSeries(ema1_abs, longP);
+
+  const smiList: Array<number | undefined> = new Array(dataList.length);
+  for (let i = 0; i < dataList.length; i++) {
+    const e2m = ema2_m[i];
+    const e2abs = ema2_abs[i];
+    if (e2m != null && e2abs != null) {
+      smiList[i] = e2abs === 0 ? 0 : (100 * e2m) / e2abs;
+    } else {
+      smiList[i] = undefined;
+    }
+  }
+
+  const signal = emaNullableSeries(smiList, sigP);
+
+  return dataList.map((_, i) => {
+    const smi = smiList[i];
+    const sig = signal[i];
+    const res: Record<string, number> = {};
+    if (smi != null) res.smi = smi;
+    if (sig != null) res.signal = sig;
+    return res;
+  });
+}
+
+function calcVolumeRoc(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 14);
+
+  return dataList.map((candle, i) => {
+    if (i < period) return {};
+    const currV = candle.volume;
+    const prevV = dataList[i - period]?.volume;
+    if (!Number.isFinite(currV) || !Number.isFinite(prevV) || prevV === 0) return {};
+    return {
+      vroc: (100 * ((currV as number) - (prevV as number))) / (prevV as number),
+    };
+  });
+}
+
 let registered = false;
 
 export function ensureKlineAverages() {
@@ -207,6 +2041,596 @@ export function ensureKlineAverages() {
     figures: [{ key: 'supertrend', title: 'ST: ', type: 'line' }],
     regenerateFigures: () => [{ key: 'supertrend', title: 'ST: ', type: 'line' }],
     calc: (dataList, indicator) => calcSupertrend(dataList, indicator),
+  });
+
+  // Register 15 Custom Indicators
+  registerIndicator({
+    name: 'AL_ATR',
+    shortName: 'ATR',
+    calcParams: [14],
+    figures: [{ key: 'atr', title: 'ATR: ', type: 'line' }],
+    calc: (dataList, indicator) => {
+      const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 14);
+      const atr = wilderAtrSeries(dataList, period);
+      return dataList.map((_, i) => {
+        const v = atr[i];
+        return v != null ? { atr: v } : {};
+      });
+    },
+  });
+
+  registerIndicator({
+    name: 'AL_AROON',
+    shortName: 'Aroon',
+    calcParams: [14],
+    figures: [
+      { key: 'up', title: 'Aroon Up: ', type: 'line' },
+      { key: 'down', title: 'Aroon Down: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcAroon(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_ALMA',
+    shortName: 'ALMA',
+    series: 'price',
+    calcParams: [9, 0.85, 6],
+    figures: [{ key: 'alma', title: 'ALMA: ', type: 'line' }],
+    calc: (dataList, indicator) => calcAlma(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_BOLL_PERCENT_B',
+    shortName: '%B',
+    calcParams: [20, 2],
+    figures: [{ key: 'percentB', title: '%B: ', type: 'line' }],
+    calc: (dataList, indicator) => calcBollPercentB(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_BOLL_WIDTH',
+    shortName: 'BBW',
+    calcParams: [20, 2],
+    figures: [{ key: 'width', title: 'BandWidth: ', type: 'line' }],
+    calc: (dataList, indicator) => calcBollWidth(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_CMF',
+    shortName: 'CMF',
+    calcParams: [20],
+    figures: [{ key: 'cmf', title: 'CMF: ', type: 'line' }],
+    calc: (dataList, indicator) => calcCmf(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_CHOP',
+    shortName: 'CHOP',
+    calcParams: [14],
+    figures: [{ key: 'chop', title: 'CHOP: ', type: 'line' }],
+    calc: (dataList, indicator) => calcChop(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_DONCHIAN',
+    shortName: 'Donchian',
+    series: 'price',
+    calcParams: [20],
+    figures: [
+      { key: 'upper', title: 'Upper: ', type: 'line' },
+      { key: 'middle', title: 'Middle: ', type: 'line' },
+      { key: 'lower', title: 'Lower: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcDonchian(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_HMA',
+    shortName: 'HMA',
+    series: 'price',
+    calcParams: [9],
+    figures: [{ key: 'hma', title: 'HMA: ', type: 'line' }],
+    calc: (dataList, indicator) => calcHma(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_KELTNER',
+    shortName: 'Keltner',
+    series: 'price',
+    calcParams: [20, 10, 2],
+    figures: [
+      { key: 'upper', title: 'Upper: ', type: 'line' },
+      { key: 'middle', title: 'Middle: ', type: 'line' },
+      { key: 'lower', title: 'Lower: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcKeltner(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_MFI',
+    shortName: 'MFI',
+    calcParams: [14],
+    figures: [{ key: 'mfi', title: 'MFI: ', type: 'line' }],
+    calc: (dataList, indicator) => calcMfi(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_STOCH',
+    shortName: 'Stoch',
+    calcParams: [14, 3, 3],
+    figures: [
+      { key: 'k', title: '%K: ', type: 'line' },
+      { key: 'd', title: '%D: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcStoch(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_STOCH_RSI',
+    shortName: 'StochRSI',
+    calcParams: [14, 14, 3, 3],
+    figures: [
+      { key: 'k', title: '%K: ', type: 'line' },
+      { key: 'd', title: '%D: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcStochRsi(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_VORTEX',
+    shortName: 'Vortex',
+    calcParams: [14],
+    figures: [
+      { key: 'vip', title: '+VI: ', type: 'line' },
+      { key: 'vim', title: '-VI: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcVortex(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_VWMA',
+    shortName: 'VWMA',
+    series: 'price',
+    calcParams: [20],
+    figures: [{ key: 'vwma', title: 'VWMA: ', type: 'line' }],
+    calc: (dataList, indicator) => calcVwma(dataList, indicator),
+  });
+
+  // Batch 2 Custom Indicators
+  registerIndicator({
+    name: 'AL_CMO',
+    shortName: 'CMO',
+    calcParams: [14],
+    figures: [{ key: 'cmo', title: 'CMO: ', type: 'line' }],
+    calc: (dataList, indicator) => calcCmo(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_EFI',
+    shortName: 'EFI',
+    calcParams: [13],
+    figures: [{ key: 'efi', title: 'EFI: ', type: 'line' }],
+    calc: (dataList, indicator) => calcEfi(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_CHAIKIN_OSC',
+    shortName: 'Chaikin',
+    calcParams: [3, 10],
+    figures: [{ key: 'chaikin', title: 'Chaikin: ', type: 'line' }],
+    calc: (dataList, indicator) => calcChaikinOsc(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_FISHER',
+    shortName: 'Fisher',
+    calcParams: [9],
+    figures: [
+      { key: 'fisher', title: 'Fisher: ', type: 'line' },
+      { key: 'trigger', title: 'Trigger: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcFisher(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_ULTIMATE_OSC',
+    shortName: 'UO',
+    calcParams: [7, 14, 28],
+    figures: [{ key: 'ultimate', title: 'UO: ', type: 'line' }],
+    calc: (dataList, indicator) => calcUltimateOsc(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_DEMA',
+    shortName: 'DEMA',
+    series: 'price',
+    calcParams: [20],
+    figures: [{ key: 'dema', title: 'DEMA: ', type: 'line' }],
+    calc: (dataList, indicator) => calcDema(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_TEMA',
+    shortName: 'TEMA',
+    series: 'price',
+    calcParams: [20],
+    figures: [{ key: 'tema', title: 'TEMA: ', type: 'line' }],
+    calc: (dataList, indicator) => calcTema(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_WMA',
+    shortName: 'WMA',
+    series: 'price',
+    calcParams: [20],
+    figures: [{ key: 'wma', title: 'WMA: ', type: 'line' }],
+    calc: (dataList, indicator) => calcWma(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_ENVELOPES',
+    shortName: 'Envelopes',
+    series: 'price',
+    calcParams: [20, 2.5],
+    figures: [
+      { key: 'upper', title: 'Upper: ', type: 'line' },
+      { key: 'middle', title: 'Middle: ', type: 'line' },
+      { key: 'lower', title: 'Lower: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcEnvelopes(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_MASS_INDEX',
+    shortName: 'Mass',
+    calcParams: [9, 25],
+    figures: [{ key: 'mass', title: 'Mass: ', type: 'line' }],
+    calc: (dataList, indicator) => calcMassIndex(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_LINREG',
+    shortName: 'LinReg',
+    series: 'price',
+    calcParams: [14],
+    figures: [{ key: 'linreg', title: 'LinReg: ', type: 'line' }],
+    calc: (dataList, indicator) => calcLinreg(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_LINREG_SLOPE',
+    shortName: 'Slope',
+    calcParams: [14],
+    figures: [{ key: 'slope', title: 'Slope: ', type: 'line' }],
+    calc: (dataList, indicator) => calcLinregSlope(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_KLINGER',
+    shortName: 'Klinger',
+    calcParams: [34, 55, 13],
+    figures: [
+      { key: 'klinger', title: 'Klinger: ', type: 'line' },
+      { key: 'signal', title: 'Signal: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcKlinger(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_KAMA',
+    shortName: 'KAMA',
+    series: 'price',
+    calcParams: [10, 2, 30],
+    figures: [{ key: 'kama', title: 'KAMA: ', type: 'line' }],
+    calc: (dataList, indicator) => calcKama(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_STDDEV',
+    shortName: 'StdDev',
+    calcParams: [20],
+    figures: [{ key: 'stddev', title: 'StdDev: ', type: 'line' }],
+    calc: (dataList, indicator) => calcStdDev(dataList, indicator),
+  });
+
+  // Batch 3 Custom Indicators
+  registerIndicator({
+    name: 'AL_ICHIMOKU',
+    shortName: 'Ichimoku',
+    series: 'price',
+    calcParams: [9, 26, 52, 26],
+    figures: [
+      { key: 'conversion', title: 'Tenkan: ', type: 'line' },
+      { key: 'base', title: 'Kijun: ', type: 'line' },
+      { key: 'spanA', title: 'Senkou A: ', type: 'line' },
+      { key: 'spanB', title: 'Senkou B: ', type: 'line' },
+      { key: 'lagging', title: 'Chikou: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcIchimoku(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_CONNORS_RSI',
+    shortName: 'CRSI',
+    calcParams: [3, 2, 100],
+    figures: [{ key: 'connorsRsi', title: 'CRSI: ', type: 'line' }],
+    calc: (dataList, indicator) => calcConnorsRsi(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_CHANDE_KROLL',
+    shortName: 'ChandeKroll',
+    series: 'price',
+    calcParams: [10, 1, 9],
+    figures: [
+      { key: 'longStop', title: 'Stop L: ', type: 'line' },
+      { key: 'shortStop', title: 'Stop S: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcChandeKroll(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_HIST_VOL',
+    shortName: 'HV',
+    calcParams: [20, 365],
+    figures: [{ key: 'histVol', title: 'HV: ', type: 'line' }],
+    calc: (dataList, indicator) => calcHistVol(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_WILLIAMS_ALLIGATOR',
+    shortName: 'Alligator',
+    series: 'price',
+    calcParams: [13, 8, 8, 5, 5, 3],
+    figures: [
+      { key: 'jaw', title: 'Jaw: ', type: 'line' },
+      { key: 'teeth', title: 'Teeth: ', type: 'line' },
+      { key: 'lips', title: 'Lips: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcWilliamsAlligator(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_BOP',
+    shortName: 'BOP',
+    calcParams: [],
+    figures: [{ key: 'bop', title: 'BOP: ', type: 'line' }],
+    calc: (dataList) => calcBop(dataList),
+  });
+
+  registerIndicator({
+    name: 'AL_CHAIKIN_VOL',
+    shortName: 'ChaikinVol',
+    calcParams: [10, 10],
+    figures: [{ key: 'chaikinVol', title: 'CHV: ', type: 'line' }],
+    calc: (dataList, indicator) => calcChaikinVol(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_COPPOCK',
+    shortName: 'Coppock',
+    calcParams: [14, 11, 10],
+    figures: [{ key: 'coppock', title: 'Coppock: ', type: 'line' }],
+    calc: (dataList, indicator) => calcCoppock(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_DPO',
+    shortName: 'DPO',
+    calcParams: [20],
+    figures: [{ key: 'dpo', title: 'DPO: ', type: 'line' }],
+    calc: (dataList, indicator) => calcDpo(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_EOM',
+    shortName: 'EOM',
+    calcParams: [14],
+    figures: [{ key: 'eom', title: 'EOM: ', type: 'line' }],
+    calc: (dataList, indicator) => calcEom(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_GMMA',
+    shortName: 'GMMA',
+    series: 'price',
+    calcParams: [3, 5, 8, 10, 12, 15, 30, 35, 40, 45, 50, 60],
+    figures: [
+      { key: 'ema3', title: 'EMA3: ', type: 'line' },
+      { key: 'ema5', title: 'EMA5: ', type: 'line' },
+      { key: 'ema8', title: 'EMA8: ', type: 'line' },
+      { key: 'ema10', title: 'EMA10: ', type: 'line' },
+      { key: 'ema12', title: 'EMA12: ', type: 'line' },
+      { key: 'ema15', title: 'EMA15: ', type: 'line' },
+      { key: 'ema30', title: 'EMA30: ', type: 'line' },
+      { key: 'ema35', title: 'EMA35: ', type: 'line' },
+      { key: 'ema40', title: 'EMA40: ', type: 'line' },
+      { key: 'ema45', title: 'EMA45: ', type: 'line' },
+      { key: 'ema50', title: 'EMA50: ', type: 'line' },
+      { key: 'ema60', title: 'EMA60: ', type: 'line' },
+    ],
+    calc: (dataList) => calcGmma(dataList),
+  });
+
+  registerIndicator({
+    name: 'AL_MCGINLEY',
+    shortName: 'McGinley',
+    series: 'price',
+    calcParams: [14],
+    figures: [{ key: 'mcginley', title: 'MD: ', type: 'line' }],
+    calc: (dataList, indicator) => calcMcGinley(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_RVI',
+    shortName: 'RVI',
+    calcParams: [10, 4],
+    figures: [
+      { key: 'rvi', title: 'RVI: ', type: 'line' },
+      { key: 'signal', title: 'Signal: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcRvi(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_TSI',
+    shortName: 'TSI',
+    calcParams: [25, 13, 7],
+    figures: [
+      { key: 'tsi', title: 'TSI: ', type: 'line' },
+      { key: 'signal', title: 'Signal: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcTsi(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_VOLUME_OSC',
+    shortName: 'VolOsc',
+    calcParams: [5, 10],
+    figures: [{ key: 'volOsc', title: 'VolOsc: ', type: 'line' }],
+    calc: (dataList, indicator) => calcVolumeOsc(dataList, indicator),
+  });
+
+  // Batch 4 Custom Indicators
+  registerIndicator({
+    name: 'AL_ADL',
+    shortName: 'ADL',
+    calcParams: [],
+    figures: [{ key: 'adl', title: 'ADL: ', type: 'line' }],
+    calc: (dataList) => calcAdl(dataList),
+  });
+
+  registerIndicator({
+    name: 'AL_BULL_BEAR_POWER',
+    shortName: 'BBP',
+    calcParams: [13],
+    figures: [
+      { key: 'bull', title: 'Bull: ', type: 'line' },
+      { key: 'bear', title: 'Bear: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcBullBearPower(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_KST',
+    shortName: 'KST',
+    calcParams: [10, 15, 20, 30, 10, 10, 10, 15, 9],
+    figures: [
+      { key: 'kst', title: 'KST: ', type: 'line' },
+      { key: 'signal', title: 'Signal: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcKst(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_MEDIAN_PRICE',
+    shortName: 'Median',
+    series: 'price',
+    calcParams: [],
+    figures: [{ key: 'median', title: 'Median: ', type: 'line' }],
+    calc: (dataList) => calcMedianPrice(dataList),
+  });
+
+  registerIndicator({
+    name: 'AL_NET_VOLUME',
+    shortName: 'NetVol',
+    calcParams: [],
+    figures: [{ key: 'netVolume', title: 'NetVol: ', type: 'line' }],
+    calc: (dataList) => calcNetVolume(dataList),
+  });
+
+  registerIndicator({
+    name: 'AL_NVI',
+    shortName: 'NVI',
+    calcParams: [1000],
+    figures: [{ key: 'nvi', title: 'NVI: ', type: 'line' }],
+    calc: (dataList, indicator) => calcNvi(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_PVI',
+    shortName: 'PVI',
+    calcParams: [1000],
+    figures: [{ key: 'pvi', title: 'PVI: ', type: 'line' }],
+    calc: (dataList, indicator) => calcPvi(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_PPO',
+    shortName: 'PPO',
+    calcParams: [12, 26, 9],
+    figures: [
+      { key: 'ppo', title: 'PPO: ', type: 'line' },
+      { key: 'signal', title: 'Signal: ', type: 'line' },
+      { key: 'histogram', title: 'Hist: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcPpo(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_RCI',
+    shortName: 'RCI',
+    calcParams: [14],
+    figures: [{ key: 'rci', title: 'RCI: ', type: 'line' }],
+    calc: (dataList, indicator) => calcRci(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_SMMA',
+    shortName: 'SMMA',
+    series: 'price',
+    calcParams: [14],
+    figures: [{ key: 'smma', title: 'SMMA: ', type: 'line' }],
+    calc: (dataList, indicator) => calcSmma(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_ZLEMA',
+    shortName: 'ZLEMA',
+    series: 'price',
+    calcParams: [20],
+    figures: [{ key: 'zlema', title: 'ZLEMA: ', type: 'line' }],
+    calc: (dataList, indicator) => calcZlema(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_HAMMING_MA',
+    shortName: 'Hamming',
+    series: 'price',
+    calcParams: [20],
+    figures: [{ key: 'hammingMa', title: 'Hamming: ', type: 'line' }],
+    calc: (dataList, indicator) => calcHammingMa(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_CHANDELIER_EXIT',
+    shortName: 'Chandelier',
+    series: 'price',
+    calcParams: [22, 3],
+    figures: [
+      { key: 'longExit', title: 'Long Exit: ', type: 'line' },
+      { key: 'shortExit', title: 'Short Exit: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcChandelierExit(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_SMI_ERGODIC',
+    shortName: 'SMI',
+    calcParams: [5, 20, 5],
+    figures: [
+      { key: 'smi', title: 'SMI: ', type: 'line' },
+      { key: 'signal', title: 'Signal: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcSmiErgodic(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_VOLUME_ROC',
+    shortName: 'VROC',
+    calcParams: [14],
+    figures: [{ key: 'vroc', title: 'VROC: ', type: 'line' }],
+    calc: (dataList, indicator) => calcVolumeRoc(dataList, indicator),
   });
 }
 
@@ -313,26 +2737,48 @@ const NEON = '#4ef2bb';
 
 export function applyChartDisplay(
   chart: Chart,
-  opts: { mode: 'candle' | 'line'; showHighLow: boolean; showOhlcv: boolean; legendCollapsed?: boolean },
+  opts: { mode: ChartMode; showHighLow: boolean; showOhlcv: boolean; legendCollapsed?: boolean },
 ) {
+  const isLine = opts.mode === 'line';
+  const isLineMarkers = opts.mode === 'lineMarkers';
+  const isArea = opts.mode === 'area';
+
+  const candleType =
+    opts.mode === 'candle'
+      ? 'candle_solid'
+      : opts.mode === 'hollow'
+      ? 'candle_stroke'
+      : opts.mode === 'hollowUp'
+      ? 'candle_up_stroke'
+      : opts.mode === 'hollowDown'
+      ? 'candle_down_stroke'
+      : opts.mode === 'bars'
+      ? 'ohlc'
+      : 'area';
+
   chart.setStyles({
     candle: {
-      type: opts.mode === 'line' ? 'area' : 'candle_solid',
+      type: candleType as any,
       area: {
         lineSize: 2,
         lineColor: NEON,
-        smooth: true,
-        backgroundColor: [
-          { offset: 0, color: 'rgba(78, 242, 187, 0.32)' },
-          { offset: 1, color: 'rgba(78, 242, 187, 0.02)' },
-        ],
+        smooth: isArea,
+        backgroundColor: isArea
+          ? [
+              { offset: 0, color: 'rgba(78, 242, 187, 0.32)' },
+              { offset: 1, color: 'rgba(78, 242, 187, 0.02)' },
+            ]
+          : [
+              { offset: 0, color: 'rgba(0, 0, 0, 0)' },
+              { offset: 1, color: 'rgba(0, 0, 0, 0)' },
+            ],
         point: {
-          show: true,
+          show: isLineMarkers,
           color: NEON,
           radius: 3,
           rippleColor: 'rgba(78, 242, 187, 0.35)',
-          rippleRadius: 10,
-          animation: true,
+          rippleRadius: 6,
+          animation: false,
         },
       },
       priceMark: {
@@ -397,5 +2843,31 @@ export function applyIndicatorPrefs(
     calcParams: [prefs.supertrendPeriod, prefs.supertrendMultiplier],
     styles: { lines: [{ color: prefs.supertrendColor, size: prefs.supertrendLineWidth || 1 }] },
   });
+
+  // Synchronize 18 built-in extra indicators
+  if (Array.isArray(EXTRA_INDICATOR_SPECS)) {
+    for (const spec of EXTRA_INDICATOR_SPECS) {
+      const enabled = Array.isArray(prefs.extraIndicators) && prefs.extraIndicators.includes(spec.name);
+      syncNamed(chart, spec.name, enabled, {
+        overlay: spec.overlay,
+        calcParams: spec.defaultParams,
+      });
+    }
+  }
+
+  // Synchronize 15 custom indicators
+  if (Array.isArray(CUSTOM_INDICATOR_SPECS)) {
+    for (const spec of CUSTOM_INDICATOR_SPECS) {
+      const enabled = Array.isArray(prefs.customIndicators) && prefs.customIndicators.includes(spec.id);
+      syncNamed(chart, spec.internalName, enabled, {
+        overlay: spec.overlay,
+        calcParams: spec.defaultParams,
+        styles: {
+          lines: spec.colors.map((color) => ({ color })),
+        },
+      });
+    }
+  }
+
   applyLegendVisibility(chart, legendCollapsed, showOhlcv);
 }

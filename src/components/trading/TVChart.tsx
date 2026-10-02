@@ -37,6 +37,7 @@ import type {
 } from "../../lib/chartLines";
 import {
   ALL_CANDLE_INTERVALS,
+  CHART_STYLE_OPTIONS,
   getSavedChartInterval,
   saveChartInterval,
   getSavedChartMode,
@@ -231,6 +232,7 @@ function TVChartComponent({
     "settings" |
     null
   >(null);
+  const [chartStylePickerOpen, setChartStylePickerOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [indicatorOpen, setIndicatorOpen] = useState(false);
 
@@ -1231,38 +1233,81 @@ function TVChartComponent({
           ) : null}
         </div>
 
-        {/* Chart layout toggles: Candle & Line */}
-        <div className="flex items-center bg-brand-surface rounded-lg p-0.5 border border-brand-border shrink-0">
+        {/* Single Chart Type Button & Picker */}
+        <div className="relative shrink-0">
           <button
             type="button"
+            aria-expanded={chartStylePickerOpen}
             onClick={() => {
-              setChartType("candle");
-              saveChartMode("candle");
+              setTimeframeMenuOpen(false);
+              setChartDisplayMenu(null);
+              setChartStylePickerOpen((current) => !current);
             }}
-            className={`p-1 sm:p-1.5 rounded-md cursor-pointer transition-colors ${
-              chartType === "candle"
-                ? "bg-brand-card text-brand-text shadow-xs"
-                : "text-brand-sub hover:text-brand-text hover:bg-brand-card"
+            className={`p-1 sm:p-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-0.5 ${
+              chartStylePickerOpen
+                ? "bg-brand-overlay-active text-success"
+                : "text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal"
             }`}
-            title="Candlestick Chart"
+            title={`Chart type: ${CHART_STYLE_OPTIONS.find((o) => o.id === chartType)?.label || "Candles"}`}
           >
             <BarChart3 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+            <ChevronDown className="w-2.5 h-2.5 text-gray-400" />
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setChartType("line");
-              saveChartMode("line");
-            }}
-            className={`p-1 sm:p-1.5 rounded-md cursor-pointer transition-colors ${
-              chartType === "line"
-                ? "bg-brand-card text-brand-text shadow-xs"
-                : "text-brand-sub hover:text-brand-text hover:bg-brand-card"
-            }`}
-            title="Smooth Line Chart"
-          >
-            <Layers className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-          </button>
+
+          {chartStylePickerOpen ? (
+            <>
+              <button
+                type="button"
+                aria-label="Close chart style picker"
+                onClick={() => setChartStylePickerOpen(false)}
+                className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-[1px] touch-none sm:hidden"
+              />
+
+              <div className="fixed inset-x-0 bottom-0 z-[80] w-full max-h-[70dvh] overflow-y-auto rounded-t-2xl border border-b-0 border-brand-border bg-brand-bg p-4 pb-[max(env(safe-area-inset-bottom),1rem)] shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:z-50 sm:mt-1 sm:w-56 sm:max-h-[70vh] sm:rounded-xl sm:border-b sm:p-2 sm:shadow-xl">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[13px] sm:text-[12px] font-bold text-brand-text">
+                    Chart Type
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Close chart style picker"
+                    onClick={() => setChartStylePickerOpen(false)}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-brand-sub hover:bg-brand-overlay-normal hover:text-brand-text cursor-pointer"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                <div className="space-y-1">
+                  {CHART_STYLE_OPTIONS.map((opt) => {
+                    const isSelected = chartType === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setChartType(opt.id);
+                          saveChartMode(opt.id);
+                          setChartStylePickerOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[12px] sm:text-[11px] font-medium transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-brand-overlay-active text-success font-semibold"
+                            : "text-brand-text hover:bg-brand-overlay-normal hover:text-brand-text"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <BarChart3 className={`w-3.5 h-3.5 ${isSelected ? "text-success" : "text-brand-sub"}`} />
+                          <span>{opt.label}</span>
+                        </div>
+                        {isSelected && <Check className="w-3.5 h-3.5 text-success" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          ) : null}
         </div>
 
         {/* Timezone */}

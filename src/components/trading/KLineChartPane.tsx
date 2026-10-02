@@ -27,6 +27,8 @@ import {
 import {
   loadIndicatorPrefs,
   saveIndicatorPrefs,
+  EXTRA_INDICATOR_SPECS,
+  CUSTOM_INDICATOR_SPECS,
   type WebIndicatorPrefs,
 } from '../../lib/indicatorPrefs';
 
@@ -824,7 +826,13 @@ function applyResponsiveIndicatorPaneLayout(
   const availableHeight = Math.max(rawHeight, 240);
   const isMobile = width < 640;
 
-  const subIndicatorNames = ['VOL', 'MACD', 'RSI', 'CCI'];
+  const extraSubNames = Array.isArray(EXTRA_INDICATOR_SPECS)
+    ? EXTRA_INDICATOR_SPECS.filter((s) => !s.overlay).map((s) => s.name)
+    : [];
+  const customSubNames = Array.isArray(CUSTOM_INDICATOR_SPECS)
+    ? CUSTOM_INDICATOR_SPECS.filter((s) => !s.overlay).map((s) => s.internalName)
+    : [];
+  const subIndicatorNames = ['VOL', 'MACD', 'RSI', 'CCI', ...extraSubNames, ...customSubNames];
   const uniqueSubPaneIds: string[] = [];
 
   for (const name of subIndicatorNames) {

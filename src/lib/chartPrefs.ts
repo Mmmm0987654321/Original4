@@ -56,7 +56,48 @@ export type ChartEngine =
 
 export type ChartMode =
   | 'candle'
-  | 'line';
+  | 'hollow'
+  | 'hollowUp'
+  | 'hollowDown'
+  | 'bars'
+  | 'line'
+  | 'lineMarkers'
+  | 'area';
+
+export const CHART_STYLE_OPTIONS = [
+  {
+    id: 'candle',
+    label: 'Candles',
+  },
+  {
+    id: 'hollow',
+    label: 'Hollow Candles',
+  },
+  {
+    id: 'hollowUp',
+    label: 'Hollow Up Candles',
+  },
+  {
+    id: 'hollowDown',
+    label: 'Hollow Down Candles',
+  },
+  {
+    id: 'bars',
+    label: 'Bars',
+  },
+  {
+    id: 'line',
+    label: 'Line',
+  },
+  {
+    id: 'lineMarkers',
+    label: 'Line with Markers',
+  },
+  {
+    id: 'area',
+    label: 'Area',
+  },
+] as const;
 
 type ChartPrefs = {
   lastInterval?: string;
@@ -429,14 +470,23 @@ export function saveShowTradeMarkers(
   write(prefs);
 }
 
-export function getSavedChartMode():
-  ChartMode {
-  return (
-    read().chartMode ===
-      'line'
-      ? 'line'
-      : 'candle'
-  );
+const VALID_CHART_MODES: readonly ChartMode[] = [
+  'candle',
+  'hollow',
+  'hollowUp',
+  'hollowDown',
+  'bars',
+  'line',
+  'lineMarkers',
+  'area',
+];
+
+export function getSavedChartMode(): ChartMode {
+  const mode = read().chartMode;
+  if (typeof mode === 'string' && (VALID_CHART_MODES as readonly string[]).includes(mode)) {
+    return mode as ChartMode;
+  }
+  return 'candle';
 }
 
 export function saveChartMode(

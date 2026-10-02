@@ -9,13 +9,15 @@ import {
   DEFAULT_RSI_ROWS,
   MA_BAND_SLOT_COUNT,
   MA_SOURCE_OPTIONS,
+  EXTRA_INDICATOR_SPECS,
+  CUSTOM_INDICATOR_SPECS,
   type MaBandRow,
   type RsiBandRow,
   type WebIndicatorPrefs,
 } from '../../lib/indicatorPrefs';
-import { Check as CheckIcon, ChevronRight, X } from 'lucide-react';
+import { Check as CheckIcon, ChevronRight, X, Search, Star } from 'lucide-react';
 
-type Section = 'main' | 'sub';
+type Section = 'library' | 'main' | 'sub';
 type MainId = 'ma' | 'ema' | 'boll' | 'vwap' | 'supertrend';
 type SubId = 'vol' | 'macd' | 'rsi' | 'cci';
 type ColorPick =
@@ -26,6 +28,48 @@ type ColorPick =
   | { kind: 'rsi'; index: number }
   | { kind: 'cci' }
   | null;
+
+type LibraryItem = {
+  id: string;
+  name: string;
+  alias?: string;
+  isOverlay: boolean;
+};
+
+const LIBRARY_BASE_9: LibraryItem[] = [
+  { id: 'MA', name: 'MA', alias: 'Moving Average', isOverlay: true },
+  { id: 'EMA', name: 'EMA', alias: 'Exponential Moving Average', isOverlay: true },
+  { id: 'BOLL', name: 'BOLL', alias: 'Bollinger Bands', isOverlay: true },
+  { id: 'VWAP', name: 'VWAP', alias: 'Volume Weighted Average Price', isOverlay: true },
+  { id: 'Supertrend', name: 'Supertrend', isOverlay: true },
+  { id: 'VOL', name: 'VOL', alias: 'Volume', isOverlay: false },
+  { id: 'MACD', name: 'MACD', alias: 'Moving Average Convergence Divergence', isOverlay: false },
+  { id: 'RSI', name: 'RSI', alias: 'Relative Strength Index', isOverlay: false },
+  { id: 'CCI', name: 'CCI', alias: 'Commodity Channel Index', isOverlay: false },
+];
+
+const EXTRA_ALIASES: Record<string, string> = {
+  SMA: 'Smoothed Moving Average',
+  WR: 'Williams %R',
+  AO: 'Awesome Oscillator',
+  OBV: 'On Balance Volume',
+};
+
+const ALL_INDICATORS: LibraryItem[] = [
+  ...LIBRARY_BASE_9,
+  ...EXTRA_INDICATOR_SPECS.map((spec) => ({
+    id: spec.name,
+    name: spec.name,
+    alias: EXTRA_ALIASES[spec.name],
+    isOverlay: spec.overlay,
+  })),
+  ...CUSTOM_INDICATOR_SPECS.map((spec) => ({
+    id: spec.id,
+    name: spec.label,
+    alias: spec.alias,
+    isOverlay: spec.overlay,
+  })),
+];
 
 const MAIN_ITEMS: { id: MainId; label: string }[] = [
   { id: 'ma', label: 'MA' },
@@ -53,7 +97,8 @@ export function IndicatorSheet({
   onChange: (next: WebIndicatorPrefs) => void;
   onClose: () => void;
 }) {
-  const [section, setSection] = useState<Section>('main');
+  const [section, setSection] = useState<Section>('library');
+  const [searchQuery, setSearchQuery] = useState('');
   const [mainId, setMainId] = useState<MainId>('ma');
   const [subId, setSubId] = useState<SubId>('vol');
   const [colorPick, setColorPick] = useState<ColorPick>(null);
@@ -61,6 +106,7 @@ export function IndicatorSheet({
   useEffect(() => {
     if (!open) {
       setColorPick(null);
+      setSearchQuery('');
       return;
     }
 
@@ -96,6 +142,85 @@ export function IndicatorSheet({
     macd: prefs.macd,
     rsi: prefs.rsi,
     cci: prefs.cci,
+  };
+
+  const getIndicatorActive = (id: string): boolean => {
+    switch (id) {
+      case 'MA':
+        return prefs.maVisible;
+      case 'EMA':
+        return prefs.emaVisible;
+      case 'BOLL':
+        return prefs.boll;
+      case 'VWAP':
+        return prefs.vwap;
+      case 'Supertrend':
+        return prefs.supertrend;
+      case 'VOL':
+        return prefs.vol;
+      case 'MACD':
+        return prefs.macd;
+      case 'RSI':
+        return prefs.rsi;
+      case 'CCI':
+        return prefs.cci;
+      default:
+        return (
+          (Array.isArray(prefs.extraIndicators) && prefs.extraIndicators.includes(id)) ||
+          (Array.isArray(prefs.customIndicators) && prefs.customIndicators.includes(id))
+        );
+    }
+  };
+
+  const handleToggleIndicator = (id: string) => {
+    switch (id) {
+      case 'MA':
+        onChange({ ...prefs, maVisible: !prefs.maVisible });
+        break;
+      case 'EMA':
+        onChange({ ...prefs, emaVisible: !prefs.emaVisible });
+        break;
+      case 'BOLL':
+        onChange({ ...prefs, boll: !prefs.boll });
+        break;
+      case 'VWAP':
+        onChange({ ...prefs, vwap: !prefs.vwap });
+        break;
+      case 'Supertrend':
+        onChange({ ...prefs, supertrend: !prefs.supertrend });
+        break;
+      case 'VOL':
+        onChange({ ...prefs, vol: !prefs.vol });
+        break;
+      case 'MACD':
+        onChange({ ...prefs, macd: !prefs.macd });
+        break;
+      case 'RSI':
+        onChange({ ...prefs, rsi: !prefs.rsi });
+        break;
+      case 'CCI':
+        onChange({ ...prefs, cci: !prefs.cci });
+        break;
+      default: {
+        if (CUSTOM_INDICATOR_SPECS.some((s) => s.id === id)) {
+          const current = Array.isArray(prefs.customIndicators) ? prefs.customIndicators : [];
+          const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
+          onChange({ ...prefs, customIndicators: next });
+          break;
+        }
+        const current = Array.isArray(prefs.extraIndicators) ? prefs.extraIndicators : [];
+        const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
+        onChange({ ...prefs, extraIndicators: next });
+        break;
+      }
+    }
+  };
+
+  const handleToggleFavorite = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const current = Array.isArray(prefs.indicatorFavorites) ? prefs.indicatorFavorites : [];
+    const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
+    onChange({ ...prefs, indicatorFavorites: next });
   };
 
   const toggleMain = (id: MainId) => {
@@ -271,6 +396,88 @@ export function IndicatorSheet({
     setColorPick(null);
   };
 
+  const trimmedSearch = searchQuery.trim().toLowerCase();
+  const filteredIndicators = ALL_INDICATORS.filter((item) => {
+    if (!trimmedSearch) return true;
+    const nameMatch = item.name.toLowerCase().includes(trimmedSearch);
+    const aliasMatch = item.alias ? item.alias.toLowerCase().includes(trimmedSearch) : false;
+    const idMatch = item.id.toLowerCase().includes(trimmedSearch);
+    return nameMatch || aliasMatch || idMatch;
+  });
+
+  const favorites = Array.isArray(prefs.indicatorFavorites) ? prefs.indicatorFavorites : [];
+  const favoriteItems = ALL_INDICATORS.filter((item) => favorites.includes(item.id));
+
+  const renderIndicatorRow = (item: LibraryItem) => {
+    const active = getIndicatorActive(item.id);
+    const isFav = favorites.includes(item.id);
+
+    return (
+      <div
+        key={item.id}
+        onClick={() => handleToggleIndicator(item.id)}
+        className={`flex items-center justify-between p-2.5 sm:p-2 rounded-xl border transition-all cursor-pointer select-none ${
+          active
+            ? 'bg-brand-overlay-normal border-accent/40 shadow-xs'
+            : 'bg-brand-surface/40 border-brand-border/40 hover:bg-brand-overlay-subtle hover:border-brand-border'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0 pr-2">
+          <div
+            className={`w-5 h-5 rounded-md flex items-center justify-center border transition-colors shrink-0 ${
+              active
+                ? 'bg-accent text-black border-accent'
+                : 'border-brand-border bg-brand-surface text-transparent'
+            }`}
+          >
+            <CheckIcon size={13} strokeWidth={3} className={active ? 'text-black' : 'opacity-0'} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-bold text-brand-text truncate">
+                {item.name}
+              </span>
+              {item.isOverlay ? (
+                <span className="text-[8px] font-mono font-bold uppercase px-1 py-0.2 rounded bg-cyan-500/10 text-cyan-400 shrink-0">
+                  Main
+                </span>
+              ) : (
+                <span className="text-[8px] font-mono font-bold uppercase px-1 py-0.2 rounded bg-purple-500/10 text-purple-400 shrink-0">
+                  Sub
+                </span>
+              )}
+            </div>
+            {item.alias && (
+              <p className="text-[10px] text-gray-500 truncate">
+                {item.alias}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {active && (
+            <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-accent/15 text-accent">
+              ON
+            </span>
+          )}
+          <button
+            type="button"
+            aria-label={isFav ? 'Remove favorite' : 'Add favorite'}
+            onClick={(e) => handleToggleFavorite(item.id, e)}
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+              isFav
+                ? 'text-yellow-400 hover:bg-yellow-400/10'
+                : 'text-gray-500 hover:text-gray-300 hover:bg-brand-overlay-normal'
+            }`}
+          >
+            <Star size={14} className={isFav ? 'fill-yellow-400 text-yellow-400' : ''} />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return createPortal(
     <div className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4">
       <button
@@ -296,14 +503,19 @@ export function IndicatorSheet({
           {(
             [
               {
+                id: 'library',
+                label:
+                  'Indicators',
+              },
+              {
                 id: 'main',
                 label:
-                  'Main indicator',
+                  'Main settings',
               },
               {
                 id: 'sub',
                 label:
-                  'Sub-indicators',
+                  'Sub settings',
               },
             ] as const
           ).map(
@@ -318,7 +530,7 @@ export function IndicatorSheet({
                     tab.id,
                   )
                 }
-                className={`relative py-3 text-[13px] font-bold ${
+                className={`relative py-3 text-[13px] font-bold cursor-pointer ${
                   section ===
                   tab.id
                     ? 'text-brand-text'
@@ -339,7 +551,7 @@ export function IndicatorSheet({
 
           <button
             type="button"
-            className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-brand-overlay-normal"
+            className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-brand-overlay-normal cursor-pointer text-gray-400 hover:text-brand-text"
             aria-label="Close"
             onClick={
               onClose
@@ -353,91 +565,273 @@ export function IndicatorSheet({
           </button>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-          <div className="flex w-full shrink-0 overflow-x-auto border-b border-brand-border px-2 py-2 sm:block sm:w-[8.5rem] sm:overflow-y-auto sm:border-b-0 sm:border-r sm:px-0">
-            {section ===
-            'main'
-              ? MAIN_ITEMS.map(
-                  (
-                    item,
-                  ) => (
-                    <NavRow
-                      key={
-                        item.id
-                      }
-                      label={
-                        item.label
-                      }
-                      on={
-                        mainOn[
-                          item
-                            .id
-                        ]
-                      }
-                      active={
-                        mainId ===
-                        item.id
-                      }
-                      onSelect={() =>
-                        setMainId(
-                          item.id,
-                        )
-                      }
-                      onToggle={() =>
-                        toggleMain(
-                          item.id,
-                        )
-                      }
-                    />
-                  ),
-                )
-              : SUB_ITEMS.map(
-                  (
-                    item,
-                  ) => (
-                    <NavRow
-                      key={
-                        item.id
-                      }
-                      label={
-                        item.label
-                      }
-                      on={
-                        subOn[
-                          item
-                            .id
-                        ]
-                      }
-                      active={
-                        subId ===
-                        item.id
-                      }
-                      onSelect={() =>
-                        setSubId(
-                          item.id,
-                        )
-                      }
-                      onToggle={() =>
-                        toggleSub(
-                          item.id,
-                        )
-                      }
-                    />
-                  ),
+        {section === 'library' ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {/* Search Input Bar */}
+            <div className="p-3 border-b border-brand-border bg-brand-bg shrink-0">
+              <div className="flex items-center gap-2 bg-brand-surface border border-brand-border rounded-xl px-3 py-2 focus-within:border-accent transition-colors">
+                <Search className="w-4 h-4 text-gray-400 shrink-0" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search indicators..."
+                  className="bg-transparent text-xs text-brand-text placeholder-gray-500 focus:outline-none w-full font-medium"
+                  autoFocus
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="text-gray-400 hover:text-brand-text p-0.5 rounded cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
                 )}
-          </div>
+              </div>
+            </div>
 
-          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(env(safe-area-inset-bottom),1rem)]">
-            {section ===
-            'main' ? (
-              mainId ===
-                'ma' ||
-              mainId ===
-                'ema' ? (
-                <AverageEditor
-                  kind={
-                    mainId
+            {/* Scrollable Indicator Library List */}
+            <div className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-3 pb-[max(env(safe-area-inset-bottom),1rem)]">
+              {/* Favorites Section */}
+              {!trimmedSearch && favoriteItems.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="px-1 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent flex items-center gap-1.5">
+                    <Star className="w-3 h-3 fill-accent text-accent" />
+                    <span>Favorites</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {favoriteItems.map((item) => renderIndicatorRow(item))}
+                  </div>
+                </div>
+              )}
+
+              {/* All / Filtered Indicators Section */}
+              <div className="space-y-1.5">
+                {!trimmedSearch && (
+                  <div className="px-1 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                    All Indicators ({ALL_INDICATORS.length})
+                  </div>
+                )}
+                {filteredIndicators.length === 0 ? (
+                  <div className="text-center py-8 text-xs text-gray-500">
+                    No indicators matching &ldquo;{searchQuery}&rdquo;
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {filteredIndicators.map((item) => renderIndicatorRow(item))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+            <div className="flex w-full shrink-0 overflow-x-auto border-b border-brand-border px-2 py-2 sm:block sm:w-[8.5rem] sm:overflow-y-auto sm:border-b-0 sm:border-r sm:px-0">
+              {section ===
+              'main'
+                ? MAIN_ITEMS.map(
+                    (
+                      item,
+                    ) => (
+                      <NavRow
+                        key={
+                          item.id
+                        }
+                        label={
+                          item.label
+                        }
+                        on={
+                          mainOn[
+                            item
+                              .id
+                          ]
+                        }
+                        active={
+                          mainId ===
+                          item.id
+                        }
+                        onSelect={() =>
+                          setMainId(
+                            item.id,
+                          )
+                        }
+                        onToggle={() =>
+                          toggleMain(
+                            item.id,
+                          )
+                        }
+                      />
+                    ),
+                  )
+                : SUB_ITEMS.map(
+                    (
+                      item,
+                    ) => (
+                      <NavRow
+                        key={
+                          item.id
+                        }
+                        label={
+                          item.label
+                        }
+                        on={
+                          subOn[
+                            item
+                              .id
+                          ]
+                        }
+                        active={
+                          subId ===
+                          item.id
+                        }
+                        onSelect={() =>
+                          setSubId(
+                            item.id,
+                          )
+                        }
+                        onToggle={() =>
+                          toggleSub(
+                            item.id,
+                          )
+                        }
+                      />
+                    ),
+                  )}
+            </div>
+
+            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(env(safe-area-inset-bottom),1rem)]">
+              {section ===
+              'main' ? (
+                mainId ===
+                  'ma' ||
+                mainId ===
+                  'ema' ? (
+                  <AverageEditor
+                    kind={
+                      mainId
+                    }
+                    prefs={
+                      prefs
+                    }
+                    onChange={
+                      onChange
+                    }
+                    onClose={
+                      onClose
+                    }
+                    onPickColor={(
+                      index,
+                    ) =>
+                      setColorPick(
+                        {
+                          kind:
+                            mainId,
+                          index,
+                        },
+                      )
+                    }
+                  />
+                ) : mainId ===
+                  'boll' ? (
+                  <BollEditor
+                    prefs={
+                      prefs
+                    }
+                    onChange={
+                      onChange
+                    }
+                    onClose={
+                      onClose
+                    }
+                    onPickColor={(
+                      index,
+                    ) =>
+                      setColorPick(
+                        {
+                          kind:
+                            'boll',
+                          index,
+                        },
+                      )
+                    }
+                  />
+                ) : mainId === 'vwap' ? (
+                  <VwapEditor
+                    prefs={
+                      prefs
+                    }
+                    onChange={
+                      onChange
+                    }
+                    onClose={
+                      onClose
+                    }
+                    onPickColor={() =>
+                      setColorPick(
+                        {
+                          kind:
+                            'vwap',
+                        },
+                      )
+                    }
+                  />
+                ) : (
+                  <SupertrendEditor
+                    prefs={
+                      prefs
+                    }
+                    onChange={
+                      onChange
+                    }
+                    onClose={
+                      onClose
+                    }
+                    onPickColor={() =>
+                      setColorPick(
+                        {
+                          kind:
+                            'supertrend',
+                        },
+                      )
+                    }
+                  />
+                )
+              ) : subId ===
+                'vol' ? (
+                <SimpleEditor
+                  title="Volume"
+                  hint="Histogram under the candles"
+                  on={
+                    prefs.vol
                   }
+                  onToggle={() =>
+                    onChange({
+                      ...prefs,
+                      vol:
+                        !prefs.vol,
+                    })
+                  }
+                  onClose={
+                    onClose
+                  }
+                />
+              ) : subId ===
+                'macd' ? (
+                <MacdEditor
+                  prefs={
+                    prefs
+                  }
+                  onChange={
+                    onChange
+                  }
+                  onClose={
+                    onClose
+                  }
+                />
+              ) : subId ===
+                'rsi' ? (
+                <RsiEditor
                   prefs={
                     prefs
                   }
@@ -453,58 +847,14 @@ export function IndicatorSheet({
                     setColorPick(
                       {
                         kind:
-                          mainId,
+                          'rsi',
                         index,
-                      },
-                    )
-                  }
-                />
-              ) : mainId ===
-                'boll' ? (
-                <BollEditor
-                  prefs={
-                    prefs
-                  }
-                  onChange={
-                    onChange
-                  }
-                  onClose={
-                    onClose
-                  }
-                  onPickColor={(
-                    index,
-                  ) =>
-                    setColorPick(
-                      {
-                        kind:
-                          'boll',
-                        index,
-                      },
-                    )
-                  }
-                />
-              ) : mainId === 'vwap' ? (
-                <VwapEditor
-                  prefs={
-                    prefs
-                  }
-                  onChange={
-                    onChange
-                  }
-                  onClose={
-                    onClose
-                  }
-                  onPickColor={() =>
-                    setColorPick(
-                      {
-                        kind:
-                          'vwap',
                       },
                     )
                   }
                 />
               ) : (
-                <SupertrendEditor
+                <CciEditor
                   prefs={
                     prefs
                   }
@@ -518,91 +868,15 @@ export function IndicatorSheet({
                     setColorPick(
                       {
                         kind:
-                          'supertrend',
+                          'cci',
                       },
                     )
                   }
                 />
-              )
-            ) : subId ===
-              'vol' ? (
-              <SimpleEditor
-                title="Volume"
-                hint="Histogram under the candles"
-                on={
-                  prefs.vol
-                }
-                onToggle={() =>
-                  onChange({
-                    ...prefs,
-                    vol:
-                      !prefs.vol,
-                  })
-                }
-                onClose={
-                  onClose
-                }
-              />
-            ) : subId ===
-              'macd' ? (
-              <MacdEditor
-                prefs={
-                  prefs
-                }
-                onChange={
-                  onChange
-                }
-                onClose={
-                  onClose
-                }
-              />
-            ) : subId ===
-              'rsi' ? (
-              <RsiEditor
-                prefs={
-                  prefs
-                }
-                onChange={
-                  onChange
-                }
-                onClose={
-                  onClose
-                }
-                onPickColor={(
-                  index,
-                ) =>
-                  setColorPick(
-                    {
-                      kind:
-                        'rsi',
-                      index,
-                    },
-                  )
-                }
-              />
-            ) : (
-              <CciEditor
-                prefs={
-                  prefs
-                }
-                onChange={
-                  onChange
-                }
-                onClose={
-                  onClose
-                }
-                onPickColor={() =>
-                  setColorPick(
-                    {
-                      kind:
-                        'cci',
-                    },
-                  )
-                }
-              />
-            )}
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         {colorPick ? (
           <ColorPicker
