@@ -285,14 +285,9 @@ export default function LeftSidebar({
 
   return (
     <>
-      {/* Desktop Permanent Sidebar on md+ */}
-      <aside className="hidden md:flex flex-col shrink-0 h-full">
-        {sidebarContent}
-      </aside>
-
-      {/* Unified Overlay Drawer for Mobile (< md) */}
+      {/* Unified Overlay Drawer for All Viewports */}
       {isMobileOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
+        <div className="fixed inset-0 z-50 flex">
           {/* Backdrop */}
           <div 
             className="absolute inset-0 bg-black/70 backdrop-blur-sm" 

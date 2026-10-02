@@ -2341,6 +2341,91 @@ export default function RedesignedTerminal({
   const spotSzDecimals =
     spotAssetData?.szDecimals ?? 0;
 
+  const sizeBaseUnit = useMemo(() => {
+    const raw = isPerp
+      ? (
+          currentToken?.displayBaseAsset ||
+          currentToken?.sourceCoin ||
+          symbol
+        )
+      : (
+          spotBaseCoin ||
+          currentToken?.displayBaseAsset ||
+          currentToken?.sourceCoin ||
+          symbol
+        );
+
+    return String(raw || symbol)
+      .toUpperCase()
+      .replace(/\/USDC$/i, "")
+      .replace(/-USDC$/i, "")
+      .replace(/-(PERP|SPOT)$/i, "");
+  }, [
+    isPerp,
+    spotBaseCoin,
+    currentToken?.displayBaseAsset,
+    currentToken?.sourceCoin,
+    symbol,
+  ]);
+
+  const sizeDecimals = useMemo(() => {
+    const raw = isPerp
+      ? currentToken?.szDecimals
+      : spotSzDecimals;
+
+    const parsed = Number(raw);
+
+    return Number.isFinite(parsed)
+      ? Math.max(0, Math.min(8, Math.trunc(parsed)))
+      : 4;
+  }, [
+    isPerp,
+    currentToken?.szDecimals,
+    spotSzDecimals,
+  ]);
+
+  const formatBaseSize = useCallback((
+    value: number
+  ) => {
+    if (!Number.isFinite(value)) return "";
+
+    const fixed =
+      value.toFixed(sizeDecimals);
+
+    if (sizeDecimals === 0) {
+      return fixed;
+    }
+
+    return fixed.replace(/\.?0+$/, "");
+  }, [sizeDecimals]);
+
+  const sizeEquivalentText = useMemo(() => {
+    const raw = Number(sizeInput);
+    const px = currentPriceNum;
+
+    if (
+      !Number.isFinite(raw) ||
+      raw <= 0 ||
+      px === null ||
+      !Number.isFinite(px) ||
+      px <= 0
+    ) {
+      return null;
+    }
+
+    if (sizeUnit === "USDC") {
+      return `≈ ${formatBaseSize(raw / px)} ${sizeBaseUnit}`;
+    }
+
+    return `≈ ${(raw * px).toFixed(2)} USDC`;
+  }, [
+    sizeInput,
+    sizeUnit,
+    currentPriceNum,
+    sizeBaseUnit,
+    formatBaseSize,
+  ]);
+
   const spotBuyAvailableUsd =
     isHlPooledAccount
       ? Math.max(
@@ -3110,9 +3195,9 @@ export default function RedesignedTerminal({
         } else {
           if (currentPriceNum !== null && currentPriceNum > 0) {
             const sizeInUnits = usdcToSpend / currentPriceNum;
-            const minLot = Math.pow(10, -spotSzDecimals);
-            const truncated = Math.floor(sizeInUnits / minLot) * minLot;
-            setSizeInput(truncated > 0 ? truncated.toFixed(spotSzDecimals) : "");
+            const minLot = Math.pow(10, -sizeDecimals);
+            const truncated = sizeDecimals > 0 ? Math.floor(sizeInUnits / minLot) * minLot : Math.floor(sizeInUnits);
+            setSizeInput(truncated > 0 ? formatBaseSize(truncated) : "");
           }
         }
       } else {
@@ -3123,9 +3208,9 @@ export default function RedesignedTerminal({
             setSizeInput(notional > 0 ? notional.toFixed(2) : "");
           }
         } else {
-          const minLot = Math.pow(10, -spotSzDecimals);
-          const truncated = Math.floor(tokensToSell / minLot) * minLot;
-          setSizeInput(truncated > 0 ? truncated.toFixed(spotSzDecimals) : "");
+          const minLot = Math.pow(10, -sizeDecimals);
+          const truncated = sizeDecimals > 0 ? Math.floor(tokensToSell / minLot) * minLot : Math.floor(tokensToSell);
+          setSizeInput(truncated > 0 ? formatBaseSize(truncated) : "");
         }
       }
     } else {
@@ -3158,15 +3243,11 @@ export default function RedesignedTerminal({
         currentPriceNum !== null &&
         currentPriceNum > 0
       ) {
+        const baseVal = nextSizeUsd / currentPriceNum;
         setSizeInput(
-          (
-            nextSizeUsd /
-            currentPriceNum
-          ).toFixed(
-            symbol === "PURR"
-              ? 1
-              : 4
-          )
+          baseVal > 0
+            ? formatBaseSize(baseVal)
+            : ""
         );
       }
     }
@@ -3174,21 +3255,37 @@ export default function RedesignedTerminal({
 
   // --- Toggle Trade Size Unit (USDC <-> Base coin) with number conversion ---
   const handleToggleSizeUnit = () => {
-    const nextUnit = sizeUnit === "USDC" ? symbol : "USDC";
-    if (sizeInput && Number(sizeInput) > 0 && currentPriceNum && currentPriceNum > 0) {
-      const currentVal = Number(sizeInput);
+    const nextUnit =
+      sizeUnit === "USDC"
+        ? sizeBaseUnit
+        : "USDC";
+
+    const currentVal = Number(sizeInput);
+
+    if (sizeInput && Number.isFinite(currentVal) && currentVal > 0) {
+      if (
+        currentPriceNum === null ||
+        !Number.isFinite(currentPriceNum) ||
+        currentPriceNum <= 0
+      ) {
+        return;
+      }
+
       if (sizeUnit === "USDC") {
         // Converting from USDC to base coin
-        const baseVal = currentVal / currentPriceNum;
-        const decimals = isPerp ? (symbol === "PURR" ? 1 : 4) : spotSzDecimals;
-        setSizeInput(baseVal > 0 ? parseFloat(baseVal.toFixed(decimals)).toString() : "");
+        const baseValue = currentVal / currentPriceNum;
+        setSizeInput(formatBaseSize(baseValue));
+        setSizeUnit(sizeBaseUnit);
       } else {
         // Converting from base coin to USDC
-        const usdcVal = currentVal * currentPriceNum;
-        setSizeInput(usdcVal > 0 ? parseFloat(usdcVal.toFixed(2)).toString() : "");
+        const usdcValue = currentVal * currentPriceNum;
+        setSizeInput(usdcValue.toFixed(2));
+        setSizeUnit("USDC");
       }
+    } else {
+      setSizeUnit(nextUnit);
     }
-    setSizeUnit(nextUnit);
+    setSelectedPercentage(0);
   };
 
   // --- Percentage size calculate eligibility guard ---
@@ -4791,8 +4888,8 @@ export default function RedesignedTerminal({
 
                 {/* Size Input Field with BTC/USDC suffix dropdown */}
                 <div className="flex items-center bg-brand-bg border border-brand-border hover:border-brand-border rounded-lg px-2.5 py-1 md:py-1.5 focus-within:border-cyan-500/50 transition-all gap-1.5">
-                  <span className="text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider w-12 shrink-0 select-none">
-                    Size
+                  <span className="text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider shrink-0 select-none">
+                    Size ({sizeUnit})
                   </span>
                   <input
                     type="number"
@@ -4874,8 +4971,8 @@ export default function RedesignedTerminal({
 
                 {/* Size */}
                 <div className="flex items-center bg-brand-bg border border-brand-border hover:border-brand-border rounded-lg px-2.5 py-1 md:py-1.5 focus-within:border-cyan-500/50 transition-all gap-1.5">
-                  <span className="text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider w-16 shrink-0 select-none">
-                    Size
+                  <span className="text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider shrink-0 select-none">
+                    Size ({sizeUnit})
                   </span>
                   <input
                     type="number"
@@ -4937,8 +5034,8 @@ export default function RedesignedTerminal({
 
                 {/* Size */}
                 <div className="flex items-center bg-brand-bg border border-brand-border hover:border-brand-border rounded-lg px-2.5 py-1 md:py-1.5 focus-within:border-cyan-500/50 transition-all gap-1.5">
-                  <span className="text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider w-16 shrink-0 select-none">
-                    Size
+                  <span className="text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider shrink-0 select-none">
+                    Size ({sizeUnit})
                   </span>
                   <input
                     type="number"
@@ -4961,6 +5058,13 @@ export default function RedesignedTerminal({
                     </button>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* Dynamic Equivalent Size Helper */}
+            {sizeEquivalentText && (
+              <div className="text-right px-1 text-[8px] sm:text-[9px] font-mono text-gray-500 select-none">
+                {sizeEquivalentText}
               </div>
             )}
 

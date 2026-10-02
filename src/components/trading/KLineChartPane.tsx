@@ -650,10 +650,21 @@ function getChartThemeStyles(isLight: boolean) {
       vertical: { color: gridColor, dashedValue: [3, 3] },
     },
     xAxis: {
-      size: 24,
-      axisLine: { color: axisLineColor },
-      tickLine: { show: false, color: axisLineColor },
-      tickText: { color: axisTextColor, family: FONT, size: 10 },
+      size: 0,
+      axisLine: {
+        show: false,
+        color: axisLineColor,
+      },
+      tickLine: {
+        show: false,
+        color: axisLineColor,
+      },
+      tickText: {
+        show: false,
+        color: axisTextColor,
+        family: FONT,
+        size: 10,
+      },
     },
     yAxis: {
       size: 58,

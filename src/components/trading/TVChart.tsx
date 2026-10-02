@@ -22,7 +22,6 @@ import {
   Maximize2, 
   Minimize2, 
   Activity, 
-  Sparkles,
   Check,
   ChevronDown,
   Settings,
@@ -1446,15 +1445,19 @@ function TVChartComponent({
       <div className="relative w-full flex-grow flex items-center justify-center bg-black/10 rounded-2xl overflow-hidden" style={{ height: `${chartHeight}px` }}>
         
         {/* Top-Left Market Badge: BTC/USDC + 24H Percentage Change */}
-        <div className="absolute top-2 left-2 z-10 flex items-center gap-1.5 px-2 py-0.5 rounded bg-brand-surface/80 backdrop-blur-sm border border-brand-border/50 pointer-events-none select-none shadow-xs" id="tvchart-top-left-market-label">
-          <span className="text-[11px] font-mono font-bold text-brand-text">
+        <div className="absolute top-11 sm:top-12 left-2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-brand-surface/85 border border-brand-border/50 pointer-events-none select-none" id="tvchart-top-left-market-label">
+          <span className="text-[10px] sm:text-[11px] font-mono font-bold text-brand-text">
             {displayTicker}/USDC
           </span>
-          {typeof change24h === "number" && Number.isFinite(change24h) && (
-            <span className={`text-[10px] font-mono font-bold ${
-              change24h >= 0 ? "text-emerald-400" : "text-rose-500"
+          {typeof change24h === "number" && Number.isFinite(change24h) ? (
+            <span className={`text-[9px] sm:text-[10px] font-mono font-bold ${
+              change24h > 0 ? "text-[#2DC08E]" : change24h < 0 ? "text-[#F92855]" : "text-gray-400"
             }`}>
-              {change24h >= 0 ? "+" : ""}{change24h.toFixed(2)}%
+              {change24h > 0 ? "+" : ""}{change24h.toFixed(2)}%
+            </span>
+          ) : (
+            <span className="text-[9px] sm:text-[10px] font-mono font-bold text-gray-400">
+              --
             </span>
           )}
         </div>
@@ -1522,23 +1525,6 @@ function TVChartComponent({
           </div>
         </div>
       )}
-
-      {/* Footer timeline indicators */}
-      <div className="flex justify-between items-center text-[9px] font-mono text-gray-500 border-t border-brand-border pt-2.5 mt-2">
-        <span>
-          {candles.length > 0
-            ? new Date(candles[0].time * 1000).toISOString().slice(11, 16)
-            : "00:00"}
-        </span>
-        <span className="flex items-center gap-1 select-none">
-          <Sparkles className="w-3 h-3 text-amber-500 animate-spin" /> Custom Liquidity Synced
-        </span>
-        <span>
-          {candles.length > 0
-            ? new Date(candles[candles.length - 1].time * 1000).toISOString().slice(11, 16)
-            : "00:00"}
-        </span>
-      </div>
     </div>
   );
 }
