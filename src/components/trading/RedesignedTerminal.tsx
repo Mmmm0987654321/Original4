@@ -722,6 +722,8 @@ export default function RedesignedTerminal({
     useRef(false);
 
   const tokenDropdownRef = useRef<HTMLDivElement>(null);
+  const marketInfoRef = useRef<HTMLDivElement>(null);
+  const [isMarketInfoOpen, setIsMarketInfoOpen] = useState(false);
   const orderTypeDropdownRef = useRef<HTMLDivElement>(null);
   const marginDropdownRef = useRef<HTMLDivElement>(null);
   const leverageDropdownRef = useRef<HTMLDivElement>(null);
@@ -1400,6 +1402,13 @@ export default function RedesignedTerminal({
 
       if (!isInsideMarketSelector && tokenDropdownRef.current && !tokenDropdownRef.current.contains(target)) {
         setShowTokenDropdown(false);
+      }
+      const isInsideInfoDropdown =
+        target instanceof Element &&
+        Boolean(target.closest('[data-market-info-dropdown="true"]'));
+
+      if (!isInsideInfoDropdown && marketInfoRef.current && !marketInfoRef.current.contains(target)) {
+        setIsMarketInfoOpen(false);
       }
       if (orderTypeDropdownRef.current && !orderTypeDropdownRef.current.contains(target)) {
         setShowOrderTypeDropdown(false);
@@ -4410,41 +4419,40 @@ export default function RedesignedTerminal({
         </div>
       )}
 
-      {/* 1. TOP HEADER PANEL (Compact & High-Density) */}
-      <div className="bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2 mb-1.5 flex items-center justify-between gap-1.5 shadow-xl relative" id="terminal-header-panel">
-        <div className="flex items-center gap-2">
-          {/* Coin Logo (Only for Top 10 assets) */}
-          {renderCoinIcon(symbol) && (
-            <div className="shrink-0">
-              {renderCoinIcon(symbol)}
-            </div>
-          )}
-          {/* Token Symbol Trigger Dropdown */}
-          <div className="sm:relative shrink-0" ref={tokenDropdownRef}>
-            <button
+      {/* 1. TOP INTERACTIVE HEADER SECTION: ONE unified compact upper market panel */}
+      <div className="relative glass-panel rounded-xl border border-brand-border bg-brand-surface py-1.5 px-2 sm:px-2.5 select-none shadow-sm mb-1.5 md:mb-2" id="terminal-unified-market-header">
+        
+        {/* ROW 1: [ SELECTED COIN ] [ CHART | ORDER BOOK ] [ MARKET INFO ] */}
+        <div className="flex flex-nowrap items-stretch justify-between gap-1.5 sm:gap-2.5 overflow-x-auto scrollbar-none">
+          {/* Left Side: Selected Coin Display with Dropdown trigger */}
+          <div className="relative shrink-0 flex items-stretch" ref={tokenDropdownRef}>
+            <div 
               onClick={() => setShowTokenDropdown(!showTokenDropdown)}
-              className="flex items-center gap-1 hover:text-cyan-400 transition-colors text-left"
+              className="h-11 sm:h-12 flex items-center gap-1.5 sm:gap-2.5 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border hover:border-brand-border px-2 sm:px-3 rounded-lg cursor-pointer transition-all select-none whitespace-nowrap"
               id="token-selector-trigger"
             >
-              <div>
-                <div className="flex items-center gap-1">
-                  <span className="font-display font-bold text-sm md:text-lg tracking-tight leading-none text-brand-text">
+              {/* Logo - ONLY Top 10 Assets */}
+              {renderCoinIcon(symbol) && (
+                <div className="shrink-0 scale-90 sm:scale-100">
+                  {renderCoinIcon(symbol)}
+                </div>
+              )}
+              
+              {/* Symbols */}
+              <div className="text-left">
+                <div className="flex items-center gap-1 sm:gap-1.5">
+                  <span className="font-display font-bold text-brand-text text-xs sm:text-sm tracking-tight uppercase leading-none">
                     {currentToken.name || symbol}
                   </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-brand-muted" />
+                  <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-gray-400" />
                 </div>
-                {/* 40x leverage / Mode label below symbol */}
-                <div className="text-[9px] font-semibold tracking-wider leading-none mt-0.5">
-                  {isPerp ? (
-                    <span className="text-cyan-400">{leverage}x Perp</span>
-                  ) : (
-                    <span className="text-emerald-400 font-bold">Spot</span>
-                  )}
-                </div>
+                <span className="text-[7px] sm:text-[8px] text-gray-500 font-mono font-bold uppercase tracking-wider block leading-none mt-0.5">
+                  {isPerp ? `${leverage}x Perpetual` : "Spot Asset"}
+                </span>
               </div>
-            </button>
- 
-            {/* Market Selector Modal / Bottom Sheet */}
+            </div>
+
+            {/* ASSET SELECTOR MODAL / BOTTOM SHEET */}
             {showTokenDropdown && (
               <MarketSelector
                 tokens={tokens}
@@ -4462,101 +4470,174 @@ export default function RedesignedTerminal({
               />
             )}
           </div>
-        </div>
 
-        {/* Dynamic Price & Change Display (Extremely compact) */}
-        <div className="flex flex-col text-center mx-auto">
-          <span className="font-mono font-bold text-xs md:text-base tracking-tight text-brand-text leading-none">
-            {typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 
-              ? realCurrentPrice.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 }) 
-              : "--"}
-          </span>
-          <span className={`text-[9px] md:text-xs font-mono font-semibold mt-0.5 leading-none ${
-            typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 && typeof effectiveChange24h === "number" && Number.isFinite(effectiveChange24h)
-              ? (effectiveChange24h >= 0 ? "text-emerald-400" : "text-rose-400")
-              : "text-brand-muted"
-          }`}>
-            {typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 && typeof effectiveChange24h === "number" && Number.isFinite(effectiveChange24h)
-              ? `${effectiveChange24h >= 0 ? "+" : ""}${effectiveChange24h.toFixed(2)}%` 
-              : "--"}
-          </span>
-        </div>
-
-        {/* Perp/Spot Toggle Switch or Static Perp/Spot Badge */}
-        {isSpotOnly ? (
-          <div className="flex items-center gap-1 shrink-0 px-2 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[#18c29c] font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-wider select-none">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#18c29c]" />
-            <span>SPOT</span>
-          </div>
-        ) : canToggleSpot ? (
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider hidden sm:inline">
-              {isPerp ? "Perp" : "Spot"}
-            </span>
+          {/* Middle: CHART | ORDER BOOK Segmented Control */}
+          <div className="h-11 sm:h-12 flex items-stretch bg-brand-surface p-0.5 sm:p-1 rounded-lg sm:rounded-xl border border-brand-border select-none shrink-0" id="trading-view-mode-tabs">
             <button
               type="button"
-              onClick={() => {
-                const nextPerp = !isPerp;
-                setIsPerp(nextPerp);
-              }}
-              className={`w-8 h-4.5 rounded-full p-0.5 transition-colors duration-200 outline-none focus:outline-none ${
-                isPerp ? "bg-[#18c29c]" : "bg-gray-700"
+              onClick={() => setTopViewMode("chart")}
+              className={`h-full flex items-center justify-center px-2.5 sm:px-4 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+                topViewMode === "chart"
+                  ? "bg-[#00d166] text-black font-black shadow-sm"
+                  : "text-brand-text hover:text-brand-text hover:bg-brand-overlay-subtle"
               }`}
-              id="perp-mode-toggle-switch"
-              title={isPerp ? "Switch to Spot Market" : "Switch to Perpetual Futures Market"}
             >
-              <div
-                className={`bg-white w-3.5 h-3.5 rounded-full shadow-md transform transition-transform duration-200 ${
-                  isPerp ? "translate-x-3.5" : "translate-x-0"
-                }`}
-              />
+              CHART
+            </button>
+            <button
+              type="button"
+              onClick={() => setTopViewMode("orderbook")}
+              className={`h-full flex items-center justify-center px-2.5 sm:px-4 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+                topViewMode === "orderbook"
+                  ? "bg-[#00d166] text-black font-black shadow-sm"
+                  : "text-brand-text hover:text-brand-text hover:bg-brand-overlay-subtle"
+              }`}
+            >
+              ORDER BOOK
             </button>
           </div>
-        ) : (
-          <div className="flex items-center gap-1 shrink-0 px-2 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[#18c29c] font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-wider select-none">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#18c29c] animate-pulse" />
-            <span>{leverage}x PERPETUAL</span>
+
+          {/* Right Side: Market Information with dropdown trigger */}
+          <div className="flex items-stretch gap-1.5 sm:gap-2 select-none shrink-0">
+            {/* Market Info Dropdown Button */}
+            <div className="relative flex items-stretch" ref={marketInfoRef}>
+              <button
+                type="button"
+                onClick={() => setIsMarketInfoOpen(!isMarketInfoOpen)}
+                className="h-11 sm:h-12 flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 text-[9px] sm:text-xs font-bold text-brand-text hover:text-brand-text bg-brand-surface hover:bg-brand-overlay-subtle rounded-lg border border-brand-border transition-all select-none uppercase tracking-wider cursor-pointer shadow-sm whitespace-nowrap"
+                id="market-info-toggle-btn"
+              >
+                <span>{isMarketInfoOpen ? "▲" : "▼"} Market Info</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Market Info Dropdown Card */}
+        {isMarketInfoOpen && (
+          <div 
+            data-market-info-dropdown="true"
+            className="absolute top-full mt-2 left-2 right-2 sm:left-auto sm:right-2 sm:w-80 max-w-[calc(100vw-24px)] bg-brand-surface border border-brand-border rounded-xl shadow-2xl z-[80] p-3.5 space-y-3"
+            id="market-info-dropdown"
+          >
+            <div className="flex items-center justify-between border-b border-brand-border pb-1.5">
+              <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest font-sans">
+                {currentToken?.symbol || symbol || "--"} Market Metrics
+              </span>
+              {/* Spot/Perp control or badge */}
+              {isSpotOnly ? (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono text-[9px] font-bold uppercase">
+                  SPOT
+                </span>
+              ) : canToggleSpot ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextPerp = !isPerp;
+                    setIsPerp(nextPerp);
+                  }}
+                  className="px-2 py-0.5 rounded bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border text-[9px] font-mono font-bold text-brand-text transition-colors cursor-pointer"
+                >
+                  {isPerp ? "PERP → Switch Spot" : "SPOT → Switch Perp"}
+                </button>
+              ) : (
+                <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-400 font-mono text-[9px] font-bold uppercase">
+                  {leverage}x PERPETUAL
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3 font-mono text-xs">
+              {/* Mark Price / Real Price */}
+              <div className="border-b border-brand-border/20 pb-1.5">
+                <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Mark Price</span>
+                <span className="text-emerald-400 font-extrabold text-sm block mt-0.5">
+                  {typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 
+                    ? `$${realCurrentPrice.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}` 
+                    : "--"}
+                </span>
+              </div>
+
+              {/* 24H Change */}
+              <div className="border-b border-brand-border/20 pb-1.5">
+                <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Change</span>
+                <span className={`text-xs font-extrabold flex items-center gap-0.5 mt-1 leading-none ${
+                  typeof effectiveChange24h === "number" && Number.isFinite(effectiveChange24h)
+                    ? (effectiveChange24h >= 0 ? "text-emerald-400" : "text-rose-400") 
+                    : "text-gray-400"
+                }`}>
+                  {typeof effectiveChange24h === "number" && Number.isFinite(effectiveChange24h)
+                    ? `${effectiveChange24h >= 0 ? "+" : ""}${effectiveChange24h.toFixed(2)}%` 
+                    : "--"}
+                </span>
+              </div>
+
+              {/* 24H High */}
+              <div>
+                <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H High</span>
+                <span className="text-gray-200 font-bold block mt-0.5">
+                  {typeof currentToken?.high24h === "number" && Number.isFinite(currentToken.high24h)
+                    ? `$${currentToken.high24h.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 3 : 2 })}`
+                    : "--"}
+                </span>
+              </div>
+
+              {/* 24H Low */}
+              <div>
+                <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Low</span>
+                <span className="text-gray-200 font-bold block mt-0.5">
+                  {typeof currentToken?.low24h === "number" && Number.isFinite(currentToken.low24h)
+                    ? `$${currentToken.low24h.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 3 : 2 })}`
+                    : "--"}
+                </span>
+              </div>
+
+              {/* 24H Volume */}
+              <div>
+                <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Volume</span>
+                <span className="text-gray-200 font-bold block mt-0.5">
+                  {typeof effectiveVolume24h === "number" && Number.isFinite(effectiveVolume24h)
+                    ? formatVolume(effectiveVolume24h)
+                    : "--"}
+                </span>
+              </div>
+
+              {/* Funding Rate (if Perp) */}
+              <div>
+                <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Funding Rate</span>
+                <span className={`font-bold block mt-0.5 text-xs ${
+                  isPerp && typeof effectiveFundingRate === "number" && Number.isFinite(effectiveFundingRate)
+                    ? (effectiveFundingRate >= 0 ? "text-violet-400" : "text-rose-400")
+                    : "text-gray-400"
+                }`}>
+                  {isPerp && typeof effectiveFundingRate === "number" && Number.isFinite(effectiveFundingRate)
+                    ? `${effectiveFundingRate >= 0 ? "+" : ""}${effectiveFundingRate.toFixed(4)}%`
+                    : "--"}
+                </span>
+              </div>
+
+              {/* Open Interest (if Perp) */}
+              {isPerp && (
+                <div className="col-span-2 border-t border-brand-border/20 pt-2">
+                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Open Interest</span>
+                  <span className="text-indigo-400 font-bold block mt-0.5">
+                    {typeof effectiveOpenInterest === "number" && Number.isFinite(effectiveOpenInterest)
+                      ? `$${(effectiveOpenInterest / 1_000_000).toFixed(1)}M`
+                      : "--"}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
         )}
-      </div>
 
-      {/* 2.4 FEATURED TOP VIEW SWITCHER (CHART / ORDER BOOK / TRADES) - Full Width on Tablet, Laptop, Desktop, Computer (Hidden on Mobile) */}
-      <div className="hidden sm:block w-full mb-2.5" id="terminal-top-view-switcher">
-        <div className="w-full bg-brand-surface border border-brand-border rounded-2xl p-1.5 shadow-md grid grid-cols-3 gap-2 font-sans select-none">
-          <button
-            type="button"
-            onClick={() => setTopViewMode("chart")}
-            className={`w-full py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-black tracking-wider transition-all cursor-pointer text-center ${
-              topViewMode === "chart"
-                ? "bg-[#3b82f6] text-white shadow-md shadow-blue-500/25"
-                : "text-brand-text opacity-70 hover:opacity-100 hover:bg-brand-overlay-normal"
-            }`}
-          >
-            CHART
-          </button>
-          <button
-            type="button"
-            onClick={() => setTopViewMode("orderbook")}
-            className={`w-full py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-black tracking-wider transition-all cursor-pointer text-center ${
-              topViewMode === "orderbook"
-                ? "bg-[#3b82f6] text-white shadow-md shadow-blue-500/25"
-                : "text-brand-text opacity-70 hover:opacity-100 hover:bg-brand-overlay-normal"
-            }`}
-          >
-            ORDER BOOK
-          </button>
-          <button
-            type="button"
-            onClick={() => setTopViewMode("trades")}
-            className={`w-full py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-black tracking-wider transition-all cursor-pointer text-center ${
-              topViewMode === "trades"
-                ? "bg-[#3b82f6] text-white shadow-md shadow-blue-500/25"
-                : "text-brand-text opacity-70 hover:opacity-100 hover:bg-brand-overlay-normal"
-            }`}
-          >
-            TRADES
-          </button>
-        </div>
+        {/* Below ROW 1: thin divider and ROW 2 host for chart toolbar */}
+        {topViewMode === "chart" && (
+          <>
+            <div className="w-full h-px bg-brand-border/60 my-1 sm:my-1.5" />
+            <div id="market-chart-toolbar-host" className="w-full flex items-center min-h-[28px]" />
+          </>
+        )}
       </div>
 
       {/* 2.5 FEATURED VIEW PANEL AT TOP (Matching laptop/desktop/tablet layout, hidden on mobile) */}
@@ -4575,6 +4656,7 @@ export default function RedesignedTerminal({
             change24h={effectiveChange24h}
             priceLines={chartPriceLines}
             tradeHistory={tradeHistory}
+            toolbarHostId="market-chart-toolbar-host"
           />
         )}
 

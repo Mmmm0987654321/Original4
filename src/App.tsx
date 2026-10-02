@@ -778,8 +778,12 @@ export default function App() {
   const [selectedSymbol, setSelectedSymbol] = useState("");
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
     if (typeof window !== "undefined") {
+      const isLargeScreen = window.innerWidth >= 640;
       const saved = localStorage.getItem("anon_active_tab");
       if (saved && saved !== ActiveTab.Landing && Object.values(ActiveTab).includes(saved as ActiveTab)) {
+        if (isLargeScreen && saved === ActiveTab.Markets) {
+          return ActiveTab.Perp;
+        }
         return saved as ActiveTab;
       }
     }
@@ -791,6 +795,77 @@ export default function App() {
       localStorage.setItem("anon_active_tab", activeTab);
     }
   }, [activeTab]);
+
+  useEffect(() => {
+    const checkAndRedirect = () => {
+      const isLargeScreen =
+        typeof window !== "undefined" &&
+        window.innerWidth >= 640;
+
+      if (
+        isLargeScreen &&
+        activeTab === ActiveTab.Markets
+      ) {
+        setActiveTab(ActiveTab.Perp);
+      }
+
+      if (
+        mode === "ANONYMOUS" &&
+        activeTab === ActiveTab.Profile
+      ) {
+        setActiveTab(ActiveTab.Perp);
+      }
+    };
+
+    checkAndRedirect();
+
+    if (typeof window !== "undefined") {
+      window.addEventListener(
+        "resize",
+        checkAndRedirect
+      );
+
+      const mediaQuery =
+        window.matchMedia(
+          "(min-width: 640px)"
+        );
+
+      const handleMediaChange = (
+        e: MediaQueryListEvent
+      ) => {
+        if (
+          e.matches &&
+          activeTab === ActiveTab.Markets
+        ) {
+          setActiveTab(ActiveTab.Perp);
+        }
+      };
+
+      if (mediaQuery.addEventListener) {
+        mediaQuery.addEventListener(
+          "change",
+          handleMediaChange
+        );
+      }
+
+      return () => {
+        window.removeEventListener(
+          "resize",
+          checkAndRedirect
+        );
+
+        if (mediaQuery.removeEventListener) {
+          mediaQuery.removeEventListener(
+            "change",
+            handleMediaChange
+          );
+        }
+      };
+    }
+  }, [
+    mode,
+    activeTab
+  ]);
 
   // Handle URL direct routing checks for trade-history, leaderboard, analytics, referral, order-history, funding-history, twap-history
   useEffect(() => {
