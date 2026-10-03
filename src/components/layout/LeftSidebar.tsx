@@ -312,27 +312,27 @@ export default function LeftSidebar({
       {showWatchlistPopup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={() => setShowWatchlistPopup(false)} />
-          <div className="relative bg-[#0d0e12] border border-brand-border/80 rounded-3xl p-6 w-full max-w-sm space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-2 border-b border-brand-border/40">
+          <div className="relative bg-white border border-slate-200 text-slate-900 dark:bg-[#050A12] dark:border-white/15 dark:text-white rounded-3xl p-6 w-full max-w-sm space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/10">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-400 border border-amber-500/20">
-                  <Star className="w-4 h-4 fill-amber-400" />
+                <div className="w-8 h-8 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 dark:text-amber-400 border border-amber-500/20">
+                  <Star className="w-4 h-4 fill-amber-500 dark:fill-amber-400" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black uppercase text-brand-text">My Watchlist</h3>
-                  <p className="text-[9px] text-gray-500 font-mono">STANDARDIZED ON-CHAIN WATCHLIST</p>
+                  <h3 className="text-xs font-black uppercase text-slate-900 dark:text-white">My Watchlist</h3>
+                  <p className="text-[9px] text-slate-500 dark:text-white/55 font-mono">STANDARDIZED ON-CHAIN WATCHLIST</p>
                 </div>
               </div>
               <button 
                 onClick={() => setShowWatchlistPopup(false)}
-                className="p-1.5 rounded-xl hover:bg-brand-overlay-subtle text-gray-400 hover:text-brand-text transition-all"
+                className="p-1.5 rounded-xl text-slate-500 hover:text-slate-800 dark:text-white/40 dark:hover:text-white/80 hover:bg-slate-100 dark:hover:bg-white/10 transition-all cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {watchlist.length === 0 ? (
-              <div className="text-center py-8 text-gray-500 text-xs font-mono">
+              <div className="text-center py-8 text-slate-500 dark:text-white/50 text-xs font-mono">
                 Your watchlist is empty.<br />
                 Star assets in the Market tab to add them here.
               </div>
@@ -346,7 +346,7 @@ export default function LeftSidebar({
                   return (
                     <div
                       key={symbol}
-                      className="flex items-center justify-between bg-brand-overlay-subtle/30 hover:bg-brand-overlay-normal border border-brand-border/40 hover:border-violet-500/30 p-2.5 rounded-xl transition-all cursor-pointer"
+                      className="flex items-center justify-between bg-slate-50 hover:bg-slate-100/80 border border-slate-200 hover:border-slate-300 dark:bg-[#080D16] dark:hover:bg-brand-overlay-normal dark:border-white/15 dark:hover:border-violet-500/30 p-2.5 rounded-xl transition-all cursor-pointer"
                       onClick={() => {
                         if (onSelectToken) onSelectToken(symbol);
                         setActiveTab(ActiveTab.Perp);
@@ -356,26 +356,26 @@ export default function LeftSidebar({
                     >
                       <div className="flex items-center gap-2">
                         {isTop10 && (
-                          <div className="w-6 h-6 rounded-full bg-brand-overlay-subtle border border-brand-border/60 flex items-center justify-center font-bold text-xs font-mono text-violet-400 shrink-0">
+                          <div className="w-6 h-6 rounded-full bg-slate-200 dark:bg-brand-overlay-subtle border border-slate-300 dark:border-brand-border/60 flex items-center justify-center font-bold text-xs font-mono text-violet-600 dark:text-violet-400 shrink-0">
                             {cleanSym === "BTC" ? "₿" : cleanSym === "ETH" ? "Ξ" : cleanSym === "XRP" ? "✕" : cleanSym.slice(0, 1)}
                           </div>
                         )}
                         <div>
-                          <div className="text-xs font-black text-brand-text">{symbol}</div>
-                          <div className="text-[9px] text-gray-500 font-mono font-bold">Standard Asset</div>
+                          <div className="text-xs font-black text-slate-900 dark:text-white">{symbol}</div>
+                          <div className="text-[9px] text-slate-500 dark:text-white/55 font-mono font-bold">Standard Asset</div>
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="text-right">
-                          <div className="text-xs font-mono text-brand-text font-bold">
+                          <div className="text-xs font-mono text-slate-900 dark:text-white font-bold">
                             {token && typeof token.price === "number" && Number.isFinite(token.price)
                               ? `$${token.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                               : "--"}
                           </div>
                           <div className={`text-[9px] font-mono font-bold ${
                             token && typeof token.change24h === "number" && Number.isFinite(token.change24h)
-                              ? (token.change24h >= 0 ? "text-[#00E878]" : "text-[#FF5C7A]")
-                              : "text-gray-400"
+                              ? (token.change24h >= 0 ? "text-emerald-600 dark:text-[#00E878]" : "text-rose-600 dark:text-[#FF5C7A]")
+                              : "text-slate-400 dark:text-gray-400"
                           }`}>
                             {token && typeof token.change24h === "number" && Number.isFinite(token.change24h)
                               ? `${token.change24h >= 0 ? "+" : ""}${token.change24h.toFixed(2)}%`
@@ -387,7 +387,7 @@ export default function LeftSidebar({
                             e.stopPropagation();
                             if (onToggleWatchlist) onToggleWatchlist(symbol);
                           }}
-                          className="text-gray-500 hover:text-rose-400 p-1 rounded-lg hover:bg-rose-500/10 transition-all"
+                          className="text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:text-gray-500 dark:hover:text-rose-400 p-1 rounded-lg dark:hover:bg-rose-500/10 transition-all cursor-pointer"
                           title="Remove from Watchlist"
                         >
                           <X className="w-3.5 h-3.5" />

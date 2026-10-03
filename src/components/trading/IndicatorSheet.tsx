@@ -187,13 +187,31 @@ export function IndicatorSheet({
   const handleToggleIndicator = (id: string) => {
     switch (id) {
       case 'MA':
-      case 'ma':
-        onChange({ ...prefs, maVisible: !prefs.maVisible });
+      case 'ma': {
+        const nextVisible = !prefs.maVisible;
+        let nextRows = prefs.maRows;
+        if (nextVisible && (!nextRows || !nextRows.some((r) => r.enabled))) {
+          nextRows = (nextRows && nextRows.length ? nextRows : DEFAULT_MA_ROWS).map((r, i) => ({
+            ...r,
+            enabled: i < 3,
+          }));
+        }
+        onChange({ ...prefs, maVisible: nextVisible, maRows: nextRows });
         break;
+      }
       case 'EMA':
-      case 'ema':
-        onChange({ ...prefs, emaVisible: !prefs.emaVisible });
+      case 'ema': {
+        const nextVisible = !prefs.emaVisible;
+        let nextRows = prefs.emaRows;
+        if (nextVisible && (!nextRows || !nextRows.some((r) => r.enabled))) {
+          nextRows = (nextRows && nextRows.length ? nextRows : DEFAULT_EMA_ROWS).map((r, i) => ({
+            ...r,
+            enabled: i < 3,
+          }));
+        }
+        onChange({ ...prefs, emaVisible: nextVisible, emaRows: nextRows });
         break;
+      }
       case 'BOLL':
       case 'boll':
         onChange({ ...prefs, boll: !prefs.boll });

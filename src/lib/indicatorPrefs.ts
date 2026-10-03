@@ -106,7 +106,7 @@ export const DEFAULT_RSI_ROWS: RsiBandRow[] = RSI_SLOT_PERIODS.map((period, i) =
 }));
 
 export const DEFAULT_EMA_ROWS: MaBandRow[] = EMA_SLOT_PERIODS.map((period, i) => ({
-  enabled: false,
+  enabled: i < 3,
   period,
   source: 'close',
   color: EMA_DEFAULT_COLORS[i] ?? '#eab308',

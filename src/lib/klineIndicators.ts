@@ -3176,30 +3176,68 @@ export function ensureKlineAverages() {
   });
 }
 
+const EMA_FALLBACK_COLORS = [
+  '#2563EB',
+  '#F59E0B',
+  '#7C3AED',
+  '#DC2626',
+  '#059669',
+];
+
 function syncAverage(
   chart: Chart,
   name: string,
   shortName: string,
-  rows: ReturnType<typeof enabledAverageRows>,
+  rows: MaBandRow[],
   visible = true,
 ) {
   const existing = chart.getIndicators({ name });
-  if (!rows.length) {
+  const activeRows = rows.filter(
+    (row) =>
+      row.enabled &&
+      Number.isFinite(Number(row.period)) &&
+      Number(row.period) > 0,
+  );
+
+  if (!visible || !activeRows.length) {
     if (existing.length) chart.removeIndicator({ name });
     return;
   }
+
+  const calcParams = activeRows.map((row) =>
+    Math.max(1, Math.round(Number(row.period))),
+  );
+
+  const styles = {
+    lines: activeRows.map((row, index) => {
+      const validColor =
+        typeof row.color === 'string' &&
+        row.color.trim() !== '' &&
+        row.color !== '#ffffff' &&
+        row.color !== '#fff';
+      const color = validColor
+        ? row.color
+        : EMA_FALLBACK_COLORS[index % EMA_FALLBACK_COLORS.length];
+      const size = ([1, 2, 3, 4] as const).includes(
+        Number(row.lineWidth) as 1 | 2 | 3 | 4,
+      )
+        ? (Number(row.lineWidth) as 1 | 2 | 3 | 4)
+        : 1;
+      return { color, size };
+    }),
+    tooltip: overlayTooltip(),
+  };
+
   const payload = {
     name,
     shortName,
-    visible,
-    calcParams: rows.map((r) => r.period),
-    extendData: { sources: rows.map((r) => r.source) } satisfies AvgExtend,
+    visible: true,
+    calcParams,
+    extendData: { sources: activeRows.map((r) => r.source) } satisfies AvgExtend,
     paneId: 'candle_pane',
-    styles: {
-      lines: rows.map((r) => ({ color: r.color, size: r.lineWidth || 1 })),
-      tooltip: overlayTooltip(),
-    },
+    styles,
   };
+
   if (existing.length) {
     chart.overrideIndicator(payload);
     return;
@@ -3411,8 +3449,8 @@ export function applyIndicatorPrefs(
   legendCollapsed = false,
   showOhlcv = true,
 ) {
-  syncAverage(chart, EMA_WEB, 'EMA', enabledAverageRows(prefs.emaRows), prefs.emaVisible);
-  syncAverage(chart, MA_WEB, 'MA', enabledAverageRows(prefs.maRows), prefs.maVisible);
+  syncAverage(chart, EMA_WEB, 'EMA', prefs.emaRows, prefs.emaVisible);
+  syncAverage(chart, MA_WEB, 'MA', prefs.maRows, prefs.maVisible);
   syncNamed(chart, VWAP_WEB, prefs.vwap, {
     overlay: true,
     visible: prefs.vwapVisible !== false,
