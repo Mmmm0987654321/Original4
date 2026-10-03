@@ -11,11 +11,13 @@ import {
   MA_SOURCE_OPTIONS,
   EXTRA_INDICATOR_SPECS,
   CUSTOM_INDICATOR_SPECS,
+  type DirectionalFigureStyle,
+  type IndicatorLineWidth,
   type MaBandRow,
   type RsiBandRow,
   type WebIndicatorPrefs,
 } from '../../lib/indicatorPrefs';
-import { Check as CheckIcon, ChevronRight, X, Search, Star } from 'lucide-react';
+import { Check as CheckIcon, ChevronRight, X, Search, Star, SlidersHorizontal } from 'lucide-react';
 
 type Section = 'library' | 'main' | 'sub';
 type MainId = 'ma' | 'ema' | 'boll' | 'vwap' | 'supertrend';
@@ -27,6 +29,7 @@ type ColorPick =
   | { kind: 'supertrend' }
   | { kind: 'rsi'; index: number }
   | { kind: 'cci' }
+  | { kind: 'universal'; indicatorId: string; index: number }
   | null;
 
 type LibraryItem = {
@@ -38,10 +41,10 @@ type LibraryItem = {
 
 const LIBRARY_BASE_9: LibraryItem[] = [
   { id: 'MA', name: 'MA', alias: 'Moving Average', isOverlay: true },
-  { id: 'EMA', name: 'EMA', alias: 'Exponential Moving Average', isOverlay: true },
+  { id: 'EMA', name: 'EMA', alias: 'Exponential Moving Average Moving Average Exponential', isOverlay: true },
   { id: 'BOLL', name: 'BOLL', alias: 'Bollinger Bands', isOverlay: true },
   { id: 'VWAP', name: 'VWAP', alias: 'Volume Weighted Average Price', isOverlay: true },
-  { id: 'Supertrend', name: 'Supertrend', isOverlay: true },
+  { id: 'Supertrend', name: 'Supertrend', alias: 'SuperTrend', isOverlay: true },
   { id: 'VOL', name: 'VOL', alias: 'Volume', isOverlay: false },
   { id: 'MACD', name: 'MACD', alias: 'Moving Average Convergence Divergence', isOverlay: false },
   { id: 'RSI', name: 'RSI', alias: 'Relative Strength Index', isOverlay: false },
@@ -49,10 +52,15 @@ const LIBRARY_BASE_9: LibraryItem[] = [
 ];
 
 const EXTRA_ALIASES: Record<string, string> = {
-  SMA: 'Smoothed Moving Average',
+  SMA: 'Simple Moving Average',
+  DMI: 'Average Directional Index ADX Directional Movement',
+  MTM: 'Momentum',
   WR: 'Williams %R',
   AO: 'Awesome Oscillator',
   OBV: 'On Balance Volume',
+  SAR: 'Parabolic SAR',
+  PVT: 'Price Volume Trend PVT',
+  ROC: 'Rate Of Change Rate of Change ROC',
 };
 
 const ALL_INDICATORS: LibraryItem[] = [
@@ -71,19 +79,29 @@ const ALL_INDICATORS: LibraryItem[] = [
   })),
 ];
 
-const MAIN_ITEMS: { id: MainId; label: string }[] = [
-  { id: 'ma', label: 'MA' },
-  { id: 'ema', label: 'EMA' },
-  { id: 'boll', label: 'BOLL' },
-  { id: 'vwap', label: 'VWAP' },
-  { id: 'supertrend', label: 'Supertrend' },
+type NavItem = {
+  id: string;
+  label: string;
+  isBase?: boolean;
+};
+
+const ALL_MAIN_ITEMS: NavItem[] = [
+  { id: 'ma', label: 'MA', isBase: true },
+  { id: 'ema', label: 'EMA', isBase: true },
+  { id: 'boll', label: 'BOLL', isBase: true },
+  { id: 'vwap', label: 'VWAP', isBase: true },
+  { id: 'supertrend', label: 'Supertrend', isBase: true },
+  ...EXTRA_INDICATOR_SPECS.filter((s) => s.overlay).map((s) => ({ id: s.name, label: s.label })),
+  ...CUSTOM_INDICATOR_SPECS.filter((s) => s.overlay).map((s) => ({ id: s.id, label: s.label })),
 ];
 
-const SUB_ITEMS: { id: SubId; label: string }[] = [
-  { id: 'vol', label: 'VOL' },
-  { id: 'macd', label: 'MACD' },
-  { id: 'rsi', label: 'RSI' },
-  { id: 'cci', label: 'CCI' },
+const ALL_SUB_ITEMS: NavItem[] = [
+  { id: 'vol', label: 'VOL', isBase: true },
+  { id: 'macd', label: 'MACD', isBase: true },
+  { id: 'rsi', label: 'RSI', isBase: true },
+  { id: 'cci', label: 'CCI', isBase: true },
+  ...EXTRA_INDICATOR_SPECS.filter((s) => !s.overlay).map((s) => ({ id: s.name, label: s.label })),
+  ...CUSTOM_INDICATOR_SPECS.filter((s) => !s.overlay).map((s) => ({ id: s.id, label: s.label })),
 ];
 
 export function IndicatorSheet({
@@ -99,8 +117,8 @@ export function IndicatorSheet({
 }) {
   const [section, setSection] = useState<Section>('library');
   const [searchQuery, setSearchQuery] = useState('');
-  const [mainId, setMainId] = useState<MainId>('ma');
-  const [subId, setSubId] = useState<SubId>('vol');
+  const [mainId, setMainId] = useState<string>('ma');
+  const [subId, setSubId] = useState<string>('vol');
   const [colorPick, setColorPick] = useState<ColorPick>(null);
 
   useEffect(() => {
@@ -129,40 +147,34 @@ export function IndicatorSheet({
 
   if (!open) return null;
 
-  const mainOn: Record<MainId, boolean> = {
-    ma: prefs.maVisible,
-    ema: prefs.emaVisible,
-    boll: prefs.boll,
-    vwap: prefs.vwap,
-    supertrend: prefs.supertrend,
-  };
-
-  const subOn: Record<SubId, boolean> = {
-    vol: prefs.vol,
-    macd: prefs.macd,
-    rsi: prefs.rsi,
-    cci: prefs.cci,
-  };
-
   const getIndicatorActive = (id: string): boolean => {
     switch (id) {
       case 'MA':
+      case 'ma':
         return prefs.maVisible;
       case 'EMA':
+      case 'ema':
         return prefs.emaVisible;
       case 'BOLL':
+      case 'boll':
         return prefs.boll;
       case 'VWAP':
+      case 'vwap':
         return prefs.vwap;
       case 'Supertrend':
+      case 'supertrend':
         return prefs.supertrend;
       case 'VOL':
+      case 'vol':
         return prefs.vol;
       case 'MACD':
+      case 'macd':
         return prefs.macd;
       case 'RSI':
+      case 'rsi':
         return prefs.rsi;
       case 'CCI':
+      case 'cci':
         return prefs.cci;
       default:
         return (
@@ -175,30 +187,39 @@ export function IndicatorSheet({
   const handleToggleIndicator = (id: string) => {
     switch (id) {
       case 'MA':
+      case 'ma':
         onChange({ ...prefs, maVisible: !prefs.maVisible });
         break;
       case 'EMA':
+      case 'ema':
         onChange({ ...prefs, emaVisible: !prefs.emaVisible });
         break;
       case 'BOLL':
+      case 'boll':
         onChange({ ...prefs, boll: !prefs.boll });
         break;
       case 'VWAP':
+      case 'vwap':
         onChange({ ...prefs, vwap: !prefs.vwap });
         break;
       case 'Supertrend':
+      case 'supertrend':
         onChange({ ...prefs, supertrend: !prefs.supertrend });
         break;
       case 'VOL':
+      case 'vol':
         onChange({ ...prefs, vol: !prefs.vol });
         break;
       case 'MACD':
+      case 'macd':
         onChange({ ...prefs, macd: !prefs.macd });
         break;
       case 'RSI':
+      case 'rsi':
         onChange({ ...prefs, rsi: !prefs.rsi });
         break;
       case 'CCI':
+      case 'cci':
         onChange({ ...prefs, cci: !prefs.cci });
         break;
       default: {
@@ -221,42 +242,6 @@ export function IndicatorSheet({
     const current = Array.isArray(prefs.indicatorFavorites) ? prefs.indicatorFavorites : [];
     const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
     onChange({ ...prefs, indicatorFavorites: next });
-  };
-
-  const toggleMain = (id: MainId) => {
-    if (id === 'ma') {
-      onChange({
-        ...prefs,
-        maVisible: !prefs.maVisible,
-      });
-    } else if (id === 'ema') {
-      onChange({
-        ...prefs,
-        emaVisible: !prefs.emaVisible,
-      });
-    } else if (id === 'boll') {
-      onChange({
-        ...prefs,
-        boll: !prefs.boll,
-      });
-    } else if (id === 'supertrend') {
-      onChange({
-        ...prefs,
-        supertrend: !prefs.supertrend,
-      });
-    } else {
-      onChange({
-        ...prefs,
-        vwap: !prefs.vwap,
-      });
-    }
-  };
-
-  const toggleSub = (id: SubId) => {
-    onChange({
-      ...prefs,
-      [id]: !prefs[id],
-    });
   };
 
   const colorValue = (() => {
@@ -287,6 +272,14 @@ export function IndicatorSheet({
           colorPick.index
         ] ?? '#4ef2bb'
       );
+    }
+
+    if (colorPick.kind === 'universal') {
+      const customSpec = CUSTOM_INDICATOR_SPECS.find((s) => s.id === colorPick.indicatorId);
+      const extraSpec = EXTRA_INDICATOR_SPECS.find((s) => s.name === colorPick.indicatorId);
+      const defaultColors = customSpec?.colors ?? extraSpec?.defaultColors ?? ['#FF9600', '#935EBD', '#1677FF'];
+      const userColors = prefs.indicatorSettings?.[colorPick.indicatorId]?.colors;
+      return userColors?.[colorPick.index] ?? defaultColors[colorPick.index] ?? '#4ef2bb';
     }
 
     const rows =
@@ -360,6 +353,21 @@ export function IndicatorSheet({
         ...prefs,
         bollColors: next,
       });
+    } else if (colorPick.kind === 'universal') {
+      const customSpec = CUSTOM_INDICATOR_SPECS.find((s) => s.id === colorPick.indicatorId);
+      const extraSpec = EXTRA_INDICATOR_SPECS.find((s) => s.name === colorPick.indicatorId);
+      const defaultColors = customSpec?.colors ?? extraSpec?.defaultColors ?? ['#FF9600', '#935EBD', '#1677FF'];
+      const currentColors = [...(prefs.indicatorSettings?.[colorPick.indicatorId]?.colors ?? defaultColors)];
+      currentColors[colorPick.index] = color;
+      const nextSettings = { ...(prefs.indicatorSettings ?? {}) };
+      nextSettings[colorPick.indicatorId] = {
+        ...(nextSettings[colorPick.indicatorId] ?? {}),
+        colors: currentColors,
+      };
+      onChange({
+        ...prefs,
+        indicatorSettings: nextSettings,
+      });
     } else {
       const key =
         colorPick.kind ===
@@ -415,14 +423,16 @@ export function IndicatorSheet({
     return (
       <div
         key={item.id}
-        onClick={() => handleToggleIndicator(item.id)}
-        className={`flex items-center justify-between p-2.5 sm:p-2 rounded-xl border transition-all cursor-pointer select-none ${
+        className={`flex items-center justify-between p-2.5 sm:p-2 rounded-xl border transition-all select-none ${
           active
             ? 'bg-brand-overlay-normal border-accent/40 shadow-xs'
             : 'bg-brand-surface/40 border-brand-border/40 hover:bg-brand-overlay-subtle hover:border-brand-border'
         }`}
       >
-        <div className="flex items-center gap-2.5 min-w-0 pr-2">
+        <div
+          onClick={() => handleToggleIndicator(item.id)}
+          className="flex items-center gap-2.5 min-w-0 pr-2 flex-1 cursor-pointer"
+        >
           <div
             className={`w-5 h-5 rounded-md flex items-center justify-center border transition-colors shrink-0 ${
               active
@@ -455,12 +465,31 @@ export function IndicatorSheet({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {active && (
-            <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-accent/15 text-accent">
-              ON
-            </span>
-          )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            aria-label={`Settings for ${item.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (['MA', 'EMA', 'BOLL', 'VWAP', 'Supertrend'].includes(item.id)) {
+                setMainId(item.id.toLowerCase() as MainId);
+                setSection('main');
+              } else if (['VOL', 'MACD', 'RSI', 'CCI'].includes(item.id)) {
+                setSubId(item.id.toLowerCase() as SubId);
+                setSection('sub');
+              } else if (item.isOverlay) {
+                setMainId(item.id);
+                setSection('main');
+              } else {
+                setSubId(item.id);
+                setSection('sub');
+              }
+            }}
+            className="p-1.5 rounded-lg text-gray-400 hover:text-accent hover:bg-brand-overlay-normal transition-colors cursor-pointer"
+            title="Indicator settings"
+          >
+            <SlidersHorizontal size={14} />
+          </button>
           <button
             type="button"
             aria-label={isFav ? 'Remove favorite' : 'Add favorite'}
@@ -494,7 +523,7 @@ export function IndicatorSheet({
         }}
       />
 
-      <div className="relative flex h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border border-b-0 border-brand-border bg-brand-bg shadow-2xl sm:h-auto sm:max-h-[min(40rem,90vh)] sm:max-w-[44rem] sm:rounded-2xl sm:border-b">
+      <div className="relative flex h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border border-b-0 border-brand-border bg-brand-bg shadow-2xl sm:h-auto sm:max-h-[min(40rem,90vh)] sm:max-w-[46rem] sm:rounded-2xl sm:border-b">
         <div className="flex h-5 shrink-0 items-center justify-center sm:hidden">
           <div className="h-1 w-10 rounded-full bg-white/20" />
         </div>
@@ -627,250 +656,114 @@ export function IndicatorSheet({
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-            <div className="flex w-full shrink-0 overflow-x-auto border-b border-brand-border px-2 py-2 sm:block sm:w-[8.5rem] sm:overflow-y-auto sm:border-b-0 sm:border-r sm:px-0">
-              {section ===
-              'main'
-                ? MAIN_ITEMS.map(
-                    (
-                      item,
-                    ) => (
-                      <NavRow
-                        key={
-                          item.id
-                        }
-                        label={
-                          item.label
-                        }
-                        on={
-                          mainOn[
-                            item
-                              .id
-                          ]
-                        }
-                        active={
-                          mainId ===
-                          item.id
-                        }
-                        onSelect={() =>
-                          setMainId(
-                            item.id,
-                          )
-                        }
-                        onToggle={() =>
-                          toggleMain(
-                            item.id,
-                          )
-                        }
-                      />
-                    ),
-                  )
-                : SUB_ITEMS.map(
-                    (
-                      item,
-                    ) => (
-                      <NavRow
-                        key={
-                          item.id
-                        }
-                        label={
-                          item.label
-                        }
-                        on={
-                          subOn[
-                            item
-                              .id
-                          ]
-                        }
-                        active={
-                          subId ===
-                          item.id
-                        }
-                        onSelect={() =>
-                          setSubId(
-                            item.id,
-                          )
-                        }
-                        onToggle={() =>
-                          toggleSub(
-                            item.id,
-                          )
-                        }
-                      />
-                    ),
-                  )}
+            <div className="flex w-full shrink-0 overflow-x-auto border-b border-brand-border px-2 py-2 sm:block sm:w-[9.5rem] sm:overflow-y-auto sm:border-b-0 sm:border-r sm:px-0">
+              {section === 'main'
+                ? ALL_MAIN_ITEMS.map((item) => (
+                    <NavRow
+                      key={item.id}
+                      label={item.label}
+                      on={getIndicatorActive(item.id)}
+                      active={mainId.toLowerCase() === item.id.toLowerCase() || mainId === item.id}
+                      onSelect={() => setMainId(item.id)}
+                      onToggle={() => handleToggleIndicator(item.id)}
+                    />
+                  ))
+                : ALL_SUB_ITEMS.map((item) => (
+                    <NavRow
+                      key={item.id}
+                      label={item.label}
+                      on={getIndicatorActive(item.id)}
+                      active={subId.toLowerCase() === item.id.toLowerCase() || subId === item.id}
+                      onSelect={() => setSubId(item.id)}
+                      onToggle={() => handleToggleIndicator(item.id)}
+                    />
+                  ))}
             </div>
 
             <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(env(safe-area-inset-bottom),1rem)]">
-              {section ===
-              'main' ? (
-                mainId ===
-                  'ma' ||
-                mainId ===
-                  'ema' ? (
+              {section === 'main' ? (
+                mainId.toLowerCase() === 'ma' ? (
                   <AverageEditor
-                    kind={
-                      mainId
-                    }
-                    prefs={
-                      prefs
-                    }
-                    onChange={
-                      onChange
-                    }
-                    onClose={
-                      onClose
-                    }
-                    onPickColor={(
-                      index,
-                    ) =>
-                      setColorPick(
-                        {
-                          kind:
-                            mainId,
-                          index,
-                        },
-                      )
-                    }
+                    kind="ma"
+                    prefs={prefs}
+                    onChange={onChange}
+                    onClose={onClose}
+                    onPickColor={(index) => setColorPick({ kind: 'ma', index })}
                   />
-                ) : mainId ===
-                  'boll' ? (
+                ) : mainId.toLowerCase() === 'ema' ? (
+                  <AverageEditor
+                    kind="ema"
+                    prefs={prefs}
+                    onChange={onChange}
+                    onClose={onClose}
+                    onPickColor={(index) => setColorPick({ kind: 'ema', index })}
+                  />
+                ) : mainId.toLowerCase() === 'boll' ? (
                   <BollEditor
-                    prefs={
-                      prefs
-                    }
-                    onChange={
-                      onChange
-                    }
-                    onClose={
-                      onClose
-                    }
-                    onPickColor={(
-                      index,
-                    ) =>
-                      setColorPick(
-                        {
-                          kind:
-                            'boll',
-                          index,
-                        },
-                      )
-                    }
+                    prefs={prefs}
+                    onChange={onChange}
+                    onClose={onClose}
+                    onPickColor={(index) => setColorPick({ kind: 'boll', index })}
                   />
-                ) : mainId === 'vwap' ? (
+                ) : mainId.toLowerCase() === 'vwap' ? (
                   <VwapEditor
-                    prefs={
-                      prefs
-                    }
-                    onChange={
-                      onChange
-                    }
-                    onClose={
-                      onClose
-                    }
-                    onPickColor={() =>
-                      setColorPick(
-                        {
-                          kind:
-                            'vwap',
-                        },
-                      )
-                    }
+                    prefs={prefs}
+                    onChange={onChange}
+                    onClose={onClose}
+                    onPickColor={() => setColorPick({ kind: 'vwap' })}
+                  />
+                ) : mainId.toLowerCase() === 'supertrend' ? (
+                  <SupertrendEditor
+                    prefs={prefs}
+                    onChange={onChange}
+                    onClose={onClose}
+                    onPickColor={() => setColorPick({ kind: 'supertrend' })}
                   />
                 ) : (
-                  <SupertrendEditor
-                    prefs={
-                      prefs
-                    }
-                    onChange={
-                      onChange
-                    }
-                    onClose={
-                      onClose
-                    }
-                    onPickColor={() =>
-                      setColorPick(
-                        {
-                          kind:
-                            'supertrend',
-                        },
-                      )
+                  <UniversalIndicatorEditor
+                    indicatorId={mainId}
+                    prefs={prefs}
+                    onChange={onChange}
+                    onClose={onClose}
+                    onPickColor={(indicatorId, index) =>
+                      setColorPick({ kind: 'universal', indicatorId, index })
                     }
                   />
                 )
-              ) : subId ===
-                'vol' ? (
-                <SimpleEditor
-                  title="Volume"
-                  hint="Histogram under the candles"
-                  on={
-                    prefs.vol
-                  }
-                  onToggle={() =>
-                    onChange({
-                      ...prefs,
-                      vol:
-                        !prefs.vol,
-                    })
-                  }
-                  onClose={
-                    onClose
-                  }
+              ) : subId.toLowerCase() === 'vol' ? (
+                <VolEditor
+                  prefs={prefs}
+                  onChange={onChange}
+                  onClose={onClose}
                 />
-              ) : subId ===
-                'macd' ? (
+              ) : subId.toLowerCase() === 'macd' ? (
                 <MacdEditor
-                  prefs={
-                    prefs
-                  }
-                  onChange={
-                    onChange
-                  }
-                  onClose={
-                    onClose
-                  }
+                  prefs={prefs}
+                  onChange={onChange}
+                  onClose={onClose}
                 />
-              ) : subId ===
-                'rsi' ? (
+              ) : subId.toLowerCase() === 'rsi' ? (
                 <RsiEditor
-                  prefs={
-                    prefs
-                  }
-                  onChange={
-                    onChange
-                  }
-                  onClose={
-                    onClose
-                  }
-                  onPickColor={(
-                    index,
-                  ) =>
-                    setColorPick(
-                      {
-                        kind:
-                          'rsi',
-                        index,
-                      },
-                    )
-                  }
+                  prefs={prefs}
+                  onChange={onChange}
+                  onClose={onClose}
+                  onPickColor={(index) => setColorPick({ kind: 'rsi', index })}
+                />
+              ) : subId.toLowerCase() === 'cci' ? (
+                <CciEditor
+                  prefs={prefs}
+                  onChange={onChange}
+                  onClose={onClose}
+                  onPickColor={() => setColorPick({ kind: 'cci' })}
                 />
               ) : (
-                <CciEditor
-                  prefs={
-                    prefs
-                  }
-                  onChange={
-                    onChange
-                  }
-                  onClose={
-                    onClose
-                  }
-                  onPickColor={() =>
-                    setColorPick(
-                      {
-                        kind:
-                          'cci',
-                      },
-                    )
+                <UniversalIndicatorEditor
+                  indicatorId={subId}
+                  prefs={prefs}
+                  onChange={onChange}
+                  onClose={onClose}
+                  onPickColor={(indicatorId, index) =>
+                    setColorPick({ kind: 'universal', indicatorId, index })
                   }
                 />
               )}
@@ -880,22 +773,689 @@ export function IndicatorSheet({
 
         {colorPick ? (
           <ColorPicker
-            value={
-              colorValue
-            }
-            onPick={
-              applyColor
-            }
-            onClose={() =>
-              setColorPick(
-                null,
-              )
-            }
+            value={colorValue}
+            onPick={applyColor}
+            onClose={() => setColorPick(null)}
           />
         ) : null}
       </div>
     </div>,
     document.body,
+  );
+}
+
+function LineWidthPicker({
+  value,
+  onChange,
+}: {
+  value:
+    1 | 2 | 3 | 4;
+
+  onChange:
+    (
+      value:
+        1 | 2 | 3 | 4
+    ) => void;
+}) {
+  return (
+    <div className="flex gap-0.5">
+      {(
+        [1,2,3,4] as const
+      ).map(
+        (width) => (
+          <button
+            key={width}
+            type="button"
+            onClick={() =>
+              onChange(
+                width,
+              )
+            }
+            className={`h-7 w-7 rounded text-[11px] font-bold ${
+              value === width
+                ? 'bg-accent/10 text-accent'
+                : 'bg-brand-overlay-normal text-brand-sub hover:text-brand-text'
+            }`}
+          >
+            {width}
+          </button>
+        ),
+      )}
+    </div>
+  );
+}
+
+function PaneHeightControl({
+  value,
+  onChange,
+}: {
+  value:
+    number | undefined;
+
+  onChange:
+    (
+      value:
+        number | undefined
+    ) => void;
+}) {
+  const custom =
+    typeof value === 'number';
+
+  return (
+    <div className="mt-4 rounded-lg border border-brand-border/40 bg-brand-surface/30 p-3">
+      <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+        Pane Height
+      </p>
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() =>
+            onChange(
+              undefined,
+            )
+          }
+          className={`h-8 rounded-md px-3 text-[11px] font-semibold ${
+            !custom
+              ? 'bg-accent/10 text-accent'
+              : 'bg-brand-overlay-normal text-brand-sub'
+          }`}
+        >
+          Auto
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            onChange(
+              value ?? 100,
+            )
+          }
+          className={`h-8 rounded-md px-3 text-[11px] font-semibold ${
+            custom
+              ? 'bg-accent/10 text-accent'
+              : 'bg-brand-overlay-normal text-brand-sub'
+          }`}
+        >
+          Custom
+        </button>
+
+        {custom ? (
+          <input
+            type="number"
+            min={50}
+            max={500}
+            value={value}
+            onChange={(e) => {
+              const n =
+                Math.round(
+                  Number(
+                    e.target.value,
+                  ),
+                );
+
+              if (
+                Number.isFinite(
+                  n,
+                )
+              ) {
+                onChange(
+                  Math.max(
+                    50,
+                    Math.min(
+                      500,
+                      n,
+                    ),
+                  ),
+                );
+              }
+            }}
+            className="h-8 w-20 rounded-md border border-brand-border bg-brand-overlay-normal px-2 text-[12px] font-semibold text-brand-text outline-none focus:border-accent"
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function DirectionalStyleEditor({
+  value,
+  onChange,
+  upLabel = 'Up',
+  downLabel = 'Down',
+}: {
+  value:
+    DirectionalFigureStyle;
+
+  onChange:
+    (
+      value:
+        DirectionalFigureStyle
+    ) => void;
+
+  upLabel?: string;
+  downLabel?: string;
+}) {
+  return (
+    <div className="space-y-2">
+      {[
+        [
+          'upColor',
+          upLabel,
+        ],
+        [
+          'downColor',
+          downLabel,
+        ],
+        [
+          'noChangeColor',
+          'No Change',
+        ],
+      ].map(
+        ([
+          key,
+          label,
+        ]) => (
+          <label
+            key={key}
+            className="flex items-center justify-between gap-3"
+          >
+            <span className="text-[12px] text-brand-text">
+              {label}
+            </span>
+
+            <input
+              type="color"
+              value={
+                value[
+                  key as
+                    | 'upColor'
+                    | 'downColor'
+                    | 'noChangeColor'
+                ]
+              }
+              onChange={(e) =>
+                onChange({
+                  ...value,
+                  [key]:
+                    e.target
+                      .value,
+                })
+              }
+              className="h-8 w-12 cursor-pointer rounded border border-brand-border bg-transparent p-0.5"
+            />
+          </label>
+        ),
+      )}
+
+      <label className="flex items-center justify-between gap-3">
+        <span className="text-[12px] text-brand-text">
+          Border Width
+        </span>
+
+        <select
+          value={
+            value.borderSize
+          }
+          onChange={(e) =>
+            onChange({
+              ...value,
+
+              borderSize:
+                Number(
+                  e.target
+                    .value,
+                ) as
+                  0|1|2|3|4,
+            })
+          }
+          className="h-8 rounded-md border border-brand-border bg-brand-overlay-normal px-2 text-[12px]"
+        >
+          {[0,1,2,3,4].map(
+            (n) => (
+              <option
+                key={n}
+                value={n}
+              >
+                {n}
+              </option>
+            ),
+          )}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+function UniversalIndicatorEditor({
+  indicatorId,
+  prefs,
+  onChange,
+  onClose,
+  onPickColor,
+}: {
+  indicatorId: string;
+  prefs: WebIndicatorPrefs;
+  onChange: (next: WebIndicatorPrefs) => void;
+  onClose: () => void;
+  onPickColor: (indicatorId: string, index: number) => void;
+}) {
+  const extraSpec = EXTRA_INDICATOR_SPECS.find((s) => s.name === indicatorId);
+  const customSpec = CUSTOM_INDICATOR_SPECS.find((s) => s.id === indicatorId);
+  const isCustom = !!customSpec;
+  const isExtra = !!extraSpec;
+  if (!isCustom && !isExtra) return null;
+
+  const label = customSpec ? customSpec.label : extraSpec!.label;
+  const alias = customSpec ? customSpec.alias : EXTRA_ALIASES[indicatorId];
+  const overlay = customSpec ? customSpec.overlay : extraSpec!.overlay;
+  const defaultParams = customSpec ? customSpec.defaultParams : extraSpec!.defaultParams;
+  const paramLabels =
+    (customSpec ? customSpec.paramLabels : extraSpec!.paramLabels) ??
+    defaultParams.map((_, i) => `Parameter ${i + 1}`);
+  const defaultColors =
+    (customSpec ? customSpec.colors : extraSpec!.defaultColors) ?? [
+      '#FF9600',
+      '#935EBD',
+      '#1677FF',
+      '#E11D74',
+      '#01C5C4',
+    ];
+  const colorLabels =
+    (customSpec ? customSpec.colorLabels : extraSpec!.colorLabels) ??
+    defaultColors.map((_, i) => `Line ${i + 1}`);
+
+  const active = isCustom
+    ? Array.isArray(prefs.customIndicators) && prefs.customIndicators.includes(indicatorId)
+    : Array.isArray(prefs.extraIndicators) && prefs.extraIndicators.includes(indicatorId);
+
+  const toggleActive = () => {
+    if (isCustom) {
+      const current = Array.isArray(prefs.customIndicators) ? prefs.customIndicators : [];
+      const next = current.includes(indicatorId)
+        ? current.filter((x) => x !== indicatorId)
+        : [...current, indicatorId];
+      onChange({ ...prefs, customIndicators: next });
+    } else {
+      const current = Array.isArray(prefs.extraIndicators) ? prefs.extraIndicators : [];
+      const next = current.includes(indicatorId)
+        ? current.filter((x) => x !== indicatorId)
+        : [...current, indicatorId];
+      onChange({ ...prefs, extraIndicators: next });
+    }
+  };
+
+  const userSetting = prefs.indicatorSettings?.[indicatorId];
+  const currentParams =
+    userSetting?.params && userSetting.params.length === defaultParams.length
+      ? userSetting.params
+      : defaultParams;
+  const currentColors =
+    userSetting?.colors && userSetting.colors.length === defaultColors.length
+      ? userSetting.colors
+      : defaultColors;
+
+  const styleKind =
+    customSpec?.styleKind ??
+    extraSpec?.styleKind ??
+    'line';
+
+  const currentLineWidths =
+    userSetting?.lineWidths &&
+    userSetting.lineWidths.length ===
+      currentColors.length
+      ? userSetting.lineWidths
+      : currentColors.map(
+          () =>
+            1 as const,
+        );
+
+  const currentPaneHeight =
+    userSetting?.paneHeight;
+
+  const updateSetting = (
+    patch:
+      Partial<
+        NonNullable<
+          WebIndicatorPrefs[
+            'indicatorSettings'
+          ][string]
+        >
+      >,
+  ) => {
+    const nextSettings = {
+      ...(prefs.indicatorSettings ??
+        {}),
+    };
+
+    nextSettings[
+      indicatorId
+    ] = {
+      ...(nextSettings[
+        indicatorId
+      ] ?? {}),
+      ...patch,
+    };
+
+    onChange({
+      ...prefs,
+      indicatorSettings:
+        nextSettings,
+    });
+  };
+
+  const updateLineWidth = (
+    index: number,
+    value:
+      1 | 2 | 3 | 4,
+  ) => {
+    const next =
+      [...currentLineWidths];
+
+    next[index] =
+      value;
+
+    updateSetting({
+      lineWidths:
+        next,
+    });
+  };
+
+  const updatePaneHeight = (
+    value:
+      number | undefined,
+  ) => {
+    const nextSettings = {
+      ...(prefs.indicatorSettings ??
+        {}),
+    };
+
+    const current = {
+      ...(nextSettings[
+        indicatorId
+      ] ?? {}),
+    };
+
+    if (
+      value === undefined
+    ) {
+      delete current
+        .paneHeight;
+    } else {
+      current.paneHeight =
+        Math.max(
+          50,
+          Math.min(
+            500,
+            Math.round(
+              value,
+            ),
+          ),
+        );
+    }
+
+    nextSettings[
+      indicatorId
+    ] = current;
+
+    onChange({
+      ...prefs,
+      indicatorSettings:
+        nextSettings,
+    });
+  };
+
+  const updateParam = (index: number, val: number) => {
+    const nextParams = [...currentParams];
+    nextParams[index] = val;
+    const nextSettings = { ...(prefs.indicatorSettings ?? {}) };
+    nextSettings[indicatorId] = {
+      ...(nextSettings[indicatorId] ?? {}),
+      params: nextParams,
+    };
+    onChange({
+      ...prefs,
+      indicatorSettings: nextSettings,
+    });
+  };
+
+  const handleReset = () => {
+    const nextSettings = { ...(prefs.indicatorSettings ?? {}) };
+    delete nextSettings[indicatorId];
+    onChange({
+      ...prefs,
+      indicatorSettings: nextSettings,
+    });
+  };
+
+  const defaultDirectional:
+    DirectionalFigureStyle = {
+      upColor:
+        currentColors[0] ??
+        '#2DC08E',
+
+      downColor:
+        currentColors[1] ??
+        '#F92855',
+
+      noChangeColor:
+        '#888888',
+
+      borderSize:
+        1,
+    };
+
+  const directionalStyle =
+    styleKind === 'bar'
+      ? (
+          userSetting?.barStyle ??
+          defaultDirectional
+        )
+      : (
+          userSetting?.circleStyle ??
+          defaultDirectional
+        );
+
+  return (
+    <div>
+      <div className="flex items-start justify-between gap-2 mb-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h3 className="text-[14px] font-bold text-brand-text">{label}</h3>
+            {overlay ? (
+              <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-400">
+                Main
+              </span>
+            ) : (
+              <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400">
+                Sub
+              </span>
+            )}
+          </div>
+          {alias && <p className="text-[11px] text-gray-500 mt-0.5">{alias}</p>}
+        </div>
+      </div>
+
+      <div className="mb-4 flex items-center justify-between p-2 rounded-lg bg-brand-surface/50 border border-brand-border/40">
+        <span className="text-[12px] font-semibold text-brand-text">Show on chart</span>
+        <Check on={active} onClick={toggleActive} />
+      </div>
+
+      {defaultParams.length > 0 && (
+        <div className="mb-4">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+            Parameters
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {defaultParams.map((defVal, idx) => {
+              const pLabel = paramLabels[idx] || `Param ${idx + 1}`;
+              const val = currentParams[idx] ?? defVal;
+              return (
+                <label key={idx} className="block min-w-0">
+                  <span className="mb-1 block text-[11px] text-brand-sub truncate" title={pLabel}>
+                    {pLabel}
+                  </span>
+                  <input
+                    type="number"
+                    step={Number.isInteger(defVal) ? '1' : '0.01'}
+                    value={val}
+                    onChange={(e) => {
+                      const num = Number(e.target.value);
+                      if (Number.isFinite(num)) {
+                        updateParam(idx, num);
+                      }
+                    }}
+                    className="h-8 w-full rounded-md border border-brand-border bg-brand-overlay-normal px-2 text-[12px] font-semibold text-brand-text outline-none focus:border-accent"
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {styleKind === 'line' &&
+       defaultColors.length > 0 ? (
+        <div className="mb-4">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+            Style
+          </p>
+
+          <div className="divide-y divide-brand-border/40 rounded-lg border border-brand-border/40 bg-brand-surface/30 px-3">
+            {defaultColors.map(
+              (
+                defColor,
+                idx,
+              ) => {
+                const cLabel =
+                  colorLabels[idx] ??
+                  `Line ${idx + 1}`;
+
+                const color =
+                  currentColors[idx] ??
+                  defColor;
+
+                return (
+                  <div
+                    key={idx}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2"
+                  >
+                    <span className="min-w-[7rem] flex-1 truncate text-[12px] font-medium text-brand-text">
+                      {cLabel}
+                    </span>
+
+                    <button
+                      type="button"
+                      title={`Change ${cLabel} color`}
+                      onClick={() =>
+                        onPickColor(
+                          indicatorId,
+                          idx,
+                        )
+                      }
+                      className="h-7 w-7 shrink-0 rounded-md border-2"
+                      style={{
+                        borderColor:
+                          color,
+                        background:
+                          color,
+                      }}
+                    />
+
+                    <LineWidthPicker
+                      value={
+                        currentLineWidths[
+                          idx
+                        ] ?? 1
+                      }
+                      onChange={(
+                        width,
+                      ) =>
+                        updateLineWidth(
+                          idx,
+                          width,
+                        )
+                      }
+                    />
+                  </div>
+                );
+              },
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {styleKind === 'bar' ? (
+        <div className="mb-4">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+            Style
+          </p>
+          <div className="rounded-lg border border-brand-border/40 bg-brand-surface/30 p-3">
+            <DirectionalStyleEditor
+              value={
+                directionalStyle
+              }
+              onChange={(
+                next,
+              ) =>
+                updateSetting({
+                  barStyle:
+                    next,
+                })
+              }
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {styleKind === 'circle' ? (
+        <div className="mb-4">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+            Style
+          </p>
+          <div className="rounded-lg border border-brand-border/40 bg-brand-surface/30 p-3">
+            <DirectionalStyleEditor
+              value={
+                directionalStyle
+              }
+              upLabel={
+                indicatorId ===
+                'WILLIAMS_FRACTAL'
+                  ? 'Up Fractal'
+                  : 'Up'
+              }
+              downLabel={
+                indicatorId ===
+                'WILLIAMS_FRACTAL'
+                  ? 'Down Fractal'
+                  : 'Down'
+              }
+              onChange={(
+                next,
+              ) =>
+                updateSetting({
+                  circleStyle:
+                    next,
+                })
+              }
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {!overlay ? (
+        <PaneHeightControl
+          value={
+            currentPaneHeight
+          }
+          onChange={
+            updatePaneHeight
+          }
+        />
+      ) : null}
+
+      <Footer onReset={handleReset} onDone={onClose} />
+    </div>
   );
 }
 
@@ -1180,6 +1740,23 @@ function AverageEditor({
                     row.color,
                 }}
               />
+
+              <LineWidthPicker
+                value={
+                  row.lineWidth ??
+                  1
+                }
+                onChange={(
+                  lineWidth,
+                ) =>
+                  patchRow(
+                    index,
+                    {
+                      lineWidth,
+                    },
+                  )
+                }
+              />
             </div>
           ),
         )}
@@ -1350,26 +1927,61 @@ function BollEditor({
                 }
               </span>
 
-              <button
-                type="button"
-                className="h-7 w-7 rounded-md border-2"
-                style={{
-                  borderColor:
-                    prefs.bollColors[
-                      b.index
-                    ],
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="h-7 w-7 rounded-md border-2"
+                  style={{
+                    borderColor:
+                      prefs.bollColors[
+                        b.index
+                      ],
 
-                  background:
-                    prefs.bollColors[
+                    background:
+                      prefs.bollColors[
+                        b.index
+                      ],
+                  }}
+                  onClick={() =>
+                    onPickColor(
+                      b.index,
+                    )
+                  }
+                />
+
+                <LineWidthPicker
+                  value={
+                    prefs.bollLineWidths?.[
                       b.index
-                    ],
-                }}
-                onClick={() =>
-                  onPickColor(
-                    b.index,
-                  )
-                }
-              />
+                    ] ?? 1
+                  }
+                  onChange={(
+                    width,
+                  ) => {
+                    const next = [
+                      ...(
+                        prefs
+                          .bollLineWidths ??
+                        [1,1,1]
+                      ),
+                    ] as [
+                      IndicatorLineWidth,
+                      IndicatorLineWidth,
+                      IndicatorLineWidth,
+                    ];
+
+                    next[
+                      b.index
+                    ] = width;
+
+                    onChange({
+                      ...prefs,
+                      bollLineWidths:
+                        next,
+                    });
+                  }}
+                />
+              </div>
             </div>
           ),
         )}
@@ -1385,8 +1997,302 @@ function BollEditor({
               2,
             bollColors:
               DEFAULT_BOLL_COLORS,
+            bollLineWidths:
+              [1,1,1],
           })
         }
+        onDone={
+          onClose
+        }
+      />
+    </div>
+  );
+}
+
+function VolEditor({
+  prefs,
+  onChange,
+  onClose,
+}: {
+  prefs:
+    WebIndicatorPrefs;
+
+  onChange:
+    (
+      next:
+        WebIndicatorPrefs
+    ) => void;
+
+  onClose:
+    () => void;
+}) {
+  const periods =
+    prefs.volMaPeriods ??
+    [5,10,20];
+
+  const colors =
+    prefs.volMaColors ??
+    [
+      '#FF9600',
+      '#935EBD',
+      '#1677FF',
+    ];
+
+  const widths =
+    prefs.volMaLineWidths ??
+    [1,1,1];
+
+  const barStyle =
+    prefs.volBarStyle ?? {
+      upColor:
+        '#2DC08E',
+      downColor:
+        '#F92855',
+      noChangeColor:
+        '#888888',
+      borderSize:
+        1,
+    };
+
+  return (
+    <div>
+      <h3 className="mb-3 text-[14px] font-bold">
+        Volume
+      </h3>
+
+      <div className="mb-3 flex items-center justify-between">
+        <span className="text-[12px] font-semibold">
+          Show on chart
+        </span>
+
+        <Check
+          on={prefs.vol}
+          onClick={() =>
+            onChange({
+              ...prefs,
+              vol:
+                !prefs.vol,
+            })
+          }
+        />
+      </div>
+
+      <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+        Moving Averages
+      </p>
+
+      {[0,1,2].map(
+        (index) => (
+          <div
+            key={index}
+            className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-brand-border/40 p-2"
+          >
+            <span className="w-10 text-[11px] font-bold">
+              MA{index + 1}
+            </span>
+
+            <input
+              type="number"
+              min={1}
+              max={500}
+              value={
+                periods[
+                  index
+                ]
+              }
+              onChange={(e) => {
+                const next =
+                  [...periods] as [
+                    number,
+                    number,
+                    number,
+                  ];
+
+                next[index] =
+                  Math.max(
+                    1,
+                    Math.min(
+                      500,
+                      Math.round(
+                        Number(
+                          e.target
+                            .value,
+                        ),
+                      ) || 1,
+                    ),
+                  );
+
+                onChange({
+                  ...prefs,
+                  volMaPeriods:
+                    next,
+                });
+              }}
+              className="h-8 w-20 rounded-md border border-brand-border bg-brand-overlay-normal px-2 text-[12px]"
+            />
+
+            <input
+              type="color"
+              value={
+                colors[index]
+              }
+              onChange={(e) => {
+                const next =
+                  [...colors] as [
+                    string,
+                    string,
+                    string,
+                  ];
+
+                next[index] =
+                  e.target.value;
+
+                onChange({
+                  ...prefs,
+                  volMaColors:
+                    next,
+                });
+              }}
+              className="h-8 w-12"
+            />
+
+            <LineWidthPicker
+              value={
+                widths[
+                  index
+                ]
+              }
+              onChange={(
+                width,
+              ) => {
+                const next =
+                  [...widths] as [
+                    IndicatorLineWidth,
+                    IndicatorLineWidth,
+                    IndicatorLineWidth,
+                  ];
+
+                next[index] =
+                  width;
+
+                onChange({
+                  ...prefs,
+                  volMaLineWidths:
+                    next,
+                });
+              }}
+            />
+          </div>
+        ),
+      )}
+
+      <p className="mb-2 mt-4 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+        Volume Bars
+      </p>
+
+      <DirectionalStyleEditor
+        value={
+          barStyle
+        }
+        onChange={(
+          volBarStyle,
+        ) =>
+          onChange({
+            ...prefs,
+            volBarStyle,
+          })
+        }
+      />
+
+      <PaneHeightControl
+        value={
+          prefs.indicatorSettings?.VOL
+            ?.paneHeight
+        }
+        onChange={(paneHeight) => {
+          const nextSettings = {
+            ...(prefs.indicatorSettings ??
+              {}),
+          };
+
+          const setting = {
+            ...(nextSettings.VOL ??
+              {}),
+          };
+
+          if (
+            paneHeight ===
+            undefined
+          ) {
+            delete setting
+              .paneHeight;
+          } else {
+            setting.paneHeight =
+              paneHeight;
+          }
+
+          nextSettings.VOL =
+            setting;
+
+          onChange({
+            ...prefs,
+            indicatorSettings:
+              nextSettings,
+          });
+        }}
+      />
+
+      <Footer
+        onReset={() => {
+          const nextSettings = {
+            ...(prefs.indicatorSettings ??
+              {}),
+          };
+
+          const setting = {
+            ...(nextSettings.VOL ??
+              {}),
+          };
+
+          delete setting
+            .paneHeight;
+
+          nextSettings.VOL =
+            setting;
+
+          onChange({
+            ...prefs,
+            volMaPeriods:
+              [5,10,20],
+
+            volMaColors:
+              [
+                '#FF9600',
+                '#935EBD',
+                '#1677FF',
+              ],
+
+            volMaLineWidths:
+              [1,1,1],
+
+            volBarStyle: {
+              upColor:
+                '#2DC08E',
+
+              downColor:
+                '#F92855',
+
+              noChangeColor:
+                '#888888',
+
+              borderSize:
+                1,
+            },
+
+            indicatorSettings:
+              nextSettings,
+          });
+        }}
         onDone={
           onClose
         }
@@ -1768,6 +2674,32 @@ function MacdEditor({
     });
   };
 
+  const lineColors =
+    prefs.macdColors ??
+    [
+      '#F59E0B',
+      '#22D3EE',
+    ];
+
+  const lineWidths =
+    prefs.macdLineWidths ??
+    [1,1];
+
+  const histStyle =
+    prefs.macdHistStyle ?? {
+      upColor:
+        '#2DC08E',
+
+      downColor:
+        '#F92855',
+
+      noChangeColor:
+        '#888888',
+
+      borderSize:
+        1,
+    };
+
   return (
     <div>
       <h3 className="mb-3 text-[14px] font-bold">
@@ -1840,8 +2772,157 @@ function MacdEditor({
         />
       </div>
 
+      <p className="mb-2 mt-4 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+        Lines
+      </p>
+
+      {[
+        ['DIF',0],
+        ['DEA',1],
+      ].map(
+        ([label, rawIndex]) => {
+          const index =
+            Number(rawIndex);
+
+          return (
+            <div
+              key={label}
+              className="flex flex-wrap items-center justify-between gap-2 py-2"
+            >
+              <span className="text-[12px] font-semibold">
+                {label}
+              </span>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={
+                    lineColors[
+                      index
+                    ]
+                  }
+                  onChange={(e) => {
+                    const next =
+                      [...lineColors] as [
+                        string,
+                        string,
+                      ];
+
+                    next[index] =
+                      e.target.value;
+
+                    onChange({
+                      ...prefs,
+                      macdColors:
+                        next,
+                    });
+                  }}
+                  className="h-8 w-12 cursor-pointer rounded border border-brand-border bg-transparent p-0.5"
+                />
+
+                <LineWidthPicker
+                  value={
+                    lineWidths[
+                      index
+                    ]
+                  }
+                  onChange={(
+                    width,
+                  ) => {
+                    const next =
+                      [...lineWidths] as [
+                        IndicatorLineWidth,
+                        IndicatorLineWidth,
+                      ];
+
+                    next[index] =
+                      width;
+
+                    onChange({
+                      ...prefs,
+                      macdLineWidths:
+                        next,
+                    });
+                  }}
+                />
+              </div>
+            </div>
+          );
+        },
+      )}
+
+      <p className="mb-2 mt-4 text-[10px] font-bold uppercase tracking-wide text-brand-sub">
+        Histogram
+      </p>
+
+      <DirectionalStyleEditor
+        value={histStyle}
+        onChange={(
+          macdHistStyle,
+        ) =>
+          onChange({
+            ...prefs,
+            macdHistStyle,
+          })
+        }
+      />
+
+      <PaneHeightControl
+        value={
+          prefs.indicatorSettings?.MACD
+            ?.paneHeight
+        }
+        onChange={(paneHeight) => {
+          const nextSettings = {
+            ...(prefs.indicatorSettings ??
+              {}),
+          };
+
+          const setting = {
+            ...(nextSettings.MACD ??
+              {}),
+          };
+
+          if (
+            paneHeight ===
+            undefined
+          ) {
+            delete setting
+              .paneHeight;
+          } else {
+            setting.paneHeight =
+              paneHeight;
+          }
+
+          nextSettings.MACD =
+            setting;
+
+          onChange({
+            ...prefs,
+            indicatorSettings:
+              nextSettings,
+          });
+        }}
+      />
+
       <Footer
-        onReset={() =>
+        onReset={() => {
+          const nextSettings = {
+            ...(prefs.indicatorSettings ??
+              {}),
+          };
+
+          const setting = {
+            ...(nextSettings.MACD ??
+              {}),
+          };
+
+          delete setting
+            .paneHeight;
+
+          nextSettings.MACD =
+            setting;
+
           onChange({
             ...prefs,
             macdParams: [
@@ -1849,8 +2930,25 @@ function MacdEditor({
               26,
               9,
             ],
-          })
-        }
+            macdColors: [
+              '#F59E0B',
+              '#22D3EE',
+            ],
+            macdLineWidths: [1, 1],
+            macdHistStyle: {
+              upColor:
+                '#2DC08E',
+              downColor:
+                '#F92855',
+              noChangeColor:
+                '#888888',
+              borderSize:
+                1,
+            },
+            indicatorSettings:
+              nextSettings,
+          });
+        }}
         onDone={
           onClose
         }
@@ -2069,6 +3167,42 @@ function RsiEditor({
         )}
       </div>
 
+      <PaneHeightControl
+        value={
+          prefs.indicatorSettings?.RSI
+            ?.paneHeight
+        }
+        onChange={(paneHeight) => {
+          const nextSettings = {
+            ...(prefs.indicatorSettings ??
+              {}),
+          };
+
+          const current = {
+            ...(nextSettings.RSI ??
+              {}),
+          };
+
+          if (
+            paneHeight === undefined
+          ) {
+            delete current.paneHeight;
+          } else {
+            current.paneHeight =
+              paneHeight;
+          }
+
+          nextSettings.RSI =
+            current;
+
+          onChange({
+            ...prefs,
+            indicatorSettings:
+              nextSettings,
+          });
+        }}
+      />
+
       <Footer
         onReset={() =>
           onChange({
@@ -2206,6 +3340,42 @@ function CciEditor({
           ),
         )}
       </div>
+
+      <PaneHeightControl
+        value={
+          prefs.indicatorSettings?.CCI
+            ?.paneHeight
+        }
+        onChange={(paneHeight) => {
+          const nextSettings = {
+            ...(prefs.indicatorSettings ??
+              {}),
+          };
+
+          const current = {
+            ...(nextSettings.CCI ??
+              {}),
+          };
+
+          if (
+            paneHeight === undefined
+          ) {
+            delete current.paneHeight;
+          } else {
+            current.paneHeight =
+              paneHeight;
+          }
+
+          nextSettings.CCI =
+            current;
+
+          onChange({
+            ...prefs,
+            indicatorSettings:
+              nextSettings,
+          });
+        }}
+      />
 
       <Footer
         onReset={() =>

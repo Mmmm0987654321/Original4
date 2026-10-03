@@ -8,11 +8,21 @@ export const RSI_BAND_SLOT_COUNT = 3;
 
 export type MaPriceSource = 'open' | 'high' | 'low' | 'close' | 'hl2' | 'ohlc4';
 
+export type IndicatorLineWidth = 1 | 2 | 3 | 4;
+
+export type DirectionalFigureStyle = {
+  upColor: string;
+  downColor: string;
+  noChangeColor: string;
+  borderSize: 0 | 1 | 2 | 3 | 4;
+};
+
 export type MaBandRow = {
   enabled: boolean;
   period: number;
   source: MaPriceSource;
   color: string;
+  lineWidth?: IndicatorLineWidth;
 };
 
 export type RsiBandRow = {
@@ -20,7 +30,7 @@ export type RsiBandRow = {
   period: number;
   source: MaPriceSource;
   color: string;
-  lineWidth: 1 | 2 | 3 | 4;
+  lineWidth: IndicatorLineWidth;
 };
 
 export const MA_SOURCE_OPTIONS: { id: MaPriceSource; label: string }[] = [
@@ -100,6 +110,7 @@ export const DEFAULT_EMA_ROWS: MaBandRow[] = EMA_SLOT_PERIODS.map((period, i) =>
   period,
   source: 'close',
   color: EMA_DEFAULT_COLORS[i] ?? '#eab308',
+  lineWidth: 1,
 }));
 
 export const DEFAULT_MA_ROWS: MaBandRow[] = MA_SLOT_PERIODS.map((period, i) => ({
@@ -107,36 +118,201 @@ export const DEFAULT_MA_ROWS: MaBandRow[] = MA_SLOT_PERIODS.map((period, i) => (
   period,
   source: 'close',
   color: MA_DEFAULT_COLORS[i] ?? '#94a3b8',
+  lineWidth: 1,
 }));
 
 export type AverageTab = 'ema' | 'ma';
+
+export type SingleIndicatorSetting = {
+  params?: number[];
+  colors?: string[];
+  lineWidths?: IndicatorLineWidth[];
+  paneHeight?: number;
+  barStyle?: DirectionalFigureStyle;
+  circleStyle?: DirectionalFigureStyle;
+};
+
+export type IndicatorStyleKind =
+  | 'line'
+  | 'bar'
+  | 'circle';
 
 export type ExtraIndicatorSpec = {
   name: string;
   label: string;
   defaultParams: number[];
   overlay: boolean;
+  defaultColors?: string[];
+  paramLabels?: string[];
+  colorLabels?: string[];
+  styleKind?: IndicatorStyleKind;
 };
 
 export const EXTRA_INDICATOR_SPECS: ExtraIndicatorSpec[] = [
-  { name: 'SMA', label: 'SMA', defaultParams: [12, 2], overlay: true },
-  { name: 'BBI', label: 'BBI', defaultParams: [3, 6, 12, 24], overlay: true },
-  { name: 'KDJ', label: 'KDJ', defaultParams: [9, 3, 3], overlay: false },
-  { name: 'BIAS', label: 'BIAS', defaultParams: [6, 12, 24], overlay: false },
-  { name: 'BRAR', label: 'BRAR', defaultParams: [26], overlay: false },
-  { name: 'DMI', label: 'DMI', defaultParams: [14, 6], overlay: false },
-  { name: 'CR', label: 'CR', defaultParams: [26, 10, 20, 40, 60], overlay: false },
-  { name: 'PSY', label: 'PSY', defaultParams: [12, 6], overlay: false },
-  { name: 'DMA', label: 'DMA', defaultParams: [10, 50, 10], overlay: false },
-  { name: 'TRIX', label: 'TRIX', defaultParams: [12, 9], overlay: false },
-  { name: 'OBV', label: 'OBV', defaultParams: [30], overlay: false },
-  { name: 'VR', label: 'VR', defaultParams: [26, 6], overlay: false },
-  { name: 'WR', label: 'WR', defaultParams: [6, 10, 14], overlay: false },
-  { name: 'MTM', label: 'MTM', defaultParams: [12, 6], overlay: false },
-  { name: 'SAR', label: 'SAR', defaultParams: [2, 2, 20], overlay: true },
-  { name: 'AO', label: 'AO', defaultParams: [5, 34], overlay: false },
-  { name: 'ROC', label: 'ROC', defaultParams: [12, 6], overlay: false },
-  { name: 'PVT', label: 'PVT', defaultParams: [], overlay: false },
+  {
+    name: 'SMA',
+    label: 'SMA',
+    defaultParams: [12, 2],
+    overlay: true,
+    defaultColors: ['#FF9600', '#935EBD'],
+    paramLabels: ['Period 1', 'Period 2'],
+    colorLabels: ['SMA 1', 'SMA 2'],
+  },
+  {
+    name: 'BBI',
+    label: 'BBI',
+    defaultParams: [3, 6, 12, 24],
+    overlay: true,
+    defaultColors: ['#FF9600', '#935EBD', '#1677FF', '#E11D74'],
+    paramLabels: ['Period 1', 'Period 2', 'Period 3', 'Period 4'],
+    colorLabels: ['BBI 1', 'BBI 2', 'BBI 3', 'BBI 4'],
+  },
+  {
+    name: 'KDJ',
+    label: 'KDJ',
+    defaultParams: [9, 3, 3],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD', '#1677FF'],
+    paramLabels: ['Period', 'K Period', 'D Period'],
+    colorLabels: ['K Line', 'D Line', 'J Line'],
+  },
+  {
+    name: 'BIAS',
+    label: 'BIAS',
+    defaultParams: [6, 12, 24],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD', '#1677FF'],
+    paramLabels: ['Period 1', 'Period 2', 'Period 3'],
+    colorLabels: ['BIAS 1', 'BIAS 2', 'BIAS 3'],
+  },
+  {
+    name: 'BRAR',
+    label: 'BRAR',
+    defaultParams: [26],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD'],
+    paramLabels: ['Period'],
+    colorLabels: ['BR Line', 'AR Line'],
+  },
+  {
+    name: 'DMI',
+    label: 'DMI',
+    defaultParams: [14, 6],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD', '#1677FF', '#E11D74'],
+    paramLabels: ['Period', 'SMA Period'],
+    colorLabels: ['+DI', '-DI', 'ADX', 'ADXR'],
+  },
+  {
+    name: 'CR',
+    label: 'CR',
+    defaultParams: [26, 10, 20, 40, 60],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD', '#1677FF', '#E11D74', '#01C5C4'],
+    paramLabels: ['Period', 'MA 1', 'MA 2', 'MA 3', 'MA 4'],
+    colorLabels: ['CR Line', 'MA 1', 'MA 2', 'MA 3', 'MA 4'],
+  },
+  {
+    name: 'PSY',
+    label: 'PSY',
+    defaultParams: [12, 6],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD'],
+    paramLabels: ['Period', 'MA Period'],
+    colorLabels: ['PSY Line', 'PSYMA Line'],
+  },
+  {
+    name: 'DMA',
+    label: 'DMA',
+    defaultParams: [10, 50, 10],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD'],
+    paramLabels: ['Short Period', 'Long Period', 'MA Period'],
+    colorLabels: ['DMA Line', 'AMA Line'],
+  },
+  {
+    name: 'TRIX',
+    label: 'TRIX',
+    defaultParams: [12, 9],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD'],
+    paramLabels: ['Period', 'Signal Period'],
+    colorLabels: ['TRIX Line', 'MATRIX Line'],
+  },
+  {
+    name: 'OBV',
+    label: 'OBV',
+    defaultParams: [30],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD'],
+    paramLabels: ['MA Period'],
+    colorLabels: ['OBV Line', 'MA Line'],
+  },
+  {
+    name: 'VR',
+    label: 'VR',
+    defaultParams: [26, 6],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD'],
+    paramLabels: ['Period', 'MA Period'],
+    colorLabels: ['VR Line', 'MAVR Line'],
+  },
+  {
+    name: 'WR',
+    label: 'WR',
+    defaultParams: [6, 10, 14],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD', '#1677FF'],
+    paramLabels: ['Period 1', 'Period 2', 'Period 3'],
+    colorLabels: ['WR 1', 'WR 2', 'WR 3'],
+  },
+  {
+    name: 'MTM',
+    label: 'MTM',
+    defaultParams: [12, 6],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD'],
+    paramLabels: ['Period', 'MA Period'],
+    colorLabels: ['MTM Line', 'MAMTM Line'],
+  },
+  {
+    name: 'SAR',
+    label: 'SAR',
+    defaultParams: [2, 2, 20],
+    overlay: true,
+    defaultColors: ['#FF9600'],
+    paramLabels: ['Start (0.02 = 2)', 'Step (0.02 = 2)', 'Max (0.2 = 20)'],
+    colorLabels: ['SAR Points'],
+    styleKind: 'circle',
+  },
+  {
+    name: 'AO',
+    label: 'AO',
+    defaultParams: [5, 34],
+    overlay: false,
+    defaultColors: ['#2DC08E', '#F92855'],
+    paramLabels: ['Fast Period', 'Slow Period'],
+    colorLabels: ['Up Color', 'Down Color'],
+    styleKind: 'bar',
+  },
+  {
+    name: 'ROC',
+    label: 'ROC',
+    defaultParams: [12, 6],
+    overlay: false,
+    defaultColors: ['#FF9600', '#935EBD'],
+    paramLabels: ['Period', 'MA Period'],
+    colorLabels: ['ROC Line', 'MAROC Line'],
+  },
+  {
+    name: 'PVT',
+    label: 'PVT',
+    defaultParams: [],
+    overlay: false,
+    defaultColors: ['#FF9600'],
+    paramLabels: [],
+    colorLabels: ['PVT Line'],
+  },
 ];
 
 export type CustomIndicatorSpec = {
@@ -148,6 +324,9 @@ export type CustomIndicatorSpec = {
   overlay: boolean;
   colors: string[];
   lookback: number;
+  paramLabels?: string[];
+  colorLabels?: string[];
+  styleKind?: IndicatorStyleKind;
 };
 
 export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
@@ -225,7 +404,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
     id: 'DONCHIAN',
     internalName: 'AL_DONCHIAN',
     label: 'Donchian Channels',
-    alias: 'Donchian',
+    alias: 'Donchian Price Channel',
     defaultParams: [20],
     overlay: true,
     lookback: 20,
@@ -355,7 +534,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
     id: 'DEMA',
     internalName: 'AL_DEMA',
     label: 'Double EMA',
-    alias: 'Double Exponential Moving Average',
+    alias: 'Double Exponential Moving Average Moving Average Double Double EMA',
     defaultParams: [20],
     overlay: true,
     lookback: 40,
@@ -365,7 +544,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
     id: 'TEMA',
     internalName: 'AL_TEMA',
     label: 'Triple EMA',
-    alias: 'Triple Exponential Moving Average',
+    alias: 'Triple Exponential Moving Average Moving Average Triple Triple EMA',
     defaultParams: [20],
     overlay: true,
     lookback: 60,
@@ -375,7 +554,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
     id: 'WMA',
     internalName: 'AL_WMA',
     label: 'Moving Average Weighted',
-    alias: 'Weighted Moving Average WMA',
+    alias: 'Weighted Moving Average Moving Average Weighted WMA',
     defaultParams: [20],
     overlay: true,
     lookback: 20,
@@ -405,7 +584,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
     id: 'LINREG',
     internalName: 'AL_LINREG',
     label: 'Linear Regression Curve',
-    alias: 'Linear Regression',
+    alias: 'Linear Regression Least Squares Moving Average LSMA',
     defaultParams: [14],
     overlay: true,
     lookback: 14,
@@ -435,7 +614,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
     id: 'KAMA',
     internalName: 'AL_KAMA',
     label: 'Moving Average Adaptive',
-    alias: 'Kaufman Adaptive Moving Average KAMA',
+    alias: 'Kaufman Adaptive Moving Average Moving Average Adaptive KAMA',
     defaultParams: [10, 2, 30],
     overlay: true,
     lookback: 20,
@@ -485,7 +664,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
     id: 'HIST_VOL',
     internalName: 'AL_HIST_VOL',
     label: 'Historical Volatility',
-    alias: 'HV Historical Volatility',
+    alias: 'Historical Volatility Volatility Close-to-Close Close to Close Volatility HV',
     defaultParams: [20, 365],
     overlay: false,
     lookback: 21,
@@ -555,7 +734,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
     id: 'GMMA',
     internalName: 'AL_GMMA',
     label: 'Guppy Multiple Moving Average',
-    alias: 'GMMA',
+    alias: 'Guppy Multiple Moving Average Moving Average Multiple GMMA',
     defaultParams: [3, 5, 8, 10, 12, 15, 30, 35, 40, 45, 50, 60],
     overlay: true,
     lookback: 60,
@@ -598,7 +777,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
     id: 'TSI',
     internalName: 'AL_TSI',
     label: 'True Strength Index',
-    alias: 'TSI',
+    alias: 'True Strength Indicator True Strength Index TSI',
     defaultParams: [25, 13, 7],
     overlay: false,
     lookback: 55,
@@ -748,7 +927,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
     id: 'SMI_ERGODIC',
     internalName: 'AL_SMI_ERGODIC',
     label: 'SMI Ergodic Indicator',
-    alias: 'SMI Ergodic Oscillator',
+    alias: 'SMI Ergodic Oscillator SMI Ergodic Indicator',
     defaultParams: [5, 20, 5],
     overlay: false,
     lookback: 40,
@@ -763,6 +942,159 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
     overlay: false,
     lookback: 15,
     colors: ['#A78BFA'],
+  },
+  {
+    id: 'ACCELERATOR',
+    internalName: 'AL_ACCELERATOR',
+    label: 'Accelerator Oscillator',
+    alias: 'AC Accelerator Decelerator Oscillator',
+    defaultParams: [5, 34, 5],
+    overlay: false,
+    lookback: 45,
+    colors: ['#22D3EE'],
+  },
+  {
+    id: 'AVERAGE_PRICE',
+    internalName: 'AL_AVERAGE_PRICE',
+    label: 'Average Price',
+    alias: 'OHLC4',
+    defaultParams: [],
+    overlay: true,
+    lookback: 1,
+    colors: ['#A78BFA'],
+  },
+  {
+    id: 'TYPICAL_PRICE',
+    internalName: 'AL_TYPICAL_PRICE',
+    label: 'Typical Price',
+    alias: 'HLC3',
+    defaultParams: [],
+    overlay: true,
+    lookback: 1,
+    colors: ['#22D3EE'],
+  },
+  {
+    id: 'MA_CROSS',
+    internalName: 'AL_MA_CROSS',
+    label: 'MA Cross',
+    alias: 'Moving Average Cross SMA Cross',
+    defaultParams: [9, 21],
+    overlay: true,
+    lookback: 21,
+    colors: ['#22D3EE', '#F59E0B'],
+  },
+  {
+    id: 'EMA_CROSS',
+    internalName: 'AL_EMA_CROSS',
+    label: 'EMA Cross',
+    alias: 'Exponential Moving Average Cross',
+    defaultParams: [9, 21],
+    overlay: true,
+    lookback: 21,
+    colors: ['#2DC08E', '#EC4899'],
+  },
+  {
+    id: 'MA_EMA_CROSS',
+    internalName: 'AL_MA_EMA_CROSS',
+    label: 'MA with EMA Cross',
+    alias: 'SMA EMA Cross',
+    defaultParams: [20, 20],
+    overlay: true,
+    lookback: 20,
+    colors: ['#60A5FA', '#F59E0B'],
+  },
+  {
+    id: 'MAJORITY_RULE',
+    internalName: 'AL_MAJORITY_RULE',
+    label: 'Majority Rule',
+    alias: 'Majority Bull Bear Rule',
+    defaultParams: [14],
+    overlay: false,
+    lookback: 14,
+    colors: ['#2DC08E'],
+  },
+  {
+    id: 'RELATIVE_VOLATILITY',
+    internalName: 'AL_RELATIVE_VOLATILITY',
+    label: 'Relative Volatility Index',
+    alias: 'RVI Volatility Dorsey',
+    defaultParams: [10, 14],
+    overlay: false,
+    lookback: 30,
+    colors: ['#A78BFA'],
+  },
+  {
+    id: 'STANDARD_ERROR',
+    internalName: 'AL_STANDARD_ERROR',
+    label: 'Standard Error',
+    alias: 'Regression Standard Error',
+    defaultParams: [20],
+    overlay: false,
+    lookback: 20,
+    colors: ['#60A5FA'],
+  },
+  {
+    id: 'STANDARD_ERROR_BANDS',
+    internalName: 'AL_STANDARD_ERROR_BANDS',
+    label: 'Standard Error Bands',
+    alias: 'Regression Standard Error Bands',
+    defaultParams: [20, 2],
+    overlay: true,
+    lookback: 20,
+    colors: ['#60A5FA', '#94A3B8', '#60A5FA'],
+  },
+  {
+    id: 'TREND_STRENGTH',
+    internalName: 'AL_TREND_STRENGTH',
+    label: 'Trend Strength Index',
+    alias: 'Trend Strength Pearson Correlation TSI Trend',
+    defaultParams: [14],
+    overlay: false,
+    lookback: 14,
+    colors: ['#22D3EE'],
+  },
+  {
+    id: 'MA_CHANNEL',
+    internalName: 'AL_MA_CHANNEL',
+    label: 'Moving Average Channel',
+    alias: 'MA Channel High Low Moving Average',
+    defaultParams: [20],
+    overlay: true,
+    lookback: 20,
+    colors: ['#60A5FA', '#F59E0B'],
+  },
+  {
+    id: 'VOL_ZERO_TREND_CTC',
+    internalName: 'AL_VOL_ZERO_TREND_CTC',
+    label: 'Volatility Zero Trend Close-to-Close',
+    alias: 'Zero Trend Close to Close Volatility',
+    defaultParams: [10, 252],
+    overlay: false,
+    lookback: 11,
+    colors: ['#60A5FA'],
+  },
+  {
+    id: 'VOL_OHLC',
+    internalName: 'AL_VOL_OHLC',
+    label: 'Volatility O-H-L-C',
+    alias: 'OHLC Volatility Garman Klass',
+    defaultParams: [10, 252],
+    overlay: false,
+    lookback: 10,
+    colors: ['#F92855'],
+  },
+  {
+    id: 'WILLIAMS_FRACTAL',
+    internalName: 'AL_WILLIAMS_FRACTAL',
+    label: 'Williams Fractal',
+    alias: 'Williams Fractals Bill Williams',
+    defaultParams: [2],
+    overlay: true,
+    lookback: 5,
+    colors: ['#22C55E', '#EF4444'],
+    paramLabels: ['Periods (Left/Right)'],
+    colorLabels: ['Up Fractal', 'Down Fractal'],
+    styleKind: 'circle',
   },
 ];
 
@@ -781,9 +1113,17 @@ export type WebIndicatorPrefs = {
   bollLength: number;
   bollMult: number;
   bollColors: [string, string, string];
+  bollLineWidths?: [IndicatorLineWidth, IndicatorLineWidth, IndicatorLineWidth];
   vol: boolean;
+  volMaPeriods?: [number, number, number];
+  volMaColors?: [string, string, string];
+  volMaLineWidths?: [IndicatorLineWidth, IndicatorLineWidth, IndicatorLineWidth];
+  volBarStyle?: DirectionalFigureStyle;
   macd: boolean;
   macdParams: [number, number, number];
+  macdColors?: [string, string];
+  macdLineWidths?: [IndicatorLineWidth, IndicatorLineWidth];
+  macdHistStyle?: DirectionalFigureStyle;
   rsi: boolean;
   rsiPeriod: number;
   rsiRows: RsiBandRow[];
@@ -798,6 +1138,7 @@ export type WebIndicatorPrefs = {
   extraIndicators: string[];
   customIndicators: string[];
   indicatorFavorites: string[];
+  indicatorSettings?: Record<string, SingleIndicatorSetting>;
 };
 
 export const DEFAULT_BOLL_COLORS: [string, string, string] = ['#60a5fa', '#e5e7eb', '#f472b6'];
@@ -817,9 +1158,27 @@ export const DEFAULT_INDICATOR_PREFS: WebIndicatorPrefs = {
   bollLength: 20,
   bollMult: 2,
   bollColors: DEFAULT_BOLL_COLORS,
+  bollLineWidths: [1, 1, 1],
   vol: false,
+  volMaPeriods: [5, 10, 20],
+  volMaColors: ['#FF9600', '#935EBD', '#1677FF'],
+  volMaLineWidths: [1, 1, 1],
+  volBarStyle: {
+    upColor: 'rgba(45, 192, 142, 0.7)',
+    downColor: 'rgba(249, 40, 85, 0.7)',
+    noChangeColor: '#888888',
+    borderSize: 1,
+  },
   macd: false,
   macdParams: [12, 26, 9],
+  macdColors: ['#F59E0B', '#22D3EE'],
+  macdLineWidths: [1, 1],
+  macdHistStyle: {
+    upColor: '#2DC08E',
+    downColor: '#F92855',
+    noChangeColor: '#888888',
+    borderSize: 1,
+  },
   rsi: false,
   rsiPeriod: 14,
   rsiRows: DEFAULT_RSI_ROWS.map((row) => ({ ...row })),
@@ -834,6 +1193,7 @@ export const DEFAULT_INDICATOR_PREFS: WebIndicatorPrefs = {
   extraIndicators: [],
   customIndicators: [],
   indicatorFavorites: [],
+  indicatorSettings: {},
 };
 
 const KEY = 'builderpad:indicatorPrefs';
@@ -872,11 +1232,15 @@ export function normalizeMaBandRow(partial: Partial<MaBandRow> | undefined, fall
   const src = partial?.source && SOURCE_SET.has(partial.source) ? partial.source : fallback.source;
   const color =
     typeof partial?.color === 'string' && HEX6.test(partial.color.trim()) ? partial.color.trim() : fallback.color;
+  const lineWidth = ([1, 2, 3, 4] as const).includes(Number(partial?.lineWidth) as IndicatorLineWidth)
+    ? (Number(partial?.lineWidth) as IndicatorLineWidth)
+    : (fallback.lineWidth ?? 1);
   return {
     enabled: !!partial?.enabled,
     period: clampPeriod(Number(partial?.period), fallback.period),
     source: src,
     color,
+    lineWidth,
   };
 }
 
@@ -898,6 +1262,85 @@ export function normalizeRsiBandRow(partial: Partial<RsiBandRow> | undefined, fa
 function normalizeRows(raw: unknown, defaults: MaBandRow[]): MaBandRow[] {
   const arr = Array.isArray(raw) ? raw : [];
   return defaults.map((def, i) => normalizeMaBandRow(arr[i] as Partial<MaBandRow> | undefined, def));
+}
+
+function normalizeHexColor(
+  value: unknown,
+  fallback: string,
+): string {
+  return (
+    typeof value === 'string' &&
+    HEX6.test(value.trim())
+  )
+    ? value.trim()
+    : fallback;
+}
+
+function normalizeDirectionalStyle(
+  value: unknown,
+  fallback: DirectionalFigureStyle,
+): DirectionalFigureStyle {
+  const raw =
+    value &&
+    typeof value === 'object'
+      ? value as Partial<DirectionalFigureStyle>
+      : {};
+
+  const border =
+    Number(raw.borderSize);
+
+  return {
+    upColor:
+      normalizeHexColor(
+        raw.upColor,
+        fallback.upColor,
+      ),
+
+    downColor:
+      normalizeHexColor(
+        raw.downColor,
+        fallback.downColor,
+      ),
+
+    noChangeColor:
+      normalizeHexColor(
+        raw.noChangeColor,
+        fallback.noChangeColor,
+      ),
+
+    borderSize:
+      ([0,1,2,3,4] as const).includes(
+        border as 0|1|2|3|4
+      )
+        ? border as 0|1|2|3|4
+        : fallback.borderSize,
+  };
+}
+
+function normalizeLineWidths(
+  value: unknown,
+  count: number,
+): IndicatorLineWidth[] {
+  const raw =
+    Array.isArray(value)
+      ? value
+      : [];
+
+  return Array.from(
+    { length: count },
+    (_, index) => {
+      const n =
+        Number(raw[index]);
+
+      return (
+        [1,2,3,4] as const
+      ).includes(
+        n as IndicatorLineWidth
+      )
+        ? n as IndicatorLineWidth
+        : 1;
+    },
+  );
 }
 
 function migrateVolumeOff(prefs: WebIndicatorPrefs, hadSaved: boolean): WebIndicatorPrefs {
@@ -1009,7 +1452,7 @@ export function loadIndicatorPrefs(): WebIndicatorPrefs {
         )
       : [];
 
-    const validAll87 = new Set([
+    const validIndicatorIds = new Set([
       'MA',
       'EMA',
       'BOLL',
@@ -1026,11 +1469,238 @@ export function loadIndicatorPrefs(): WebIndicatorPrefs {
       ? Array.from(
           new Set(
             parsed.indicatorFavorites.filter(
-              (x): x is string => typeof x === 'string' && validAll87.has(x),
+              (x): x is string => typeof x === 'string' && validIndicatorIds.has(x),
             ),
           ),
         )
       : [];
+
+    const overlayIndicatorIds = new Set([
+      'MA',
+      'EMA',
+      'BOLL',
+      'VWAP',
+      'Supertrend',
+      ...EXTRA_INDICATOR_SPECS.filter((s) => s.overlay).map((s) => s.name),
+      ...CUSTOM_INDICATOR_SPECS.filter((s) => s.overlay).map((s) => s.id),
+    ]);
+
+    const indicatorSettings: Record<string, SingleIndicatorSetting> = {};
+    if (parsed.indicatorSettings && typeof parsed.indicatorSettings === 'object') {
+      for (const [key, val] of Object.entries(parsed.indicatorSettings)) {
+        if (!validIndicatorIds.has(key) || !val || typeof val !== 'object') continue;
+
+        const extraSpec =
+          EXTRA_INDICATOR_SPECS.find(
+            (spec) =>
+              spec.name === key
+          );
+
+        const customSpec =
+          CUSTOM_INDICATOR_SPECS.find(
+            (spec) =>
+              spec.id === key
+          );
+
+        const specParams =
+          customSpec?.defaultParams ??
+          extraSpec?.defaultParams ??
+          [];
+
+        const specColors =
+          customSpec?.colors ??
+          extraSpec?.defaultColors ??
+          [];
+
+        const styleKind =
+          customSpec?.styleKind ??
+          extraSpec?.styleKind ??
+          'line';
+
+        const s =
+          val as Partial<SingleIndicatorSetting>;
+
+        const sanitized:
+          SingleIndicatorSetting = {};
+
+        if (specParams.length > 0) {
+          const raw =
+            Array.isArray(s.params)
+              ? s.params
+              : [];
+
+          sanitized.params =
+            specParams.map(
+              (defaultValue, index) => {
+                const n =
+                  Number(raw[index]);
+
+                return Number.isFinite(n)
+                  ? n
+                  : defaultValue;
+              },
+            );
+        }
+
+        if (
+          styleKind === 'line' &&
+          specColors.length > 0
+        ) {
+          const rawColors =
+            Array.isArray(s.colors)
+              ? s.colors
+              : [];
+
+          sanitized.colors =
+            specColors.map(
+              (defaultColor, index) =>
+                normalizeHexColor(
+                  rawColors[index],
+                  defaultColor,
+                ),
+            );
+
+          sanitized.lineWidths =
+            normalizeLineWidths(
+              s.lineWidths,
+              specColors.length,
+            );
+        }
+
+        if (
+          styleKind === 'bar'
+        ) {
+          sanitized.barStyle =
+            normalizeDirectionalStyle(
+              s.barStyle,
+              {
+                upColor: '#2DC08E',
+                downColor: '#F92855',
+                noChangeColor: '#888888',
+                borderSize: 1,
+              },
+            );
+        }
+
+        if (
+          styleKind === 'circle'
+        ) {
+          const defaultCircle:
+            DirectionalFigureStyle = {
+              upColor:
+                specColors[0] ??
+                '#2DC08E',
+
+              downColor:
+                specColors[1] ??
+                '#F92855',
+
+              noChangeColor:
+                '#888888',
+
+              borderSize:
+                1,
+            };
+
+          sanitized.circleStyle =
+            normalizeDirectionalStyle(
+              s.circleStyle,
+              defaultCircle,
+            );
+        }
+
+        if (
+          !overlayIndicatorIds.has(key) &&
+          Number.isFinite(
+            Number(s.paneHeight)
+          )
+        ) {
+          sanitized.paneHeight =
+            Math.max(
+              50,
+              Math.min(
+                500,
+                Math.round(
+                  Number(s.paneHeight),
+                ),
+              ),
+            );
+        }
+
+        indicatorSettings[key] =
+          sanitized;
+      }
+    }
+
+    const bollLineWidths = Array.isArray(parsed.bollLineWidths)
+      ? ([0, 1, 2].map((i) =>
+          ([1, 2, 3, 4] as const).includes(Number(parsed.bollLineWidths?.[i]) as IndicatorLineWidth)
+            ? (Number(parsed.bollLineWidths?.[i]) as IndicatorLineWidth)
+            : 1,
+        ) as [IndicatorLineWidth, IndicatorLineWidth, IndicatorLineWidth])
+      : DEFAULT_INDICATOR_PREFS.bollLineWidths;
+
+    const volMaPeriods = Array.isArray(parsed.volMaPeriods)
+      ? ([0, 1, 2].map((i) => clampPeriod(Number(parsed.volMaPeriods?.[i]), DEFAULT_INDICATOR_PREFS.volMaPeriods![i])) as [
+          number,
+          number,
+          number,
+        ])
+      : DEFAULT_INDICATOR_PREFS.volMaPeriods;
+
+    const volMaColors = Array.isArray(parsed.volMaColors)
+      ? ([0, 1, 2].map((i) =>
+          typeof parsed.volMaColors?.[i] === 'string' && HEX6.test(parsed.volMaColors[i])
+            ? parsed.volMaColors[i]
+            : DEFAULT_INDICATOR_PREFS.volMaColors![i],
+        ) as [string, string, string])
+      : DEFAULT_INDICATOR_PREFS.volMaColors;
+
+    const volMaLineWidths = Array.isArray(parsed.volMaLineWidths)
+      ? ([0, 1, 2].map((i) =>
+          ([1, 2, 3, 4] as const).includes(Number(parsed.volMaLineWidths?.[i]) as IndicatorLineWidth)
+            ? (Number(parsed.volMaLineWidths?.[i]) as IndicatorLineWidth)
+            : 1,
+        ) as [IndicatorLineWidth, IndicatorLineWidth, IndicatorLineWidth])
+      : DEFAULT_INDICATOR_PREFS.volMaLineWidths;
+
+    const volBarStyle: DirectionalFigureStyle = parsed.volBarStyle && typeof parsed.volBarStyle === 'object'
+      ? {
+          upColor: typeof parsed.volBarStyle.upColor === 'string' ? parsed.volBarStyle.upColor : DEFAULT_INDICATOR_PREFS.volBarStyle!.upColor,
+          downColor: typeof parsed.volBarStyle.downColor === 'string' ? parsed.volBarStyle.downColor : DEFAULT_INDICATOR_PREFS.volBarStyle!.downColor,
+          noChangeColor: typeof parsed.volBarStyle.noChangeColor === 'string' ? parsed.volBarStyle.noChangeColor : DEFAULT_INDICATOR_PREFS.volBarStyle!.noChangeColor,
+          borderSize: ([0, 1, 2, 3, 4] as const).includes(Number(parsed.volBarStyle.borderSize) as any)
+            ? (Number(parsed.volBarStyle.borderSize) as 0 | 1 | 2 | 3 | 4)
+            : 1,
+        }
+      : DEFAULT_INDICATOR_PREFS.volBarStyle!;
+
+    const macdColors = Array.isArray(parsed.macdColors)
+      ? ([0, 1].map((i) =>
+          typeof parsed.macdColors?.[i] === 'string' && HEX6.test(parsed.macdColors[i])
+            ? parsed.macdColors[i]
+            : DEFAULT_INDICATOR_PREFS.macdColors![i],
+        ) as [string, string])
+      : DEFAULT_INDICATOR_PREFS.macdColors;
+
+    const macdLineWidths = Array.isArray(parsed.macdLineWidths)
+      ? ([0, 1].map((i) =>
+          ([1, 2, 3, 4] as const).includes(Number(parsed.macdLineWidths?.[i]) as IndicatorLineWidth)
+            ? (Number(parsed.macdLineWidths?.[i]) as IndicatorLineWidth)
+            : 1,
+        ) as [IndicatorLineWidth, IndicatorLineWidth])
+      : DEFAULT_INDICATOR_PREFS.macdLineWidths;
+
+    const macdHistStyle: DirectionalFigureStyle = parsed.macdHistStyle && typeof parsed.macdHistStyle === 'object'
+      ? {
+          upColor: typeof parsed.macdHistStyle.upColor === 'string' ? parsed.macdHistStyle.upColor : DEFAULT_INDICATOR_PREFS.macdHistStyle!.upColor,
+          downColor: typeof parsed.macdHistStyle.downColor === 'string' ? parsed.macdHistStyle.downColor : DEFAULT_INDICATOR_PREFS.macdHistStyle!.downColor,
+          noChangeColor: typeof parsed.macdHistStyle.noChangeColor === 'string' ? parsed.macdHistStyle.noChangeColor : DEFAULT_INDICATOR_PREFS.macdHistStyle!.noChangeColor,
+          borderSize: ([0, 1, 2, 3, 4] as const).includes(Number(parsed.macdHistStyle.borderSize) as any)
+            ? (Number(parsed.macdHistStyle.borderSize) as 0 | 1 | 2 | 3 | 4)
+            : 1,
+        }
+      : DEFAULT_INDICATOR_PREFS.macdHistStyle!;
 
     const loaded: WebIndicatorPrefs = {
       emaRows: normalizeRows(parsed.emaRows, DEFAULT_EMA_ROWS),
@@ -1050,9 +1720,17 @@ export function loadIndicatorPrefs(): WebIndicatorPrefs {
       bollLength: clampPeriod(Number(parsed.bollLength), 20) || 20,
       bollMult: Number.isFinite(Number(parsed.bollMult)) ? Math.max(0.1, Math.min(50, Number(parsed.bollMult))) : 2,
       bollColors,
+      bollLineWidths,
       vol: typeof parsed.vol === 'boolean' ? parsed.vol : defaultVol(),
+      volMaPeriods,
+      volMaColors,
+      volMaLineWidths,
+      volBarStyle,
       macd: !!parsed.macd,
       macdParams,
+      macdColors,
+      macdLineWidths,
+      macdHistStyle,
       rsi: !!parsed.rsi,
       rsiPeriod: clampPeriod(Number(parsed.rsiPeriod), 14) || 14,
       rsiRows,
@@ -1081,6 +1759,7 @@ export function loadIndicatorPrefs(): WebIndicatorPrefs {
       extraIndicators,
       customIndicators,
       indicatorFavorites,
+      indicatorSettings,
     };
     const volMigrated = migrateVolumeOff(loaded, true);
     return migrateLegacyIndicatorColors(volMigrated, true);
@@ -1134,8 +1813,10 @@ export function maxEnabledAveragePeriod(prefs: WebIndicatorPrefs): number {
   if (Array.isArray(prefs.extraIndicators)) {
     for (const name of prefs.extraIndicators) {
       const spec = EXTRA_INDICATOR_SPECS.find((s) => s.name === name);
-      if (spec && Array.isArray(spec.defaultParams)) {
-        for (const p of spec.defaultParams) {
+      const customParams = prefs.indicatorSettings?.[name]?.params;
+      const paramsToScan = customParams && customParams.length ? customParams : spec?.defaultParams;
+      if (Array.isArray(paramsToScan)) {
+        for (const p of paramsToScan) {
           const period = Math.round(Number(p));
           if (Number.isFinite(period) && period > 0) m = Math.max(m, period);
         }
@@ -1145,7 +1826,13 @@ export function maxEnabledAveragePeriod(prefs: WebIndicatorPrefs): number {
   if (Array.isArray(prefs.customIndicators)) {
     for (const id of prefs.customIndicators) {
       const spec = CUSTOM_INDICATOR_SPECS.find((s) => s.id === id);
-      if (spec && Number.isFinite(spec.lookback) && spec.lookback > 0) {
+      const customParams = prefs.indicatorSettings?.[id]?.params;
+      if (customParams && customParams.length) {
+        for (const p of customParams) {
+          const period = Math.round(Number(p));
+          if (Number.isFinite(period) && period > 0) m = Math.max(m, period);
+        }
+      } else if (spec && Number.isFinite(spec.lookback) && spec.lookback > 0) {
         m = Math.max(m, spec.lookback);
       }
     }

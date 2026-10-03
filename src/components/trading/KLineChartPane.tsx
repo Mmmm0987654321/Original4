@@ -815,6 +815,65 @@ function applyYAxisEdge(
   });
 }
 
+function getSubPaneIndicatorsMap(chart: Chart): Map<string, { paneId: string; prefId: string }> {
+  const map = new Map<string, { paneId: string; prefId: string }>();
+  const baseSubMap: Record<string, string> = {
+    VOL: 'VOL',
+    MACD: 'MACD',
+    RSI: 'RSI',
+    CCI: 'CCI',
+  };
+
+  for (const [name, prefId] of Object.entries(baseSubMap)) {
+    try {
+      const list = chart.getIndicators({ name });
+      if (Array.isArray(list)) {
+        for (const ind of list) {
+          if (ind?.paneId && ind.paneId !== 'candle_pane' && !map.has(ind.paneId)) {
+            map.set(ind.paneId, { paneId: ind.paneId, prefId });
+          }
+        }
+      }
+    } catch {}
+  }
+
+  if (Array.isArray(EXTRA_INDICATOR_SPECS)) {
+    for (const spec of EXTRA_INDICATOR_SPECS) {
+      if (!spec.overlay) {
+        try {
+          const list = chart.getIndicators({ name: spec.name });
+          if (Array.isArray(list)) {
+            for (const ind of list) {
+              if (ind?.paneId && ind.paneId !== 'candle_pane' && !map.has(ind.paneId)) {
+                map.set(ind.paneId, { paneId: ind.paneId, prefId: spec.name });
+              }
+            }
+          }
+        } catch {}
+      }
+    }
+  }
+
+  if (Array.isArray(CUSTOM_INDICATOR_SPECS)) {
+    for (const spec of CUSTOM_INDICATOR_SPECS) {
+      if (!spec.overlay) {
+        try {
+          const list = chart.getIndicators({ name: spec.internalName });
+          if (Array.isArray(list)) {
+            for (const ind of list) {
+              if (ind?.paneId && ind.paneId !== 'candle_pane' && !map.has(ind.paneId)) {
+                map.set(ind.paneId, { paneId: ind.paneId, prefId: spec.id });
+              }
+            }
+          }
+        } catch {}
+      }
+    }
+  }
+
+  return map;
+}
+
 function applyResponsiveIndicatorPaneLayout(
   chart: Chart | null,
   host: HTMLElement | null,
@@ -826,35 +885,9 @@ function applyResponsiveIndicatorPaneLayout(
   const availableHeight = Math.max(rawHeight, 240);
   const isMobile = width < 640;
 
-  const extraSubNames = Array.isArray(EXTRA_INDICATOR_SPECS)
-    ? EXTRA_INDICATOR_SPECS.filter((s) => !s.overlay).map((s) => s.name)
-    : [];
-  const customSubNames = Array.isArray(CUSTOM_INDICATOR_SPECS)
-    ? CUSTOM_INDICATOR_SPECS.filter((s) => !s.overlay).map((s) => s.internalName)
-    : [];
-  const subIndicatorNames = ['VOL', 'MACD', 'RSI', 'CCI', ...extraSubNames, ...customSubNames];
-  const uniqueSubPaneIds: string[] = [];
-
-  for (const name of subIndicatorNames) {
-    try {
-      const indicators = chart.getIndicators({ name });
-      if (Array.isArray(indicators)) {
-        for (const ind of indicators) {
-          if (
-            ind?.paneId &&
-            ind.paneId !== 'candle_pane' &&
-            !uniqueSubPaneIds.includes(ind.paneId)
-          ) {
-            uniqueSubPaneIds.push(ind.paneId);
-          }
-        }
-      }
-    } catch {
-      /* ignore */
-    }
-  }
-
-  const count = uniqueSubPaneIds.length;
+  const subPaneMap = getSubPaneIndicatorsMap(chart);
+  const subPaneEntries = Array.from(subPaneMap.values());
+  const count = subPaneEntries.length;
   const candleMin = isMobile ? 180 : 240;
   const subMin = isMobile ? 64 : 72;
 
@@ -868,78 +901,52 @@ function applyResponsiveIndicatorPaneLayout(
     return;
   }
 
-  let subTarget: number;
-
-  if (count === 1) {
-    subTarget = isMobile ? 105 : 130;
-  } else if (count === 2) {
-    subTarget = isMobile ? 82 : 105;
-  } else {
-    subTarget = isMobile ? 72 : 90;
+  const prefs = loadIndicatorPrefs();
+  let defaultSubTarget = isMobile ? 105 : 130;
+  if (count === 2) {
+    defaultSubTarget = isMobile ? 82 : 105;
+  } else if (count >= 3) {
+    defaultSubTarget = isMobile ? 72 : 90;
   }
 
-  let candleHeight: number;
-  let subHeight: number;
+  let totalRequestedSubHeight = 0;
+  const targetHeights = new Map<string, number>();
 
-  if (candleMin + subTarget * count <= availableHeight) {
-    subHeight = subTarget;
-    candleHeight = availableHeight - subTarget * count;
-  } else if (availableHeight <= candleMin) {
-    candleHeight = Math.max(
-      Math.floor(availableHeight * 0.52),
-      100,
-    );
+  for (const entry of subPaneEntries) {
+    const customHeight = Number(prefs.indicatorSettings?.[entry.prefId]?.paneHeight);
+    const validCustomHeight =
+      Number.isFinite(customHeight) && customHeight >= 50 && customHeight <= 500
+        ? customHeight
+        : undefined;
+    const h = validCustomHeight ?? defaultSubTarget;
+    targetHeights.set(entry.paneId, h);
+    totalRequestedSubHeight += h;
+  }
 
-    subHeight = Math.max(
-      Math.floor(
-        (availableHeight - candleHeight) / count,
-      ),
-      30,
-    );
-  } else {
-    const remainingForSubs =
-      availableHeight - candleMin;
-
-    const idealSub =
-      Math.floor(remainingForSubs / count);
-
-    if (idealSub >= subMin) {
-      subHeight = idealSub;
-      candleHeight =
-        availableHeight - subHeight * count;
-    } else {
-      candleHeight = Math.max(
-        Math.floor(availableHeight * 0.52),
-        100,
-      );
-
-      subHeight = Math.max(
-        Math.floor(
-          (availableHeight - candleHeight) / count,
-        ),
-        30,
-      );
+  let candleHeight = availableHeight - totalRequestedSubHeight;
+  if (candleHeight < candleMin) {
+    const maxSubTotal = Math.max(availableHeight - candleMin, count * subMin);
+    candleHeight = Math.max(availableHeight - maxSubTotal, 100);
+    const scale = totalRequestedSubHeight > 0 ? maxSubTotal / totalRequestedSubHeight : 1;
+    for (const entry of subPaneEntries) {
+      const current = targetHeights.get(entry.paneId) ?? defaultSubTarget;
+      targetHeights.set(entry.paneId, Math.max(Math.floor(current * scale), subMin));
     }
   }
 
   chart.setPaneOptions({
     id: 'candle_pane',
     height: candleHeight,
-    minHeight: Math.min(
-      candleMin,
-      candleHeight,
-    ),
+    minHeight: Math.min(candleMin, candleHeight),
     dragEnabled: true,
   });
 
-  for (const paneId of uniqueSubPaneIds) {
+  for (const entry of subPaneEntries) {
+    const h = targetHeights.get(entry.paneId) ?? defaultSubTarget;
     chart.setPaneOptions({
-      id: paneId,
-      height: subHeight,
-      minHeight: Math.min(
-        subMin,
-        subHeight,
-      ),
+      id: entry.paneId,
+      height: h,
+      minHeight: Math.min(subMin, h),
       dragEnabled: true,
     });
   }
@@ -2007,7 +2014,124 @@ export default function KLineChartPane({
       host,
     );
 
+    const handlePaneDrag = () => {
+      try {
+        const subPaneMap =
+          getSubPaneIndicatorsMap(
+            chart,
+          );
+
+        if (
+          subPaneMap.size === 0
+        ) {
+          return;
+        }
+
+        const currentPrefs =
+          loadIndicatorPrefs();
+
+        const nextSettings = {
+          ...(
+            currentPrefs
+              .indicatorSettings ??
+            {}
+          ),
+        };
+
+        let changed =
+          false;
+
+        for (
+          const [
+            paneId,
+            { prefId },
+          ] of subPaneMap.entries()
+        ) {
+          const size =
+            chart.getSize(
+              paneId,
+              'root',
+            );
+
+          const rawHeight =
+            size?.height;
+
+          if (
+            !Number.isFinite(
+              rawHeight,
+            )
+          ) {
+            continue;
+          }
+
+          const height =
+            Math.max(
+              50,
+              Math.min(
+                500,
+                Math.round(
+                  rawHeight as number,
+                ),
+              ),
+            );
+
+          const existing = {
+            ...(
+              nextSettings[
+                prefId
+              ] ?? {}
+            ),
+          };
+
+          if (
+            existing.paneHeight !==
+            height
+          ) {
+            nextSettings[
+              prefId
+            ] = {
+              ...existing,
+              paneHeight:
+                height,
+            };
+
+            changed =
+              true;
+          }
+        }
+
+        if (
+          changed
+        ) {
+          saveIndicatorPrefs({
+            ...currentPrefs,
+            indicatorSettings:
+              nextSettings,
+          });
+        }
+      } catch {
+        /* ignore */
+      }
+    };
+
+    try {
+      chart.subscribeAction(
+        'onPaneDrag',
+        handlePaneDrag,
+      );
+    } catch {
+      /* ignore */
+    }
+
     return () => {
+      try {
+        chart.unsubscribeAction(
+          'onPaneDrag',
+          handlePaneDrag,
+        );
+      } catch {
+        /* ignore */
+      }
       resizeObserver.disconnect();
 
       pushRef.current =

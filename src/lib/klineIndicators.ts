@@ -1984,6 +1984,399 @@ function calcVolumeRoc(dataList: KLineData[], indicator: { calcParams: unknown[]
   });
 }
 
+function calcAccelerator(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const fastP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 5);
+  const slowP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 34);
+  const smoothP = Math.max(1, Math.round(Number(indicator.calcParams[2])) || 5);
+
+  const medians = dataList.map((d) => (d.high + d.low) / 2);
+  const fastSma = smaSeries(medians, fastP);
+  const slowSma = smaSeries(medians, slowP);
+
+  const ao: Array<number | undefined> = new Array(dataList.length);
+  for (let i = 0; i < dataList.length; i++) {
+    const f = fastSma[i];
+    const s = slowSma[i];
+    if (f != null && s != null) {
+      ao[i] = f - s;
+    } else {
+      ao[i] = undefined;
+    }
+  }
+
+  const aoSmooth = smaNullableSeries(ao, smoothP);
+
+  return dataList.map((_, i) => {
+    const a = ao[i];
+    const sm = aoSmooth[i];
+    if (a == null || sm == null) return {};
+    return { ac: a - sm };
+  });
+}
+
+function calcAveragePrice(dataList: KLineData[]) {
+  return dataList.map((candle) => ({
+    averagePrice: (candle.open + candle.high + candle.low + candle.close) / 4,
+  }));
+}
+
+function calcTypicalPrice(dataList: KLineData[]) {
+  return dataList.map((candle) => ({
+    typicalPrice: (candle.high + candle.low + candle.close) / 3,
+  }));
+}
+
+function calcMaCross(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const fastP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 9);
+  const slowP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 21);
+  const closes = dataList.map((d) => d.close);
+
+  const fastSma = smaSeries(closes, fastP);
+  const slowSma = smaSeries(closes, slowP);
+
+  return dataList.map((_, i) => {
+    const f = fastSma[i];
+    const s = slowSma[i];
+    const res: Record<string, number> = {};
+    if (f != null) res.fast = f;
+    if (s != null) res.slow = s;
+    return res;
+  });
+}
+
+function calcEmaCross(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const fastP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 9);
+  const slowP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 21);
+  const closes = dataList.map((d) => d.close);
+
+  const fastEma = emaSeries(closes, fastP);
+  const slowEma = emaSeries(closes, slowP);
+
+  return dataList.map((_, i) => {
+    const f = fastEma[i];
+    const s = slowEma[i];
+    const res: Record<string, number> = {};
+    if (f != null) res.fast = f;
+    if (s != null) res.slow = s;
+    return res;
+  });
+}
+
+function calcMaEmaCross(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const smaP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 20);
+  const emaP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 20);
+  const closes = dataList.map((d) => d.close);
+
+  const sma = smaSeries(closes, smaP);
+  const ema = emaSeries(closes, emaP);
+
+  return dataList.map((_, i) => {
+    const s = sma[i];
+    const e = ema[i];
+    const res: Record<string, number> = {};
+    if (s != null) res.sma = s;
+    if (e != null) res.ema = e;
+    return res;
+  });
+}
+
+function calcMajorityRule(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 14);
+
+  return dataList.map((_, i) => {
+    if (i < period - 1) return {};
+    let bullBars = 0;
+    let bearBars = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      const c = dataList[j].close;
+      const o = dataList[j].open;
+      if (c > o) bullBars++;
+      else if (c < o) bearBars++;
+    }
+    return { majority: (100 * (bullBars - bearBars)) / period };
+  });
+}
+
+function wilderNullableSeries(
+  values: Array<number | undefined>,
+  period: number,
+): Array<number | undefined> {
+  const out: Array<number | undefined> = new Array(values.length);
+  if (period < 1 || values.length < period) return out;
+
+  let sum = 0;
+  let validCount = 0;
+  let prevWilder: number | null = null;
+
+  for (let i = 0; i < values.length; i++) {
+    const val = values[i];
+    if (val === undefined || val === null || !Number.isFinite(val)) {
+      sum = 0;
+      validCount = 0;
+      prevWilder = null;
+      out[i] = undefined;
+      continue;
+    }
+
+    if (prevWilder === null) {
+      sum += val;
+      validCount++;
+      if (validCount === period) {
+        prevWilder = sum / period;
+        out[i] = prevWilder;
+      } else {
+        out[i] = undefined;
+      }
+    } else {
+      prevWilder = (prevWilder * (period - 1) + val) / period;
+      out[i] = prevWilder;
+    }
+  }
+
+  return out;
+}
+
+function calcRelativeVolatility(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const stdP = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 10);
+  const smoothP = Math.max(1, Math.round(Number(indicator.calcParams[1])) || 14);
+  const closes = dataList.map((d) => d.close);
+
+  const stdDev: Array<number | undefined> = new Array(dataList.length);
+  for (let i = 0; i < dataList.length; i++) {
+    if (i < stdP - 1) {
+      stdDev[i] = undefined;
+      continue;
+    }
+    let sum = 0;
+    for (let j = i - stdP + 1; j <= i; j++) sum += closes[j];
+    const mean = sum / stdP;
+    let sumSq = 0;
+    for (let j = i - stdP + 1; j <= i; j++) sumSq += Math.pow(closes[j] - mean, 2);
+    stdDev[i] = Math.sqrt(sumSq / stdP);
+  }
+
+  const upVol: Array<number | undefined> = new Array(dataList.length);
+  const downVol: Array<number | undefined> = new Array(dataList.length);
+
+  for (let i = 0; i < dataList.length; i++) {
+    const sd = stdDev[i];
+    if (sd == null || i === 0) {
+      upVol[i] = undefined;
+      downVol[i] = undefined;
+      continue;
+    }
+    if (closes[i] > closes[i - 1]) {
+      upVol[i] = sd;
+      downVol[i] = 0;
+    } else if (closes[i] < closes[i - 1]) {
+      upVol[i] = 0;
+      downVol[i] = sd;
+    } else {
+      upVol[i] = 0;
+      downVol[i] = 0;
+    }
+  }
+
+  const smoothedUp = wilderNullableSeries(upVol, smoothP);
+  const smoothedDown = wilderNullableSeries(downVol, smoothP);
+
+  return dataList.map((_, i) => {
+    const su = smoothedUp[i];
+    const sd = smoothedDown[i];
+    if (su == null || sd == null) return {};
+    const total = su + sd;
+    const rvi = total === 0 ? 50 : (100 * su) / total;
+    return { relativeVolatility: Math.max(0, Math.min(100, rvi)) };
+  });
+}
+
+function calcStandardErrorHelper(dataList: KLineData[], period: number) {
+  const n = Math.max(3, period);
+  const sumX = (n * (n - 1)) / 2;
+  const sumXX = ((n - 1) * n * (2 * n - 1)) / 6;
+  const denom = n * sumXX - sumX * sumX;
+
+  return dataList.map((_, i) => {
+    if (i < n - 1 || denom === 0) return null;
+    let sumY = 0;
+    let sumXY = 0;
+    for (let j = 0; j < n; j++) {
+      const y = dataList[i - n + 1 + j].close;
+      sumY += y;
+      sumXY += j * y;
+    }
+    const slope = (n * sumXY - sumX * sumY) / denom;
+    const intercept = (sumY - slope * sumX) / n;
+    const endpoint = intercept + slope * (n - 1);
+
+    let sse = 0;
+    for (let j = 0; j < n; j++) {
+      const actual = dataList[i - n + 1 + j].close;
+      const predicted = intercept + slope * j;
+      sse += Math.pow(actual - predicted, 2);
+    }
+    const standardError = Math.sqrt(sse / (n - 2));
+
+    return { endpoint, standardError };
+  });
+}
+
+function calcStandardError(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(3, Math.round(Number(indicator.calcParams[0])) || 20);
+  const res = calcStandardErrorHelper(dataList, period);
+  return res.map((r) => (r != null ? { standardError: r.standardError } : {}));
+}
+
+function calcStandardErrorBands(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(3, Math.round(Number(indicator.calcParams[0])) || 20);
+  const mult = Number.isFinite(Number(indicator.calcParams[1])) ? Number(indicator.calcParams[1]) : 2;
+  const res = calcStandardErrorHelper(dataList, period);
+
+  return res.map((r) => {
+    if (r == null) return {};
+    return {
+      upper: r.endpoint + mult * r.standardError,
+      middle: r.endpoint,
+      lower: r.endpoint - mult * r.standardError,
+    };
+  });
+}
+
+function calcTrendStrength(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(2, Math.round(Number(indicator.calcParams[0])) || 14);
+  const n = period;
+  const sumX = (n * (n - 1)) / 2;
+  const sumXX = ((n - 1) * n * (2 * n - 1)) / 6;
+
+  return dataList.map((_, i) => {
+    if (i < n - 1) return {};
+    let sumY = 0;
+    let sumYY = 0;
+    let sumXY = 0;
+    for (let j = 0; j < n; j++) {
+      const y = dataList[i - n + 1 + j].close;
+      sumY += y;
+      sumYY += y * y;
+      sumXY += j * y;
+    }
+    const num = n * sumXY - sumX * sumY;
+    const denom = Math.sqrt((n * sumXX - sumX * sumX) * (n * sumYY - sumY * sumY));
+    if (denom <= 0) return { trendStrength: 0 };
+    const r = num / denom;
+    return { trendStrength: Math.max(-1, Math.min(1, r)) };
+  });
+}
+
+function calcMaChannel(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 20);
+  const highs = dataList.map((d) => d.high);
+  const lows = dataList.map((d) => d.low);
+
+  const upperSma = smaSeries(highs, period);
+  const lowerSma = smaSeries(lows, period);
+
+  return dataList.map((_, i) => {
+    const u = upperSma[i];
+    const l = lowerSma[i];
+    const res: Record<string, number> = {};
+    if (u != null) res.upper = u;
+    if (l != null) res.lower = l;
+    return res;
+  });
+}
+
+function calcVolZeroTrendCtc(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 10);
+  const periodsPerYear = Number.isFinite(Number(indicator.calcParams[1])) ? Number(indicator.calcParams[1]) : 252;
+
+  const r2: Array<number | undefined> = new Array(dataList.length);
+  r2[0] = undefined;
+
+  for (let i = 1; i < dataList.length; i++) {
+    const currC = dataList[i].close;
+    const prevC = dataList[i - 1].close;
+    if (currC > 0 && prevC > 0) {
+      const r = Math.log(currC / prevC);
+      r2[i] = r * r;
+    } else {
+      r2[i] = undefined;
+    }
+  }
+
+  const meanSquare = smaNullableSeries(r2, period);
+
+  return dataList.map((_, i) => {
+    const ms = meanSquare[i];
+    if (ms == null) return {};
+    const vol = 100 * Math.sqrt(Math.max(ms, 0) * periodsPerYear);
+    return { volatility: vol };
+  });
+}
+
+function calcVolOhlc(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const period = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 10);
+  const periodsPerYear = Number.isFinite(Number(indicator.calcParams[1])) ? Number(indicator.calcParams[1]) : 252;
+  const factor = 2 * Math.LN2 - 1;
+
+  const barVariance: Array<number | undefined> = new Array(dataList.length);
+
+  for (let i = 0; i < dataList.length; i++) {
+    const { open, high, low, close } = dataList[i];
+    if (open > 0 && high > 0 && low > 0 && close > 0) {
+      const logHL = Math.log(high / low);
+      const logCO = Math.log(close / open);
+      barVariance[i] = 0.5 * logHL * logHL - factor * logCO * logCO;
+    } else {
+      barVariance[i] = undefined;
+    }
+  }
+
+  const meanVariance = smaNullableSeries(barVariance, period);
+
+  return dataList.map((_, i) => {
+    const mv = meanVariance[i];
+    if (mv == null) return {};
+    const vol = 100 * Math.sqrt(Math.max(mv, 0) * periodsPerYear);
+    return { volatility: vol };
+  });
+}
+
+function calcWilliamsFractal(dataList: KLineData[], indicator: { calcParams: unknown[] }) {
+  const n = Math.max(1, Math.round(Number(indicator.calcParams[0])) || 2);
+  const result: Array<{ upFractal?: number; downFractal?: number }> = new Array(dataList.length);
+
+  for (let i = 0; i < dataList.length; i++) {
+    result[i] = {};
+    if (i < n || i >= dataList.length - n) {
+      continue;
+    }
+
+    const currentHigh = dataList[i].high;
+    const currentLow = dataList[i].low;
+
+    let isUp = true;
+    let isDown = true;
+
+    for (let offset = 1; offset <= n; offset++) {
+      if (dataList[i - offset].high >= currentHigh || dataList[i + offset].high >= currentHigh) {
+        isUp = false;
+      }
+      if (dataList[i - offset].low <= currentLow || dataList[i + offset].low <= currentLow) {
+        isDown = false;
+      }
+    }
+
+    if (isUp) {
+      result[i].upFractal = currentHigh;
+    }
+    if (isDown) {
+      result[i].downFractal = currentLow;
+    }
+  }
+
+  return result;
+}
+
 let registered = false;
 
 export function ensureKlineAverages() {
@@ -2632,6 +3025,155 @@ export function ensureKlineAverages() {
     figures: [{ key: 'vroc', title: 'VROC: ', type: 'line' }],
     calc: (dataList, indicator) => calcVolumeRoc(dataList, indicator),
   });
+
+  // Batch 5 Custom Indicators
+  registerIndicator({
+    name: 'AL_ACCELERATOR',
+    shortName: 'AC',
+    calcParams: [5, 34, 5],
+    figures: [{ key: 'ac', title: 'AC: ', type: 'line' }],
+    calc: (dataList, indicator) => calcAccelerator(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_AVERAGE_PRICE',
+    shortName: 'AvgPrice',
+    series: 'price',
+    calcParams: [],
+    figures: [{ key: 'averagePrice', title: 'Avg Price: ', type: 'line' }],
+    calc: (dataList) => calcAveragePrice(dataList),
+  });
+
+  registerIndicator({
+    name: 'AL_TYPICAL_PRICE',
+    shortName: 'TypPrice',
+    series: 'price',
+    calcParams: [],
+    figures: [{ key: 'typicalPrice', title: 'Typ Price: ', type: 'line' }],
+    calc: (dataList) => calcTypicalPrice(dataList),
+  });
+
+  registerIndicator({
+    name: 'AL_MA_CROSS',
+    shortName: 'MACross',
+    series: 'price',
+    calcParams: [9, 21],
+    figures: [
+      { key: 'fast', title: 'Fast: ', type: 'line' },
+      { key: 'slow', title: 'Slow: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcMaCross(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_EMA_CROSS',
+    shortName: 'EMACross',
+    series: 'price',
+    calcParams: [9, 21],
+    figures: [
+      { key: 'fast', title: 'Fast: ', type: 'line' },
+      { key: 'slow', title: 'Slow: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcEmaCross(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_MA_EMA_CROSS',
+    shortName: 'MAEMACross',
+    series: 'price',
+    calcParams: [20, 20],
+    figures: [
+      { key: 'sma', title: 'SMA: ', type: 'line' },
+      { key: 'ema', title: 'EMA: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcMaEmaCross(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_MAJORITY_RULE',
+    shortName: 'Majority',
+    calcParams: [14],
+    figures: [{ key: 'majority', title: 'Majority: ', type: 'line' }],
+    calc: (dataList, indicator) => calcMajorityRule(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_RELATIVE_VOLATILITY',
+    shortName: 'RVI_Dorsey',
+    calcParams: [10, 14],
+    figures: [{ key: 'relativeVolatility', title: 'RVI: ', type: 'line' }],
+    calc: (dataList, indicator) => calcRelativeVolatility(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_STANDARD_ERROR',
+    shortName: 'StdErr',
+    calcParams: [20],
+    figures: [{ key: 'standardError', title: 'StdErr: ', type: 'line' }],
+    calc: (dataList, indicator) => calcStandardError(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_STANDARD_ERROR_BANDS',
+    shortName: 'StdErrBands',
+    series: 'price',
+    calcParams: [20, 2],
+    figures: [
+      { key: 'upper', title: 'Upper: ', type: 'line' },
+      { key: 'middle', title: 'Middle: ', type: 'line' },
+      { key: 'lower', title: 'Lower: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcStandardErrorBands(dataList, indicator),
+  });
+
+  // Batch 6 Custom Indicators
+  registerIndicator({
+    name: 'AL_TREND_STRENGTH',
+    shortName: 'TrendStrength',
+    calcParams: [14],
+    figures: [{ key: 'trendStrength', title: 'TSI Trend: ', type: 'line' }],
+    calc: (dataList, indicator) => calcTrendStrength(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_MA_CHANNEL',
+    shortName: 'MAChannel',
+    series: 'price',
+    calcParams: [20],
+    figures: [
+      { key: 'upper', title: 'Upper: ', type: 'line' },
+      { key: 'lower', title: 'Lower: ', type: 'line' },
+    ],
+    calc: (dataList, indicator) => calcMaChannel(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_VOL_ZERO_TREND_CTC',
+    shortName: 'VolCTC',
+    calcParams: [10, 252],
+    figures: [{ key: 'volatility', title: 'Vol CTC: ', type: 'line' }],
+    calc: (dataList, indicator) => calcVolZeroTrendCtc(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_VOL_OHLC',
+    shortName: 'VolOHLC',
+    calcParams: [10, 252],
+    figures: [{ key: 'volatility', title: 'Vol OHLC: ', type: 'line' }],
+    calc: (dataList, indicator) => calcVolOhlc(dataList, indicator),
+  });
+
+  registerIndicator({
+    name: 'AL_WILLIAMS_FRACTAL',
+    shortName: 'Fractals',
+    series: 'price',
+    calcParams: [2],
+    figures: [
+      { key: 'upFractal', title: 'Up: ', type: 'circle' },
+      { key: 'downFractal', title: 'Down: ', type: 'circle' },
+    ],
+    calc: (dataList, indicator) => calcWilliamsFractal(dataList, indicator),
+  });
 }
 
 function syncAverage(
@@ -2654,7 +3196,7 @@ function syncAverage(
     extendData: { sources: rows.map((r) => r.source) } satisfies AvgExtend,
     paneId: 'candle_pane',
     styles: {
-      lines: rows.map((r) => ({ color: r.color })),
+      lines: rows.map((r) => ({ color: r.color, size: r.lineWidth || 1 })),
       tooltip: overlayTooltip(),
     },
   };
@@ -2665,35 +3207,107 @@ function syncAverage(
   chart.createIndicator(payload, true);
 }
 
+type IndicatorDirectionalRenderStyle = {
+  style?: 'fill' | 'stroke' | 'stroke_fill';
+  borderStyle?: 'solid' | 'dashed';
+  borderSize?: number;
+  upColor: string;
+  downColor: string;
+  noChangeColor: string;
+};
+
+type IndicatorCircleRenderStyle = {
+  style?: 'fill' | 'stroke' | 'stroke_fill';
+  borderStyle?: 'solid' | 'dashed';
+  borderSize?: number;
+  upColor: string;
+  downColor: string;
+  noChangeColor: string;
+};
+
 function syncNamed(
   chart: Chart,
   name: string,
   on: boolean,
-  opts: { overlay?: boolean; calcParams?: number[]; styles?: { lines: { color: string; size?: number }[] }; visible?: boolean } = {},
+  opts: {
+    overlay?: boolean;
+    calcParams?: number[];
+    styles?: {
+      lines?: {
+        color: string;
+        size?: number;
+      }[];
+
+      bars?:
+        IndicatorDirectionalRenderStyle[];
+
+      circles?:
+        IndicatorCircleRenderStyle[];
+    };
+    visible?: boolean;
+  } = {},
 ) {
-  const existing = chart.getIndicators({ name });
+  const existing =
+    chart.getIndicators({
+      name,
+    });
+
   if (!on) {
-    if (existing.length) chart.removeIndicator({ name });
+    if (existing.length) {
+      chart.removeIndicator({
+        name,
+      });
+    }
     return;
   }
+
   if (existing.length > 1) {
-    chart.removeIndicator({ name });
+    chart.removeIndicator({
+      name,
+    });
   }
+
   const payload = {
     name,
-    visible: opts.visible !== false,
-    calcParams: opts.calcParams,
+
+    visible:
+      opts.visible !== false,
+
+    calcParams:
+      opts.calcParams,
+
     styles: {
       ...opts.styles,
-      ...(opts.overlay ? { tooltip: overlayTooltip() } : {}),
+
+      ...(opts.overlay
+        ? {
+            tooltip:
+              overlayTooltip(),
+          }
+        : {}),
     },
-    ...(opts.overlay ? { paneId: 'candle_pane' } : {}),
+
+    ...(opts.overlay
+      ? {
+          paneId:
+            'candle_pane',
+        }
+      : {}),
   };
-  if (existing.length === 1) {
-    chart.overrideIndicator(payload);
+
+  if (
+    existing.length === 1
+  ) {
+    chart.overrideIndicator(
+      payload,
+    );
     return;
   }
-  chart.createIndicator(payload, !!opts.overlay);
+
+  chart.createIndicator(
+    payload,
+    !!opts.overlay,
+  );
 }
 
 const LEGEND_LEFT = 28;
@@ -2809,10 +3423,87 @@ export function applyIndicatorPrefs(
     overlay: true,
     visible: prefs.bollVisible !== false,
     calcParams: [Math.max(2, prefs.bollLength || 20), prefs.bollMult || 2],
-    styles: { lines: prefs.bollColors.map((color) => ({ color })) },
+    styles: {
+      lines: prefs.bollColors.map((color, i) => ({
+        color,
+        size: prefs.bollLineWidths?.[i] ?? 1,
+      })),
+    },
   });
-  syncNamed(chart, 'VOL', prefs.vol, { calcParams: [] });
-  syncNamed(chart, 'MACD', prefs.macd, { calcParams: prefs.macdParams });
+  syncNamed(chart, 'VOL', prefs.vol, {
+    calcParams: prefs.volMaPeriods ?? [5, 10, 20],
+    styles: {
+      lines: (prefs.volMaColors ?? ['#FF9600', '#935EBD', '#1677FF']).map((color, i) => ({
+        color,
+        size: prefs.volMaLineWidths?.[i] ?? 1,
+      })),
+      bars:
+        prefs.volBarStyle
+          ? [
+              {
+                style:
+                  'fill' as const,
+
+                borderStyle:
+                  'solid' as const,
+
+                borderSize:
+                  prefs.volBarStyle
+                    .borderSize,
+
+                upColor:
+                  prefs.volBarStyle
+                    .upColor,
+
+                downColor:
+                  prefs.volBarStyle
+                    .downColor,
+
+                noChangeColor:
+                  prefs.volBarStyle
+                    .noChangeColor,
+              },
+            ]
+          : undefined,
+    },
+  });
+  syncNamed(chart, 'MACD', prefs.macd, {
+    calcParams: prefs.macdParams,
+    styles: {
+      lines: (prefs.macdColors ?? ['#F59E0B', '#22D3EE']).map((color, i) => ({
+        color,
+        size: prefs.macdLineWidths?.[i] ?? 1,
+      })),
+      bars:
+        prefs.macdHistStyle
+          ? [
+              {
+                style:
+                  'fill' as const,
+
+                borderStyle:
+                  'solid' as const,
+
+                borderSize:
+                  prefs.macdHistStyle
+                    .borderSize,
+
+                upColor:
+                  prefs.macdHistStyle
+                    .upColor,
+
+                downColor:
+                  prefs.macdHistStyle
+                    .downColor,
+
+                noChangeColor:
+                  prefs.macdHistStyle
+                    .noChangeColor,
+              },
+            ]
+          : undefined,
+    },
+  });
 
   const activeRsiRows = (prefs.rsiRows ?? [])
     .filter(
@@ -2848,24 +3539,341 @@ export function applyIndicatorPrefs(
   if (Array.isArray(EXTRA_INDICATOR_SPECS)) {
     for (const spec of EXTRA_INDICATOR_SPECS) {
       const enabled = Array.isArray(prefs.extraIndicators) && prefs.extraIndicators.includes(spec.name);
-      syncNamed(chart, spec.name, enabled, {
-        overlay: spec.overlay,
-        calcParams: spec.defaultParams,
-      });
+      const userSetting =
+        prefs.indicatorSettings?.[
+          spec.name
+        ];
+
+      const calcParams =
+        userSetting?.params &&
+        userSetting.params.length ===
+          spec.defaultParams.length
+          ? userSetting.params
+          : spec.defaultParams;
+
+      const defaultColors =
+        spec.defaultColors ??
+        [
+          '#FF9600',
+          '#935EBD',
+          '#1677FF',
+          '#E11D74',
+          '#01C5C4',
+        ];
+
+      const colors =
+        userSetting?.colors &&
+        userSetting.colors.length ===
+          defaultColors.length
+          ? userSetting.colors
+          : defaultColors;
+
+      const lineWidths =
+        userSetting?.lineWidths;
+
+      const styleKind =
+        spec.styleKind ??
+        'line';
+
+      const styleOptions:
+        {
+          lines?: {
+            color: string;
+            size?: number;
+          }[];
+
+          bars?:
+            IndicatorDirectionalRenderStyle[];
+
+          circles?:
+            IndicatorCircleRenderStyle[];
+        } = {};
+
+      if (
+        styleKind === 'line'
+      ) {
+        styleOptions.lines =
+          colors.map(
+            (color, index) => ({
+              color,
+              size:
+                lineWidths?.[
+                  index
+                ] ?? 1,
+            }),
+          );
+      }
+
+      if (
+        styleKind === 'bar'
+      ) {
+        const bar =
+          userSetting?.barStyle ??
+          {
+            upColor:
+              '#2DC08E',
+
+            downColor:
+              '#F92855',
+
+            noChangeColor:
+              '#888888',
+
+            borderSize:
+              1 as const,
+          };
+
+        styleOptions.bars = [
+          {
+            style:
+              'fill',
+
+            borderStyle:
+              'solid',
+
+            borderSize:
+              bar.borderSize,
+
+            upColor:
+              bar.upColor,
+
+            downColor:
+              bar.downColor,
+
+            noChangeColor:
+              bar.noChangeColor,
+          },
+        ];
+      }
+
+      if (
+        styleKind === 'circle'
+      ) {
+        const circle =
+          userSetting?.circleStyle ??
+          {
+            upColor:
+              colors[0] ??
+              '#2DC08E',
+
+            downColor:
+              colors[1] ??
+              '#F92855',
+
+            noChangeColor:
+              '#888888',
+
+            borderSize:
+              1 as const,
+          };
+
+        styleOptions.circles = [
+          {
+            style:
+              'fill',
+
+            borderStyle:
+              'solid',
+
+            borderSize:
+              circle.borderSize,
+
+            upColor:
+              circle.upColor,
+
+            downColor:
+              circle.downColor,
+
+            noChangeColor:
+              circle.noChangeColor,
+          },
+        ];
+      }
+
+      syncNamed(
+        chart,
+        spec.name,
+        enabled,
+        {
+          overlay:
+            spec.overlay,
+
+          calcParams,
+
+          styles:
+            styleOptions,
+        },
+      );
     }
   }
 
-  // Synchronize 15 custom indicators
+  // Synchronize 75 custom indicators
   if (Array.isArray(CUSTOM_INDICATOR_SPECS)) {
     for (const spec of CUSTOM_INDICATOR_SPECS) {
-      const enabled = Array.isArray(prefs.customIndicators) && prefs.customIndicators.includes(spec.id);
-      syncNamed(chart, spec.internalName, enabled, {
-        overlay: spec.overlay,
-        calcParams: spec.defaultParams,
-        styles: {
-          lines: spec.colors.map((color) => ({ color })),
+      const enabled =
+        Array.isArray(
+          prefs.customIndicators
+        ) &&
+        prefs.customIndicators.includes(
+          spec.id,
+        );
+
+      const userSetting =
+        prefs.indicatorSettings?.[
+          spec.id
+        ];
+
+      const calcParams =
+        userSetting?.params &&
+        userSetting.params.length ===
+          spec.defaultParams.length
+          ? userSetting.params
+          : spec.defaultParams;
+
+      const colors =
+        userSetting?.colors &&
+        userSetting.colors.length ===
+          spec.colors.length
+          ? userSetting.colors
+          : spec.colors;
+
+      const lineWidths =
+        userSetting?.lineWidths;
+
+      const styleKind =
+        spec.styleKind ??
+        'line';
+
+      const styles:
+        {
+          lines?: {
+            color: string;
+            size?: number;
+          }[];
+
+          bars?:
+            IndicatorDirectionalRenderStyle[];
+
+          circles?:
+            IndicatorCircleRenderStyle[];
+        } = {};
+
+      if (
+        styleKind === 'line'
+      ) {
+        styles.lines =
+          colors.map(
+            (color, index) => ({
+              color,
+              size:
+                lineWidths?.[
+                  index
+                ] ?? 1,
+            }),
+          );
+      }
+
+      if (
+        styleKind === 'bar'
+      ) {
+        const bar =
+          userSetting?.barStyle ??
+          {
+            upColor:
+              colors[0] ??
+              '#2DC08E',
+
+            downColor:
+              colors[1] ??
+              '#F92855',
+
+            noChangeColor:
+              '#888888',
+
+            borderSize:
+              1 as const,
+          };
+
+        styles.bars = [
+          {
+            style:
+              'fill',
+
+            borderStyle:
+              'solid',
+
+            borderSize:
+              bar.borderSize,
+
+            upColor:
+              bar.upColor,
+
+            downColor:
+              bar.downColor,
+
+            noChangeColor:
+              bar.noChangeColor,
+          },
+        ];
+      }
+
+      if (
+        styleKind === 'circle'
+      ) {
+        const circle =
+          userSetting?.circleStyle ??
+          {
+            upColor:
+              colors[0] ??
+              '#2DC08E',
+
+            downColor:
+              colors[1] ??
+              '#F92855',
+
+            noChangeColor:
+              '#888888',
+
+            borderSize:
+              1 as const,
+          };
+
+        styles.circles = [
+          {
+            style:
+              'fill',
+
+            borderStyle:
+              'solid',
+
+            borderSize:
+              circle.borderSize,
+
+            upColor:
+              circle.upColor,
+
+            downColor:
+              circle.downColor,
+
+            noChangeColor:
+              circle.noChangeColor,
+          },
+        ];
+      }
+
+      syncNamed(
+        chart,
+        spec.internalName,
+        enabled,
+        {
+          overlay:
+            spec.overlay,
+
+          calcParams,
+
+          styles,
         },
-      });
+      );
     }
   }
 
