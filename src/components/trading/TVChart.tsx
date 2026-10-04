@@ -1199,7 +1199,7 @@ function TVChartComponent({
                   </button>
                 </div>
 
-                <p className="mb-1.5 px-0.5 text-[9px] font-bold uppercase tracking-wider text-brand-muted">
+                <p className="mb-1.5 px-0.5 text-[9px] font-bold uppercase tracking-wider text-brand-text">
                   Timeframes
                 </p>
 
@@ -1214,10 +1214,10 @@ function TVChartComponent({
                         setTimeframeMenuOpen(false);
                         setChartDisplayMenu(null);
                       }}
-                      className={`rounded-md px-1.5 py-1 text-[10px] font-semibold cursor-pointer transition-colors ${
+                      className={`rounded-md px-1.5 py-1 text-[10px] font-semibold cursor-pointer transition-colors border ${
                         interval === id
-                          ? "bg-brand-overlay-active text-success font-bold border border-success/40"
-                          : "bg-brand-surface border border-brand-border/40 text-brand-sub hover:text-brand-text hover:bg-brand-overlay-normal"
+                          ? "bg-success/10 text-success font-bold border-success/40"
+                          : "bg-brand-surface text-brand-text border-brand-border/50 hover:bg-brand-overlay-normal"
                       }`}
                     >
                       {id === "1d" ? "1D" : intervalLabel(id)}
@@ -1225,7 +1225,7 @@ function TVChartComponent({
                   ))}
                 </div>
 
-                <p className="mt-2 px-0.5 text-[9px] text-brand-muted">
+                <p className="mt-2 px-0.5 text-[9px] text-brand-sub">
                   Choose one active chart timeframe.
                 </p>
               </div>

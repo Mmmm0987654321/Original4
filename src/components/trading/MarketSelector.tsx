@@ -769,8 +769,8 @@ export default function MarketSelector({
               }}
               className={`flex-1 py-1.5 sm:py-2 text-center text-xs font-bold rounded-lg transition-all cursor-pointer ${
                 activeCategory === "perps"
-                  ? "border-2 border-emerald-500 text-brand-text bg-brand-card shadow-xs dark:border-[#00e599] dark:text-white dark:bg-[#0e171b] dark:shadow-[0_0_12px_rgba(0,229,153,0.15)]"
-                  : "text-brand-sub hover:text-brand-text border border-transparent"
+                  ? "border-2 border-success text-brand-text bg-brand-card shadow-xs"
+                  : "text-brand-text hover:bg-brand-overlay-normal border border-transparent"
               }`}
             >
               Perpetuals
@@ -783,8 +783,8 @@ export default function MarketSelector({
               }}
               className={`flex-1 py-1.5 sm:py-2 text-center text-xs font-bold rounded-lg transition-all cursor-pointer ${
                 activeCategory === "spot"
-                  ? "border-2 border-emerald-500 text-brand-text bg-brand-card shadow-xs dark:border-[#00e599] dark:text-white dark:bg-[#0e171b] dark:shadow-[0_0_12px_rgba(0,229,153,0.15)]"
-                  : "text-brand-sub hover:text-brand-text border border-transparent"
+                  ? "border-2 border-success text-brand-text bg-brand-card shadow-xs"
+                  : "text-brand-text hover:bg-brand-overlay-normal border border-transparent"
               }`}
             >
               Spot
@@ -809,8 +809,8 @@ export default function MarketSelector({
                 }}
                 className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 shrink-0 transition-all cursor-pointer ${
                   isActive
-                    ? "bg-emerald-500 text-white font-bold shadow-sm border border-emerald-500 dark:bg-[#00e599] dark:text-black dark:border-transparent dark:shadow-[0_0_10px_rgba(0,229,153,0.25)]"
-                    : "bg-brand-surface border border-brand-border text-brand-sub hover:text-brand-text"
+                    ? "bg-success text-black font-bold shadow-sm border border-success"
+                    : "bg-brand-surface border border-brand-border text-brand-text hover:bg-brand-overlay-normal hover:border-success/50"
                 }`}
               >
                 {sub.icon === "crypto" && (
@@ -819,23 +819,23 @@ export default function MarketSelector({
                   </span>
                 )}
                 {sub.icon === "stocks" && (
-                  <svg className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? "text-white dark:text-black" : "text-cyan-600 dark:text-cyan-400"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? "text-black" : "text-cyan-600 dark:text-cyan-400"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/>
                     <polyline points="16 7 22 7 22 13"/>
                   </svg>
                 )}
                 {sub.icon === "commodities" && (
                   <div className="flex flex-col items-center gap-0.2 shrink-0">
-                    <div className={`w-2.5 sm:w-3 h-1 rounded-xs ${isActive ? "bg-white dark:bg-black" : "bg-amber-500 dark:bg-amber-400"} transform -skew-x-12`} />
+                    <div className={`w-2.5 sm:w-3 h-1 rounded-xs ${isActive ? "bg-black" : "bg-amber-500 dark:bg-amber-400"} transform -skew-x-12`} />
                   </div>
                 )}
                 {sub.icon === "forex" && (
-                  <svg className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? "text-white dark:text-black" : "text-violet-600 dark:text-violet-400"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? "text-black" : "text-violet-600 dark:text-violet-400"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M3 12h4l3 8 4-16 3 8h4"/>
                   </svg>
                 )}
                 {sub.icon === "indices" && (
-                  <svg className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? "text-white dark:text-black" : "text-blue-600 dark:text-blue-400"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? "text-black" : "text-blue-600 dark:text-blue-400"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="18" y1="20" x2="18" y2="4"/>
                     <line x1="12" y1="20" x2="12" y2="10"/>
                     <line x1="6" y1="20" x2="6" y2="14"/>
@@ -848,20 +848,20 @@ export default function MarketSelector({
         </div>
 
         {/* Table Header: Symbol | Last Price | 24H Vol with Real Interactive Sort Buttons */}
-        <div className="px-3.5 sm:px-5 pt-1.5 pb-1 grid grid-cols-12 text-[10px] sm:text-xs font-medium text-brand-sub select-none shrink-0 border-b border-brand-border">
+        <div className="px-3.5 sm:px-5 pt-1.5 pb-1 grid grid-cols-12 text-[10px] sm:text-xs font-semibold text-brand-text select-none shrink-0 border-b border-brand-border">
           <button
             type="button"
             onClick={(e) => handleHeaderSort("symbol", e)}
             className="col-span-5 flex items-center gap-1 cursor-pointer hover:text-brand-text transition-colors text-left"
           >
-            <span className={sortField === "symbol" ? "text-emerald-600 dark:text-[#00e599] font-bold" : ""}>
+            <span className="text-brand-text">
               Symbol
             </span>
             {sortField === "symbol" ? (
               sortDirection === "asc" ? (
-                <ArrowUp className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-600 dark:text-[#00e599]" />
+                <ArrowUp className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-success" />
               ) : (
-                <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-600 dark:text-[#00e599]" />
+                <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-success" />
               )
             ) : (
               <ArrowUpDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-brand-muted" />
@@ -873,14 +873,14 @@ export default function MarketSelector({
             onClick={(e) => handleHeaderSort("price", e)}
             className="col-span-4 flex items-center justify-end gap-1 cursor-pointer hover:text-brand-text transition-colors text-right"
           >
-            <span className={sortField === "price" ? "text-emerald-600 dark:text-[#00e599] font-bold" : ""}>
+            <span className="text-brand-text">
               Last Price
             </span>
             {sortField === "price" ? (
               sortDirection === "asc" ? (
-                <ArrowUp className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-600 dark:text-[#00e599]" />
+                <ArrowUp className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-success" />
               ) : (
-                <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-600 dark:text-[#00e599]" />
+                <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-success" />
               )
             ) : (
               <ArrowUpDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-brand-muted" />
@@ -892,14 +892,14 @@ export default function MarketSelector({
             onClick={(e) => handleHeaderSort("volume", e)}
             className="col-span-3 flex items-center justify-end gap-1 cursor-pointer hover:text-brand-text transition-colors text-right"
           >
-            <span className={sortField === "volume" ? "text-emerald-600 dark:text-[#00e599] font-bold" : ""}>
+            <span className="text-brand-text">
               24H Vol
             </span>
             {sortField === "volume" ? (
               sortDirection === "asc" ? (
-                <ArrowUp className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-600 dark:text-[#00e599]" />
+                <ArrowUp className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-success" />
               ) : (
-                <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-600 dark:text-[#00e599]" />
+                <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-success" />
               )
             ) : (
               <ArrowUpDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-brand-muted" />
@@ -945,8 +945,8 @@ export default function MarketSelector({
                   }}
                   className={`grid grid-cols-12 items-center px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl cursor-pointer transition-all ${
                     isSelected
-                      ? "border border-emerald-500 bg-emerald-50/70 text-brand-text dark:border-[#00e599] dark:bg-[#00e599]/[0.06] dark:shadow-[0_0_12px_rgba(0,229,153,0.18)] dark:text-white"
-                      : "border border-transparent bg-transparent hover:bg-brand-surface text-brand-text hover:text-brand-text dark:hover:bg-white/[0.04]"
+                      ? "border border-success bg-success/10 text-brand-text"
+                      : "border border-transparent bg-transparent text-brand-text hover:bg-brand-surface"
                   }`}
                 >
                   {/* Left Column: Star + Logo + Symbol / Leverage */}
@@ -958,8 +958,8 @@ export default function MarketSelector({
                         isFavorite
                           ? "text-amber-500 dark:text-amber-400"
                           : isSelected
-                          ? "text-emerald-600 dark:text-[#00e599]"
-                          : "text-brand-muted hover:text-brand-text"
+                          ? "text-success"
+                          : "text-brand-text/60 hover:text-brand-text"
                       }`}
                       title={isFavorite ? "Remove from Favorites" : "Add to Favorites"}
                     >
@@ -1002,7 +1002,7 @@ export default function MarketSelector({
 
                   {/* Right Column: 24H Volume */}
                   <div className="col-span-3 text-right flex items-center justify-end">
-                    <span className="text-[10px] sm:text-xs font-medium text-brand-sub">
+                    <span className="text-[10px] sm:text-xs font-semibold text-brand-text">
                       {formattedVol}
                     </span>
                   </div>

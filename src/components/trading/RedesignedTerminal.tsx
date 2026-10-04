@@ -651,6 +651,12 @@ export default function RedesignedTerminal({
 
   // Aggregated depth factor
   const [aggregation, setAggregation] = useState<string>("1");
+  const [
+    orderBookSizeUnit,
+    setOrderBookSizeUnit,
+  ] = useState<
+    "USD" | "COIN"
+  >("USD");
 
   // Dropdown visibility
   const [showTokenDropdown, setShowTokenDropdown] = useState(false);
@@ -1399,8 +1405,22 @@ export default function RedesignedTerminal({
       const isInsideMarketSelector =
         target instanceof Element &&
         target.closest('[data-market-selector-portal="true"]');
+      const isTokenTrigger =
+        target instanceof Element &&
+        Boolean(
+          target.closest(
+            '[data-terminal-token-trigger="true"]'
+          )
+        );
 
-      if (!isInsideMarketSelector && tokenDropdownRef.current && !tokenDropdownRef.current.contains(target)) {
+      if (
+        !isInsideMarketSelector &&
+        !isTokenTrigger &&
+        tokenDropdownRef.current &&
+        !tokenDropdownRef.current.contains(
+          target
+        )
+      ) {
         setShowTokenDropdown(false);
       }
       const isInsideInfoDropdown =
@@ -4378,6 +4398,86 @@ export default function RedesignedTerminal({
     return `$${vol.toFixed(0)}`;
   };
 
+  const orderBookBaseLabel =
+    String(
+      symbol || "COIN"
+    )
+      .split("/")[0]
+      .split("-")[0]
+      .toUpperCase();
+
+  const mobileTradeMarketLeverage =
+    getPerpLeverageFormatted(
+      currentToken?.symbol ||
+        symbol ||
+        "",
+      currentToken?.maxLeverage
+    );
+
+  const formatTerminalOrderBookSize = (
+    price: number,
+    size: number
+  ): string => {
+    if (
+      !Number.isFinite(price) ||
+      price <= 0 ||
+      !Number.isFinite(size) ||
+      size < 0
+    ) {
+      return "--";
+    }
+
+    if (
+      orderBookSizeUnit ===
+      "USD"
+    ) {
+      const usd =
+        price * size;
+
+      if (
+        usd >= 1_000_000
+      ) {
+        return `$${(
+          usd /
+          1_000_000
+        ).toFixed(2)}M`;
+      }
+
+      if (
+        usd >= 1_000
+      ) {
+        return `$${(
+          usd /
+          1_000
+        ).toFixed(1)}K`;
+      }
+
+      return `$${usd.toLocaleString(
+        undefined,
+        {
+          minimumFractionDigits:
+            usd >= 100
+              ? 0
+              : 2,
+
+          maximumFractionDigits:
+            2,
+        }
+      )}`;
+    }
+
+    return size.toLocaleString(
+      undefined,
+      {
+        minimumFractionDigits:
+          0,
+
+        maximumFractionDigits:
+          6,
+      }
+    );
+  };
+
   return (
     <div className="flex flex-col w-full text-brand-text font-sans selection:bg-cyan-500/30 select-none pb-2.5" id="unified-trading-terminal">
       
@@ -4419,14 +4519,156 @@ export default function RedesignedTerminal({
         </div>
       )}
 
+      {/* MOBILE TRADE-ONLY COMPACT MARKET HEADER */}
+      <div
+        className="md:hidden bg-brand-bg border border-brand-border rounded-xl p-1.5 mb-1.5 flex items-center justify-between gap-1.5 shadow-xl relative"
+        id="terminal-mobile-trade-header"
+      >
+        {/* Coin + mode */}
+        <button
+          type="button"
+          data-terminal-token-trigger="true"
+          onClick={() =>
+            setShowTokenDropdown(
+              !showTokenDropdown
+            )
+          }
+          className="flex items-center gap-2 min-w-0 cursor-pointer text-left"
+          id="mobile-trade-token-selector-trigger"
+        >
+          {renderCoinIcon(symbol) && (
+            <div className="shrink-0">
+              {renderCoinIcon(symbol)}
+            </div>
+          )}
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-1">
+              <span className="font-display font-bold text-sm tracking-tight leading-none text-brand-text uppercase truncate">
+                {currentToken?.symbol ||
+                  currentToken?.name ||
+                  symbol}
+              </span>
+
+              <ChevronDown className="w-3.5 h-3.5 text-brand-muted shrink-0" />
+            </div>
+
+            <div className="mt-0.5 text-[9px] font-semibold tracking-wider leading-none">
+              {isPerp ? (
+                <span className="text-success">
+                  {mobileTradeMarketLeverage} Perp
+                </span>
+              ) : (
+                <span className="text-success">
+                  Spot
+                </span>
+              )}
+            </div>
+          </div>
+        </button>
+
+        {/* Live price + 24h */}
+        <div className="flex flex-col items-center justify-center min-w-0 px-1">
+          <span className="font-mono font-bold text-xs text-brand-text leading-none whitespace-nowrap">
+            {typeof realCurrentPrice ===
+              "number" &&
+            Number.isFinite(
+              realCurrentPrice
+            ) &&
+            realCurrentPrice > 0
+              ? realCurrentPrice.toLocaleString(
+                  undefined,
+                  {
+                    minimumFractionDigits:
+                      symbol === "PURR"
+                        ? 4
+                        : 2,
+                  }
+                )
+              : "--"}
+          </span>
+
+          <span
+            className={`text-[9px] font-mono font-semibold mt-0.5 leading-none ${
+              typeof effectiveChange24h ===
+                "number" &&
+              Number.isFinite(
+                effectiveChange24h
+              )
+                ? effectiveChange24h >= 0
+                  ? "text-success"
+                  : "text-danger"
+                : "text-brand-muted"
+            }`}
+          >
+            {typeof effectiveChange24h ===
+              "number" &&
+            Number.isFinite(
+              effectiveChange24h
+            )
+              ? `${
+                  effectiveChange24h >= 0
+                    ? "+"
+                    : ""
+                }${effectiveChange24h.toFixed(
+                  2
+                )}%`
+              : "--"}
+          </span>
+        </div>
+
+        {/* REAL Spot / Perp quick switch */}
+        {isSpotOnly ? (
+          <div className="shrink-0 px-2 py-1 rounded-full bg-success/10 border border-success/30 text-success font-mono text-[9px] font-bold uppercase">
+            SPOT
+          </div>
+        ) : canToggleSpot ? (
+          <button
+            type="button"
+            id="mobile-trade-spot-perp-toggle"
+            title={
+              isPerp
+                ? "Switch to Spot Market"
+                : "Switch to Perpetual Market"
+            }
+            onClick={() => {
+              const nextPerp =
+                !isPerp;
+
+              setIsPerp(
+                nextPerp
+              );
+            }}
+            className={`shrink-0 w-9 h-5 rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
+              isPerp
+                ? "bg-success"
+                : "bg-brand-overlay-active"
+            }`}
+          >
+            <div
+              className={`w-4 h-4 rounded-full bg-white shadow transform transition-transform duration-200 ${
+                isPerp
+                  ? "translate-x-4"
+                  : "translate-x-0"
+              }`}
+            />
+          </button>
+        ) : (
+          <div className="shrink-0 px-2 py-1 rounded-full bg-success/10 border border-success/30 text-success font-mono text-[9px] font-bold uppercase">
+            {mobileTradeMarketLeverage} PERP
+          </div>
+        )}
+      </div>
+
       {/* 1. TOP INTERACTIVE HEADER SECTION: ONE unified compact upper market panel */}
-      <div className="relative glass-panel rounded-xl border border-brand-border bg-brand-surface py-1.5 px-2 sm:px-2.5 select-none shadow-sm mb-1.5 md:mb-2" id="terminal-unified-market-header">
+      <div className="hidden md:block relative glass-panel rounded-xl border border-brand-border bg-brand-surface py-1.5 px-2 sm:px-2.5 select-none shadow-sm mb-1.5 md:mb-2" id="terminal-unified-market-header">
         
         {/* ROW 1: [ SELECTED COIN ] [ CHART | ORDER BOOK ] [ MARKET INFO ] */}
         <div className="flex flex-nowrap items-stretch justify-between gap-1.5 sm:gap-2.5 overflow-x-auto scrollbar-none">
           {/* Left Side: Selected Coin Display with Dropdown trigger */}
           <div className="relative shrink-0 flex items-stretch" ref={tokenDropdownRef}>
             <div 
+              data-terminal-token-trigger="true"
               onClick={() => setShowTokenDropdown(!showTokenDropdown)}
               className="h-11 sm:h-12 flex items-center gap-1.5 sm:gap-2.5 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border hover:border-brand-border px-2 sm:px-3 rounded-lg cursor-pointer transition-all select-none whitespace-nowrap"
               id="token-selector-trigger"
@@ -4451,24 +4693,6 @@ export default function RedesignedTerminal({
                 </span>
               </div>
             </div>
-
-            {/* ASSET SELECTOR MODAL / BOTTOM SHEET */}
-            {showTokenDropdown && (
-              <MarketSelector
-                tokens={tokens}
-                selectedSymbol={symbol}
-                onSelectToken={(sym, mode) => {
-                  onSelectToken(sym);
-                  setIsPerp(mode === "perp");
-                }}
-                initialCategory={
-                  isPerp
-                    ? "perps"
-                    : "spot"
-                }
-                onClose={() => setShowTokenDropdown(false)}
-              />
-            )}
           </div>
 
           {/* Middle: CHART | ORDER BOOK Segmented Control */}
@@ -4640,8 +4864,32 @@ export default function RedesignedTerminal({
         )}
       </div>
 
+      {/* SHARED TRADE MARKET SELECTOR — MOBILE + DESKTOP */}
+      {showTokenDropdown && (
+        <MarketSelector
+          tokens={tokens}
+          selectedSymbol={symbol}
+          onSelectToken={(sym, mode) => {
+            onSelectToken(sym);
+            setIsPerp(
+              mode === "perp"
+            );
+          }}
+          initialCategory={
+            isPerp
+              ? "perps"
+              : "spot"
+          }
+          onClose={() =>
+            setShowTokenDropdown(
+              false
+            )
+          }
+        />
+      )}
+
       {/* 2.5 FEATURED VIEW PANEL AT TOP (Matching laptop/desktop/tablet layout, hidden on mobile) */}
-      <div className="hidden sm:block mb-1.5 md:mb-2 bg-brand-bg border border-brand-border rounded-xl p-1 md:p-2 shadow-xl overflow-visible" id="terminal-top-chart-panel">
+      <div className="hidden md:block mb-1.5 md:mb-2 bg-brand-bg border border-brand-border rounded-xl p-1 md:p-2 shadow-xl overflow-visible" id="terminal-top-chart-panel">
         {topViewMode === "chart" && (
           <TVChart
             symbol={symbol}
@@ -4686,7 +4934,7 @@ export default function RedesignedTerminal({
       <div className="grid grid-cols-12 gap-1.5 md:gap-2 mb-1.5 items-stretch">
         
         {/* LEFT COLUMN: COMPACT ORDER PLACEMENT PANEL (7 of 12 cols) */}
-        <div className="col-span-7 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col justify-start shadow-lg relative" id="terminal-order-form">
+        <div className="col-span-7 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col h-full shadow-lg relative" id="terminal-order-form">
           
           {/* Locked Overlay: Wallet Not Connected */}
           {!walletAddress && (
@@ -4708,18 +4956,35 @@ export default function RedesignedTerminal({
             </div>
           )}
 
-          <form onSubmit={handleSubmitOrder} className="space-y-2 md:space-y-3">
+          <form onSubmit={handleSubmitOrder} className="flex flex-1 flex-col gap-2 md:gap-3">
             
             {/* Top row controls: Limit, Cross, 20x dropdowns */}
-            <div className="flex flex-wrap gap-1 md:gap-1.5 text-[10px] md:text-xs">
+            <div
+              className={`gap-1 md:gap-1.5 text-[10px] md:text-xs items-start ${
+                isPerp
+                  ? "grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.8fr)]"
+                  : "flex"
+              }`}
+            >
               {/* Limit selector */}
-              <div className="relative shrink-0" ref={orderTypeDropdownRef}>
+              <div
+                className={
+                  isPerp
+                    ? "relative min-w-0"
+                    : "relative shrink-0"
+                }
+                ref={orderTypeDropdownRef}
+              >
                 <button
                   type="button"
                   onClick={() => setShowOrderTypeDropdown(!showOrderTypeDropdown)}
-                  className="flex items-center gap-1 px-1.5 py-1 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border rounded-lg text-gray-300 font-bold hover:text-brand-text transition-colors"
+                  className={`flex items-center gap-1 px-1.5 py-1 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border rounded-lg text-gray-300 font-bold hover:text-brand-text transition-colors ${
+                    isPerp
+                      ? "w-full min-w-0 justify-between"
+                      : ""
+                  }`}
                 >
-                  <span className="text-[10px]">
+                  <span className="text-[10px] truncate whitespace-nowrap">
                     {orderType === "LIMIT" ? "Limit" :
                      orderType === "MARKET" ? "Market" :
                      orderType === "STOP_LIMIT" ? "Stop Limit" :
@@ -4727,7 +4992,7 @@ export default function RedesignedTerminal({
                      orderType === "TAKE_LIMIT" ? "Take Limit" :
                      orderType === "TAKE_MARKET" ? "Take Market" : "Limit"}
                   </span>
-                  <ChevronDown className="w-3 h-3 text-gray-500" />
+                  <ChevronDown className="w-3 h-3 text-gray-500 shrink-0" />
                 </button>
                 {showOrderTypeDropdown && (
                   <div className="absolute left-0 mt-1 w-28 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-0.5">
@@ -4760,14 +5025,14 @@ export default function RedesignedTerminal({
  
               {/* Margin mode selector (Only if Perp) */}
               {isPerp && (
-                <div className="relative shrink-0" ref={marginDropdownRef}>
+                <div className="relative min-w-0" ref={marginDropdownRef}>
                   <button
                     type="button"
                     onClick={() => setShowMarginDropdown(!showMarginDropdown)}
-                    className="flex items-center gap-1 px-1.5 py-1 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border rounded-lg text-gray-300 font-bold hover:text-brand-text transition-colors"
+                    className="w-full min-w-0 justify-between flex items-center gap-1 px-1.5 py-1 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border rounded-lg text-gray-300 font-bold hover:text-brand-text transition-colors"
                   >
-                    <span className="capitalize text-[10px]">{marginMode}</span>
-                    <ChevronDown className="w-3 h-3 text-gray-500" />
+                    <span className="capitalize text-[10px] truncate whitespace-nowrap">{marginMode}</span>
+                    <ChevronDown className="w-3 h-3 text-gray-500 shrink-0" />
                   </button>
                   {showMarginDropdown && (
                     <div className="absolute left-0 mt-1 w-24 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-0.5">
@@ -4818,7 +5083,7 @@ export default function RedesignedTerminal({
  
               {/* Leverage selector (Only if Perp) */}
               {isPerp && (
-                <div className="relative shrink-0" ref={leverageDropdownRef}>
+                <div className="relative min-w-0" ref={leverageDropdownRef}>
                   <button
                     type="button"
                     disabled={isLeverageLocked}
@@ -4827,12 +5092,12 @@ export default function RedesignedTerminal({
                         setShowLeverageDropdown(!showLeverageDropdown);
                       }
                     }}
-                    className={`flex items-center gap-1 px-1.5 py-1 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border rounded-lg text-gray-300 font-bold hover:text-brand-text transition-colors ${
+                    className={`w-full min-w-0 justify-between flex items-center gap-1 px-1.5 py-1 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border rounded-lg text-gray-300 font-bold hover:text-brand-text transition-colors ${
                       isLeverageLocked ? "opacity-60 cursor-not-allowed" : ""
                     }`}
                   >
-                    <span className="text-[10px]">{leverage}x</span>
-                    <ChevronDown className="w-3 h-3 text-gray-500" />
+                    <span className="text-[10px] whitespace-nowrap">{leverage}x</span>
+                    <ChevronDown className="w-3 h-3 text-gray-500 shrink-0" />
                   </button>
                   {showLeverageDropdown && !isLeverageLocked && (
                     <div className="absolute left-0 mt-1 w-44 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-2.5 space-y-2">
@@ -5442,7 +5707,7 @@ export default function RedesignedTerminal({
             )}
 
             {/* Calculations and limits stats list */}
-            <div className="bg-brand-bg/50 border border-brand-border rounded-lg p-1.5 text-[9px] md:text-[10px] font-mono space-y-0.5">
+            <div className="bg-brand-bg/50 border border-brand-border rounded-lg p-1.5 text-[9px] md:text-[10px] font-mono space-y-0.5 mt-auto">
               {isPerp && (
                 <div className="flex justify-between text-gray-500 font-bold">
                   <span>Liq. Price</span>
@@ -5534,9 +5799,19 @@ export default function RedesignedTerminal({
         <div className="col-span-5 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col justify-between shadow-lg relative h-full" id="terminal-order-book">
           <div className="flex-grow flex flex-col min-h-0 h-full overflow-hidden">
             {/* Header / Table labels */}
-            <div className="grid grid-cols-2 text-[8px] md:text-[10px] font-sans font-black uppercase tracking-wider text-gray-500 border-b border-brand-border pb-1 md:pb-1.5 mb-1 md:mb-1.5 flex-shrink-0">
+            <div className="grid grid-cols-2 text-[8px] md:text-[10px] font-sans font-black uppercase tracking-wider text-gray-500 border-b border-brand-border pb-1 md:pb-1.5 mb-1 md:mb-1.5 flex-shrink-0 items-center">
               <span>Price</span>
-              <span className="text-right">Size</span>
+              <button
+                type="button"
+                onClick={() => setOrderBookSizeUnit((prev) => (prev === "USD" ? "COIN" : "USD"))}
+                className="text-right hover:text-brand-text transition-colors flex items-center justify-end gap-0.5 cursor-pointer select-none"
+                title="Toggle Size in USD / Coins"
+              >
+                <span>Size</span>
+                <span className="text-[7px] md:text-[8px] font-mono text-cyan-400 bg-cyan-500/10 px-1 py-0.2 rounded border border-cyan-500/30">
+                  {orderBookSizeUnit === "USD" ? "$" : orderBookBaseLabel}
+                </span>
+              </button>
             </div>
 
             {/* ASKS (SELLS) - Red */}
@@ -5561,7 +5836,7 @@ export default function RedesignedTerminal({
                         style={{ width: `${depthPercent}%` }}
                       />
                       <span className="text-[#ff4d4d] font-bold z-10 pl-0.5">{ask.price.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 3 : 1 })}</span>
-                      <span className="text-right text-gray-200 font-semibold z-10 pr-0.5">{ask.size.toFixed(3)}</span>
+                      <span className="text-right text-gray-200 font-semibold z-10 pr-0.5 truncate">{formatTerminalOrderBookSize(ask.price, ask.size)}</span>
                     </button>
                   );
                 })}
@@ -5602,7 +5877,7 @@ export default function RedesignedTerminal({
                         style={{ width: `${depthPercent}%` }}
                       />
                       <span className="text-[#18c29c] font-bold z-10 pl-0.5">{bid.price.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 3 : 1 })}</span>
-                      <span className="text-right text-gray-200 font-semibold z-10 pr-0.5">{bid.size.toFixed(3)}</span>
+                      <span className="text-right text-gray-200 font-semibold z-10 pr-0.5 truncate">{formatTerminalOrderBookSize(bid.price, bid.size)}</span>
                     </button>
                   );
                 })}
