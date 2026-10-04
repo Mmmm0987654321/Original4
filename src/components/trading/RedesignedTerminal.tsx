@@ -4931,10 +4931,10 @@ export default function RedesignedTerminal({
       </div>
 
       {/* 3. TWO-COLUMN SPLIT PANEL LAYOUT (Order Form Left | Order Book Right - Side by Side even on Mobile!) */}
-      <div className="grid grid-cols-12 gap-1.5 md:gap-2 mb-1.5 items-stretch">
+      <div className="grid grid-cols-12 gap-1.5 md:gap-2 mb-1.5 items-start">
         
         {/* LEFT COLUMN: COMPACT ORDER PLACEMENT PANEL (7 of 12 cols) */}
-        <div className="col-span-7 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col h-full shadow-lg relative" id="terminal-order-form">
+        <div className="col-span-7 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col shadow-lg relative" id="terminal-order-form">
           
           {/* Locked Overlay: Wallet Not Connected */}
           {!walletAddress && (
@@ -5447,17 +5447,25 @@ export default function RedesignedTerminal({
                   {/* Reduce Only checkbox */}
                   {roAvailable ? (
                     <div className="flex flex-col gap-0.5">
-                      <label className="flex items-center gap-1.5 cursor-pointer text-brand-text transition-colors text-[10px] md:text-xs font-semibold">
-                        <input
-                          type="checkbox"
-                          checked={reduceOnly}
-                          onChange={(e) => setReduceOnly(e.target.checked)}
-                          className="w-3.5 h-3.5 rounded border-brand-border bg-brand-bg accent-brand-primary cursor-pointer focus:ring-0"
-                        />
-                        <span>Reduce Only</span>
-                      </label>
+                      <div
+                        onClick={() => setReduceOnly(!reduceOnly)}
+                        className="flex items-center gap-2 select-none cursor-pointer group py-0.5"
+                      >
+                        <div className={`w-[16px] h-[16px] rounded-[4px] border-[1.5px] transition-all flex items-center justify-center ${
+                          reduceOnly
+                            ? "border-[#4bf2c6] bg-transparent"
+                            : "border-gray-600 bg-transparent group-hover:border-gray-500"
+                        }`}>
+                          {reduceOnly && (
+                            <div className="w-[7px] h-[7px] rounded-[1px] bg-[#4bf2c6]" />
+                          )}
+                        </div>
+                        <span className="text-[11px] md:text-xs font-semibold text-brand-text group-hover:text-white transition-colors">
+                          Reduce Only
+                        </span>
+                      </div>
                       {roTooLarge && (
-                        <span className="text-[9px] text-pnl-loss font-mono font-bold">
+                        <span className="text-[9px] text-pnl-loss font-mono font-bold pl-6">
                           Reduce Only Too Large
                         </span>
                       )}
@@ -5804,8 +5812,8 @@ export default function RedesignedTerminal({
         </div>
 
         {/* RIGHT COLUMN: PROFESSIONAL COMPACT ORDER BOOK PANEL (5 of 12 cols - Side by Side even on Mobile!) */}
-        <div className="col-span-5 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col justify-between shadow-lg relative h-full" id="terminal-order-book">
-          <div className="flex-grow flex flex-col min-h-0 h-full overflow-hidden">
+        <div className="col-span-5 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col justify-between shadow-lg relative" id="terminal-order-book">
+          <div className="flex flex-col min-h-0 overflow-hidden">
             {/* Header / Table labels */}
             <div className="grid grid-cols-2 text-[8px] md:text-[10px] font-sans font-black uppercase tracking-wider text-gray-500 border-b border-brand-border pb-1 md:pb-1.5 mb-1 md:mb-1.5 flex-shrink-0 items-center">
               <span>Price</span>
