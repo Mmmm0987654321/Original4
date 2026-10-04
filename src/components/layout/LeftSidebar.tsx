@@ -88,7 +88,7 @@ export default function LeftSidebar({
   };
 
   const sidebarContent = (
-    <div className={`h-full flex flex-col justify-between bg-brand-bg/95 backdrop-blur-md border-r border-brand-border text-gray-300 font-sans transition-all duration-300 ${
+    <div className={`h-full flex flex-col justify-between bg-brand-bg/95 backdrop-blur-md border-r border-brand-border text-brand-sub font-sans transition-all duration-300 ${
       isCollapsed ? "w-16 p-2" : "w-64 p-3.5"
     }`} id="left-exchange-sidebar">
       <div className="flex flex-col flex-1 min-h-0 space-y-3">
@@ -124,13 +124,13 @@ export default function LeftSidebar({
             ) : (
               <>
                 <div className="flex items-center justify-between text-[8px] animate-in fade-in">
-                  <span className="text-gray-500 font-bold uppercase tracking-wider">SECURE NODE</span>
+                  <span className="text-brand-muted font-bold uppercase tracking-wider">SECURE NODE</span>
                   <span className="w-1 h-1 rounded-full bg-emerald-400 animate-pulse" />
                 </div>
                 <div className="text-[10px] font-mono font-bold text-brand-text block truncate animate-in fade-in">
                   {formatAddress(walletAddress)}
                 </div>
-                <div className="flex justify-between items-center text-[9px] text-gray-400 font-mono pt-1 border-t border-brand-border animate-in fade-in">
+                <div className="flex justify-between items-center text-[9px] text-brand-sub font-mono pt-1 border-t border-brand-border animate-in fade-in">
                   <span>Bal:</span>
                   <span className="text-accent font-bold">
                     <TrustShieldValue fieldKey="portfolio" value={`$${balanceUSDC.toFixed(2)}`} hideEyeIcon />
@@ -141,8 +141,8 @@ export default function LeftSidebar({
           </div>
         ) : (
           !isCollapsed && (
-            <div className="bg-surfaceSecondary border border-brand-border/60 rounded-xl p-2.5 text-center animate-in fade-in shrink-0">
-              <p className="text-[9px] text-gray-500 leading-normal">Connect a wallet to trade and manage portfolio.</p>
+            <div className="bg-brand-surface border border-brand-border/60 rounded-xl p-2.5 text-center animate-in fade-in shrink-0">
+              <p className="text-[9px] text-brand-muted leading-normal">Connect a wallet to trade and manage portfolio.</p>
             </div>
           )
         )}
@@ -161,7 +161,7 @@ export default function LeftSidebar({
                 } ${
                   isSelected 
                     ? "bg-accent/5 text-accent border border-accent/15 shadow-sm shadow-accent/5" 
-                    : "hover:bg-brand-overlay-subtle text-gray-400 hover:text-brand-text border border-transparent"
+                    : "hover:bg-brand-overlay-subtle text-brand-sub hover:text-brand-text border border-transparent"
                 }`}
                 title={isCollapsed ? item.label : undefined}
               >
@@ -169,12 +169,12 @@ export default function LeftSidebar({
                   <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-accent rounded-r-md" />
                 )}
                 <Icon className={`w-3.5 h-3.5 shrink-0 transition-all ${
-                  isSelected ? "text-accent scale-105" : "text-gray-500 group-hover:text-brand-text group-hover:scale-105"
+                  isSelected ? "text-accent scale-105" : "text-brand-muted group-hover:text-brand-text group-hover:scale-105"
                 }`} />
                 {!isCollapsed && (
                   <div className="flex-grow min-w-0">
                     <div className="text-[11px] font-extrabold leading-none">{item.label}</div>
-                    <div className="text-[8px] text-gray-500 tracking-wide font-normal group-hover:text-gray-400 truncate mt-0.5">{item.desc}</div>
+                    <div className="text-[8px] text-brand-muted tracking-wide font-normal group-hover:text-brand-sub truncate mt-0.5">{item.desc}</div>
                   </div>
                 )}
               </button>
@@ -187,7 +187,7 @@ export default function LeftSidebar({
               onClick={() => setShowWatchlistPopup(true)}
               className={`w-full flex items-center rounded-lg text-left transition-all group relative cursor-pointer ${
                 isCollapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-1.5"
-              } hover:bg-brand-overlay-subtle text-gray-400 hover:text-brand-text border border-transparent`}
+              } hover:bg-brand-overlay-subtle text-brand-sub hover:text-brand-text border border-transparent`}
               title={isCollapsed ? "My Watchlist" : undefined}
               id="sidebar-watchlist-trigger"
             >
@@ -196,7 +196,7 @@ export default function LeftSidebar({
                 <div className="flex-grow min-w-0 flex items-center justify-between">
                   <div>
                     <div className="text-[11px] font-extrabold leading-none">My Watchlist</div>
-                    <div className="text-[8px] text-gray-500 tracking-wide font-normal group-hover:text-gray-400 truncate mt-0.5">Your starred assets</div>
+                    <div className="text-[8px] text-brand-muted tracking-wide font-normal group-hover:text-brand-sub truncate mt-0.5">Your starred assets</div>
                   </div>
                   <span className="text-[9px] font-mono font-bold bg-brand-overlay-normal text-brand-text px-1.5 py-0.5 rounded border border-brand-border/40 ml-1">
                     {watchlist.length}
@@ -224,27 +224,27 @@ export default function LeftSidebar({
           className={`w-full flex items-center rounded-xl text-left transition-all cursor-pointer ${
             activeTab === ActiveTab.Support
               ? "bg-violet-600/15 text-violet-400 border border-violet-500/15 shadow-sm shadow-violet-500/5"
-              : "hover:bg-brand-overlay-subtle text-gray-400 hover:text-brand-text border border-transparent"
+              : "hover:bg-brand-overlay-subtle text-brand-sub hover:text-brand-text border border-transparent"
           } ${
             isCollapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
           }`}
           title={isCollapsed ? "Support & FAQ" : undefined}
           id="sidebar-support-trigger"
         >
-          <HelpCircle className={`w-4 h-4 ${activeTab === ActiveTab.Support ? "text-violet-400" : "text-gray-500 group-hover:text-brand-text"}`} />
+          <HelpCircle className={`w-4 h-4 ${activeTab === ActiveTab.Support ? "text-violet-400" : "text-brand-muted group-hover:text-brand-text"}`} />
           {!isCollapsed && <div className="text-xs font-bold">Support & FAQ</div>}
         </button>
 
         {/* Settings button */}
         <button
           onClick={onOpenSettings}
-          className={`w-full flex items-center rounded-xl text-left hover:bg-brand-overlay-subtle text-gray-400 hover:text-brand-text transition-all cursor-pointer ${
+          className={`w-full flex items-center rounded-xl text-left hover:bg-brand-overlay-subtle text-brand-sub hover:text-brand-text transition-all cursor-pointer ${
             isCollapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
           }`}
           title={isCollapsed ? "Global Settings" : undefined}
           id="sidebar-settings-trigger"
         >
-          <Settings className="w-4 h-4 text-gray-500 group-hover:text-brand-text" />
+          <Settings className="w-4 h-4 text-brand-muted group-hover:text-brand-text" />
           {!isCollapsed && <div className="text-xs font-bold">Settings</div>}
         </button>
 
@@ -252,13 +252,13 @@ export default function LeftSidebar({
         {walletAddress && (
           <button
             onClick={onDisconnectWallet}
-            className={`w-full flex items-center rounded-xl text-left hover:bg-rose-950/20 text-gray-400 hover:text-rose-400 transition-all cursor-pointer border border-transparent ${
+            className={`w-full flex items-center rounded-xl text-left hover:bg-rose-950/20 text-brand-sub hover:text-rose-500 dark:hover:text-rose-400 transition-all cursor-pointer border border-transparent ${
               isCollapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
             }`}
             title={isCollapsed ? "Disconnect" : undefined}
             id="sidebar-disconnect-trigger"
           >
-            <LogOut className="w-4 h-4 text-gray-500 hover:text-rose-400" />
+            <LogOut className="w-4 h-4 text-brand-muted hover:text-rose-500 dark:hover:text-rose-400" />
             {!isCollapsed && <div className="text-xs font-bold">Disconnect</div>}
           </button>
         )}
@@ -266,7 +266,7 @@ export default function LeftSidebar({
         {/* Collapse Toggle Button (Desktop Only) */}
         <button
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className="hidden md:flex w-full items-center justify-center py-2 text-gray-600 hover:text-brand-text hover:bg-brand-overlay-subtle rounded-xl transition-all cursor-pointer"
+          className="hidden md:flex w-full items-center justify-center py-2 text-brand-muted hover:text-brand-text hover:bg-brand-overlay-subtle rounded-xl transition-all cursor-pointer"
           title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
           id="sidebar-collapse-toggle"
         >
@@ -275,7 +275,7 @@ export default function LeftSidebar({
 
         {/* Small version brand */}
         {!isCollapsed && (
-          <div className="text-center text-[9px] text-gray-600 font-mono pt-1">
+          <div className="text-center text-[9px] text-brand-muted font-mono pt-1">
             ANON LIQ v4.2 • SYNCED
           </div>
         )}
@@ -296,11 +296,11 @@ export default function LeftSidebar({
           {/* Sidebar Drawer Container */}
           <div className="relative w-64 h-full flex flex-col z-50 animate-in slide-in-from-left duration-200">
             <div className="h-full w-full">
-              {React.cloneElement(sidebarContent, { className: "h-full flex flex-col justify-between bg-brand-bg/95 backdrop-blur-md border-r border-brand-border p-4 text-gray-300 font-sans w-64 shadow-2xl" })}
+              {React.cloneElement(sidebarContent, { className: "h-full flex flex-col justify-between bg-brand-bg/95 backdrop-blur-md border-r border-brand-border p-4 text-brand-sub font-sans w-64 shadow-2xl" })}
             </div>
             <button
               onClick={onCloseMobile}
-              className="absolute top-4 -right-12 p-2 rounded-xl bg-brand-bg border border-brand-border text-gray-400 hover:text-brand-text shadow-xl cursor-pointer"
+              className="absolute top-4 -right-12 p-2 rounded-xl bg-brand-bg border border-brand-border text-brand-sub hover:text-brand-text shadow-xl cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -312,27 +312,27 @@ export default function LeftSidebar({
       {showWatchlistPopup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={() => setShowWatchlistPopup(false)} />
-          <div className="relative bg-white border border-slate-200 text-slate-900 dark:bg-[#050A12] dark:border-white/15 dark:text-white rounded-3xl p-6 w-full max-w-sm space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/10">
+          <div className="relative bg-brand-bg border border-brand-border text-brand-text rounded-3xl p-6 w-full max-w-sm space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between pb-2 border-b border-brand-border">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 dark:text-amber-400 border border-amber-500/20">
                   <Star className="w-4 h-4 fill-amber-500 dark:fill-amber-400" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black uppercase text-slate-900 dark:text-white">My Watchlist</h3>
-                  <p className="text-[9px] text-slate-500 dark:text-white/55 font-mono">STANDARDIZED ON-CHAIN WATCHLIST</p>
+                  <h3 className="text-xs font-black uppercase text-brand-text">My Watchlist</h3>
+                  <p className="text-[9px] text-brand-sub font-mono">STANDARDIZED ON-CHAIN WATCHLIST</p>
                 </div>
               </div>
               <button 
                 onClick={() => setShowWatchlistPopup(false)}
-                className="p-1.5 rounded-xl text-slate-500 hover:text-slate-800 dark:text-white/40 dark:hover:text-white/80 hover:bg-slate-100 dark:hover:bg-white/10 transition-all cursor-pointer"
+                className="p-1.5 rounded-xl text-brand-sub hover:text-brand-text hover:bg-brand-overlay-normal transition-all cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {watchlist.length === 0 ? (
-              <div className="text-center py-8 text-slate-500 dark:text-white/50 text-xs font-mono">
+              <div className="text-center py-8 text-brand-sub text-xs font-mono">
                 Your watchlist is empty.<br />
                 Star assets in the Market tab to add them here.
               </div>
@@ -346,7 +346,7 @@ export default function LeftSidebar({
                   return (
                     <div
                       key={symbol}
-                      className="flex items-center justify-between bg-slate-50 hover:bg-slate-100/80 border border-slate-200 hover:border-slate-300 dark:bg-[#080D16] dark:hover:bg-brand-overlay-normal dark:border-white/15 dark:hover:border-violet-500/30 p-2.5 rounded-xl transition-all cursor-pointer"
+                      className="flex items-center justify-between bg-brand-surface hover:bg-brand-card border border-brand-border hover:border-success/40 p-2.5 rounded-xl transition-all cursor-pointer"
                       onClick={() => {
                         if (onSelectToken) onSelectToken(symbol);
                         setActiveTab(ActiveTab.Perp);
@@ -356,18 +356,18 @@ export default function LeftSidebar({
                     >
                       <div className="flex items-center gap-2">
                         {isTop10 && (
-                          <div className="w-6 h-6 rounded-full bg-slate-200 dark:bg-brand-overlay-subtle border border-slate-300 dark:border-brand-border/60 flex items-center justify-center font-bold text-xs font-mono text-violet-600 dark:text-violet-400 shrink-0">
+                          <div className="w-6 h-6 rounded-full bg-brand-card border border-brand-border flex items-center justify-center font-bold text-xs font-mono text-brand-text shrink-0">
                             {cleanSym === "BTC" ? "₿" : cleanSym === "ETH" ? "Ξ" : cleanSym === "XRP" ? "✕" : cleanSym.slice(0, 1)}
                           </div>
                         )}
                         <div>
-                          <div className="text-xs font-black text-slate-900 dark:text-white">{symbol}</div>
-                          <div className="text-[9px] text-slate-500 dark:text-white/55 font-mono font-bold">Standard Asset</div>
+                          <div className="text-xs font-black text-brand-text">{symbol}</div>
+                          <div className="text-[9px] text-brand-sub font-mono font-bold">Standard Asset</div>
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="text-right">
-                          <div className="text-xs font-mono text-slate-900 dark:text-white font-bold">
+                          <div className="text-xs font-mono text-brand-text font-bold">
                             {token && typeof token.price === "number" && Number.isFinite(token.price)
                               ? `$${token.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                               : "--"}
@@ -375,7 +375,7 @@ export default function LeftSidebar({
                           <div className={`text-[9px] font-mono font-bold ${
                             token && typeof token.change24h === "number" && Number.isFinite(token.change24h)
                               ? (token.change24h >= 0 ? "text-emerald-600 dark:text-[#00E878]" : "text-rose-600 dark:text-[#FF5C7A]")
-                              : "text-slate-400 dark:text-gray-400"
+                              : "text-brand-sub"
                           }`}>
                             {token && typeof token.change24h === "number" && Number.isFinite(token.change24h)
                               ? `${token.change24h >= 0 ? "+" : ""}${token.change24h.toFixed(2)}%`
@@ -387,7 +387,7 @@ export default function LeftSidebar({
                             e.stopPropagation();
                             if (onToggleWatchlist) onToggleWatchlist(symbol);
                           }}
-                          className="text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:text-gray-500 dark:hover:text-rose-400 p-1 rounded-lg dark:hover:bg-rose-500/10 transition-all cursor-pointer"
+                          className="text-brand-sub hover:text-rose-500 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-500/10 p-1 rounded-lg transition-all cursor-pointer"
                           title="Remove from Watchlist"
                         >
                           <X className="w-3.5 h-3.5" />

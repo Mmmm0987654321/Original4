@@ -1,7 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
-:root {
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root, :root.dark, .dark, html.dark {
   /* Default: Dark Mode */
   --bg-main: #040812;
   --bg-secondary: #111827; /* Surface */
@@ -23,7 +25,7 @@
   --color-loss: #FF5C7A;
 }
 
-:root.light, .light {
+:root.light, .light, html.light {
   /* Light Mode overrides */
   --bg-main: #FFFFFF;
   --bg-secondary: #F7F9FC; /* Surface */

@@ -1199,7 +1199,7 @@ function TVChartComponent({
                   </button>
                 </div>
 
-                <p className="mb-1.5 px-0.5 text-[9px] font-bold uppercase tracking-wider text-gray-500">
+                <p className="mb-1.5 px-0.5 text-[9px] font-bold uppercase tracking-wider text-brand-muted">
                   Timeframes
                 </p>
 
@@ -1214,10 +1214,10 @@ function TVChartComponent({
                         setTimeframeMenuOpen(false);
                         setChartDisplayMenu(null);
                       }}
-                      className={`rounded-md px-1.5 py-1 text-[10px] font-semibold ${
+                      className={`rounded-md px-1.5 py-1 text-[10px] font-semibold cursor-pointer transition-colors ${
                         interval === id
                           ? "bg-brand-overlay-active text-success font-bold border border-success/40"
-                          : "bg-brand-overlay-subtle text-gray-500 hover:text-brand-text"
+                          : "bg-brand-surface border border-brand-border/40 text-brand-sub hover:text-brand-text hover:bg-brand-overlay-normal"
                       }`}
                     >
                       {id === "1d" ? "1D" : intervalLabel(id)}
@@ -1225,7 +1225,7 @@ function TVChartComponent({
                   ))}
                 </div>
 
-                <p className="mt-2 px-0.5 text-[9px] text-gray-600">
+                <p className="mt-2 px-0.5 text-[9px] text-brand-muted">
                   Choose one active chart timeframe.
                 </p>
               </div>
@@ -1246,12 +1246,12 @@ function TVChartComponent({
             className={`p-1 sm:p-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-0.5 ${
               chartStylePickerOpen
                 ? "bg-brand-overlay-active text-success"
-                : "text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal"
+                : "text-brand-sub hover:text-brand-text hover:bg-brand-overlay-normal"
             }`}
             title={`Chart type: ${CHART_STYLE_OPTIONS.find((o) => o.id === chartType)?.label || "Candles"}`}
           >
             <BarChart3 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-            <ChevronDown className="w-2.5 h-2.5 text-gray-400" />
+            <ChevronDown className="w-2.5 h-2.5 text-brand-muted" />
           </button>
 
           {chartStylePickerOpen ? (
@@ -1340,7 +1340,7 @@ function TVChartComponent({
             className={`p-1 sm:p-1.5 rounded-lg transition-colors cursor-pointer ${
               chartDisplayMenu === "settings"
                 ? "bg-brand-overlay-active text-success"
-                : "text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal"
+                : "text-brand-sub hover:text-brand-text hover:bg-brand-overlay-normal"
             }`}
           >
             <Settings className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
@@ -1371,7 +1371,7 @@ function TVChartComponent({
                   </button>
                 </div>
 
-                <p className="mb-1 px-1 text-[9px] font-bold uppercase tracking-wider text-gray-500">
+                <p className="mb-1 px-1 text-[9px] font-bold uppercase tracking-wider text-brand-muted">
                   Display
                 </p>
 
@@ -1384,8 +1384,8 @@ function TVChartComponent({
                   }}
                   className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal cursor-pointer"
                 >
-                  <span className="text-gray-400">High / low labels</span>
-                  <span className={showHighLow ? "font-bold text-success" : "font-semibold text-gray-600"}>
+                  <span className="text-brand-sub">High / low labels</span>
+                  <span className={showHighLow ? "font-bold text-success" : "font-semibold text-brand-muted"}>
                     {showHighLow ? "On" : "Off"}
                   </span>
                 </button>
@@ -1399,8 +1399,8 @@ function TVChartComponent({
                   }}
                   className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal cursor-pointer"
                 >
-                  <span className="text-gray-400">OHLCV values</span>
-                  <span className={showOhlcv ? "font-bold text-success" : "font-semibold text-gray-600"}>
+                  <span className="text-brand-sub">OHLCV values</span>
+                  <span className={showOhlcv ? "font-bold text-success" : "font-semibold text-brand-muted"}>
                     {showOhlcv ? "On" : "Off"}
                   </span>
                 </button>
@@ -1414,8 +1414,8 @@ function TVChartComponent({
                   }}
                   className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal cursor-pointer"
                 >
-                  <span className="text-gray-400">Positions & orders</span>
-                  <span className={showPositionLines ? "font-bold text-success" : "font-semibold text-gray-600"}>
+                  <span className="text-brand-sub">Positions & orders</span>
+                  <span className={showPositionLines ? "font-bold text-success" : "font-semibold text-brand-muted"}>
                     {showPositionLines ? "On" : "Off"}
                   </span>
                 </button>
@@ -1429,8 +1429,8 @@ function TVChartComponent({
                   }}
                   className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal cursor-pointer"
                 >
-                  <span className="text-gray-400">Trade markers</span>
-                  <span className={showTradeMarkers ? "font-bold text-success" : "font-semibold text-gray-600"}>
+                  <span className="text-brand-sub">Trade markers</span>
+                  <span className={showTradeMarkers ? "font-bold text-success" : "font-semibold text-brand-muted"}>
                     {showTradeMarkers ? "On" : "Off"}
                   </span>
                 </button>
@@ -1443,7 +1443,7 @@ function TVChartComponent({
         <button 
           type="button"
           onClick={toggleFullscreen}
-          className="p-1 sm:p-1.5 rounded-lg text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal cursor-pointer transition-colors shrink-0"
+          className="p-1 sm:p-1.5 rounded-lg text-brand-sub hover:text-brand-text hover:bg-brand-overlay-normal cursor-pointer transition-colors shrink-0"
           title={isFullscreen ? "Exit Fullscreen" : "Fullscreen Chart"}
         >
           {isFullscreen ? <Minimize2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-accent" /> : <Maximize2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}

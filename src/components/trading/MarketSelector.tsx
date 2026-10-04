@@ -685,19 +685,19 @@ export default function MarketSelector({
     >
       {/* Modal / Bottom Sheet Card: Compact ~84dvh on mobile, centered modal on desktop */}
       <div
-        className="w-full h-[84dvh] max-h-[84dvh] sm:h-[620px] sm:max-h-[85vh] sm:w-[500px] bg-white text-slate-900 border-t sm:border border-slate-200 dark:bg-[#040912] dark:text-white dark:border-white/10 rounded-t-[24px] sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-5 duration-200 pb-safe"
+        className="w-full h-[84dvh] max-h-[84dvh] sm:h-[620px] sm:max-h-[85vh] sm:w-[500px] bg-brand-bg text-brand-text border-t sm:border border-brand-border rounded-t-[24px] sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-5 duration-200 pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile Centered Drag Handle */}
-        <div className="w-9 h-0.5 bg-slate-300 dark:bg-gray-600/80 rounded-full mx-auto mt-2 mb-1 shrink-0 sm:hidden" />
+        <div className="w-9 h-0.5 bg-brand-border rounded-full mx-auto mt-2 mb-1 shrink-0 sm:hidden" />
 
         {/* Top Header: Select Market + Subtitle + Close Button */}
         <div className="px-3.5 sm:px-5 pt-1.5 pb-1 sm:pt-2.5 sm:pb-1.5 flex items-start justify-between shrink-0">
           <div>
-            <h2 className="text-lg sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
+            <h2 className="text-lg sm:text-2xl font-bold text-brand-text tracking-tight leading-tight">
               Select Market
             </h2>
-            <p className="text-[10px] sm:text-xs text-slate-500 dark:text-white/50 mt-0.5 font-normal">
+            <p className="text-[10px] sm:text-xs text-brand-sub mt-0.5 font-normal">
               Choose an asset to trade
             </p>
           </div>
@@ -707,7 +707,7 @@ export default function MarketSelector({
               e.stopPropagation();
               onClose();
             }}
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-100 border border-slate-200 text-slate-500 hover:text-slate-900 dark:bg-[#131922] dark:border-gray-800 dark:text-gray-400 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-3"
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-brand-surface border border-brand-border text-brand-sub hover:text-brand-text flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-3"
             title="Close"
           >
             <X className="w-3.5 h-3.5" />
@@ -716,15 +716,15 @@ export default function MarketSelector({
 
         {/* Search Row + Favorites Star Button */}
         <div className="px-3.5 sm:px-5 py-1 flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <div className="relative flex-1 bg-slate-50 border border-slate-300 dark:bg-[#080D17] dark:border-white/15 rounded-xl flex items-center px-2.5 py-1.5 sm:py-2 transition-colors focus-within:border-emerald-500 dark:focus-within:border-gray-700 h-[38px] sm:h-[44px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 dark:text-white/40 shrink-0 mr-1.5" />
+          <div className="relative flex-1 bg-brand-surface border border-brand-border rounded-xl flex items-center px-2.5 py-1.5 sm:py-2 transition-colors focus-within:border-emerald-500 dark:focus-within:border-emerald-400 h-[38px] sm:h-[44px]">
+            <Search className="w-3.5 h-3.5 text-brand-muted shrink-0 mr-1.5" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onClick={(e) => e.stopPropagation()}
               placeholder="Search market (e.g. BTC, ETH, GOLD...)"
-              className="w-full bg-transparent text-[11px] sm:text-xs text-slate-900 placeholder:text-slate-400 dark:text-white dark:placeholder:text-white/35 focus:outline-none font-medium"
+              className="w-full bg-transparent text-[11px] sm:text-xs text-brand-text placeholder:text-brand-muted focus:outline-none font-medium"
             />
             {searchQuery && (
               <button
@@ -733,7 +733,7 @@ export default function MarketSelector({
                   e.stopPropagation();
                   setSearchQuery("");
                 }}
-                className="text-slate-400 hover:text-slate-700 dark:text-gray-400 dark:hover:text-white text-xs cursor-pointer ml-1"
+                className="text-brand-muted hover:text-brand-text text-xs cursor-pointer ml-1"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -749,7 +749,7 @@ export default function MarketSelector({
             className={`w-[38px] h-[38px] sm:w-[44px] sm:h-[44px] rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 ${
               showFavoritesOnly
                 ? "bg-amber-400/15 border-amber-400/50 text-amber-500 dark:text-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.2)]"
-                : "bg-slate-50 border-slate-300 text-slate-500 hover:text-slate-800 dark:bg-[#080D17] dark:border-white/15 dark:text-white/45 dark:hover:text-white"
+                : "bg-brand-surface border-brand-border text-brand-sub hover:text-brand-text"
             }`}
             title="Toggle Favorites"
           >
@@ -759,7 +759,7 @@ export default function MarketSelector({
 
         {/* Tabs: Perpetuals & Spot */}
         <div className="px-3.5 sm:px-5 py-0.5 sm:py-1 shrink-0">
-          <div className="bg-slate-100 border border-slate-200 dark:bg-[#0c1017]/90 dark:border-gray-800/80 rounded-xl p-0.5 sm:p-1 flex gap-1">
+          <div className="bg-brand-surface border border-brand-border rounded-xl p-0.5 sm:p-1 flex gap-1">
             <button
               type="button"
               onClick={(e) => {
@@ -769,8 +769,8 @@ export default function MarketSelector({
               }}
               className={`flex-1 py-1.5 sm:py-2 text-center text-xs font-bold rounded-lg transition-all cursor-pointer ${
                 activeCategory === "perps"
-                  ? "border-2 border-emerald-500 text-slate-900 bg-white shadow-xs dark:border-[#00e599] dark:text-white dark:bg-[#0e171b] dark:shadow-[0_0_12px_rgba(0,229,153,0.15)]"
-                  : "text-slate-600 hover:text-slate-900 dark:text-white/55 dark:hover:text-white border border-transparent"
+                  ? "border-2 border-emerald-500 text-brand-text bg-brand-card shadow-xs dark:border-[#00e599] dark:text-white dark:bg-[#0e171b] dark:shadow-[0_0_12px_rgba(0,229,153,0.15)]"
+                  : "text-brand-sub hover:text-brand-text border border-transparent"
               }`}
             >
               Perpetuals
@@ -783,8 +783,8 @@ export default function MarketSelector({
               }}
               className={`flex-1 py-1.5 sm:py-2 text-center text-xs font-bold rounded-lg transition-all cursor-pointer ${
                 activeCategory === "spot"
-                  ? "border-2 border-emerald-500 text-slate-900 bg-white shadow-xs dark:border-[#00e599] dark:text-white dark:bg-[#0e171b] dark:shadow-[0_0_12px_rgba(0,229,153,0.15)]"
-                  : "text-slate-600 hover:text-slate-900 dark:text-white/55 dark:hover:text-white border border-transparent"
+                  ? "border-2 border-emerald-500 text-brand-text bg-brand-card shadow-xs dark:border-[#00e599] dark:text-white dark:bg-[#0e171b] dark:shadow-[0_0_12px_rgba(0,229,153,0.15)]"
+                  : "text-brand-sub hover:text-brand-text border border-transparent"
               }`}
             >
               Spot
@@ -810,7 +810,7 @@ export default function MarketSelector({
                 className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 shrink-0 transition-all cursor-pointer ${
                   isActive
                     ? "bg-emerald-500 text-white font-bold shadow-sm border border-emerald-500 dark:bg-[#00e599] dark:text-black dark:border-transparent dark:shadow-[0_0_10px_rgba(0,229,153,0.25)]"
-                    : "bg-white border border-slate-300 text-slate-700 hover:text-slate-900 hover:border-slate-400 dark:bg-[#080D17] dark:border-white/15 dark:text-white/70 dark:hover:text-white dark:hover:border-gray-700"
+                    : "bg-brand-surface border border-brand-border text-brand-sub hover:text-brand-text"
                 }`}
               >
                 {sub.icon === "crypto" && (
@@ -848,11 +848,11 @@ export default function MarketSelector({
         </div>
 
         {/* Table Header: Symbol | Last Price | 24H Vol with Real Interactive Sort Buttons */}
-        <div className="px-3.5 sm:px-5 pt-1.5 pb-1 grid grid-cols-12 text-[10px] sm:text-xs font-medium text-slate-500 dark:text-white/45 select-none shrink-0 border-b border-slate-200 dark:border-gray-800/40">
+        <div className="px-3.5 sm:px-5 pt-1.5 pb-1 grid grid-cols-12 text-[10px] sm:text-xs font-medium text-brand-sub select-none shrink-0 border-b border-brand-border">
           <button
             type="button"
             onClick={(e) => handleHeaderSort("symbol", e)}
-            className="col-span-5 flex items-center gap-1 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors text-left"
+            className="col-span-5 flex items-center gap-1 cursor-pointer hover:text-brand-text transition-colors text-left"
           >
             <span className={sortField === "symbol" ? "text-emerald-600 dark:text-[#00e599] font-bold" : ""}>
               Symbol
@@ -864,14 +864,14 @@ export default function MarketSelector({
                 <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-600 dark:text-[#00e599]" />
               )
             ) : (
-              <ArrowUpDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-slate-400 dark:text-gray-500" />
+              <ArrowUpDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-brand-muted" />
             )}
           </button>
 
           <button
             type="button"
             onClick={(e) => handleHeaderSort("price", e)}
-            className="col-span-4 flex items-center justify-end gap-1 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors text-right"
+            className="col-span-4 flex items-center justify-end gap-1 cursor-pointer hover:text-brand-text transition-colors text-right"
           >
             <span className={sortField === "price" ? "text-emerald-600 dark:text-[#00e599] font-bold" : ""}>
               Last Price
@@ -883,14 +883,14 @@ export default function MarketSelector({
                 <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-600 dark:text-[#00e599]" />
               )
             ) : (
-              <ArrowUpDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-slate-400 dark:text-gray-500" />
+              <ArrowUpDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-brand-muted" />
             )}
           </button>
 
           <button
             type="button"
             onClick={(e) => handleHeaderSort("volume", e)}
-            className="col-span-3 flex items-center justify-end gap-1 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors text-right"
+            className="col-span-3 flex items-center justify-end gap-1 cursor-pointer hover:text-brand-text transition-colors text-right"
           >
             <span className={sortField === "volume" ? "text-emerald-600 dark:text-[#00e599] font-bold" : ""}>
               24H Vol
@@ -902,7 +902,7 @@ export default function MarketSelector({
                 <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-600 dark:text-[#00e599]" />
               )
             ) : (
-              <ArrowUpDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-slate-400 dark:text-gray-500" />
+              <ArrowUpDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-brand-muted" />
             )}
           </button>
         </div>
@@ -910,7 +910,7 @@ export default function MarketSelector({
         {/* Filtered Token List: internal scrolling only, flex-1 min-h-0 */}
         <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-5 py-1 space-y-1 scrollbar-thin">
           {filteredTokens.length === 0 ? (
-            <div className="py-16 text-center text-slate-500 dark:text-gray-500 text-xs font-mono">
+            <div className="py-16 text-center text-brand-muted text-xs font-mono">
               No live markets available in this section.
             </div>
           ) : (
@@ -945,8 +945,8 @@ export default function MarketSelector({
                   }}
                   className={`grid grid-cols-12 items-center px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl cursor-pointer transition-all ${
                     isSelected
-                      ? "border border-emerald-500 bg-emerald-50/70 text-slate-900 dark:border-[#00e599] dark:bg-[#00e599]/[0.06] dark:shadow-[0_0_12px_rgba(0,229,153,0.18)] dark:text-white"
-                      : "border border-transparent bg-transparent hover:bg-slate-100/70 text-slate-800 hover:text-slate-900 dark:text-gray-300 dark:hover:bg-white/[0.04] dark:hover:text-white"
+                      ? "border border-emerald-500 bg-emerald-50/70 text-brand-text dark:border-[#00e599] dark:bg-[#00e599]/[0.06] dark:shadow-[0_0_12px_rgba(0,229,153,0.18)] dark:text-white"
+                      : "border border-transparent bg-transparent hover:bg-brand-surface text-brand-text hover:text-brand-text dark:hover:bg-white/[0.04]"
                   }`}
                 >
                   {/* Left Column: Star + Logo + Symbol / Leverage */}
@@ -954,12 +954,12 @@ export default function MarketSelector({
                     <button
                       type="button"
                       onClick={(e) => toggleFavorite(tok.symbol, e)}
-                      className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0 ${
+                      className={`p-0.5 rounded hover:bg-brand-overlay-normal transition-colors cursor-pointer shrink-0 ${
                         isFavorite
                           ? "text-amber-500 dark:text-amber-400"
                           : isSelected
                           ? "text-emerald-600 dark:text-[#00e599]"
-                          : "text-slate-400 hover:text-slate-700 dark:text-gray-500 dark:hover:text-white"
+                          : "text-brand-muted hover:text-brand-text"
                       }`}
                       title={isFavorite ? "Remove from Favorites" : "Add to Favorites"}
                     >
@@ -973,7 +973,7 @@ export default function MarketSelector({
                     {renderAssetLogo(tok.symbol, tok.displayBaseAsset || tok.sourceCoin)}
 
                     <div className="flex flex-col min-w-0 ml-0.5">
-                      <span className="text-xs sm:text-sm font-bold tracking-tight leading-tight text-slate-900 dark:text-white uppercase truncate">
+                      <span className="text-xs sm:text-sm font-bold tracking-tight leading-tight text-brand-text uppercase truncate">
                         {displayTicker}
                       </span>
                       <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-600 dark:text-[#00e599] leading-tight block mt-0.5 whitespace-nowrap">
@@ -984,13 +984,13 @@ export default function MarketSelector({
 
                   {/* Middle Column: Last Price + 24H Change */}
                   <div className="col-span-4 text-right flex flex-col justify-center">
-                    <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white leading-tight">
+                    <span className="font-semibold text-xs sm:text-sm text-brand-text leading-tight">
                       {formattedPrice}
                     </span>
                     <span
                       className={`text-[9px] sm:text-[10px] font-medium leading-tight mt-0.5 ${
                         change24h === null
-                          ? "text-slate-400 dark:text-gray-400"
+                          ? "text-brand-muted"
                           : isPositive
                           ? "text-emerald-600 dark:text-[#00e599]"
                           : "text-rose-600 dark:text-[#ff4d6d]"
@@ -1002,7 +1002,7 @@ export default function MarketSelector({
 
                   {/* Right Column: 24H Volume */}
                   <div className="col-span-3 text-right flex items-center justify-end">
-                    <span className="text-[10px] sm:text-xs font-medium text-slate-600 dark:text-gray-300">
+                    <span className="text-[10px] sm:text-xs font-medium text-brand-sub">
                       {formattedVol}
                     </span>
                   </div>
