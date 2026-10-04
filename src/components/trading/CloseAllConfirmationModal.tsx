@@ -53,14 +53,14 @@ export default function CloseAllConfirmationModal({
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.92, opacity: 0 }}
         transition={{ type: "spring", damping: 25, stiffness: 350 }}
-        className="relative w-full max-w-[340px] sm:max-w-[480px] md:max-w-[560px] lg:max-w-[620px] bg-[#0c0d12] border border-[#222533] rounded-xl shadow-2xl flex flex-col z-10 overflow-hidden"
+        className="relative w-full max-w-[340px] sm:max-w-[480px] md:max-w-[560px] lg:max-w-[620px] bg-brand-bg border border-brand-border rounded-xl shadow-2xl flex flex-col z-10 overflow-hidden"
       >
         {/* Header - Extremely Compact */}
-        <div className="flex items-center justify-between px-3 py-2 border-b border-white/[0.02]">
-          <span className="text-[8px] text-gray-500 font-bold uppercase tracking-wider">Warning</span>
+        <div className="flex items-center justify-between px-3 py-2 border-b border-brand-divider/30">
+          <span className="text-[8px] text-brand-muted font-bold uppercase tracking-wider">Warning</span>
           <button
             onClick={onClose}
-            className="p-1 rounded text-gray-500 hover:text-white hover:bg-white/[0.03] transition-colors cursor-pointer"
+            className="p-1 rounded text-brand-muted hover:text-brand-text hover:bg-brand-overlay-normal transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -75,7 +75,7 @@ export default function CloseAllConfirmationModal({
           </div>
 
           {/* Title */}
-          <h3 className="text-white font-black text-xs md:text-sm tracking-tight uppercase">
+          <h3 className="text-brand-text font-black text-xs md:text-sm tracking-tight uppercase">
             {action === "close_spot"
               ? `Close ${symbol || ""} Spot?`
               : action === "close_all_spot"
@@ -87,7 +87,7 @@ export default function CloseAllConfirmationModal({
 
           {/* Description Section */}
           {action === "close_spot" ? (
-            <div className="text-left w-full text-[9px] leading-relaxed text-gray-400 bg-white/[0.01] border border-white/[0.02] p-2 rounded-lg flex flex-col gap-1">
+            <div className="text-left w-full text-[9px] leading-relaxed text-brand-sub bg-brand-surface border border-brand-border p-2 rounded-lg flex flex-col gap-1">
               <div className="flex items-start gap-1">
                 <span className="text-amber-500 font-black">•</span>
                 <span>Available {symbol} spot balance will be sold at market price.</span>
@@ -102,7 +102,7 @@ export default function CloseAllConfirmationModal({
               </div>
             </div>
           ) : action === "close_all_spot" ? (
-            <div className="text-left w-full text-[9px] leading-relaxed text-gray-400 bg-white/[0.01] border border-white/[0.02] p-2 rounded-lg flex flex-col gap-1">
+            <div className="text-left w-full text-[9px] leading-relaxed text-brand-sub bg-brand-surface border border-brand-border p-2 rounded-lg flex flex-col gap-1">
               <div className="flex items-start gap-1">
                 <span className="text-amber-500 font-black">•</span>
                 <span>All eligible available spot assets will be sold at market price.</span>
@@ -125,12 +125,12 @@ export default function CloseAllConfirmationModal({
               </div>
             </div>
           ) : isCancelOrders ? (
-            <div className="text-center w-full text-[10px] leading-relaxed text-gray-300 bg-white/[0.01] border border-white/[0.02] p-2.5 rounded-lg flex flex-col items-center justify-center">
+            <div className="text-center w-full text-[10px] leading-relaxed text-brand-sub bg-brand-surface border border-brand-border p-2.5 rounded-lg flex flex-col items-center justify-center">
               <span>This will cancel every open order</span>
             </div>
           ) : (
-            <div className="text-left w-full text-[9px] leading-relaxed text-gray-400 bg-white/[0.01] border border-white/[0.02] p-2 rounded-lg flex flex-col gap-1">
-              <p className="text-gray-500 font-bold mb-1 text-center">
+            <div className="text-left w-full text-[9px] leading-relaxed text-brand-sub bg-brand-surface border border-brand-border p-2 rounded-lg flex flex-col gap-1">
+              <p className="text-brand-muted font-bold mb-1 text-center">
                 Agar aap Confirm karte hain:
               </p>
               <div className="flex items-start gap-1">
@@ -159,7 +159,7 @@ export default function CloseAllConfirmationModal({
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="flex-1 py-1.5 px-3 rounded-lg border border-[#222533] text-gray-400 font-bold text-[9px] uppercase tracking-wider hover:text-white hover:bg-white/[0.01] transition-all cursor-pointer text-center select-none"
+              className="flex-1 py-1.5 px-3 rounded-lg border border-brand-border bg-brand-surface text-brand-sub font-bold text-[9px] uppercase tracking-wider hover:text-brand-text hover:bg-brand-overlay-normal transition-all cursor-pointer text-center select-none"
             >
               Cancel
             </button>

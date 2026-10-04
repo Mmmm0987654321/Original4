@@ -5447,17 +5447,17 @@ export default function RedesignedTerminal({
                   {/* Reduce Only checkbox */}
                   {roAvailable ? (
                     <div className="flex flex-col gap-0.5">
-                      <label className="flex items-center gap-1.5 cursor-pointer text-gray-300 hover:text-brand-text transition-colors text-[10px] md:text-xs font-semibold">
+                      <label className="flex items-center gap-1.5 cursor-pointer text-brand-text transition-colors text-[10px] md:text-xs font-semibold">
                         <input
                           type="checkbox"
                           checked={reduceOnly}
                           onChange={(e) => setReduceOnly(e.target.checked)}
-                          className="rounded border-brand-border bg-brand-bg text-cyan-500 focus:ring-0 cursor-pointer w-3 h-3"
+                          className="w-3.5 h-3.5 rounded border-brand-border bg-brand-bg accent-brand-primary cursor-pointer focus:ring-0"
                         />
                         <span>Reduce Only</span>
                       </label>
                       {roTooLarge && (
-                        <span className="text-[9px] text-rose-500 font-mono font-bold">
+                        <span className="text-[9px] text-pnl-loss font-mono font-bold">
                           Reduce Only Too Large
                         </span>
                       )}
@@ -5468,7 +5468,7 @@ export default function RedesignedTerminal({
 
                   {/* TIF (Fixed GTC) */}
                   {orderType === "LIMIT" && (
-                    <div className="text-[9px] font-bold text-gray-500 uppercase tracking-wider select-none">
+                    <div className="text-[9px] font-bold text-brand-muted uppercase tracking-wider select-none">
                       TIF GTC
                     </div>
                   )}
@@ -5780,6 +5780,14 @@ export default function RedesignedTerminal({
             >
               {isPlacingOrder
                 ? "Submitting..."
+                : isPerp && reduceOnly && currentRoDisabled
+                ? roTooLarge
+                  ? "Reduce Only Too Large"
+                  : currentHlPosition?.side === "long"
+                  ? "Reduce Only: Short only"
+                  : currentHlPosition?.side === "short"
+                  ? "Reduce Only: Long only"
+                  : "Reduce Only"
                 : isPerp && notEnoughMarginEffectiveSide
                 ? "Margin insufficient"
                 : !isPerp && !spotBalancesHydrated

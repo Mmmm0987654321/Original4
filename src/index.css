@@ -23,6 +23,9 @@
 
   --color-profit: #00E878;
   --color-loss: #FF5C7A;
+
+  --pnl-profit: #00E878;
+  --pnl-loss: #FF5C7A;
 }
 
 :root.light, .light, html.light {
@@ -44,6 +47,9 @@
   --bg-overlay-active: rgba(15, 23, 42, 0.1);
 
   --color-profit: #00D06B; /* optimized green for white backgrounds */
+
+  --pnl-profit: #047857;
+  --pnl-loss: #BE123C;
 }
 
 @theme {
@@ -55,6 +61,9 @@
   --color-brand-accent: var(--accent-secondary);
   --color-brand-profit: var(--color-profit);
   --color-brand-loss: var(--color-loss);
+
+  --color-pnl-profit: var(--pnl-profit);
+  --color-pnl-loss: var(--pnl-loss);
   
   --color-brand-bg: var(--bg-main);
   --color-brand-surface: var(--bg-secondary);

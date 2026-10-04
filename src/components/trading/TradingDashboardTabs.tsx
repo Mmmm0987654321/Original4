@@ -817,7 +817,7 @@ export default function TradingDashboardTabs({
                         />
                         <span className="font-bold text-[13px] text-brand-text tracking-tight">{pos.symbol}-PERP</span>
                         <span className={`px-1.5 py-0.2 rounded text-[8px] font-black tracking-wider ${
-                          isLong ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                          isLong ? "bg-brand-profit/10 text-brand-profit border border-brand-profit/20" : "bg-brand-loss/10 text-brand-loss border border-brand-loss/20"
                         }`}>
                           {pos.type}
                         </span>
@@ -843,10 +843,10 @@ export default function TradingDashboardTabs({
                           </button>
                         )}
                         <div className="text-right flex flex-col items-end shrink-0 select-none">
-                          <span className={`text-[13px] font-bold tracking-tight leading-none ${pos.unrealizedPnl >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                          <span className={`text-[13px] font-bold tracking-tight leading-none ${pos.unrealizedPnl >= 0 ? "text-pnl-profit" : "text-pnl-loss"}`}>
                             {pos.unrealizedPnl >= 0 ? "+$" : "-$"}{Math.abs(pos.unrealizedPnl).toFixed(2)}
                           </span>
-                          <span className={`text-[9px] font-bold mt-1 leading-none ${pos.unrealizedPnlPercent >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                          <span className={`text-[9px] font-bold mt-1 leading-none ${pos.unrealizedPnlPercent >= 0 ? "text-pnl-profit" : "text-pnl-loss"}`}>
                             ROI: {pos.unrealizedPnlPercent >= 0 ? "+" : ""}{pos.unrealizedPnlPercent.toFixed(2)}%
                           </span>
                         </div>
@@ -1097,45 +1097,45 @@ export default function TradingDashboardTabs({
                         : ord.type;
 
                   return (
-                    <div key={ord.id} className="bg-brand-card border border-brand-border/60 hover:border-violet-500/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md">
-                      <div className="flex items-center justify-between border-b border-brand-border/30 pb-2">
+                    <div key={ord.id} className="bg-brand-card border border-brand-border/60 hover:border-brand-primary/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md text-brand-sub">
+                      <div className="flex items-center justify-between border-b border-brand-divider/30 pb-2">
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-[12px] text-brand-text">{ord.symbol}{ord.isSpot ? "-SPOT" : "-PERP"}</span>
                           <span className={`px-1.5 py-0.2 rounded text-[8px] font-black tracking-wider ${
-                            isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                            isBuy ? "bg-brand-profit/10 text-brand-profit border border-brand-profit/20" : "bg-brand-loss/10 text-brand-loss border border-brand-loss/20"
                           }`}>
                             {ord.side}
                           </span>
-                          <span className="text-[9px] text-gray-500 font-bold bg-white/[0.03] px-1.5 py-0.2 rounded border border-white/[0.04]">
+                          <span className="text-[9px] text-brand-muted font-bold bg-brand-overlay-subtle px-1.5 py-0.2 rounded border border-brand-border/30">
                             {displayType}
                           </span>
                         </div>
                         <button
                           onClick={() => onCancelOrder(ord.id)}
-                          className="p-1 rounded text-gray-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                          className="p-1 rounded text-brand-muted hover:text-brand-loss hover:bg-brand-loss/10 transition-colors cursor-pointer"
                           title="Cancel Order"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-gray-400 font-mono">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-brand-sub font-mono">
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">{isTpSlOrder ? "Trigger Price" : "Price"}</span>
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">{isTpSlOrder ? "Trigger Price" : "Price"}</span>
                           <span className="font-semibold text-brand-text">${displayPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
                         </div>
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Size</span>
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Size</span>
                           <span className="font-semibold text-brand-text">{displaySize} {ord.symbol}</span>
                         </div>
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Filled / Remaining</span>
-                          <span className="font-semibold text-gray-300">
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Filled / Remaining</span>
+                          <span className="font-semibold text-brand-sub">
                             {filledDisplay} / {remainingDisplay}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Time / Status</span>
-                          <span className="font-semibold text-gray-400 flex items-center gap-1.5">
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Time / Status</span>
+                          <span className="font-semibold text-brand-sub flex items-center gap-1.5">
                             <span>{ord.timestamp}</span>
                             <span className="text-[8px] text-cyan-400 bg-cyan-400/10 px-1 rounded font-bold uppercase">{ord.status}</span>
                           </span>
@@ -1150,7 +1150,7 @@ export default function TradingDashboardTabs({
               <div className="hidden md:block max-h-[360px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-brand-border/60 scrollbar-track-transparent">
                 <table className="w-full text-left border-collapse text-xs font-mono">
                   <thead>
-                    <tr className="text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-2">
+                    <tr className="text-[10px] font-mono text-brand-muted uppercase border-b border-brand-border pb-2">
                       <th className="py-2.5">Symbol</th>
                       <th className="py-2.5">Side</th>
                       <th className="py-2.5">Order Type</th>
@@ -1163,7 +1163,7 @@ export default function TradingDashboardTabs({
                       <th className="py-2.5 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/3 text-gray-300">
+                  <tbody className="divide-y divide-brand-divider/30 text-brand-sub">
                     {filteredOrders.map((ord) => {
                       const isBuy = ord.side === "BUY";
                       const filledDisplay =
@@ -1264,12 +1264,12 @@ export default function TradingDashboardTabs({
                         <tr key={ord.id} className="hover:bg-brand-overlay-subtle transition-colors">
                           <td className="py-2.5 font-bold text-brand-text">{ord.symbol}{ord.isSpot ? "-SPOT" : "-PERP"}</td>
                           <td className="py-2.5">
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"}`}>
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-brand-profit/10 text-brand-profit border border-brand-profit/20" : "bg-brand-loss/10 text-brand-loss border border-brand-loss/20"}`}>
                               {ord.side}
                             </span>
                           </td>
                           <td className="py-2.5">
-                            <span className="text-[10px] text-gray-400">{displayType}</span>
+                            <span className="text-[10px] text-brand-sub">{displayType}</span>
                           </td>
                           <td className="py-2.5 font-semibold text-brand-text">
                             <span className="flex items-center gap-1.5">
@@ -1282,18 +1282,18 @@ export default function TradingDashboardTabs({
                             </span>
                           </td>
                           <td className="py-2.5 text-brand-text">{displaySize} {ord.symbol}</td>
-                          <td className="py-2.5 text-gray-400">{filledDisplay}</td>
-                          <td className="py-2.5 text-gray-400">{remainingDisplay}</td>
+                          <td className="py-2.5 text-brand-sub">{filledDisplay}</td>
+                          <td className="py-2.5 text-brand-sub">{remainingDisplay}</td>
                           <td className="py-2.5">
                             <span className="text-[9px] font-bold text-cyan-400 bg-cyan-400/10 px-1.5 py-0.2 rounded border border-cyan-400/20">
                               {ord.status}
                             </span>
                           </td>
-                          <td className="py-2.5 text-gray-500">{ord.timestamp}</td>
+                          <td className="py-2.5 text-brand-muted">{ord.timestamp}</td>
                           <td className="py-2.5 text-right">
                             <button
                               onClick={() => onCancelOrder(ord.id)}
-                              className="p-1 rounded text-gray-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                              className="p-1 rounded text-brand-muted hover:text-brand-loss hover:bg-brand-loss/10 transition-colors cursor-pointer"
                               title="Cancel Order"
                             >
                               <Trash2 className="w-3.5 h-3.5 inline" />
@@ -1312,9 +1312,9 @@ export default function TradingDashboardTabs({
         {/* TAB 5: TRADE_HISTORY */}
         {activeBottomTab === "TRADE_HISTORY" && !isFieldHidden("tradeHistory") && (
           (!walletConnected || tradeHistory.length === 0) ? (
-            <div className="flex flex-col items-center justify-center py-8 text-gray-500 text-center">
+            <div className="flex flex-col items-center justify-center py-8 text-brand-muted text-center">
               <Layers className="w-6 h-6 text-brand-text/5 mb-2" />
-              <p className="text-xs font-mono font-medium text-gray-400">No historical trades found for this address.</p>
+              <p className="text-xs font-mono font-medium text-brand-sub">No historical trades found for this address.</p>
             </div>
           ) : (
             <>
@@ -1333,18 +1333,18 @@ export default function TradingDashboardTabs({
                       : 0;
 
                   return (
-                    <div key={hist.id} className="bg-[#11121a]/95 border border-brand-border/60 hover:border-violet-500/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md">
-                      <div className="flex items-center justify-between border-b border-white/[0.03] pb-2">
+                    <div key={hist.id} className="bg-brand-card hover:bg-brand-surface border border-brand-border/60 hover:border-brand-primary/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md text-brand-sub">
+                      <div className="flex items-center justify-between border-b border-brand-divider/30 pb-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-[12px] text-white">
+                          <span className="font-bold text-[12px] text-brand-text">
                             {hist.isSpot === true ? `${hist.symbol}-SPOT` : `${hist.symbol}-PERP`}
                           </span>
                           <span className={`px-1.5 py-0.2 rounded text-[8px] font-black tracking-wider ${
-                            isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                            isBuy ? "bg-brand-profit/10 text-brand-profit border border-brand-profit/20" : "bg-brand-loss/10 text-brand-loss border border-brand-loss/20"
                           }`}>
                             {hist.side}
                           </span>
-                          <span className="text-[8px] text-gray-500 font-bold font-mono">
+                          <span className="text-[8px] text-brand-muted font-bold font-mono">
                             ID: {hist.id.slice(0, 6)}
                           </span>
                         </div>
@@ -1352,33 +1352,33 @@ export default function TradingDashboardTabs({
                         {/* Show Realized PNL & ROI */}
                         {(displayPnl !== 0) && (
                           <div className="text-right font-mono">
-                            <span className={`text-[11px] font-bold block ${displayPnl >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                            <span className={`text-[11px] font-bold block ${displayPnl >= 0 ? "text-pnl-profit" : "text-pnl-loss"}`}>
                               {displayPnl >= 0 ? "+" : ""}${displayPnl.toFixed(2)}
                             </span>
-                            <span className={`text-[8px] font-bold block ${displayRoi >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                            <span className={`text-[8px] font-bold block ${displayRoi >= 0 ? "text-pnl-profit" : "text-pnl-loss"}`}>
                               ROI: {displayRoi >= 0 ? "+" : ""}{displayRoi.toFixed(1)}%
                             </span>
                           </div>
                         )}
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-gray-400 font-mono">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-brand-sub font-mono">
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Price</span>
-                          <span className="font-semibold text-white">${hist.price.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Price</span>
+                          <span className="font-semibold text-brand-text">${hist.price.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
                         </div>
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Size / Value</span>
-                          <span className="font-semibold text-white">
-                            {hist.size} {hist.symbol} <span className="text-gray-500 text-[9px]">(${(hist.value).toFixed(1)})</span>
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Size / Value</span>
+                          <span className="font-semibold text-brand-text">
+                            {hist.size} {hist.symbol} <span className="text-brand-muted text-[9px]">(${(hist.value).toFixed(1)})</span>
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Fees Paid</span>
-                          <span className="font-semibold text-rose-400/80">${feeVal.toFixed(4)} USDC</span>
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Fees Paid</span>
+                          <span className="font-semibold text-brand-loss/80">${feeVal.toFixed(4)} USDC</span>
                         </div>
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Executed At</span>
-                          <span className="font-semibold text-gray-400">{hist.timestamp}</span>
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Executed At</span>
+                          <span className="font-semibold text-brand-sub">{hist.timestamp}</span>
                         </div>
                       </div>
                     </div>
@@ -1390,7 +1390,7 @@ export default function TradingDashboardTabs({
               <div className="hidden md:block max-h-[360px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-brand-border/60 scrollbar-track-transparent">
                 <table className="w-full text-left border-collapse text-xs font-mono">
                   <thead>
-                    <tr className="text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-2">
+                    <tr className="text-[10px] font-mono text-brand-muted uppercase border-b border-brand-border pb-2">
                       <th className="py-2.5">ID</th>
                       <th className="py-2.5">Symbol</th>
                       <th className="py-2.5">Direction</th>
@@ -1403,7 +1403,7 @@ export default function TradingDashboardTabs({
                       <th className="py-2.5 text-right">Time</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/3 text-gray-300">
+                  <tbody className="divide-y divide-brand-divider/30 text-brand-sub">
                     {tradeHistory.slice(0, 15).map((hist) => {
                       const isBuy = hist.side === "BUY";
                       const feeVal = typeof hist.fee === 'number' && Number.isFinite(hist.fee) ? hist.fee : 0;
@@ -1417,26 +1417,26 @@ export default function TradingDashboardTabs({
 
                       return (
                         <tr key={hist.id} className="hover:bg-brand-overlay-subtle transition-colors">
-                          <td className="py-2.5 text-[10px] text-gray-500">#{hist.id.slice(0, 6)}</td>
-                          <td className="py-2.5 font-bold text-white">
+                          <td className="py-2.5 text-[10px] text-brand-muted">#{hist.id.slice(0, 6)}</td>
+                          <td className="py-2.5 font-bold text-brand-text">
                             {hist.isSpot === true ? `${hist.symbol}-SPOT` : `${hist.symbol}-PERP`}
                           </td>
                           <td className="py-2.5">
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"}`}>
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-brand-profit/10 text-brand-profit border border-brand-profit/20" : "bg-brand-loss/10 text-brand-loss border border-brand-loss/20"}`}>
                               {hist.side}
                             </span>
                           </td>
                           <td className="py-2.5">{hist.size} {hist.symbol}</td>
                           <td className="py-2.5 font-semibold">${hist.price.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
-                          <td className="py-2.5 text-gray-400">${hist.value.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
-                          <td className={`py-2.5 font-bold ${displayPnl > 0 ? "text-emerald-400" : displayPnl < 0 ? "text-rose-400" : "text-gray-400"}`}>
+                          <td className="py-2.5 text-brand-sub">${hist.value.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
+                          <td className={`py-2.5 font-bold ${displayPnl > 0 ? "text-pnl-profit" : displayPnl < 0 ? "text-pnl-loss" : "text-brand-muted"}`}>
                             {displayPnl !== 0 ? `${displayPnl >= 0 ? "+" : ""}$${displayPnl.toFixed(2)}` : "—"}
                           </td>
-                          <td className={`py-2.5 font-bold ${displayRoi > 0 ? "text-emerald-500" : displayRoi < 0 ? "text-rose-500" : "text-gray-400"}`}>
+                          <td className={`py-2.5 font-bold ${displayRoi > 0 ? "text-pnl-profit" : displayRoi < 0 ? "text-pnl-loss" : "text-brand-muted"}`}>
                             {displayRoi !== 0 ? `${displayRoi >= 0 ? "+" : ""}${displayRoi.toFixed(1)}%` : "—"}
                           </td>
-                          <td className="py-2.5 text-rose-400/80">${feeVal.toFixed(4)}</td>
-                          <td className="py-2.5 text-right text-gray-500">{hist.timestamp}</td>
+                          <td className="py-2.5 text-brand-loss/80">${feeVal.toFixed(4)}</td>
+                          <td className="py-2.5 text-right text-brand-muted">{hist.timestamp}</td>
                         </tr>
                       );
                     })}
@@ -1450,9 +1450,9 @@ export default function TradingDashboardTabs({
         {/* TAB 6: FUNDING_HISTORY */}
         {activeBottomTab === "FUNDING_HISTORY" && !isFieldHidden("fundingHistory") && (
           fundingHistoryData.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 text-gray-500 text-center">
+            <div className="flex flex-col items-center justify-center py-8 text-brand-muted text-center">
               <Layers className="w-6 h-6 text-brand-text/5 mb-2" />
-              <p className="text-xs font-mono font-medium text-gray-400">No funding records</p>
+              <p className="text-xs font-mono font-medium text-brand-sub">No funding records</p>
             </div>
           ) : (
             <>
@@ -1461,21 +1461,21 @@ export default function TradingDashboardTabs({
                 {fundingHistoryData.map((f) => {
                   const isPositive = f.payment >= 0;
                   return (
-                    <div key={f.id} className="bg-[#11121a]/95 border border-brand-border/60 hover:border-violet-500/30 rounded-xl p-3 flex flex-col gap-2 transition-all duration-150 shadow-md">
-                      <div className="flex items-center justify-between border-b border-white/[0.03] pb-2">
-                        <span className="font-bold text-[12px] text-white">{f.symbol}-PERP</span>
-                        <span className="text-[10px] text-gray-500 font-medium">{f.time}</span>
+                    <div key={f.id} className="bg-brand-card hover:bg-brand-surface border border-brand-border/60 hover:border-brand-primary/30 rounded-xl p-3 flex flex-col gap-2 transition-all duration-150 shadow-md text-brand-sub">
+                      <div className="flex items-center justify-between border-b border-brand-divider/30 pb-2">
+                        <span className="font-bold text-[12px] text-brand-text">{f.symbol}-PERP</span>
+                        <span className="text-[10px] text-brand-muted font-medium">{f.time}</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2 text-[10px] text-gray-400 font-mono">
+                      <div className="grid grid-cols-2 gap-2 text-[10px] text-brand-sub font-mono">
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Funding Rate</span>
-                          <span className="font-semibold text-gray-400">
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Funding Rate</span>
+                          <span className="font-semibold text-brand-sub">
                             --
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Funding Payment</span>
-                          <span className={`font-bold ${isPositive ? "text-emerald-400" : "text-rose-400"}`}>
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Funding Payment</span>
+                          <span className={`font-bold ${isPositive ? "text-pnl-profit" : "text-pnl-loss"}`}>
                             {isPositive ? "+" : "-"}${Math.abs(f.payment).toFixed(4)} USDC
                           </span>
                         </div>
@@ -1489,7 +1489,7 @@ export default function TradingDashboardTabs({
               <div className="hidden md:block max-h-[360px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-brand-border/60 scrollbar-track-transparent">
                 <table className="w-full text-left border-collapse text-xs font-mono">
                   <thead>
-                    <tr className="text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-2">
+                    <tr className="text-[10px] font-mono text-brand-muted uppercase border-b border-brand-border pb-2">
                       <th className="py-2.5">Symbol</th>
                       <th className="py-2.5">Hourly Rate</th>
                       <th className="py-2.5">Annualized Rate</th>
@@ -1498,25 +1498,25 @@ export default function TradingDashboardTabs({
                       <th className="py-2.5 text-right">Time</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/3 text-gray-300">
+                  <tbody className="divide-y divide-brand-divider/30 text-brand-sub">
                     {fundingHistoryData.map((f) => {
                       const isPositive = f.payment >= 0;
                       return (
                         <tr key={f.id} className="hover:bg-brand-overlay-subtle transition-colors">
-                          <td className="py-2.5 font-bold text-white">{f.symbol}-PERP</td>
-                          <td className="py-2.5 font-semibold text-gray-400">
+                          <td className="py-2.5 font-bold text-brand-text">{f.symbol}-PERP</td>
+                          <td className="py-2.5 font-semibold text-brand-sub">
                             --
                           </td>
-                          <td className="py-2.5 text-xs text-gray-400">
+                          <td className="py-2.5 text-xs text-brand-sub">
                             --
                           </td>
-                          <td className={`py-2.5 font-bold ${isPositive ? "text-emerald-400" : "text-rose-400"}`}>
+                          <td className={`py-2.5 font-bold ${isPositive ? "text-pnl-profit" : "text-pnl-loss"}`}>
                             {isPositive ? "+" : "-"}${Math.abs(f.payment).toFixed(4)} USDC
                           </td>
-                          <td className="py-2.5 text-xs font-semibold text-gray-400">
+                          <td className="py-2.5 text-xs font-semibold text-brand-sub">
                             --
                           </td>
-                          <td className="py-2.5 text-right text-gray-500">{f.time}</td>
+                          <td className="py-2.5 text-right text-brand-muted">{f.time}</td>
                         </tr>
                       );
                     })}
@@ -1530,9 +1530,9 @@ export default function TradingDashboardTabs({
         {/* TAB 7: TWAP_HISTORY */}
         {activeBottomTab === "TWAP_HISTORY" && !isFieldHidden("twapHistory") && (
           twapHistoryData.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 text-gray-500 text-center">
+            <div className="flex flex-col items-center justify-center py-8 text-brand-muted text-center">
               <Layers className="w-6 h-6 text-brand-text/5 mb-2" />
-              <p className="text-xs font-mono font-medium text-gray-400">No TWAP orders</p>
+              <p className="text-xs font-mono font-medium text-brand-sub">No TWAP orders</p>
             </div>
           ) : (
             <>
@@ -1542,43 +1542,43 @@ export default function TradingDashboardTabs({
                   const isBuy = o.side === "BUY";
                   const isFinished = o.status === "FINISHED";
                   return (
-                    <div key={o.id} className="bg-[#11121a]/95 border border-brand-border/60 hover:border-violet-500/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md">
-                      <div className="flex items-center justify-between border-b border-white/[0.03] pb-2">
+                    <div key={o.id} className="bg-brand-card hover:bg-brand-surface border border-brand-border/60 hover:border-brand-primary/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md text-brand-sub">
+                      <div className="flex items-center justify-between border-b border-brand-divider/30 pb-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-[12px] text-white">{o.symbol}-PERP</span>
+                          <span className="font-bold text-[12px] text-brand-text">{o.symbol}-PERP</span>
                           <span className={`px-1.5 py-0.2 rounded text-[8px] font-black tracking-wider ${
-                            isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                            isBuy ? "bg-brand-profit/10 text-brand-profit border border-brand-profit/20" : "bg-brand-loss/10 text-brand-loss border border-brand-loss/20"
                           }`}>
                             {o.side}
                           </span>
                         </div>
                         <span className={`px-1.5 py-0.2 rounded text-[8px] font-bold ${
-                          isFinished ? "bg-white/5 text-gray-400 border border-white/10" : "bg-emerald-400/10 text-emerald-400 border border-emerald-400/20"
+                          isFinished ? "bg-brand-overlay-normal text-brand-muted border border-brand-border" : "bg-brand-profit/10 text-brand-profit border border-brand-profit/20"
                         }`}>
                           {o.status}
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2 text-[10px] text-gray-400 font-mono">
+                      <div className="grid grid-cols-2 gap-2 text-[10px] text-brand-sub font-mono">
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Progress</span>
-                          <span className="font-bold text-white flex items-center gap-1.5">
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Progress</span>
+                          <span className="font-bold text-brand-text flex items-center gap-1.5">
                             {o.progress}
-                            <span className="text-gray-500 text-[8.5px]">({o.duration})</span>
+                            <span className="text-brand-muted text-[8.5px]">({o.duration})</span>
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Filled Amount</span>
-                          <span className="font-semibold text-white">
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Filled Amount</span>
+                          <span className="font-semibold text-brand-text">
                             {o.filledAmt !== null ? o.filledAmt.toFixed(4) : "--"} / {o.size.toFixed(4)} {o.symbol}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Avg Price</span>
-                          <span className="font-semibold text-white">${o.avgPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Avg Price</span>
+                          <span className="font-semibold text-brand-text">${o.avgPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
                         </div>
                         <div>
-                          <span className="text-gray-500 block text-[8px] font-bold uppercase tracking-wider">Time</span>
-                          <span className="font-semibold text-gray-400">{o.time}</span>
+                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Time</span>
+                          <span className="font-semibold text-brand-muted">{o.time}</span>
                         </div>
                       </div>
                     </div>
@@ -1590,7 +1590,7 @@ export default function TradingDashboardTabs({
               <div className="hidden md:block max-h-[360px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-brand-border/60 scrollbar-track-transparent">
                 <table className="w-full text-left border-collapse text-xs font-mono">
                   <thead>
-                    <tr className="text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-2">
+                    <tr className="text-[10px] font-mono text-brand-muted uppercase border-b border-brand-border pb-2">
                       <th className="py-2.5">Symbol</th>
                       <th className="py-2.5">Side</th>
                       <th className="py-2.5">Progress</th>
@@ -1601,33 +1601,33 @@ export default function TradingDashboardTabs({
                       <th className="py-2.5 text-right">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/3 text-gray-300">
+                  <tbody className="divide-y divide-brand-divider/30 text-brand-sub">
                     {twapHistoryData.map((o) => {
                       const isBuy = o.side === "BUY";
                       const isFinished = o.status === "FINISHED";
                       return (
                         <tr key={o.id} className="hover:bg-brand-overlay-subtle transition-colors">
-                          <td className="py-2.5 font-bold text-white">{o.symbol}-PERP</td>
+                          <td className="py-2.5 font-bold text-brand-text">{o.symbol}-PERP</td>
                           <td className="py-2.5">
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"}`}>
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-brand-profit/10 text-brand-profit border border-brand-profit/20" : "bg-brand-loss/10 text-brand-loss border border-brand-loss/20"}`}>
                               {o.side}
                             </span>
                           </td>
                           <td className="py-2.5">
                             <div className="flex items-center gap-2">
-                              <span>{o.progress}</span>
-                              <div className="w-12 h-1 bg-[#212433] rounded-full overflow-hidden">
-                                <div className="h-full bg-violet-500" style={{ width: `${o.progressPct}%` }} />
+                              <span className="text-brand-text">{o.progress}</span>
+                              <div className="w-12 h-1 bg-brand-overlay-normal rounded-full overflow-hidden">
+                                <div className="h-full bg-brand-primary" style={{ width: `${o.progressPct}%` }} />
                               </div>
                             </div>
                           </td>
-                          <td className="py-2.5">{o.duration}</td>
-                          <td className="py-2.5 text-gray-400">{o.remainingTime}</td>
-                          <td className="py-2.5 font-semibold">{o.filledAmt !== null ? o.filledAmt.toFixed(4) : "--"} / {o.size.toFixed(4)} {o.symbol}</td>
-                          <td className="py-2.5 font-semibold">${o.avgPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
+                          <td className="py-2.5 text-brand-text">{o.duration}</td>
+                          <td className="py-2.5 text-brand-sub">{o.remainingTime}</td>
+                          <td className="py-2.5 font-semibold text-brand-text">{o.filledAmt !== null ? o.filledAmt.toFixed(4) : "--"} / {o.size.toFixed(4)} {o.symbol}</td>
+                          <td className="py-2.5 font-semibold text-brand-text">${o.avgPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
                           <td className="py-2.5 text-right">
                             <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase ${
-                              isFinished ? "bg-white/5 text-gray-500 border border-white/10" : "bg-emerald-400/10 text-emerald-400 border border-emerald-400/20"
+                              isFinished ? "bg-brand-overlay-normal text-brand-muted border border-brand-border" : "bg-brand-profit/10 text-brand-profit border border-brand-profit/20"
                             }`}>
                               {o.status}
                             </span>

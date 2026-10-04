@@ -266,66 +266,66 @@ export default function PositionTable({
                 return (
                   <div 
                     key={pos.id}
-                    className="bg-[#11121a]/95 hover:bg-[#141624] border border-brand-border/60 hover:border-violet-500/30 rounded-xl p-3 md:p-4 transition-all duration-150 shadow-md flex flex-col gap-3 w-full text-xs font-mono text-left"
+                    className="bg-brand-card hover:bg-brand-surface border border-brand-border/60 hover:border-brand-primary/30 rounded-xl p-3 md:p-4 transition-all duration-150 shadow-md flex flex-col gap-3 w-full text-xs font-mono text-left text-brand-sub"
                     id={`pos-card-${pos.id}`}
                   >
                     {/* Header Row: Symbol, Size, Direction, Leverage Badge & PnL */}
-                    <div className="flex items-center justify-between border-b border-white/[0.03] pb-2.5">
+                    <div className="flex items-center justify-between border-b border-brand-divider/30 pb-2.5">
                       <div className="flex items-center gap-2">
                         <div className={`w-2 h-2 rounded-full ${
                           pos.symbol === "BTC" ? "bg-[#f7931a]" :
                           pos.symbol === "ETH" ? "bg-[#627eea]" :
                           pos.symbol === "SOL" ? "bg-[#9945ff]" : "bg-cyan-400"
                         }`} />
-                        <span className="font-bold text-[13px] text-white tracking-tight">{pos.symbol}-PERP</span>
+                        <span className="font-bold text-[13px] text-brand-text tracking-tight">{pos.symbol}-PERP</span>
                         <span className={`px-1.5 py-0.2 rounded text-[8px] font-black tracking-wider ${
-                          isLong ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                          isLong ? "bg-brand-profit/10 text-brand-profit border border-brand-profit/20" : "bg-brand-loss/10 text-brand-loss border border-brand-loss/20"
                         }`}>
                           {pos.type}
                         </span>
-                        <span className="text-[9px] text-gray-500 font-bold bg-white/[0.03] px-1.5 py-0.2 rounded border border-white/[0.04]">
+                        <span className="text-[9px] text-brand-muted font-bold bg-brand-overlay-subtle px-1.5 py-0.2 rounded border border-brand-border/30">
                           {pos.marginType === 'isolated' ? 'Isolated' : pos.marginType === 'cross' ? 'Cross' : '--'} {Number.isFinite(pos.leverage) && pos.leverage > 0 ? `${pos.leverage}x` : '--'}
                         </span>
                       </div>
                       
                       <div className="text-right">
-                        <div className={`text-[13px] font-bold tracking-tight ${pos.unrealizedPnl >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                        <div className={`text-[13px] font-bold tracking-tight ${pos.unrealizedPnl >= 0 ? "text-pnl-profit" : "text-pnl-loss"}`}>
                           <TrustShieldValue fieldKey="pnl" value={`${pos.unrealizedPnl >= 0 ? "+" : ""}${pos.unrealizedPnl.toFixed(2)} USDC`} />
                         </div>
-                        <div className={`text-[9px] font-bold ${pos.unrealizedPnlPercent >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                        <div className={`text-[9px] font-bold ${pos.unrealizedPnlPercent >= 0 ? "text-pnl-profit" : "text-pnl-loss"}`}>
                           ROI: <TrustShieldValue fieldKey="pnl" value={`${pos.unrealizedPnlPercent >= 0 ? "+" : ""}${pos.unrealizedPnlPercent.toFixed(2)}%`} />
                         </div>
                       </div>
                     </div>
 
                     {/* Technical Position Metrics Grid */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2.5 text-[11px] text-gray-400">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2.5 text-[11px] text-brand-sub">
                       <div>
-                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Position Size</span>
-                        <span className="font-semibold text-white">
-                          {pos.size} {pos.symbol} <span className="text-[10px] text-gray-500">($<TrustShieldValue fieldKey="portfolio" value={(pos.size * pos.entryPrice).toLocaleString(undefined, { maximumFractionDigits: 1 })} />)</span>
+                        <span className="text-brand-muted block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Position Size</span>
+                        <span className="font-semibold text-brand-text">
+                          {pos.size} {pos.symbol} <span className="text-[10px] text-brand-muted">($<TrustShieldValue fieldKey="portfolio" value={(pos.size * pos.entryPrice).toLocaleString(undefined, { maximumFractionDigits: 1 })} />)</span>
                         </span>
                       </div>
                       
                       <div>
-                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Margin (USDC)</span>
-                        <span className="font-semibold text-white">
+                        <span className="text-brand-muted block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Margin (USDC)</span>
+                        <span className="font-semibold text-brand-text">
                           $<TrustShieldValue fieldKey="margin" value={pos.margin.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} />
                         </span>
                       </div>
 
                       <div>
-                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Margin Ratio</span>
+                        <span className="text-brand-muted block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Margin Ratio</span>
                         <span className={`font-bold ${
-                          marginRatio !== undefined ? (marginRatio > 80 ? "text-rose-400 animate-pulse" : marginRatio > 50 ? "text-amber-400" : "text-emerald-400") : "text-gray-400"
+                          marginRatio !== undefined ? (marginRatio > 80 ? "text-brand-loss animate-pulse" : marginRatio > 50 ? "text-amber-400" : "text-brand-profit") : "text-brand-muted"
                         }`}>
                           {marginRatio !== undefined ? `${marginRatio.toFixed(2)}%` : "--"}
                         </span>
                       </div>
 
                       <div>
-                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Realized PNL</span>
-                        <span className={`font-semibold ${realizedPnl !== null ? (realizedPnl >= 0 ? "text-emerald-400" : "text-rose-400/80") : "text-gray-400"}`}>
+                        <span className="text-brand-muted block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Realized PNL</span>
+                        <span className={`font-semibold ${realizedPnl !== null ? (realizedPnl >= 0 ? "text-pnl-profit" : "text-pnl-loss") : "text-brand-muted"}`}>
                           {realizedPnl !== null ? (
                             <TrustShieldValue fieldKey="pnl" value={`${realizedPnl >= 0 ? "+" : ""}${realizedPnl.toFixed(2)} USDC`} />
                           ) : (
@@ -335,15 +335,15 @@ export default function PositionTable({
                       </div>
 
                       <div>
-                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Entry Price</span>
-                        <span className="font-semibold text-gray-300">
+                        <span className="text-brand-muted block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Entry Price</span>
+                        <span className="font-semibold text-brand-text">
                           $<TrustShieldValue fieldKey="entryPrice" value={pos.entryPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })} />
                         </span>
                       </div>
 
                       <div>
-                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Mark Price</span>
-                        <span className="font-semibold text-gray-300">
+                        <span className="text-brand-muted block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Mark Price</span>
+                        <span className="font-semibold text-brand-text">
                           {Number.isFinite(pos.markPrice) && pos.markPrice > 0 ? (
                             <>$<TrustShieldValue fieldKey="markPrice" value={pos.markPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })} /></>
                           ) : (
@@ -353,15 +353,15 @@ export default function PositionTable({
                       </div>
 
                       <div>
-                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Liquidation Price</span>
-                        <span className="font-bold text-rose-400">
+                        <span className="text-brand-muted block mb-0.5 uppercase text-[8px] font-bold tracking-wider">Liquidation Price</span>
+                        <span className="font-bold text-brand-loss">
                           <TrustShieldValue fieldKey="liqPrice" value={pos.liqPrice > 0 ? `$${pos.liqPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}` : "None"} />
                         </span>
                       </div>
 
                       <div>
-                        <span className="text-gray-500 block mb-0.5 uppercase text-[8px] font-bold tracking-wider">TP / SL Target</span>
-                        <span className="font-semibold text-gray-300">
+                        <span className="text-brand-muted block mb-0.5 uppercase text-[8px] font-bold tracking-wider">TP / SL Target</span>
+                        <span className="font-semibold text-brand-text">
                           {(() => {
                             const posKey = pos.sourceCoin || pos.symbol;
                             const matchingTriggers = posKey
@@ -377,7 +377,7 @@ export default function PositionTable({
                               : [];
 
                             if (matchingTriggers.length === 0) {
-                              return <span className="text-gray-600">Not set</span>;
+                              return <span className="text-brand-muted">Not set</span>;
                             }
 
                             return (
@@ -388,7 +388,7 @@ export default function PositionTable({
                                   const priceStr = hasPrice ? `$${trig.triggerPrice!.toLocaleString(undefined, { minimumFractionDigits: 1 })}` : "--";
 
                                   return (
-                                    <span key={trig.id} className={isTp ? "text-emerald-400" : "text-rose-400"}>
+                                    <span key={trig.id} className={isTp ? "text-brand-profit" : "text-brand-loss"}>
                                       {isTp ? "TP" : "SL"}: {priceStr}
                                     </span>
                                   );
@@ -401,17 +401,17 @@ export default function PositionTable({
                     </div>
 
                     {/* Compact Center-Aligned Action Buttons */}
-                    <div className="flex items-center gap-2 border-t border-white/[0.03] pt-2.5 mt-0.5">
+                    <div className="flex items-center gap-2 border-t border-brand-divider/30 pt-2.5 mt-0.5">
                       <button
                         onClick={() => handleOpenTpSlModal(pos)}
-                        className="flex-1 py-1.5 px-2 text-[10px] md:text-xs font-bold uppercase tracking-wider text-violet-400 bg-violet-500/10 hover:bg-violet-500 hover:text-white rounded-lg border border-violet-500/20 transition-all duration-150 cursor-pointer text-center select-none"
+                        className="flex-1 py-1.5 px-2 text-[10px] md:text-xs font-bold uppercase tracking-wider text-brand-primary bg-brand-primary/10 hover:bg-brand-primary hover:text-brand-bg rounded-lg border border-brand-primary/20 transition-all duration-150 cursor-pointer text-center select-none"
                       >
                         TP/SL
                       </button>
                       
                       <button
                         onClick={() => setSelectedClosePosition(pos)}
-                        className="flex-1 py-1.5 px-2 text-[10px] md:text-xs font-bold uppercase tracking-wider text-rose-400 bg-rose-500/10 hover:bg-rose-500 hover:text-white rounded-lg border border-rose-500/20 transition-all duration-150 cursor-pointer text-center select-none"
+                        className="flex-1 py-1.5 px-2 text-[10px] md:text-xs font-bold uppercase tracking-wider text-brand-loss bg-brand-loss/10 hover:bg-brand-loss hover:text-brand-bg rounded-lg border border-brand-loss/20 transition-all duration-150 cursor-pointer text-center select-none"
                       >
                         Close Position
                       </button>
@@ -428,14 +428,14 @@ export default function PositionTable({
           isOrdersHidden ? (
             renderShieldPlaceholder("orderHistory", "Open Orders")
           ) : openOrders.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 text-gray-500">
+            <div className="flex flex-col items-center justify-center py-10 text-brand-muted">
               <AlertCircle className="w-8 h-8 text-brand-text/10 mb-2" />
               <p className="text-xs">No pending open limit order book records found.</p>
             </div>
           ) : (
             <table className="w-full text-left border-collapse min-w-[700px]">
               <thead>
-                <tr className="text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-2">
+                <tr className="text-[10px] font-mono text-brand-muted uppercase border-b border-brand-border pb-2">
                   <th className="py-2.5">Symbol</th>
                   <th className="py-2.5">Type</th>
                   <th className="py-2.5">Side</th>
@@ -446,7 +446,7 @@ export default function PositionTable({
                   <th className="py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/3 text-xs font-mono">
+              <tbody className="divide-y divide-brand-divider/30 text-xs font-mono text-brand-sub">
                 {openOrders.map((ord) => {
                   const isBuy = ord.side === "BUY";
                   const isEditing = editingOrderId === ord.id;
@@ -494,8 +494,7 @@ export default function PositionTable({
                       : 0;
 
                   const numericPositionSize =
-                    typeof posForOrder?.size === "number" &&
-                    Number.isFinite(posForOrder.size)
+                    typeof posForOrder?.size === "number" && Number.isFinite(posForOrder.size)
                       ? Math.abs(posForOrder.size)
                       : 0;
 
@@ -537,22 +536,22 @@ export default function PositionTable({
                     <React.Fragment key={ord.id}>
                       <tr className="hover:bg-brand-overlay-subtle transition-colors">
                         <td className="py-3 font-semibold text-brand-text">{ord.symbol}</td>
-                        <td className="py-3 text-gray-400">{displayType}</td>
+                        <td className="py-3 text-brand-sub">{displayType}</td>
                         <td className="py-3">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${isBuy ? "bg-brand-profit/10 text-brand-profit border border-brand-profit/20" : "bg-brand-loss/10 text-brand-loss border border-brand-loss/20"}`}>
                             {ord.side}
                           </span>
                         </td>
                         
                         {/* Price column - editable */}
-                        <td className="py-3 text-gray-300">
+                        <td className="py-3 text-brand-sub">
                           {isEditing ? (
                             <input
                               type="number"
                               disabled={editSaving}
                               value={editPrice}
                               onChange={(e) => setEditPrice(e.target.value)}
-                              className="bg-brand-overlay-normal border border-brand-border rounded px-1.5 py-0.5 text-brand-text font-mono w-24 text-xs focus:outline-none focus:border-violet-500 disabled:opacity-50"
+                              className="bg-brand-overlay-normal border border-brand-border rounded px-1.5 py-0.5 text-brand-text font-mono w-24 text-xs focus:outline-none focus:border-brand-primary disabled:opacity-50"
                             />
                           ) : (
                             <span className="flex items-center gap-1.5">
@@ -567,22 +566,22 @@ export default function PositionTable({
                         </td>
 
                         {/* Size column - editable */}
-                        <td className="py-3 text-gray-300">
+                        <td className="py-3 text-brand-sub">
                           {isEditing ? (
                             <input
                               type="number"
                               disabled={editSaving}
                               value={editSize}
                               onChange={(e) => setEditSize(e.target.value)}
-                              className="bg-brand-overlay-normal border border-brand-border rounded px-1.5 py-0.5 text-brand-text font-mono w-20 text-xs focus:outline-none focus:border-violet-500 disabled:opacity-50"
+                              className="bg-brand-overlay-normal border border-brand-border rounded px-1.5 py-0.5 text-brand-text font-mono w-20 text-xs focus:outline-none focus:border-brand-primary disabled:opacity-50"
                             />
                           ) : (
                             `${displaySize} ${ord.symbol}`
                           )}
                         </td>
 
-                        <td className="py-3 text-gray-400">{typeof ord.filled === "number" ? `${ord.filled.toFixed(1)}%` : "--"}</td>
-                        <td className="py-3 text-gray-300">
+                        <td className="py-3 text-brand-muted">{typeof ord.filled === "number" ? `${ord.filled.toFixed(1)}%` : "--"}</td>
+                        <td className="py-3 text-brand-sub">
                           <span className="px-2 py-0.5 bg-yellow-500/10 text-yellow-500 text-[10px] rounded font-semibold border border-yellow-500/5">
                             {ord.status}
                           </span>
@@ -593,7 +592,7 @@ export default function PositionTable({
                               <button
                                 onClick={() => saveEdit(ord.id)}
                                 disabled={editSaving}
-                                className="p-1.5 rounded bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white-absolute transition-all cursor-pointer disabled:opacity-50"
+                                className="p-1.5 rounded bg-brand-profit/10 text-brand-profit hover:bg-brand-profit hover:text-brand-bg transition-all cursor-pointer disabled:opacity-50"
                                 title="Save Changes"
                               >
                                 {editSaving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
@@ -601,7 +600,7 @@ export default function PositionTable({
                               <button
                                 onClick={cancelEditing}
                                 disabled={editSaving}
-                                className="p-1.5 rounded bg-brand-overlay-subtle text-gray-400 hover:text-brand-text transition-all cursor-pointer disabled:opacity-50"
+                                className="p-1.5 rounded bg-brand-overlay-subtle text-brand-muted hover:text-brand-text transition-all cursor-pointer disabled:opacity-50"
                                 title="Cancel Edit"
                               >
                                 <X className="w-3.5 h-3.5" />
@@ -612,7 +611,7 @@ export default function PositionTable({
                               {isModifiable && (
                                 <button
                                   onClick={() => startEditing(ord)}
-                                  className="p-1.5 rounded bg-brand-overlay-subtle hover:bg-brand-overlay-normal text-gray-400 hover:text-brand-text transition-all cursor-pointer"
+                                  className="p-1.5 rounded bg-brand-overlay-subtle hover:bg-brand-overlay-normal text-brand-muted hover:text-brand-text transition-all cursor-pointer"
                                   title="Modify Order"
                                 >
                                   <Edit2 className="w-3.5 h-3.5" />
@@ -620,7 +619,7 @@ export default function PositionTable({
                               )}
                               <button
                                 onClick={() => onCancelOrder(ord.id)}
-                                className="p-1.5 rounded bg-brand-overlay-subtle hover:bg-rose-500/10 text-gray-400 hover:text-rose-400 transition-all cursor-pointer"
+                                className="p-1.5 rounded bg-brand-overlay-subtle hover:bg-brand-loss/10 text-brand-muted hover:text-brand-loss transition-all cursor-pointer"
                                 title="Cancel Order"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -631,7 +630,7 @@ export default function PositionTable({
                       </tr>
                       {isEditing && editError && (
                         <tr>
-                          <td colSpan={8} className="py-1 px-2 text-right text-[11px] text-rose-400 bg-rose-500/10">
+                          <td colSpan={8} className="py-1 px-2 text-right text-[11px] text-brand-loss bg-brand-loss/10">
                             {editError}
                           </td>
                         </tr>
@@ -647,14 +646,14 @@ export default function PositionTable({
         {/* Render Historical Trades */}
         {activeSubTab === "HISTORY" && !isHistoryHidden && (
           tradeHistory.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 text-gray-500">
+            <div className="flex flex-col items-center justify-center py-10 text-brand-muted">
               <AlertCircle className="w-8 h-8 text-brand-text/10 mb-2" />
               <p className="text-xs">No historical trades found for this address.</p>
             </div>
           ) : (
             <table className="w-full text-left border-collapse min-w-[700px]">
               <thead>
-                <tr className="text-[10px] font-mono text-gray-500 uppercase border-b border-brand-border pb-2">
+                <tr className="text-[10px] font-mono text-brand-muted uppercase border-b border-brand-border pb-2">
                   <th className="py-2.5">ID</th>
                   <th className="py-2.5">Symbol</th>
                   <th className="py-2.5">Side</th>
@@ -665,15 +664,15 @@ export default function PositionTable({
                   <th className="py-2.5 text-right">Timestamp</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/3 text-xs font-mono">
+              <tbody className="divide-y divide-brand-divider/30 text-xs font-mono text-brand-sub">
                 {tradeHistory.map((tr) => {
                   const isBuy = tr.side === "BUY";
                   return (
-                    <tr key={tr.id} className="hover:bg-brand-overlay-subtle transition-colors text-gray-300">
-                      <td className="py-3 text-gray-500">#{tr.id.slice(0, 6)}</td>
+                    <tr key={tr.id} className="hover:bg-brand-overlay-subtle transition-colors text-brand-sub">
+                      <td className="py-3 text-brand-muted">#{tr.id.slice(0, 6)}</td>
                       <td className="py-3 font-semibold text-brand-text">{tr.symbol}</td>
                       <td className="py-3">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${isBuy ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${isBuy ? "bg-brand-profit/10 text-brand-profit border border-brand-profit/20" : "bg-brand-loss/10 text-brand-loss border border-brand-loss/20"}`}>
                           {tr.side}
                         </span>
                       </td>
@@ -681,7 +680,7 @@ export default function PositionTable({
                       <td className="py-3">{tr.size} {tr.symbol}</td>
                       <td className="py-3">${tr.value.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
                       <td className="py-3 text-violet-400">${tr.fee.toLocaleString(undefined, { minimumFractionDigits: 4 })}</td>
-                      <td className="py-3 text-right text-gray-500">{tr.timestamp}</td>
+                      <td className="py-3 text-right text-brand-muted">{tr.timestamp}</td>
                     </tr>
                   );
                 })}
