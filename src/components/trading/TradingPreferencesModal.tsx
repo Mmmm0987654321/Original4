@@ -438,9 +438,10 @@ function MiniTerminalPreview({
 }
 
 interface TradingPreferencesModalProps {
-  onClose: () => void;
+  onClose?: () => void;
   initialSlippage?: number;
   onApplySlippage?: (val: number) => void;
+  embedded?: boolean;
 }
 
 type TabType = "TRADE_SETTING" | "TRUST_SHIELD" | "THEME" | "TEXT_STYLE" | "LANGUAGE";
@@ -449,9 +450,16 @@ export default function TradingPreferencesModal({
   onClose,
   initialSlippage = 0.5,
   onApplySlippage,
+  embedded = false,
 }: TradingPreferencesModalProps) {
   const { language: currentLanguage, setLanguage: setCurrentLanguage } = useLanguage();
   const { mode: currentShieldMode, setMode: setShieldMode, resetPopupStatus } = useTrustShield();
+
+  const closeSettings = () => {
+    if (!embedded) {
+      onClose?.();
+    }
+  };
 
   // Active Preference states inside the modal
   const [activeTab, setActiveTab] = useState<TabType>("TRADE_SETTING");
@@ -710,7 +718,9 @@ export default function TradingPreferencesModal({
       }
     }));
 
-    onClose();
+    if (!embedded) {
+      onClose?.();
+    }
   };
 
   const handleResetSettings = () => {
@@ -765,15 +775,23 @@ export default function TradingPreferencesModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div
+      className={
+        embedded
+          ? "w-full"
+          : "fixed inset-0 z-50 flex items-center justify-center p-4"
+      }
+    >
       {/* Semi-transparent backdrop with micro blurring */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="fixed inset-0 bg-[#07080e]/65 backdrop-blur-[2px]"
-      />
+      {!embedded && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={() => onClose?.()}
+          className="fixed inset-0 bg-[#07080e]/65 backdrop-blur-[2px]"
+        />
+      )}
 
       {/* Main Container - Styled beautifully matching screenshot aspect ratios */}
       <motion.div
@@ -781,7 +799,11 @@ export default function TradingPreferencesModal({
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.94, opacity: 0 }}
         transition={{ type: "spring", damping: 28, stiffness: 320 }}
-        className="relative w-full max-w-[390px] sm:max-w-[540px] md:max-w-[660px] lg:max-w-[740px] bg-brand-card border border-brand-border rounded-2xl shadow-2xl flex flex-col z-10 overflow-hidden text-left font-sans h-[540px] sm:h-[580px] md:h-[640px] max-h-[90vh]"
+        className={
+          embedded
+            ? "relative w-full bg-brand-card border border-brand-border rounded-2xl shadow-xl flex flex-col overflow-hidden text-left font-sans min-h-[620px]"
+            : "relative w-full max-w-[390px] sm:max-w-[540px] md:max-w-[660px] lg:max-w-[740px] bg-brand-card border border-brand-border rounded-2xl shadow-2xl flex flex-col z-10 overflow-hidden text-left font-sans h-[540px] sm:h-[580px] md:h-[640px] max-h-[90vh]"
+        }
       >
         {/* Header - Styled like screenshot with Green active dot and X icon */}
         <div className="flex items-center justify-between px-4 py-3.5 border-b border-brand-border bg-brand-surface">
@@ -791,12 +813,14 @@ export default function TradingPreferencesModal({
               Trading Settings
             </h2>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded text-brand-muted hover:text-brand-text hover:bg-brand-overlay-normal transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {!embedded && (
+            <button
+              onClick={() => onClose?.()}
+              className="p-1.5 rounded text-brand-muted hover:text-brand-text hover:bg-brand-overlay-normal transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Tab Navigation Row - 5 Buttons in user-specified order */}
@@ -1444,13 +1468,15 @@ export default function TradingPreferencesModal({
 
           {/* Right Action buttons (Cancel / Apply) */}
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="py-1.5 px-3 rounded-lg border border-brand-border hover:border-brand-border/80 text-brand-sub hover:text-brand-text font-bold text-[9px] uppercase tracking-wider transition-all cursor-pointer select-none"
-            >
-              Cancel
-            </button>
+            {!embedded && (
+              <button
+                type="button"
+                onClick={() => onClose?.()}
+                className="py-1.5 px-3 rounded-lg border border-brand-border hover:border-brand-border/80 text-brand-sub hover:text-brand-text font-bold text-[9px] uppercase tracking-wider transition-all cursor-pointer select-none"
+              >
+                Cancel
+              </button>
+            )}
             <button
               type="button"
               onClick={handleApplySettings}

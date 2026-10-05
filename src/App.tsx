@@ -39,12 +39,12 @@ import LegalPanel from "./components/dashboard/LegalPanel";
 import IntroductionPanel from "./components/dashboard/IntroductionPanel";
 import LandingPage from "./components/dashboard/LandingPage";
 import AdminDashboard from "./components/dashboard/AdminDashboard";
-import ProfilePanel from "./components/dashboard/ProfilePanel";
+import AccountSettingsPanel from "./components/dashboard/AccountSettingsPanel";
 import RewardsPanel from "./components/dashboard/RewardsPanel";
 import AnalyticsPanel from "./components/dashboard/AnalyticsPanel";
 import DeveloperCenter from "./components/dashboard/DeveloperCenter";
 import BuilderPanel from "./components/dashboard/BuilderPanel";
-import TradingPreferencesModal, { applyPreferencesToDOM } from "./components/trading/TradingPreferencesModal";
+import { applyPreferencesToDOM } from "./components/trading/TradingPreferencesModal";
 import PointsModal from "./components/common/PointsModal";
 import { WalletConnectModal } from "./components/common/WalletConnectModal";
 
@@ -1023,7 +1023,6 @@ export default function App() {
   const [maintenanceMode, setMaintenanceMode] = useState(false);
 
   // Settings State
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [showPointsModal, setShowPointsModal] = useState(false);
   const [slippageTolerance, setSlippageTolerance] = useState<number>(() => {
     if (typeof window === "undefined") return 0.5;
@@ -3659,7 +3658,7 @@ export default function App() {
         onConnectWallet={() => setShowWalletModal(true)}
         onDisconnectWallet={handleDisconnectWallet}
         topTokens={tokens.slice(0, 4)}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => setActiveTab(ActiveTab.Profile)}
         notificationsCount={notifications.length}
         onOpenNotifications={() => setShowNotificationsDropdown(!showNotificationsDropdown)}
         chainId={chainId}
@@ -3740,7 +3739,7 @@ export default function App() {
         <LeftSidebar
           activeTab={activeTab}
           setActiveTab={setActiveTab}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => setActiveTab(ActiveTab.Profile)}
           walletAddress={walletAddress}
           balanceUSDC={realAccountValueUsd}
           onDisconnectWallet={handleDisconnectWallet}
@@ -4078,80 +4077,14 @@ export default function App() {
             />
           )}
 
-          {/* PROFILE SETTINGS & ALERTS PORTAL */}
+          {/* ACCOUNT & SETTINGS PAGE */}
           {activeTab === ActiveTab.Profile && (
-            mode === "ANONYMOUS" ? (
-              <PrivateModeBlockedMessage />
-            ) : (
-              <ProfilePanel
-                profile={userProfile}
-                settings={userSettings}
-                priceAlerts={priceAlerts}
-                watchlist={watchlist}
-                recentSearches={recentSearches}
-                tokens={tokens}
-                tokenBalances={tokenBalances}
-                onUpdateProfile={(p) => {
-                  setUserProfile(prev => ({ ...prev, ...p }));
-                  const newAct: AdminActivityLog = { id: Math.random().toString(), address: walletAddress || "0x89C...45", action: "PROFILE_UPDATE", details: "User customized nickname or contact parameters.", status: "SUCCESS", timestamp: "Just now" };
-                  setAdminActivityLogs(prev => [newAct, ...prev]);
-                }}
-                onUpdateSettings={(s) => {
-                  setUserSettings(prev => ({ ...prev, ...s }));
-                  const newAct: AdminActivityLog = { id: Math.random().toString(), address: walletAddress || "0x89C...45", action: "SETTINGS_UPDATE", details: "User visual theme or audio trigger parameters customized.", status: "SUCCESS", timestamp: "Just now" };
-                  setAdminActivityLogs(prev => [newAct, ...prev]);
-                }}
-                onAddPriceAlert={(symbol, price, type) => {
-                  const newAlert: PriceAlert = { id: Math.random().toString(), symbol, targetPrice: price, type, isActive: true, timestamp: "Just now" };
-                  setPriceAlerts(prev => [...prev, newAlert]);
-                  const newAct: AdminActivityLog = { id: Math.random().toString(), address: walletAddress || "0x89C...45", action: "ALERT_CREATE", details: `Configured price monitor on ${symbol} at $${price}`, status: "SUCCESS", timestamp: "Just now" };
-                  setAdminActivityLogs(prev => [newAct, ...prev]);
-                }}
-                onTogglePriceAlert={(id) => {
-                  setPriceAlerts(prev => prev.map(a => a.id === id ? { ...a, isActive: !a.isActive } : a));
-                }}
-                onDeletePriceAlert={(id) => {
-                  setPriceAlerts(prev => prev.filter(a => a.id !== id));
-                }}
-                watchlist={watchlist}
-                onToggleWatchlist={handleToggleWatchlist}
-                onClearRecentSearches={() => {
-                  setRecentSearches([]);
-                }}
-                onSelectToken={(symbol) => {
-                  setSelectedSymbol(symbol);
-                  setActiveTab(ActiveTab.Perp); // Open the trading terminal directly as requested for markets
-                  if (!recentSearches.includes(symbol)) {
-                    setRecentSearches(prev => [symbol, ...prev.slice(0, 7)]);
-                  }
-                }}
-                walletConnected={walletConnected}
-                walletAddress={walletAddress}
-                walletType={walletType}
-                balanceUSDC={realWithdrawableUsd}
-                onConnectWallet={() => setShowWalletModal(true)}
-                onDisconnectWallet={handleDisconnectWallet}
-                onAddBalance={() => {}}
-                onDeductBalance={() => {}}
-                onWithdraw={handlePortfolioWithdraw}
-                onTransferUsdBetweenSpotAndPerp={handlePortfolioSpotPerpTransfer}
-                withdrawableUsd={portfolioWithdrawableUsd}
-                spotAvailableUsdc={portfolioSpotAvailableUsdc}
-                mainPerpTransferAvailableUsd={portfolioMainPerpTransferAvailableUsd}
-                isPooledAccount={portfolioIsPooledAccount}
-                tradingStateReady={portfolioTradingStateReady}
-                spotBalancesHydrated={spotBalancesHydrated}
-                onAddNotification={addNotification}
-                positions={positions}
-                openOrders={openOrders}
-                tradeHistory={tradeHistory}
-                onCancelOrder={handleCancelOpenOrder}
-                onClosePosition={handleClosePerpPosition}
-                onModifyOrder={handleModifyOpenOrder}
-                onSavePositionTpSl={handleSavePositionTpSl}
-                onOpenPoints={() => setShowPointsModal(true)}
-              />
-            )
+            <AccountSettingsPanel
+              walletConnected={walletConnected}
+              onDisconnectWallet={handleDisconnectWallet}
+              initialSlippage={slippageTolerance}
+              onApplySlippage={(value) => setSlippageTolerance(value)}
+            />
           )}
 
           {/* ORDERS MANAGER PAGE */}
@@ -4309,15 +4242,6 @@ export default function App() {
           </button>
         )}
       </div>
-
-      {/* Global Settings Side modal drawer popup */}
-      {settingsOpen && (
-        <TradingPreferencesModal
-          onClose={() => setSettingsOpen(false)}
-          initialSlippage={slippageTolerance}
-          onApplySlippage={(val) => setSlippageTolerance(val)}
-        />
-      )}
 
       {/* VIP Points Hub Modal */}
       <PointsModal

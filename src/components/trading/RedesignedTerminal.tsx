@@ -4931,10 +4931,13 @@ export default function RedesignedTerminal({
       </div>
 
       {/* 3. TWO-COLUMN SPLIT PANEL LAYOUT (Order Form Left | Order Book Right - Side by Side even on Mobile!) */}
-      <div className="grid grid-cols-12 gap-1.5 md:gap-2 mb-1.5 items-start">
+      <div className="grid grid-cols-12 gap-1.5 md:gap-2 mb-1.5 items-stretch">
         
         {/* LEFT COLUMN: COMPACT ORDER PLACEMENT PANEL (7 of 12 cols) */}
-        <div className="col-span-7 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col shadow-lg relative" id="terminal-order-form">
+        <div
+          className="col-span-7 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col h-full shadow-lg relative"
+          id="terminal-order-form"
+        >
           
           {/* Locked Overlay: Wallet Not Connected */}
           {!walletAddress && (
@@ -5442,30 +5445,47 @@ export default function RedesignedTerminal({
 
             {/* Options block (Reduce Only, Take Profit, Stop Loss, TIF) */}
             {isAttachedTpSlParentOrder && (
-              <div className="space-y-3 pt-2.5 px-0.5 border-t border-brand-border/35">
-                <div className="flex items-center justify-between">
+              <div className="space-y-2 pt-2 px-0.5 border-t border-brand-border/35">
+                <div className="flex items-start justify-between gap-2">
                   {/* Reduce Only checkbox */}
                   {roAvailable ? (
-                    <div className="flex flex-col gap-0.5">
-                      <div
-                        onClick={() => setReduceOnly(!reduceOnly)}
-                        className="flex items-center gap-2 select-none cursor-pointer group py-0.5"
-                      >
-                        <div className={`w-[16px] h-[16px] rounded-[4px] border-[1.5px] transition-all flex items-center justify-center ${
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <label
+                        className={`min-h-[32px] px-2.5 rounded-lg border flex items-center justify-center gap-1.5 cursor-pointer select-none transition-all text-[10px] md:text-xs font-black ${
                           reduceOnly
-                            ? "border-[#4bf2c6] bg-transparent"
-                            : "border-gray-600 bg-transparent group-hover:border-gray-500"
-                        }`}>
-                          {reduceOnly && (
-                            <div className="w-[7px] h-[7px] rounded-[1px] bg-[#4bf2c6]" />
-                          )}
-                        </div>
-                        <span className="text-[11px] md:text-xs font-semibold text-brand-text group-hover:text-white transition-colors">
+                            ? "bg-[#18c29c] hover:bg-[#15b390] border-[#18c29c] text-[#030610] shadow-md shadow-[#18c29c]/10"
+                            : "bg-brand-surface hover:bg-brand-overlay-normal border-brand-border hover:border-[#18c29c]/60 text-brand-text"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={reduceOnly}
+                          onChange={(e) =>
+                            setReduceOnly(
+                              e.target.checked
+                            )
+                          }
+                          className="sr-only"
+                        />
+
+                        <span
+                          className={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center text-[10px] leading-none font-black ${
+                            reduceOnly
+                              ? "bg-[#030610]/10 border-[#030610]/30 text-[#030610]"
+                              : "bg-brand-bg border-brand-border text-transparent"
+                          }`}
+                          aria-hidden="true"
+                        >
+                          ✓
+                        </span>
+
+                        <span className="whitespace-nowrap">
                           Reduce Only
                         </span>
-                      </div>
+                      </label>
+
                       {roTooLarge && (
-                        <span className="text-[9px] text-pnl-loss font-mono font-bold pl-6">
+                        <span className="text-[9px] text-pnl-loss font-mono font-bold">
                           Reduce Only Too Large
                         </span>
                       )}
@@ -5483,28 +5503,30 @@ export default function RedesignedTerminal({
                 </div>
 
                 {/* Premium Take Profit / Stop Loss Section */}
-                <div className="border-t border-brand-border/35 pt-3 space-y-3">
+                <div className="border-t border-brand-border/35 pt-2 space-y-2">
                   <div 
                     className="flex items-center gap-2.5 select-none cursor-pointer group py-0.5" 
                     onClick={() => setIsTpSlEnabled(!isTpSlEnabled)}
                   >
                     {/* Custom Screenshot Styled Checkbox */}
-                    <div className={`w-[18px] h-[18px] rounded-[5px] border-[1.8px] transition-all flex items-center justify-center ${
-                      isTpSlEnabled 
-                        ? "border-[#4bf2c6] bg-transparent" 
-                        : "border-gray-600 bg-transparent group-hover:border-gray-500"
-                    }`}>
+                    <div
+                      className={`w-[18px] h-[18px] rounded-[5px] border-[1.8px] transition-all flex items-center justify-center ${
+                        isTpSlEnabled
+                          ? "border-[#18c29c] bg-[#18c29c]/10"
+                          : "border-brand-border bg-brand-surface group-hover:border-[#18c29c]/60"
+                      }`}
+                    >
                       {isTpSlEnabled && (
-                        <div className="w-[8px] h-[8px] rounded-[1.5px] bg-[#4bf2c6]" />
+                        <div className="w-[8px] h-[8px] rounded-[1.5px] bg-[#18c29c]" />
                       )}
                     </div>
-                    <span className="text-[12px] font-bold text-white tracking-wide font-sans">
+                    <span className="text-[11px] md:text-[12px] font-bold text-brand-text tracking-wide font-sans">
                       Take Profit / Stop Loss
                     </span>
                   </div>
 
                   {isTpSlEnabled && (
-                    <div className="grid grid-cols-2 gap-2.5 animate-in fade-in slide-in-from-top-1.5 duration-150 pt-0.5">
+                    <div className="grid grid-cols-2 gap-1.5 md:gap-2 animate-in fade-in slide-in-from-top-1 duration-150">
                       {/* Take Profit Target Price */}
                       <div className="relative">
                         <input
@@ -5530,14 +5552,14 @@ export default function RedesignedTerminal({
                               setTpGainInput("");
                             }
                           }}
-                          className="w-full h-[38px] bg-brand-surface border border-brand-border focus:border-[#4bf2c6]/60 px-3 rounded-[10px] text-xs text-brand-text font-mono focus:outline-none transition-all placeholder:text-brand-muted placeholder:font-semibold placeholder:font-sans"
+                          className="w-full h-[34px] md:h-[38px] bg-brand-surface border border-brand-border focus:border-[#18c29c]/60 px-3 rounded-[10px] text-xs text-brand-text font-mono focus:outline-none transition-all placeholder:text-brand-muted placeholder:font-semibold placeholder:font-sans"
                           placeholder="TP Price"
                         />
                       </div>
 
                       {/* Gain Percentage/Dollar Input with Dropdown */}
                       <div className="relative">
-                        <div className="flex h-[38px] bg-brand-surface border border-brand-border focus-within:border-[#4bf2c6]/60 rounded-[10px] overflow-hidden transition-all px-3 items-center justify-between">
+                        <div className="flex h-[34px] md:h-[38px] bg-brand-surface border border-brand-border focus-within:border-[#18c29c]/60 rounded-[10px] overflow-hidden transition-all px-3 items-center justify-between">
                           <input
                             type="number"
                             step="any"
@@ -5632,14 +5654,14 @@ export default function RedesignedTerminal({
                               setSlLossInput("");
                             }
                           }}
-                          className="w-full h-[38px] bg-brand-surface border border-brand-border focus:border-rose-500/50 px-3 rounded-[10px] text-xs text-brand-text font-mono focus:outline-none transition-all placeholder:text-brand-muted placeholder:font-semibold placeholder:font-sans"
+                          className="w-full h-[34px] md:h-[38px] bg-brand-surface border border-brand-border focus:border-rose-500/50 px-3 rounded-[10px] text-xs text-brand-text font-mono focus:outline-none transition-all placeholder:text-brand-muted placeholder:font-semibold placeholder:font-sans"
                           placeholder="SL Price"
                         />
                       </div>
 
                       {/* Loss Percentage/Dollar Input with Dropdown */}
                       <div className="relative">
-                        <div className="flex h-[38px] bg-brand-surface border border-brand-border focus-within:border-rose-500/50 rounded-[10px] overflow-hidden transition-all px-3 items-center justify-between">
+                        <div className="flex h-[34px] md:h-[38px] bg-brand-surface border border-brand-border focus-within:border-rose-500/50 rounded-[10px] overflow-hidden transition-all px-3 items-center justify-between">
                           <input
                             type="number"
                             step="any"
@@ -5687,7 +5709,7 @@ export default function RedesignedTerminal({
                                   setShowSlUnitDropdown(false);
                                 }}
                                 className={`w-full py-1.5 text-[10px] font-bold text-center cursor-pointer transition-colors ${
-                                  slUnit === "$" ? "text-[#4bf2c6]" : "text-brand-sub hover:text-brand-text"
+                                  slUnit === "$" ? "text-[#18c29c]" : "text-brand-sub hover:text-brand-text"
                                 }`}
                               >
                                 $
@@ -5699,7 +5721,7 @@ export default function RedesignedTerminal({
                                   setShowSlUnitDropdown(false);
                                 }}
                                 className={`w-full py-1.5 text-[10px] font-bold text-center cursor-pointer transition-colors ${
-                                  slUnit === "%" ? "text-[#4bf2c6]" : "text-brand-sub hover:text-brand-text"
+                                  slUnit === "%" ? "text-[#18c29c]" : "text-brand-sub hover:text-brand-text"
                                 }`}
                               >
                                 %
@@ -5812,8 +5834,21 @@ export default function RedesignedTerminal({
         </div>
 
         {/* RIGHT COLUMN: PROFESSIONAL COMPACT ORDER BOOK PANEL (5 of 12 cols - Side by Side even on Mobile!) */}
-        <div className="col-span-5 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col justify-between shadow-lg relative" id="terminal-order-book">
-          <div className="flex flex-col min-h-0 overflow-hidden">
+        <div
+          className={`col-span-5 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col justify-between shadow-lg relative ${
+            isTpSlEnabled
+              ? "self-start h-auto md:self-stretch md:h-full"
+              : "h-full"
+          }`}
+          id="terminal-order-book"
+        >
+          <div
+            className={`flex flex-col min-h-0 overflow-hidden ${
+              isTpSlEnabled
+                ? "h-auto md:flex-grow md:h-full"
+                : "flex-grow h-full"
+            }`}
+          >
             {/* Header / Table labels */}
             <div className="grid grid-cols-2 text-[8px] md:text-[10px] font-sans font-black uppercase tracking-wider text-gray-500 border-b border-brand-border pb-1 md:pb-1.5 mb-1 md:mb-1.5 flex-shrink-0 items-center">
               <span>Price</span>
