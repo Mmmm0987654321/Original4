@@ -35,7 +35,9 @@ import { useLiveAssetCtxs, useLivePrices } from "../../providers/WebSocketProvid
 import TVChart from "../trading/TVChart";
 import OrderBook from "../trading/OrderBook";
 import TradingDashboardTabs from "../trading/TradingDashboardTabs";
-import MarketSelector from "../trading/MarketSelector";
+import MarketSelector, {
+  renderAssetLogo,
+} from "../trading/MarketSelector";
 import ClosePositionModal from "../trading/ClosePositionModal";
 
 interface MarketsPanelProps {
@@ -437,76 +439,6 @@ export default function MarketsPanel({
 
   const isCurrentTokenPerp = currentToken?.openInterest !== undefined;
 
-  // Dynamic coin logo renderer - ONLY Top 10 Major Assets render circular logos.
-  // All other assets return null for clean text-only rendering.
-  const renderCoinIcon = (sym: string) => {
-    const cleanSym = sym.replace("-SPOT", "").replace("SPOT-", "").replace("-USDC", "").replace("/USDC", "").toUpperCase();
-    switch (cleanSym) {
-      case "BTC":
-        return (
-          <div className="w-5 h-5 rounded-full bg-[#f7931a] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#f7931a]/20 shrink-0">
-            ₿
-          </div>
-        );
-      case "ETH":
-        return (
-          <div className="w-5 h-5 rounded-full bg-[#627eea] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#627eea]/20 shrink-0">
-            Ξ
-          </div>
-        );
-      case "SOL":
-        return (
-          <div className="w-5 h-5 rounded-full bg-[#9945ff] flex items-center justify-center font-sans font-black text-white text-[9px] select-none shadow shadow-[#9945ff]/20 shrink-0">
-            S
-          </div>
-        );
-      case "HYPE":
-        return (
-          <div className="w-5 h-5 rounded-full bg-[#a3e635] flex items-center justify-center font-black text-[#030610] text-[9px] select-none shadow shadow-[#a3e635]/20 shrink-0">
-            H
-          </div>
-        );
-      case "XRP":
-        return (
-          <div className="w-5 h-5 rounded-full bg-[#23292f] border border-[#00aae4]/50 flex items-center justify-center font-black text-[#00aae4] text-[9px] select-none shadow shadow-[#00aae4]/20 shrink-0">
-            ✕
-          </div>
-        );
-      case "AVAX":
-        return (
-          <div className="w-5 h-5 rounded-full bg-[#e84142] flex items-center justify-center font-black text-white text-[9px] select-none shadow shadow-[#e84142]/20 shrink-0">
-            A
-          </div>
-        );
-      case "SUI":
-        return (
-          <div className="w-5 h-5 rounded-full bg-[#4ca2ff] flex items-center justify-center font-black text-white text-[9px] select-none shadow shadow-[#4ca2ff]/20 shrink-0">
-            S
-          </div>
-        );
-      case "ARB":
-        return (
-          <div className="w-5 h-5 rounded-full bg-[#28a0f0] flex items-center justify-center font-black text-white text-[9px] select-none shadow shadow-[#28a0f0]/20 shrink-0">
-            A
-          </div>
-        );
-      case "OP":
-        return (
-          <div className="w-5 h-5 rounded-full bg-[#ff0420] flex items-center justify-center font-black text-white text-[9px] select-none shadow shadow-[#ff0420]/20 shrink-0">
-            O
-          </div>
-        );
-      case "ONDO":
-        return (
-          <div className="w-5 h-5 rounded-full bg-[#1e3a8a] flex items-center justify-center font-black text-white text-[9px] select-none shadow shadow-[#1e3a8a]/20 shrink-0">
-            O
-          </div>
-        );
-      default:
-        return null;
-    }
-  };
-
   // Switch active token
   const handleSelectAsset = (
     symbol: string,
@@ -531,10 +463,14 @@ export default function MarketsPanel({
               className="h-11 sm:h-12 flex items-center gap-1.5 sm:gap-2.5 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border hover:border-brand-border px-2 sm:px-3 rounded-lg cursor-pointer transition-all select-none whitespace-nowrap"
               id="coin-selector-trigger"
             >
-              {/* Logo - ONLY Top 10 Assets */}
-              {currentToken && renderCoinIcon(currentToken.symbol) && (
-                <div className="shrink-0 scale-90 sm:scale-100">
-                  {renderCoinIcon(currentToken.symbol)}
+              {/* Logo */}
+              {currentToken && (
+                <div className="shrink-0 scale-75 sm:scale-90 origin-center">
+                  {renderAssetLogo(
+                    currentToken.symbol,
+                    currentToken.displayBaseAsset,
+                    currentToken.sourceCoin,
+                  )}
                 </div>
               )}
               

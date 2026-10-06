@@ -7,12 +7,9 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Search, Star, X, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { TokenMetadata, getPerpLeverageFormatted } from "../../types";
-import {
-  HOME_SPOT_MARKET_ORDER,
-  HOME_SPOT_WHITELIST,
-} from "../../lib/homeSpotMarkets";
 import { usePricesRef } from "../../providers/WebSocketProvider";
 import { pickPrice } from "../../lib/priceKeys";
+import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 
 const PRIMARY_MARKET_ORDER = {
   all: [
@@ -213,10 +210,8 @@ export function tokenMatchesSubcategory(tok: TokenMetadata, sub: PerpSubcategory
   return false;
 }
 
-// Logo Renderer Component for Market Selector
-function renderAssetLogo(sym: string, displayBase?: string) {
-  const base = (displayBase ? extractBaseSymbol(displayBase) : extractBaseSymbol(sym)).toUpperCase();
-
+// Fallback Logo Renderer Component for Market Selector
+function renderFallbackAssetLogo(base: string) {
   switch (base) {
     case "BTC":
       return (
@@ -386,13 +381,154 @@ function renderAssetLogo(sym: string, displayBase?: string) {
           <span className="text-amber-400 text-[10px]">🛢</span>
         </div>
       );
-    default:
+    default: {
+      const label =
+        base
+          .replace(
+            /[^A-Z0-9]/g,
+            ""
+          )
+          .slice(0, 3) ||
+        "?";
+
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#18202c] border border-gray-700 flex items-center justify-center font-sans font-bold text-gray-300 text-[9px] sm:text-[10px] uppercase select-none shrink-0">
-          {base.slice(0, 3)}
+        <div
+          className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-brand-card border border-brand-border flex items-center justify-center font-sans font-black text-brand-text text-[8px] sm:text-[9px] uppercase select-none shrink-0 shadow-sm"
+          title={base}
+        >
+          {label}
         </div>
       );
+    }
   }
+}
+
+function OfficialAssetLogo({
+  base,
+  srcCandidates,
+  fallback,
+}: {
+  base: string;
+  srcCandidates:
+    readonly string[];
+  fallback:
+    React.ReactNode;
+}) {
+  const [
+    sourceIndex,
+    setSourceIndex,
+  ] =
+    useState(0);
+
+  const candidateKey =
+    srcCandidates.join(
+      "|",
+    );
+
+  useEffect(() => {
+    setSourceIndex(0);
+  }, [
+    candidateKey,
+  ]);
+
+  const src =
+    srcCandidates[
+      sourceIndex
+    ];
+
+  if (!src) {
+    return (
+      <>
+        {fallback}
+      </>
+    );
+  }
+
+  return (
+    <div
+      className="
+        w-7 h-7
+        sm:w-8 sm:h-8
+        flex
+        items-center
+        justify-center
+        shrink-0
+      "
+      title={base}
+    >
+      <img
+        src={src}
+        alt={`${base} logo`}
+        className="
+          block
+          w-full
+          h-full
+          object-contain
+          shrink-0
+        "
+        draggable={false}
+        decoding="async"
+        onError={() => {
+          setSourceIndex(
+            (current) =>
+              current + 1,
+          );
+        }}
+      />
+    </div>
+  );
+}
+
+// Logo Renderer Component for Market Selector
+export function renderAssetLogo(
+  sym: string,
+  displayBase?: string,
+  sourceCoin?: string,
+) {
+  const raw =
+    String(
+      displayBase ||
+      sym ||
+      ""
+    );
+
+  const afterDex =
+    raw.includes(":")
+      ? (
+          raw
+            .split(":")
+            .pop() ||
+          raw
+        )
+      : raw;
+
+  const base =
+    extractBaseSymbol(
+      afterDex
+    ).toUpperCase();
+
+  const fallback =
+    renderFallbackAssetLogo(
+      base
+    );
+
+  const officialLogoUrls =
+    getOfficialTokenLogoCandidates(
+      base,
+      sourceCoin,
+    );
+
+  if (officialLogoUrls.length === 0) {
+    return fallback;
+  }
+
+  return (
+    <OfficialAssetLogo
+      base={base}
+      srcCandidates={officialLogoUrls}
+      fallback={fallback}
+    />
+  );
 }
 
 export default function MarketSelector({
@@ -576,22 +712,45 @@ export default function MarketSelector({
 
       // Search query filter
       if (q) {
-        const matchSymbol = tok.symbol.toLowerCase().includes(q);
-        const matchName = (tok.name || "").toLowerCase().includes(q);
-        if (!matchSymbol && !matchName) {
+        const searchable = [
+          tok.symbol,
+          tok.name,
+          tok.fullName,
+          tok.sourceCoin,
+        ]
+          .map((value) =>
+            String(
+              value || ""
+            ).toLowerCase()
+          );
+
+        if (
+          !searchable.some(
+            (value) =>
+              value.includes(q)
+          )
+        ) {
           return false;
         }
       }
 
       // Category filter (Strictly PERPS vs SPOT)
-      const sourceMarketSymbol = getSourceMarketSymbol(tok);
+      if (
+        activeCategory ===
+        "spot"
+      ) {
+        const hasRealSpot =
+          (
+            tok.hasSpot ===
+              true ||
+            tok.isSpotOnly ===
+              true
+          ) &&
+          Boolean(
+            tok.spotSymbol
+          );
 
-      if (activeCategory === "spot") {
-        const isHomeSpotAsset =
-          (tok.hasSpot === true || tok.isSpotOnly === true) &&
-          HOME_SPOT_WHITELIST.has(sourceMarketSymbol);
-
-        if (!isHomeSpotAsset) {
+        if (!hasRealSpot) {
           return false;
         }
       } else {
@@ -970,7 +1129,11 @@ export default function MarketSelector({
                       />
                     </button>
 
-                    {renderAssetLogo(tok.symbol, tok.displayBaseAsset || tok.sourceCoin)}
+                    {renderAssetLogo(
+                      tok.symbol,
+                      tok.displayBaseAsset,
+                      tok.sourceCoin,
+                    )}
 
                     <div className="flex flex-col min-w-0 ml-0.5">
                       <span className="text-xs sm:text-sm font-bold tracking-tight leading-tight text-brand-text uppercase truncate">

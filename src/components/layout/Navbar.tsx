@@ -389,20 +389,6 @@ export default function Navbar({
               </button>
             )}
 
-            {/* 2. Settings Button */}
-            <button 
-              onClick={onOpenSettings}
-              className="p-1.5 sm:p-2 rounded-xl border shadow-md transition-all active:scale-95 cursor-pointer shrink-0 flex items-center justify-center group hover:brightness-125"
-              style={{
-                borderColor: "color-mix(in srgb, var(--accent-primary) 25%, var(--border-brand))",
-                backgroundColor: "color-mix(in srgb, var(--accent-primary) 6%, transparent)",
-                color: "var(--accent-primary)"
-              }}
-              title="Terminal Settings"
-            >
-              <Settings className="w-4 h-4 sm:w-4.5 sm:h-4.5 group-hover:scale-110 group-hover:rotate-45 transition-transform" strokeWidth={2.5} />
-            </button>
-
             {/* 3. Theme Toggle */}
             <button
               onClick={cycleTheme}

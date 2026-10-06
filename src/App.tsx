@@ -1212,8 +1212,14 @@ export default function App() {
 
           symbol:
             asset.isSpotOnly === true
-              ? `${asset.symbol}-SPOT`
-              : asset.symbol,
+              ? `${
+                  asset.uiSymbol ||
+                  asset.symbol
+                }-SPOT`
+              : (
+                  asset.uiSymbol ||
+                  asset.symbol
+                ),
 
           name:
             asset.symbol,
@@ -1222,9 +1228,7 @@ export default function App() {
             asset.name,
 
           displayBaseAsset:
-            asset.isSpotOnly === true
-              ? asset.symbol
-              : asset.coin,
+            asset.symbol,
 
           price,
 

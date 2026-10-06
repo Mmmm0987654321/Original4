@@ -5091,7 +5091,8 @@ type RwaCategory =
   | 'stock'
   | 'commodity'
   | 'forex'
-  | 'index';
+  | 'index'
+  | 'other';
 
 type RwaCatalogEntry = {
   name: string;
@@ -5112,11 +5113,13 @@ export type HypertradeRwaAsset = {
   coin: string;
   name: string;
   symbol: string;
+  uiSymbol?: string;
   category:
     | 'stock'
     | 'commodity'
     | 'forex'
-    | 'index';
+    | 'index'
+    | 'other';
   maxLeverage: number;
   szDecimals: number;
   markPx: string | null;
@@ -5332,6 +5335,57 @@ export const CRYPTO_METADATA: Record<string, CryptoCatalogEntry> = {
   },
 };
 
+const VERIFIED_SPOT_DISPLAY_ALIASES: Readonly<Record<string, string>> =
+  Object.freeze({
+    /*
+     * Verified Hyperliquid frontend / Unit remaps.
+     *
+     * LEFT:
+     * raw HyperCore Spot token name
+     *
+     * RIGHT:
+     * user-facing market ticker
+     *
+     * Trading must STILL use the real spotSymbol.
+     */
+    ONEAR: "NEAR",
+
+    UBTC: "BTC",
+    UETH: "ETH",
+    USOL: "SOL",
+    UZEC: "ZEC",
+
+    UENA: "ENA",
+    UMON: "MON",
+    UXPL: "XPL",
+    UAVAX: "AVAX",
+    UVIRT: "VIRTUAL",
+
+    UPUMP: "PUMP",
+    UBONK: "BONK",
+    UFART: "FARTCOIN",
+
+    UDZ: "2Z",
+
+    UUUSPX: "SPX",
+
+    HPENGU: "PENGU",
+  });
+
+function normalizeSpotAliasKey(
+  value: unknown,
+): string {
+  return String(
+    value || "",
+  )
+    .trim()
+    .toUpperCase()
+    .replace(
+      /[^A-Z0-9]/g,
+      "",
+    );
+}
+
 export const CRYPTO_COINS = Object.keys(CRYPTO_METADATA);
 
 const CRYPTO_SPOT_ONLY = new Set(
@@ -5470,256 +5524,868 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
   assets: HypertradeCryptoAsset[];
   count: number;
 }> {
-  const data = await getMainPerpMetaAndAssetCtxsCached();
+  const [
+    perpData,
+    spotData,
+  ] = await Promise.all([
+    getMainPerpMetaAndAssetCtxsCached(),
+    getSpotMetaAndAssetCtxsCached()
+      .catch(() => null),
+  ]);
 
-  if (!Array.isArray(data) || data.length < 2) {
+  if (
+    !Array.isArray(perpData) ||
+    perpData.length < 2
+  ) {
     return {
       assets: [],
       count: 0,
     };
   }
 
-  const meta = data[0] || {};
-  const assetCtxs = Array.isArray(data[1]) ? data[1] : [];
-  const universe = Array.isArray(meta?.universe)
-    ? meta.universe
-    : [];
+  const perpMeta =
+    perpData[0] || {};
 
-  const spotCoinsSet = new Set<string>();
-  const spotCtxMap = new Map<string, { spotSymbol: string; markPx: string | null; prevDayPx: string | null; dayNtlVlm: string | null; szDecimals?: number }>();
+  const perpCtxs =
+    Array.isArray(perpData[1])
+      ? perpData[1]
+      : [];
 
-  try {
-    const spotDataForHas =
-      await getSpotMetaAndAssetCtxsCached();
+  const perpUniverse =
+    Array.isArray(
+      perpMeta?.universe
+    )
+      ? perpMeta.universe
+      : [];
 
-    if (
-      Array.isArray(spotDataForHas) &&
-      spotDataForHas.length >= 2
+  const nativePerpNames =
+    new Set(
+      perpUniverse
+        .map((entry: any) =>
+          String(
+            entry?.name || ""
+          )
+            .trim()
+            .toUpperCase()
+        )
+        .filter(Boolean)
+    );
+
+  const catalogByHlBase =
+    new Map<
+      string,
+      CryptoCatalogEntry
+    >();
+
+  for (
+    const [
+      key,
+      meta,
+    ] of Object.entries(
+      CRYPTO_METADATA
+    )
+  ) {
+    catalogByHlBase.set(
+      String(
+        meta.hlBaseCoin ||
+          key
+      )
+        .trim()
+        .toUpperCase(),
+      meta
+    );
+  }
+
+  const catalogByFriendlyName =
+    new Map<
+      string,
+      CryptoCatalogEntry
+    >();
+
+  for (
+    const [
+      key,
+      meta,
+    ] of Object.entries(
+      CRYPTO_METADATA
+    )
+  ) {
+    const candidates = [
+      key,
+      meta.symbol,
+      meta.name,
+    ];
+
+    for (
+      const candidate
+      of candidates
     ) {
-      const spotMeta = spotDataForHas[0] || {};
-      const spotUniverse = Array.isArray(spotMeta?.universe)
-        ? spotMeta.universe
-        : [];
-      const spotTokens = Array.isArray(spotMeta?.tokens)
-        ? spotMeta.tokens
-        : [];
-      const spotCtxs = Array.isArray(spotDataForHas[1])
-        ? spotDataForHas[1]
-        : [];
-
-      for (const coinName of CRYPTO_COINS) {
-        if (
-          CRYPTO_METADATA[coinName]?.isSpotOnly === true
-        ) {
-          continue;
-        }
-
-        const spotName = resolveSpotCoin(
-          coinName,
-          spotUniverse,
-          spotTokens,
+      const normalized =
+        normalizeSpotAliasKey(
+          candidate,
         );
 
-        if (spotName) {
-          spotCoinsSet.add(coinName);
-
-          let ctx =
-            spotCtxs.find(
-              (c: any) =>
-                String(c?.coin || '').toUpperCase() ===
-                spotName.toUpperCase(),
-            ) || null;
-
-          if (!ctx) {
-            const index = spotUniverse.findIndex(
-              (u: any) => u?.name === spotName,
-            );
-            if (index >= 0 && index < spotCtxs.length) {
-              ctx = spotCtxs[index];
-            }
-          }
-
-          const spotEntry = spotUniverse.find((u: any) => u?.name === spotName);
-
-          spotCtxMap.set(coinName, {
-            spotSymbol: spotName,
-            markPx: ctx?.markPx ?? null,
-            prevDayPx: ctx?.prevDayPx ?? null,
-            dayNtlVlm: ctx?.dayNtlVlm ?? null,
-            szDecimals: spotEntry?.szDecimals,
-          });
-        }
+      if (normalized) {
+        catalogByFriendlyName.set(
+          normalized,
+          meta,
+        );
       }
     }
-  } catch {
   }
 
-  const assets: HypertradeCryptoAsset[] = [];
+  const resolveSpotDisplayIdentity = (
+    baseToken: any,
+    baseRaw: string,
+  ): {
+    displaySymbol: string;
+    catalogMeta:
+      CryptoCatalogEntry |
+      undefined;
+  } => {
+    const raw =
+      String(
+        baseRaw || "",
+      )
+        .trim()
+        .toUpperCase();
 
-  for (let i = 0; i < universe.length; i += 1) {
-    const asset = universe[i] || {};
-    const coinName = String(asset?.name || '');
+    /*
+     * 1. Exact verified UI remaps have highest priority.
+     */
+    const verifiedAlias =
+      VERIFIED_SPOT_DISPLAY_ALIASES[
+        raw
+      ];
 
-    if (!(coinName in CRYPTO_METADATA)) {
-      continue;
+    if (verifiedAlias) {
+      return {
+        displaySymbol:
+          verifiedAlias,
+
+        catalogMeta:
+          CRYPTO_METADATA[
+            verifiedAlias
+          ] ||
+          catalogByFriendlyName.get(
+            normalizeSpotAliasKey(
+              verifiedAlias,
+            ),
+          ),
+      };
     }
 
-    if (CRYPTO_SPOT_ONLY.has(coinName)) {
-      continue;
+    /*
+     * 2. Existing explicit source metadata.
+     */
+    const directCatalog =
+      catalogByHlBase.get(
+        raw,
+      );
+
+    if (directCatalog) {
+      return {
+        displaySymbol:
+          String(
+            directCatalog.symbol ||
+              raw,
+          )
+            .trim()
+            .toUpperCase(),
+
+        catalogMeta:
+          directCatalog,
+      };
     }
 
-    const ctx =
-      i < assetCtxs.length
-        ? assetCtxs[i] || {}
-        : {};
+    const fullName =
+      String(
+        baseToken?.fullName ||
+          "",
+      ).trim();
 
-    const metaInfo = CRYPTO_METADATA[coinName];
+    /*
+     * 3. HyperUnit / Unit Protocol assets.
+     */
+    if (
+      /^Unit\s+/i.test(
+        fullName,
+      )
+    ) {
+      const underlyingName =
+        fullName.replace(
+          /^Unit\s+/i,
+          "",
+        );
 
-    const markPx = ctx?.markPx ?? null;
-    const prevDayPx = ctx?.prevDayPx ?? null;
+      const normalizedUnderlying =
+        normalizeSpotAliasKey(
+          underlyingName,
+        );
 
-    const entry: HypertradeCryptoAsset = {
-      coin: coinName,
-      name: metaInfo.name,
-      symbol: metaInfo.symbol,
-      category: 'crypto',
-      maxLeverage: asset?.maxLeverage ?? 50,
-      szDecimals: asset?.szDecimals ?? 4,
-      markPx,
-      prevDayPx,
-      dayNtlVlm: ctx?.dayNtlVlm ?? null,
-      openInterest: ctx?.openInterest ?? null,
-      funding: ctx?.funding ?? null,
-      change24h: calculateSourceChange24h(
-        markPx,
-        prevDayPx,
-      ),
-      isHip3: false,
-    };
+      const friendlyCatalog =
+        catalogByFriendlyName.get(
+          normalizedUnderlying,
+        );
 
-    if (spotCoinsSet.has(coinName)) {
-      entry.hasSpot = true;
-      const spotInfo = spotCtxMap.get(coinName);
-      if (spotInfo) {
-        entry.spotSymbol = spotInfo.spotSymbol;
-        entry.spotCtx = {
-          markPx: spotInfo.markPx,
-          prevDayPx: spotInfo.prevDayPx,
-          dayNtlVlm: spotInfo.dayNtlVlm,
+      if (friendlyCatalog) {
+        return {
+          displaySymbol:
+            String(
+              friendlyCatalog.symbol,
+            )
+              .trim()
+              .toUpperCase(),
+
+          catalogMeta:
+            friendlyCatalog,
         };
       }
-    }
-
-    assets.push(entry);
-  }
-
-  if (CRYPTO_SPOT_ONLY.size > 0) {
-    try {
-      const spotData =
-        await getSpotMetaAndAssetCtxsCached();
 
       if (
-        Array.isArray(spotData) &&
-        spotData.length >= 2
+        nativePerpNames.has(
+          normalizedUnderlying,
+        )
       ) {
-        const spotMeta = spotData[0] || {};
-        const spotCtxs = Array.isArray(spotData[1])
-          ? spotData[1]
-          : [];
-        const spotUniverse = Array.isArray(
-          spotMeta?.universe,
-        )
-          ? spotMeta.universe
-          : [];
-        const spotTokens = Array.isArray(
-          spotMeta?.tokens,
-        )
-          ? spotMeta.tokens
-          : [];
+        return {
+          displaySymbol:
+            normalizedUnderlying,
 
-        for (const spotOnlyCoin of CRYPTO_SPOT_ONLY) {
-          const spotName = resolveSpotCoin(
-            getHlBaseCoin(spotOnlyCoin),
-            spotUniverse,
-            spotTokens,
-          );
+          catalogMeta:
+            CRYPTO_METADATA[
+              normalizedUnderlying
+            ],
+        };
+      }
 
-          if (!spotName) {
-            continue;
-          }
+      /*
+       * Permissionless future Unit assets:
+       * remove exactly ONE wrapper U prefix.
+       */
+      if (
+        raw.startsWith("U") &&
+        raw.length > 1
+      ) {
+        const unwrapped =
+          raw.slice(1);
 
-          let ctx =
-            spotCtxs.find(
-              (c: any) =>
-                String(c?.coin || '').toUpperCase() ===
-                spotName.toUpperCase(),
-            ) || null;
+        if (unwrapped) {
+          return {
+            displaySymbol:
+              unwrapped,
 
-          if (!ctx) {
-            const index = spotUniverse.findIndex(
-              (u: any) => u?.name === spotName,
-            );
-
-            if (
-              index >= 0 &&
-              index < spotCtxs.length
-            ) {
-              ctx = spotCtxs[index];
-            }
-          }
-
-          ctx = ctx || {};
-
-          const spotEntry =
-            spotUniverse.find(
-              (u: any) => u?.name === spotName,
-            ) || {};
-
-          const metaInfo =
-            CRYPTO_METADATA[spotOnlyCoin];
-
-          const markPx = ctx?.markPx ?? null;
-          const prevDayPx =
-            ctx?.prevDayPx ?? null;
-
-          assets.push({
-            coin: spotOnlyCoin,
-            name: metaInfo.name,
-            symbol: metaInfo.symbol,
-            category: 'crypto',
-            maxLeverage: 1,
-            szDecimals:
-              spotEntry?.szDecimals ?? 2,
-            markPx,
-            prevDayPx,
-            dayNtlVlm:
-              ctx?.dayNtlVlm ?? null,
-            openInterest: null,
-            funding: null,
-            change24h:
-              calculateSourceChange24h(
-                markPx,
-                prevDayPx,
+            catalogMeta:
+              CRYPTO_METADATA[
+                unwrapped
+              ] ||
+              catalogByFriendlyName.get(
+                normalizeSpotAliasKey(
+                  unwrapped,
+                ),
               ),
-            isHip3: false,
-            isSpotOnly: true,
-            hasSpot: true,
-            spotSymbol: spotName,
-            spotCtx: {
-              markPx,
-              prevDayPx,
-              dayNtlVlm: ctx?.dayNtlVlm ?? null,
-            },
-          });
+          };
         }
       }
-    } catch {
     }
+
+    /*
+     * 4. Keep unrelated permissionless Spot
+     * tickers exactly as deployed.
+     */
+    return {
+      displaySymbol:
+        raw,
+
+      catalogMeta:
+        CRYPTO_METADATA[
+          raw
+        ],
+    };
+  };
+
+  type SpotDiscovered = {
+    displaySymbol: string;
+    baseRaw: string;
+    name: string;
+    spotSymbol: string;
+    markPx: string | null;
+    prevDayPx: string | null;
+    dayNtlVlm: string | null;
+    szDecimals: number;
+    canonical: boolean;
+    index: number;
+  };
+
+  const spots =
+    new Map<
+      string,
+      SpotDiscovered
+    >();
+
+  if (
+    Array.isArray(spotData) &&
+    spotData.length >= 2
+  ) {
+    const spotMeta =
+      spotData[0] || {};
+
+    const universe =
+      Array.isArray(
+        spotMeta?.universe
+      )
+        ? spotMeta.universe
+        : [];
+
+    const tokens =
+      Array.isArray(
+        spotMeta?.tokens
+      )
+        ? spotMeta.tokens
+        : [];
+
+    const ctxs =
+      Array.isArray(
+        spotData[1]
+      )
+        ? spotData[1]
+        : [];
+
+    const spotCtxByCoin =
+      new Map<
+        string,
+        any
+      >();
+
+    for (
+      const ctx
+      of ctxs
+    ) {
+      const coin =
+        String(
+          ctx?.coin || ""
+        )
+          .trim()
+          .toUpperCase();
+
+      if (coin) {
+        spotCtxByCoin.set(
+          coin,
+          ctx
+        );
+      }
+    }
+
+    const reservedRwaSpotBases =
+      new Set<string>();
+
+    for (
+      const [
+        key,
+        meta,
+      ] of Object.entries(
+        ASSET_METADATA
+      )
+    ) {
+      if (
+        meta.isSpotOnly !==
+        true
+      ) {
+        continue;
+      }
+
+      const realBase =
+        String(
+          meta.hlBaseCoin ||
+            key
+        )
+          .trim()
+          .toUpperCase();
+
+      if (realBase) {
+        reservedRwaSpotBases.add(
+          realBase
+        );
+      }
+    }
+
+    const tokenByIndex =
+      new Map<number, any>();
+
+    for (
+      const token
+      of tokens
+    ) {
+      const index =
+        Number(
+          token?.index
+        );
+
+      if (
+        Number.isFinite(
+          index
+        )
+      ) {
+        tokenByIndex.set(
+          index,
+          token
+        );
+      }
+    }
+
+    for (
+      let i = 0;
+      i < universe.length;
+      i += 1
+    ) {
+      const market =
+        universe[i] || {};
+
+      const pairTokens =
+        Array.isArray(
+          market?.tokens
+        )
+          ? market.tokens
+          : [];
+
+      if (
+        pairTokens.length <
+        2
+      ) {
+        continue;
+      }
+
+      const baseToken =
+        tokenByIndex.get(
+          Number(
+            pairTokens[0]
+          )
+        );
+
+      const quoteToken =
+        tokenByIndex.get(
+          Number(
+            pairTokens[1]
+          )
+        );
+
+      if (
+        !baseToken ||
+        !quoteToken
+      ) {
+        continue;
+      }
+
+      const quote =
+        String(
+          quoteToken?.name ||
+            ""
+        )
+          .trim()
+          .toUpperCase();
+
+      /*
+       * Existing Anonymous Liquid Spot order/balance flow
+       * is USDC based.
+       *
+       * Never fake another quote token as USDC.
+       */
+      if (
+        quote !== "USDC"
+      ) {
+        continue;
+      }
+
+      const baseRaw =
+        String(
+          baseToken?.name ||
+            ""
+        )
+          .trim()
+          .toUpperCase();
+
+      if (!baseRaw) {
+        continue;
+      }
+
+      if (
+        reservedRwaSpotBases.has(
+          baseRaw
+        )
+      ) {
+        /*
+         * This real Spot market is already represented
+         * by an explicit ASSET_METADATA Spot alias
+         * such as GOLDSPOT -> XAUT.
+         *
+         * Let getRwaAssetsFromHyperliquid own that row.
+         * Do not create a second crypto Spot-only row.
+         */
+        continue;
+      }
+
+      const {
+        displaySymbol:
+          resolvedDisplaySymbol,
+
+        catalogMeta:
+          resolvedCatalog,
+      } =
+        resolveSpotDisplayIdentity(
+          baseToken,
+          baseRaw,
+        );
+
+      const displaySymbol =
+        String(
+          resolvedDisplaySymbol ||
+            baseRaw,
+        )
+          .trim()
+          .toUpperCase();
+
+      const known =
+        resolvedCatalog;
+
+      const spotSymbol =
+        String(
+          market?.name ||
+            ""
+        ).trim();
+
+      if (!spotSymbol) {
+        continue;
+      }
+
+      const ctx =
+        spotCtxByCoin.get(
+          spotSymbol.toUpperCase()
+        ) || {};
+
+      const marketIndexRaw =
+        Number(
+          market?.index
+        );
+
+      const marketIndex =
+        Number.isFinite(
+          marketIndexRaw
+        )
+          ? marketIndexRaw
+          : i;
+
+      const szRaw =
+        Number(
+          baseToken
+            ?.szDecimals
+        );
+
+      const discovered:
+        SpotDiscovered = {
+          displaySymbol,
+          baseRaw,
+
+          name:
+            known?.name ||
+            String(
+              baseToken
+                ?.fullName ||
+                ""
+            ).trim() ||
+            displaySymbol,
+
+          spotSymbol,
+
+          markPx:
+            ctx?.markPx ??
+            null,
+
+          prevDayPx:
+            ctx?.prevDayPx ??
+            null,
+
+          dayNtlVlm:
+            ctx?.dayNtlVlm ??
+            null,
+
+          szDecimals:
+            Number.isFinite(
+              szRaw
+            )
+              ? szRaw
+              : 0,
+
+          canonical:
+            market
+              ?.isCanonical ===
+            true,
+
+          index:
+            marketIndex,
+        };
+
+      const existing =
+        spots.get(
+          displaySymbol
+        );
+
+      if (
+        !existing ||
+        (
+          discovered
+            .canonical &&
+          !existing
+            .canonical
+        ) ||
+        (
+          discovered
+            .canonical ===
+            existing
+              .canonical &&
+          discovered.index <
+            existing.index
+        )
+      ) {
+        spots.set(
+          displaySymbol,
+          discovered
+        );
+      }
+    }
+  }
+
+  const assets:
+    HypertradeCryptoAsset[] =
+    [];
+
+  const perpSymbols =
+    new Set<string>();
+
+  /*
+   * EVERY native Hyperliquid perp.
+   * NO CRYPTO_METADATA whitelist.
+   */
+  for (
+    let i = 0;
+    i <
+    perpUniverse.length;
+    i += 1
+  ) {
+    const raw =
+      perpUniverse[i] || {};
+
+    const coin =
+      String(
+        raw?.name || ""
+      ).trim();
+
+    if (!coin) {
+      continue;
+    }
+
+    const known =
+      CRYPTO_METADATA[
+        coin.toUpperCase()
+      ];
+
+    const symbol =
+      String(
+        known?.symbol ||
+          coin
+      )
+        .trim()
+        .toUpperCase();
+
+    const ctx =
+      perpCtxs[i] || {};
+
+    const maxLev =
+      Number(
+        raw?.maxLeverage
+      );
+
+    const decimals =
+      Number(
+        raw?.szDecimals
+      );
+
+    const entry:
+      HypertradeCryptoAsset = {
+        coin,
+
+        name:
+          known?.name ||
+          symbol,
+
+        symbol,
+
+        category:
+          "crypto",
+
+        maxLeverage:
+          Number.isFinite(
+            maxLev
+          ) &&
+          maxLev > 0
+            ? maxLev
+            : 1,
+
+        szDecimals:
+          Number.isFinite(
+            decimals
+          ) &&
+          decimals >= 0
+            ? decimals
+            : 0,
+
+        markPx:
+          ctx?.markPx ??
+          null,
+
+        prevDayPx:
+          ctx?.prevDayPx ??
+          null,
+
+        dayNtlVlm:
+          ctx?.dayNtlVlm ??
+          null,
+
+        openInterest:
+          ctx?.openInterest ??
+          null,
+
+        funding:
+          ctx?.funding ??
+          null,
+
+        change24h:
+          calculateSourceChange24h(
+            ctx?.markPx,
+            ctx?.prevDayPx
+          ),
+
+        isHip3:
+          false,
+      };
+
+    const spot =
+      spots.get(
+        symbol
+      );
+
+    if (spot) {
+      entry.hasSpot =
+        true;
+
+      entry.spotSymbol =
+        spot.spotSymbol;
+
+      entry.spotCtx = {
+        markPx:
+          spot.markPx,
+
+        prevDayPx:
+          spot.prevDayPx,
+
+        dayNtlVlm:
+          spot.dayNtlVlm,
+      };
+    }
+
+    perpSymbols.add(
+      symbol
+    );
+
+    assets.push(
+      entry
+    );
+  }
+
+  /*
+   * EVERY real USDC Spot market which does not have a
+   * corresponding native perp becomes Spot-only.
+   */
+  for (
+    const [
+      symbol,
+      spot,
+    ] of spots
+  ) {
+    if (
+      perpSymbols.has(
+        symbol
+      )
+    ) {
+      continue;
+    }
+
+    assets.push({
+      coin:
+        symbol,
+
+      name:
+        spot.name,
+
+      symbol,
+
+      category:
+        "crypto",
+
+      maxLeverage:
+        1,
+
+      szDecimals:
+        spot.szDecimals,
+
+      markPx:
+        spot.markPx,
+
+      prevDayPx:
+        spot.prevDayPx,
+
+      dayNtlVlm:
+        spot.dayNtlVlm,
+
+      openInterest:
+        null,
+
+      funding:
+        null,
+
+      change24h:
+        calculateSourceChange24h(
+          spot.markPx,
+          spot.prevDayPx
+        ),
+
+      isHip3:
+        false,
+
+      isSpotOnly:
+        true,
+
+      hasSpot:
+        true,
+
+      spotSymbol:
+        spot.spotSymbol,
+
+      spotCtx: {
+        markPx:
+          spot.markPx,
+
+        prevDayPx:
+          spot.prevDayPx,
+
+        dayNtlVlm:
+          spot.dayNtlVlm,
+      },
+    });
   }
 
   return {
     assets,
-    count: assets.length,
+    count:
+      assets.length,
   };
 }
 
@@ -5863,9 +6529,41 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
   const assets:
     HypertradeRwaAsset[] = [];
 
+  const perpDexRows =
+    await getPerpDexsCached()
+      .catch(() => []);
+
+  const discoveredDexNames =
+    Array.from(
+      new Set(
+        (
+          Array.isArray(
+            perpDexRows
+          )
+            ? perpDexRows
+            : []
+        )
+          .map(
+            (row: any) =>
+              String(
+                row?.name ||
+                  ""
+              )
+                .trim()
+                .toLowerCase()
+          )
+          .filter(Boolean)
+      )
+    );
+
+  const dexNames =
+    discoveredDexNames.length > 0
+      ? discoveredDexNames
+      : enabledHip3Dexes();
+
   for (
     const dexName
-    of enabledHip3Dexes()
+    of dexNames
   ) {
     try {
       const response =
@@ -5947,19 +6645,28 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
             dexName,
           );
 
-        if (!metaInfo) {
-          continue;
-        }
+        const displaySymbol =
+          String(
+            metaInfo?.displayName ||
+            displayKey ||
+            symbol
+          )
+            .trim()
+            .toUpperCase();
 
-        let displaySymbol =
-          displayKey || symbol;
+        const displayName =
+          metaInfo?.name ||
+          displaySymbol;
 
-        if (
-          metaInfo.displayName
-        ) {
-          displaySymbol =
-            metaInfo.displayName;
-        }
+        const category:
+          RwaCategory =
+          metaInfo?.category ||
+          "other";
+
+        const uiSymbol =
+          metaInfo
+            ? displaySymbol
+            : coinName;
 
         const markPx =
           ctx?.markPx ?? null;
@@ -5971,11 +6678,11 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
           coin:
             coinName,
           name:
-            metaInfo.name,
+            displayName,
           symbol:
             displaySymbol,
-          category:
-            metaInfo.category,
+          uiSymbol,
+          category,
           maxLeverage:
             asset?.maxLeverage ??
             1,
@@ -6001,7 +6708,7 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
           isHip3:
             true,
           isPreIpo:
-            metaInfo.isPreIpo ===
+            metaInfo?.isPreIpo ===
             true,
           dex:
             dexName,
@@ -6015,37 +6722,21 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
                 ?.deployerFeeScale,
             ),
           preIpoBoundLow:
-            metaInfo.isPreIpo ===
-              true &&
-            typeof metaInfo
-              .preIpoBoundLow ===
-              'number'
-              ? metaInfo
-                  .preIpoBoundLow
-              : null,
+            metaInfo
+              ?.preIpoBoundLow ??
+            null,
           preIpoBoundHigh:
-            metaInfo.isPreIpo ===
-              true &&
-            typeof metaInfo
-              .preIpoBoundHigh ===
-              'number'
-              ? metaInfo
-                  .preIpoBoundHigh
-              : null,
+            metaInfo
+              ?.preIpoBoundHigh ??
+            null,
           openInterestCapLabel:
-            metaInfo.isPreIpo ===
-              true
-              ? metaInfo
-                  .openInterestCapLabel ??
-                null
-              : null,
+            metaInfo
+              ?.openInterestCapLabel ??
+            null,
           preIpoMcapQuote:
-            metaInfo.isPreIpo ===
-              true
-              ? metaInfo
-                  .preIpoMcapQuote ===
-                true
-              : null,
+            metaInfo
+              ?.preIpoMcapQuote ??
+            null,
         });
       }
     } catch {
@@ -6215,10 +6906,50 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
     }
   }
 
+  const uniqueAssets =
+    new Map<
+      string,
+      HypertradeRwaAsset
+    >();
+
+  for (
+    const asset
+    of assets
+  ) {
+    const key =
+      String(
+        asset.coin || ""
+      )
+        .trim()
+        .toLowerCase();
+
+    if (!key) {
+      continue;
+    }
+
+    if (
+      !uniqueAssets.has(
+        key
+      )
+    ) {
+      uniqueAssets.set(
+        key,
+        asset
+      );
+    }
+  }
+
+  const result =
+    Array.from(
+      uniqueAssets.values()
+    );
+
   return {
-    assets,
+    assets:
+      result,
+
     count:
-      assets.length,
+      result.length,
   };
 }
 

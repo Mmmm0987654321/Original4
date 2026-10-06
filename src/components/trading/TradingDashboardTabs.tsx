@@ -130,6 +130,32 @@ export default function TradingDashboardTabs({
     }
   }, [trustShieldMode, activeBottomTab]);
 
+  useEffect(() => {
+    if (
+      activeBottomTab ===
+        "FUNDING_HISTORY" ||
+      activeBottomTab ===
+        "TWAP_HISTORY"
+    ) {
+      const isSpot =
+        symbol.endsWith(
+          "-SPOT"
+        ) ||
+        currentToken?.category ===
+          "spot";
+
+      setActiveBottomTab(
+        isSpot
+          ? "BALANCES"
+          : "POSITIONS"
+      );
+    }
+  }, [
+    activeBottomTab,
+    symbol,
+    currentToken?.category,
+  ]);
+
   // Sorting and expanding state for Positions list
   const [sortBy, setSortBy] = useState<"DEFAULT" | "SYMBOL" | "SIZE" | "PNL" | "ROI" | "RISK">("DEFAULT");
   const [showSortDropdown, setShowSortDropdown] = useState(false);
@@ -465,8 +491,6 @@ export default function TradingDashboardTabs({
             { id: "POSITIONS" as const, name: "Positions", field: "positions" },
             { id: "OPEN_ORDERS" as const, name: "Open Orders", field: "openOrders" },
             { id: "TRADE_HISTORY" as const, name: "Trade History", field: "tradeHistory" },
-            { id: "FUNDING_HISTORY" as const, name: "Funding History", field: "fundingHistory" },
-            { id: "TWAP_HISTORY" as const, name: "TWAP History", field: "twapHistory" },
           ].filter(tab => !isFieldHidden(tab.field)).map((tab) => {
             const isSelected = activeBottomTab === tab.id;
             let labelSuffix = "";

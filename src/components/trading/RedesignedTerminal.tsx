@@ -63,7 +63,6 @@ import {
   parseDeployerFeeScale,
   resolveBaseFeeRate,
 } from "../../lib/hip3Fees";
-import { SPOT_TOGGLE_WHITELIST } from "../../lib/spotToggleWhitelist";
 import {
   buildMaintenanceSchedule,
   estimateLiqPriceCross,
@@ -71,7 +70,9 @@ import {
 } from "../../lib/hlMargin";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import TradingDashboardTabs from "./TradingDashboardTabs";
-import MarketSelector from "./MarketSelector";
+import MarketSelector, {
+  renderAssetLogo,
+} from "./MarketSelector";
 import ShareCardPopup from "./share/ShareCardManager";
 import TVChart from "./TVChart";
 import {
@@ -1942,42 +1943,36 @@ export default function RedesignedTerminal({
 
   const [activeFlashingPrices, setActiveFlashingPrices] = useState<Record<string, "BUY" | "SELL">>({});
 
-  const canToggleSpot = useMemo(() => {
-    if (isSpotOnly) {
-      return true;
-    }
+  const canToggleSpot =
+    useMemo(() => {
+      if (isSpotOnly) {
+        return true;
+      }
 
-    const base = String(
-      spotAssetData?.baseCoin ||
-      currentToken?.displayBaseAsset ||
-      currentToken?.sourceCoin ||
-      symbol ||
-      ""
-    ).toUpperCase();
+      const spotSymbol =
+        spotAssetData
+          ?.spotSymbol ||
+        currentToken
+          ?.spotSymbol ||
+        null;
 
-    const baseWithoutU =
-      base.startsWith("U") &&
-      base.length > 1
-        ? base.slice(1)
-        : base;
-
-    return (
-      !!spotAssetData?.spotSymbol &&
-      (
-        SPOT_TOGGLE_WHITELIST.has(base) ||
-        SPOT_TOGGLE_WHITELIST.has(
-          baseWithoutU
+      return (
+        currentToken
+          ?.hasSpot ===
+          true &&
+        Boolean(
+          spotSymbol
         )
-      )
-    );
-  }, [
-    isSpotOnly,
-    spotAssetData?.baseCoin,
-    spotAssetData?.spotSymbol,
-    currentToken?.displayBaseAsset,
-    currentToken?.sourceCoin,
-    symbol,
-  ]);
+      );
+    }, [
+      isSpotOnly,
+      spotAssetData
+        ?.spotSymbol,
+      currentToken
+        ?.hasSpot,
+      currentToken
+        ?.spotSymbol,
+    ]);
 
   useEffect(() => {
     if (
@@ -2013,77 +2008,6 @@ export default function RedesignedTerminal({
       terminalAsksRef.current.scrollTop = terminalAsksRef.current.scrollHeight;
     }
   }, [asks]);
-
-  // --- Coin Icon helper ---
-  // ONLY Top 10 Major Assets render circular logos.
-  // All other assets return null for clean text-only rendering.
-  const renderCoinIcon = (sym: string) => {
-    const cleanSym = sym.replace("-SPOT", "").replace("SPOT-", "").replace("-USDC", "").replace("/USDC", "").toUpperCase();
-    switch (cleanSym) {
-      case "BTC":
-        return (
-          <div className="w-7 h-7 rounded-full bg-[#f7931a] flex items-center justify-center font-display font-black text-white text-xs select-none shadow shadow-[#f7931a]/20 shrink-0">
-            ₿
-          </div>
-        );
-      case "ETH":
-        return (
-          <div className="w-7 h-7 rounded-full bg-[#627eea] flex items-center justify-center font-display font-black text-white text-xs select-none shadow shadow-[#627eea]/20 shrink-0">
-            Ξ
-          </div>
-        );
-      case "SOL":
-        return (
-          <div className="w-7 h-7 rounded-full bg-[#9945ff] flex items-center justify-center font-display font-black text-white text-xs select-none shadow shadow-[#9945ff]/20 shrink-0">
-            S
-          </div>
-        );
-      case "HYPE":
-        return (
-          <div className="w-7 h-7 rounded-full bg-[#a3e635] flex items-center justify-center font-display font-black text-[#030610] text-xs select-none shadow shadow-[#a3e635]/20 shrink-0">
-            H
-          </div>
-        );
-      case "XRP":
-        return (
-          <div className="w-7 h-7 rounded-full bg-[#23292f] border border-[#00aae4]/50 flex items-center justify-center font-display font-black text-[#00aae4] text-xs select-none shadow shadow-[#00aae4]/20 shrink-0">
-            ✕
-          </div>
-        );
-      case "AVAX":
-        return (
-          <div className="w-7 h-7 rounded-full bg-[#e84142] flex items-center justify-center font-display font-black text-white text-xs select-none shadow shadow-[#e84142]/20 shrink-0">
-            A
-          </div>
-        );
-      case "SUI":
-        return (
-          <div className="w-7 h-7 rounded-full bg-[#4ca2ff] flex items-center justify-center font-display font-black text-white text-xs select-none shadow shadow-[#4ca2ff]/20 shrink-0">
-            S
-          </div>
-        );
-      case "ARB":
-        return (
-          <div className="w-7 h-7 rounded-full bg-[#28a0f0] flex items-center justify-center font-display font-black text-white text-xs select-none shadow shadow-[#28a0f0]/20 shrink-0">
-            A
-          </div>
-        );
-      case "OP":
-        return (
-          <div className="w-7 h-7 rounded-full bg-[#ff0420] flex items-center justify-center font-display font-black text-white text-xs select-none shadow shadow-[#ff0420]/20 shrink-0">
-            O
-          </div>
-        );
-      case "ONDO":
-        return (
-          <div className="w-7 h-7 rounded-full bg-[#1e3a8a] flex items-center justify-center font-display font-black text-white text-xs select-none shadow shadow-[#1e3a8a]/20 shrink-0">
-            O
-          </div>
-        );
-      default:
-        return null;
-    }
-  };
 
   // --- Calculations ---
   const isStopOrder =
@@ -4536,11 +4460,13 @@ export default function RedesignedTerminal({
           className="flex items-center gap-2 min-w-0 cursor-pointer text-left"
           id="mobile-trade-token-selector-trigger"
         >
-          {renderCoinIcon(symbol) && (
-            <div className="shrink-0">
-              {renderCoinIcon(symbol)}
-            </div>
-          )}
+          <div className="shrink-0">
+            {renderAssetLogo(
+              symbol,
+              currentToken?.displayBaseAsset,
+              currentToken?.sourceCoin,
+            )}
+          </div>
 
           <div className="min-w-0">
             <div className="flex items-center gap-1">
@@ -4673,12 +4599,14 @@ export default function RedesignedTerminal({
               className="h-11 sm:h-12 flex items-center gap-1.5 sm:gap-2.5 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border hover:border-brand-border px-2 sm:px-3 rounded-lg cursor-pointer transition-all select-none whitespace-nowrap"
               id="token-selector-trigger"
             >
-              {/* Logo - ONLY Top 10 Assets */}
-              {renderCoinIcon(symbol) && (
-                <div className="shrink-0 scale-90 sm:scale-100">
-                  {renderCoinIcon(symbol)}
-                </div>
-              )}
+              {/* Logo */}
+              <div className="shrink-0">
+                {renderAssetLogo(
+                  symbol,
+                  currentToken?.displayBaseAsset,
+                  currentToken?.sourceCoin,
+                )}
+              </div>
               
               {/* Symbols */}
               <div className="text-left">
