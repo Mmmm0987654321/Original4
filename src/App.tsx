@@ -3772,6 +3772,7 @@ export default function App() {
               accountValueUsd={realAccountValueUsd}
               withdrawableUsd={realWithdrawableUsd}
               setSubLegalTab={setSelectedSubLegalTab}
+              onSelectToken={(sym) => setSelectedSymbol(sym)}
             />
           )}
 

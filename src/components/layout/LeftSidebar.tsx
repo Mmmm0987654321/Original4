@@ -27,6 +27,7 @@ import { ActiveTab } from "../../types";
 import { useLanguage } from "../../lib/LanguageContext";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import { TrustShieldValue } from "../common/TrustShieldValue";
+import { HideDexLogo } from "../common/HideDexLogo";
 
 interface LeftSidebarProps {
   activeTab: ActiveTab;
@@ -94,19 +95,10 @@ export default function LeftSidebar({
       <div className="flex flex-col flex-1 min-h-0 space-y-3">
         
         {/* Brand Header */}
-        <div className={`flex items-center gap-3 border-b border-brand-border pb-3 shrink-0 ${
+        <div className={`flex items-center gap-2 border-b border-brand-border pb-3 shrink-0 ${
           isCollapsed ? "justify-center" : "px-1"
         }`}>
-          <div className="relative flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-tr from-accent/40 to-accent font-display font-black text-brand-text text-sm shadow-lg shadow-indigo-500/10">
-            HD
-            <div className="absolute inset-0 rounded-xl border border-brand-border" />
-          </div>
-          {!isCollapsed && (
-            <div className="animate-in fade-in duration-300">
-              <h2 className="text-xs font-black text-brand-text uppercase tracking-wider leading-none">HIDE</h2>
-              <span className="text-accent font-mono font-bold tracking-tight leading-none text-[9px]">DEX</span>
-            </div>
-          )}
+          <HideDexLogo size={28} showText={!isCollapsed} textSize="text-xs" />
         </div>
 
         {/* User Account Quick glance (Only if wallet connected) */}

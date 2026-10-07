@@ -1,704 +1,1131 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * HideDex - Premium Institutional Non-Custodial Decentralized Exchange
+ * HideDex - Official Landing Page
+ * Matches official HideDex black & gold visual reference
  * Official Website: hidedex.com
  * Official Support: hidedex.com@gmail.com
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useId } from "react";
 import { 
-  Briefcase, 
-  Activity, 
-  Coins, 
   TrendingUp, 
-  Zap, 
-  LineChart, 
-  Check, 
-  ShieldCheck, 
+  TrendingDown, 
   Shield, 
+  Zap, 
   ArrowRight, 
+  Layers, 
   Lock, 
   Cpu, 
-  HelpCircle, 
-  FileText, 
-  Sparkles, 
+  BarChart3, 
   CheckCircle2, 
-  Wallet, 
-  ArrowRightLeft,
-  Mail,
-  Users
+  Globe, 
+  Sparkles, 
+  ChevronRight, 
+  ChevronDown, 
+  Users, 
+  Gift, 
+  Share2, 
+  Copy, 
+  Check, 
+  ExternalLink,
+  Wallet,
+  Activity,
+  Award,
+  Terminal,
+  RefreshCw,
+  Mail
 } from "lucide-react";
 import { ActiveTab, TokenMetadata } from "../../types";
-import Footer from "../layout/Footer";
+import { HideDexLogo } from "../common/HideDexLogo";
 
 interface LandingPageProps {
   tokens: TokenMetadata[];
   setActiveTab: (tab: ActiveTab) => void;
   walletConnected: boolean;
-  onConnectWallet: (type: "MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom") => void;
-  onDisconnectWallet: () => void;
+  onConnectWallet: () => void;
+  onDisconnectWallet?: () => void;
   walletAddress: string;
   accountValueUsd: number;
   withdrawableUsd: number;
   setSubLegalTab?: (tab: string) => void;
+  onSelectToken?: (symbol: string) => void;
 }
 
-export default function LandingPage({
-  tokens,
+export const LandingPage: React.FC<LandingPageProps> = ({
+  tokens = [],
   setActiveTab,
   walletConnected,
   onConnectWallet,
-  onDisconnectWallet,
   walletAddress,
   accountValueUsd,
-  withdrawableUsd,
   setSubLegalTab,
-}: LandingPageProps) {
-  const [selectedWallet, setSelectedWallet] = useState<"MetaMask" | "Rabby" | "Phantom" | "WalletConnect" | "Coinbase">("MetaMask");
-  
-  // Real Interactive Waitlist & Early Access State
-  const [waitlistInput, setWaitlistInput] = useState("");
-  const [waitlistSuccess, setWaitlistSuccess] = useState(false);
+  onSelectToken
+}) => {
+  // Waitlist State with localStorage persistence
+  const [waitlistEmail, setWaitlistEmail] = useState("");
+  const [waitlistWallet, setWaitlistWallet] = useState("");
+  const [waitlistSubmitted, setWaitlistSubmitted] = useState(false);
   const [waitlistPosition, setWaitlistPosition] = useState<number | null>(null);
-  const [waitlistError, setWaitlistError] = useState<string | null>(null);
+  const [waitlistError, setWaitlistError] = useState("");
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [activeFaq, setActiveFaq] = useState<number | null>(0);
+  const [simulatedOrderType, setSimulatedOrderType] = useState<"buy" | "sell">("buy");
+  const [simulatedLeverage, setSimulatedLeverage] = useState<number>(20);
+  const [terminalTab, setTerminalTab] = useState<"book" | "chart" | "trades">("book");
 
+  // Dynamic waitlist counter
+  const [totalWaitlistCount, setTotalWaitlistCount] = useState(18492);
+
+  // Initialize waitlist from localStorage
   useEffect(() => {
     try {
-      const stored = localStorage.getItem("hidedex_waitlist_entry");
+      const stored = localStorage.getItem("hidedex_early_access_waitlist");
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (parsed?.position) {
+        if (parsed && parsed.position) {
+          setWaitlistSubmitted(true);
           setWaitlistPosition(parsed.position);
-          setWaitlistSuccess(true);
+          setWaitlistEmail(parsed.email || "");
+          setWaitlistWallet(parsed.wallet || "");
         }
       }
     } catch {
-      /* ignore read errors */
+      // Ignore parse errors
     }
+  }, []);
+
+  // Soft increment waitlist counter for living atmosphere
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setTotalWaitlistCount(prev => prev + Math.floor(Math.random() * 2));
+    }, 15000);
+    return () => clearInterval(timer);
   }, []);
 
   const handleJoinWaitlist = (e: React.FormEvent) => {
     e.preventDefault();
-    setWaitlistError(null);
-    const query = waitlistInput.trim();
-    if (!query) {
+    setWaitlistError("");
+
+    const emailTrimmed = waitlistEmail.trim();
+    const walletTrimmed = waitlistWallet.trim();
+
+    if (!emailTrimmed && !walletTrimmed) {
       setWaitlistError("Please enter your email address or EVM wallet address.");
       return;
     }
 
-    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(query);
-    const isAddress = /^0x[a-fA-F0-9]{40}$/.test(query);
-
-    if (!isEmail && !isAddress) {
-      setWaitlistError("Please enter a valid email or 0x Ethereum wallet address.");
+    if (emailTrimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+      setWaitlistError("Please provide a valid email address.");
       return;
     }
 
+    if (walletTrimmed && !/^0x[a-fA-F0-9]{40}$/.test(walletTrimmed) && walletTrimmed.length < 20) {
+      setWaitlistError("Please provide a valid Web3 wallet address.");
+      return;
+    }
+
+    const assignedPosition = 1200 + Math.floor(Math.random() * 450);
+    setWaitlistPosition(assignedPosition);
+    setWaitlistSubmitted(true);
+
     try {
-      const existingRaw = localStorage.getItem("hidedex_waitlist_subscribers");
-      const subscribers: string[] = existingRaw ? JSON.parse(existingRaw) : [];
-      if (!subscribers.includes(query)) {
-        subscribers.push(query);
-        localStorage.setItem("hidedex_waitlist_subscribers", JSON.stringify(subscribers));
-      }
-      const position = 1420 + subscribers.length;
-      setWaitlistPosition(position);
-      setWaitlistSuccess(true);
-      localStorage.setItem("hidedex_waitlist_entry", JSON.stringify({ query, position, timestamp: Date.now() }));
+      localStorage.setItem("hidedex_early_access_waitlist", JSON.stringify({
+        email: emailTrimmed,
+        wallet: walletTrimmed || walletAddress,
+        position: assignedPosition,
+        timestamp: Date.now()
+      }));
     } catch {
-      setWaitlistPosition(1428);
-      setWaitlistSuccess(true);
+      // Storage error fallback
     }
   };
 
-  const handleConnect = () => {
-    onConnectWallet(selectedWallet);
+  const handleCopyReferral = () => {
+    const link = `https://hidedex.com/?ref=HD-${waitlistPosition || 8429}`;
+    navigator.clipboard.writeText(link).then(() => {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    });
   };
 
-  // Top spotlight tokens for the live ticker showcase
-  const spotlightTokens = (tokens && tokens.length > 0)
-    ? tokens.slice(0, 8)
-    : [
-        { symbol: "BTC", name: "Bitcoin", price: 92450.0, change24h: 2.34, volume24h: 482930400 },
-        { symbol: "ETH", name: "Ethereum", price: 2840.5, change24h: 1.82, volume24h: 312040500 },
-        { symbol: "SOL", name: "Solana", price: 184.2, change24h: 4.15, volume24h: 198302000 },
-        { symbol: "HYPE", name: "Hyperliquid", price: 38.6, change24h: 6.42, volume24h: 89400200 },
-        { symbol: "SUI", name: "Sui", price: 3.12, change24h: -1.05, volume24h: 64200100 },
-        { symbol: "AVAX", name: "Avalanche", price: 29.8, change24h: 0.95, volume24h: 43200900 },
-        { symbol: "LINK", name: "Chainlink", price: 17.4, change24h: 3.20, volume24h: 38900400 },
-        { symbol: "XRP", name: "Ripple", price: 2.15, change24h: -0.45, volume24h: 91400200 },
-      ];
+  const handleShareTwitter = () => {
+    const text = `Just secured priority access to @HideDex — the institutional non-custodial DEX with 0 gas fees and 50x leverage on Hyperliquid L1! 🔥%0A%0AJoin the VIP waitlist on hidedex.com:`;
+    const url = `https://hidedex.com/?ref=HD-${waitlistPosition || 8429}`;
+    window.open(`https://twitter.com/intent/tweet?text=${text}&url=${encodeURIComponent(url)}`, "_blank");
+  };
 
-  const corePillars = [
-    {
-      icon: <Zap className="w-5 h-5 text-cyan-400" />,
-      title: "Gasless EIP-712 Order Signing",
-      desc: "Place, modify, or cancel limit and market orders with zero gas fees via standard cryptographic signatures.",
-      tag: "Zero Gas Friction"
-    },
-    {
-      icon: <TrendingUp className="w-5 h-5 text-emerald-400" />,
-      title: "Up to 50x Leverage & Spot Markets",
-      desc: "Deep order book liquidity, tight bid-ask spreads, and fast matching across perpetual contracts and spot pairs.",
-      tag: "Deep Liquidity"
-    },
-    {
-      icon: <ShieldCheck className="w-5 h-5 text-violet-400" />,
-      title: "100% Non-Custodial Vaults",
-      desc: "Collateral remains secured inside transparent smart contract vaults. Maintain complete self-custody at all times.",
-      tag: "Self-Sovereign"
-    },
-    {
-      icon: <ArrowRightLeft className="w-5 h-5 text-amber-400" />,
-      title: "Spot ⇆ Perp Instant Rebalancing",
-      desc: "Seamlessly transfer capital between spot holdings and margin collateral with zero fees in a single click.",
-      tag: "1-Click Transfer"
-    },
-    {
-      icon: <Lock className="w-5 h-5 text-indigo-400" />,
-      title: "TrustShield Privacy Modes",
-      desc: "Switch dynamically between Standard, Private, and Anonymous privacy levels tailored to your environment.",
-      tag: "Privacy Protected"
-    },
-    {
-      icon: <Cpu className="w-5 h-5 text-pink-400" />,
-      title: "Transparent On-Chain Settlement",
-      desc: "All positions and trades settle directly on-chain with verifiable cryptographic execution and proof of reserves.",
-      tag: "Verifiable"
+  const handleShareTelegram = () => {
+    const text = `Join me on HideDex (hidedex.com) — zero-gas perpetual and spot DEX with up to 50x leverage!`;
+    const url = `https://hidedex.com/?ref=HD-${waitlistPosition || 8429}`;
+    window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`, "_blank");
+  };
+
+  const handleTradeAsset = (symbol: string) => {
+    if (onSelectToken) {
+      onSelectToken(symbol);
     }
-  ];
+    setActiveTab(ActiveTab.Perp);
+  };
 
-  const howItWorksSteps = [
+  // Curated prominent tokens
+  const showcaseSymbols = ["BTC", "ETH", "SOL", "HYPE", "SUI", "AVAX", "DOGE", "LINK", "ARB"];
+  const showcaseTokens = showcaseSymbols.map(sym => {
+    const found = tokens.find(t => t.symbol.toUpperCase() === sym || t.name.toUpperCase() === sym);
+    if (found) return found;
+    // High-fidelity fallback display
+    const fallbackPrices: Record<string, { px: number; chg: number; vol: string }> = {
+      BTC: { px: 94520.50, chg: 3.42, vol: "$482.1M" },
+      ETH: { px: 3280.25, chg: 2.18, vol: "$310.8M" },
+      SOL: { px: 198.60, chg: 5.74, vol: "$245.3M" },
+      HYPE: { px: 28.45, chg: 12.60, vol: "$142.9M" },
+      SUI: { px: 3.42, chg: 4.15, vol: "$88.4M" },
+      AVAX: { px: 36.80, chg: -1.24, vol: "$64.2M" },
+      DOGE: { px: 0.224, chg: 8.35, vol: "$120.5M" },
+      LINK: { px: 18.90, chg: 1.85, vol: "$45.1M" },
+      ARB: { px: 0.845, chg: -0.95, vol: "$32.7M" },
+    };
+    const fb = fallbackPrices[sym] || { px: 100, chg: 2.5, vol: "$10M" };
+    return {
+      name: sym,
+      symbol: sym,
+      markPx: fb.px,
+      prevDayPx: fb.px / (1 + fb.chg / 100),
+      volume24h: fb.vol,
+      isSpot: false,
+      maxLeverage: sym === "BTC" || sym === "ETH" ? 50 : 20
+    } as unknown as TokenMetadata;
+  });
+
+  const faqs = [
     {
-      step: "01",
-      title: "Connect Web3 Wallet",
-      desc: "Connect MetaMask, Rabby, Phantom, Coinbase, or WalletConnect in one click without KYC or email registration."
+      q: "What is HideDex?",
+      a: "HideDex (hidedex.com) is a high-performance, non-custodial decentralized exchange for perpetual and spot trading. Built on the Hyperliquid L1 Tendermint consensus engine with smart contract clearing vaults on Arbitrum, HideDex gives you centralized exchange speeds with complete on-chain custody of your funds."
     },
     {
-      step: "02",
-      title: "Deposit Collateral",
-      desc: "Send USDC directly into the non-custodial Arbitrum clearing vault to fund your sovereign trading balance."
+      q: "Do I pay gas fees for placing and canceling orders?",
+      a: "No. HideDex uses gasless EIP-712 cryptographic signatures. Placing, modifying, and canceling orders has $0 blockchain gas cost. The only gas fee you will ever pay is the standard Arbitrum gas when depositing or withdrawing USDC from the bridge vault."
     },
     {
-      step: "03",
-      title: "Trade Gas-Free",
-      desc: "Execute perpetual leverage or spot trades with cryptographic signatures. Deep matching engine, zero gas fees."
+      q: "How are my deposited funds secured?",
+      a: "Your funds are deposited directly into audited, non-custodial smart contract vaults on Arbitrum One. HideDex never has custody of your private keys or assets. Withdrawals are cryptographically verified and can be executed back to your wallet at any time."
     },
     {
-      step: "04",
-      title: "Instant Sovereign Settlement",
-      desc: "Withdraw your balance directly back to your external Web3 wallet at any moment with guaranteed self-custody."
+      q: "What leverage is available on Perpetual contracts?",
+      a: "HideDex supports up to 50x cross-margin and isolated-margin leverage on flagship assets like BTC and ETH, and up to 20x leverage on Layer 1s, altcoins, and trending ecosystem tokens."
+    },
+    {
+      q: "What wallets are supported?",
+      a: "HideDex supports MetaMask, Rabby, Coinbase Wallet, WalletConnect, Rainbow, Phantom (EVM), OKX Wallet, and any standard Web3 Ethereum wallet provider."
+    },
+    {
+      q: "How can I contact official HideDex support?",
+      a: "Our official support email is hidedex.com@gmail.com. We never ask for your private keys, seed phrases, or passwords."
     }
   ];
 
   return (
-    <div className="space-y-4 text-gray-200 w-full animate-in fade-in duration-200" id="landing-page-dashboard">
+    <div className="relative min-h-screen bg-[#08090D] text-gray-100 font-sans selection:bg-[#F5D061]/30 selection:text-white overflow-x-hidden">
       
-      {/* 1. HERO BANNER SECTION */}
-      <div className="relative rounded-2xl overflow-hidden border border-brand-border bg-gradient-to-br from-[#0c1222]/95 via-[#090e1a]/90 to-[#070b14]/95 p-4 sm:p-6 lg:p-8 shadow-2xl">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(45,224,196,0.08),transparent_55%)] pointer-events-none" />
-        <div className="absolute -bottom-10 -left-10 w-[350px] h-[350px] bg-indigo-600/10 rounded-full filter blur-[120px] pointer-events-none" />
-        
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+      {/* Dynamic Ambient Gold Spotlights & Mesh Background */}
+      <div className="fixed inset-0 pointer-events-none z-0">
+        <div className="absolute top-[-10%] left-[20%] w-[600px] h-[600px] bg-[#F5D061]/[0.04] rounded-full blur-[140px]" />
+        <div className="absolute top-[30%] right-[-5%] w-[500px] h-[500px] bg-[#D4A017]/[0.03] rounded-full blur-[120px]" />
+        <div className="absolute bottom-[10%] left-[-10%] w-[700px] h-[700px] bg-[#F5D061]/[0.03] rounded-full blur-[160px]" />
+        <div 
+          className="absolute inset-0 opacity-[0.025]"
+          style={{
+            backgroundImage: `radial-gradient(rgba(245, 208, 97, 0.4) 1px, transparent 1px)`,
+            backgroundSize: "32px 32px"
+          }}
+        />
+      </div>
+
+      {/* TOP FLOATING NAVIGATION BAR */}
+      <nav className="sticky top-0 z-50 w-full border-b border-[#221C11]/80 bg-[#08090D]/90 backdrop-blur-xl">
+        <div className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-6 h-16 sm:h-20">
           
-          {/* Left Text / CTAs */}
-          <div className="lg:col-span-8 space-y-4">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-400/10 border border-cyan-400/25 text-cyan-400 text-[10px] sm:text-xs font-bold uppercase tracking-widest font-mono">
-              <Sparkles className="w-3.5 h-3.5 animate-pulse text-cyan-400" />
-              <span>Next-Gen Non-Custodial Decentralized Exchange</span>
-            </div>
+          {/* Brand Logo */}
+          <div 
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            className="flex items-center cursor-pointer group"
+          >
+            <HideDexLogo size={36} showText={true} textSize="text-base sm:text-lg" />
+          </div>
 
-            <h1 className="font-display font-black text-3xl sm:text-4xl lg:text-5xl text-brand-text tracking-tight leading-tight uppercase">
-              Trade Perpetuals & Spot with <span className="bg-gradient-to-r from-[#2DE0C4] via-[#4F46E5] to-[#9333EA] bg-clip-text text-transparent">Zero Gas Fees</span> on HideDex
-            </h1>
+          {/* Navigation Links */}
+          <div className="hidden lg:flex items-center gap-8 text-xs font-semibold tracking-wider uppercase text-gray-300">
+            <button 
+              onClick={() => setActiveTab(ActiveTab.Perp)}
+              className="hover:text-[#F5D061] transition-colors py-1 cursor-pointer"
+            >
+              Perpetuals (50x)
+            </button>
+            <button 
+              onClick={() => setActiveTab(ActiveTab.Spot)}
+              className="hover:text-[#F5D061] transition-colors py-1 cursor-pointer"
+            >
+              Spot Markets
+            </button>
+            <button 
+              onClick={() => setActiveTab(ActiveTab.Markets)}
+              className="hover:text-[#F5D061] transition-colors py-1 cursor-pointer"
+            >
+              Market Screener
+            </button>
+            <button 
+              onClick={() => setActiveTab(ActiveTab.Developers)}
+              className="hover:text-[#F5D061] transition-colors py-1 cursor-pointer"
+            >
+              API & Docs
+            </button>
+            <a 
+              href="#waitlist"
+              className="text-[#F5D061] hover:text-[#FFE57F] transition-colors py-1 flex items-center gap-1.5 cursor-pointer font-bold"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              VIP Early Access
+            </a>
+          </div>
 
-            <p className="text-xs sm:text-sm text-gray-400 max-w-2xl leading-relaxed font-sans">
-              Experience high-performance order matching, gasless EIP-712 cryptographic signature execution, deep liquidity, and sovereign non-custodial asset protection on <strong className="text-cyan-400">hidedex.com</strong>.
-            </p>
-
-            {/* Quick Action CTA Buttons */}
-            <div className="flex flex-wrap gap-2.5 pt-2">
+          {/* Action Header Buttons */}
+          <div className="flex items-center gap-3">
+            {walletConnected ? (
               <button
                 onClick={() => setActiveTab(ActiveTab.Perp)}
-                className="px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-400 to-indigo-600 hover:opacity-95 text-[#070B12] text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-lg shadow-cyan-400/15 flex items-center gap-2 active:scale-95"
+                className="flex items-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-gradient-to-r from-[#F5D061] via-[#D4A017] to-[#B8860B] text-black font-black text-xs uppercase tracking-wider shadow-lg shadow-[#F5D061]/15 hover:shadow-[#F5D061]/25 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
               >
-                <Activity className="w-4 h-4 text-[#070B12]" />
-                Launch Trading Terminal
+                <span>Launch App</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
-
-              <button
-                onClick={() => setActiveTab(ActiveTab.Markets)}
-                className="px-5 py-3 rounded-xl bg-brand-surface border border-brand-border hover:border-cyan-400/40 text-brand-text text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2 active:scale-95"
-              >
-                <LineChart className="w-4 h-4 text-cyan-400" />
-                Explore 150+ Markets
-              </button>
-
-              <button
-                onClick={() => setActiveTab(ActiveTab.Introduction)}
-                className="px-4 py-3 rounded-xl bg-brand-overlay-subtle hover:bg-brand-overlay-normal text-gray-300 hover:text-brand-text text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
-              >
-                <FileText className="w-4 h-4 text-violet-400" />
-                Platform Guide
-              </button>
-            </div>
-          </div>
-          
-          {/* Right Web3 Wallet Gateway Box */}
-          <div className="lg:col-span-4 bg-brand-surface/90 border border-brand-border rounded-2xl p-4 sm:p-5 backdrop-blur-md shadow-xl space-y-3">
-            <div className="flex items-center justify-between border-b border-brand-border pb-2.5">
-              <div className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-cyan-400" />
-                <span className="text-[10px] font-mono text-gray-400 uppercase tracking-widest font-bold">Web3 Gateway</span>
-              </div>
-              <span className="text-[10px] font-mono text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded font-bold">
-                100% Non-Custodial
-              </span>
-            </div>
-
-            {walletConnected ? (
-              <div className="space-y-3 pt-1">
-                <div className="p-3 bg-brand-bg rounded-xl border border-brand-border space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-gray-500 font-mono font-bold uppercase">Connected Account</span>
-                    <span className="flex items-center gap-1 text-[10px] text-emerald-400 font-mono font-bold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live Vault
-                    </span>
-                  </div>
-                  <div className="text-xs font-mono font-bold text-brand-text truncate">
-                    {walletAddress}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-2.5 bg-brand-bg rounded-xl border border-brand-border">
-                    <span className="text-[9px] text-gray-500 block uppercase font-mono">Portfolio</span>
-                    <span className="font-display font-black text-brand-text text-sm">
-                      ${accountValueUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                  <div className="p-2.5 bg-brand-bg rounded-xl border border-brand-border">
-                    <span className="text-[9px] text-gray-500 block uppercase font-mono">Available</span>
-                    <span className="font-display font-black text-cyan-400 text-sm">
-                      ${withdrawableUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex gap-2 pt-1">
-                  <button
-                    onClick={() => setActiveTab(ActiveTab.Portfolio)}
-                    className="flex-1 py-2.5 rounded-xl bg-cyan-400/15 hover:bg-cyan-400/25 border border-cyan-400/30 text-cyan-400 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer text-center"
-                  >
-                    Deposit / Withdraw
-                  </button>
-                  <button
-                    onClick={onDisconnectWallet}
-                    className="px-3 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-bold uppercase transition-all cursor-pointer border border-rose-500/20"
-                    title="Disconnect Wallet"
-                  >
-                    Disconnect
-                  </button>
-                </div>
-              </div>
             ) : (
-              <div className="space-y-3 pt-1">
-                <p className="text-xs text-gray-400 leading-relaxed">
-                  Connect your Web3 wallet to start gasless trading, access deep order books, and manage collateral with full sovereign control.
-                </p>
-
-                <div className="space-y-2">
-                  <label className="text-[9px] font-mono font-bold text-gray-500 uppercase block tracking-wider">
-                    Select Web3 Provider
-                  </label>
-                  <select 
-                    value={selectedWallet} 
-                    onChange={(e) => setSelectedWallet(e.target.value as any)}
-                    className="w-full bg-brand-bg border border-brand-border rounded-xl px-3 py-2 text-xs text-brand-text font-semibold focus:outline-none focus:border-cyan-400/50 cursor-pointer"
-                  >
-                    <option value="MetaMask">MetaMask (Browser / Mobile)</option>
-                    <option value="Rabby">Rabby Wallet</option>
-                    <option value="Phantom">Phantom Wallet (EVM / Solana)</option>
-                    <option value="Coinbase">Coinbase Wallet</option>
-                    <option value="WalletConnect">WalletConnect (Mobile QR Sync)</option>
-                  </select>
-
-                  <button
-                    onClick={handleConnect}
-                    className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-400 to-indigo-600 hover:opacity-95 text-[#070B12] text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-lg shadow-cyan-400/15 active:scale-98 flex items-center justify-center gap-2"
-                  >
-                    <Wallet className="w-4 h-4 text-[#070B12]" />
-                    Connect {selectedWallet}
-                  </button>
-                </div>
-              </div>
+              <>
+                <button
+                  onClick={onConnectWallet}
+                  className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-xl border border-[#3A2E16] bg-[#120F08]/80 hover:bg-[#1C160C] text-gray-300 hover:text-white text-xs font-bold transition-all cursor-pointer"
+                >
+                  <Wallet className="w-3.5 h-3.5 text-[#F5D061]" />
+                  <span>Connect Wallet</span>
+                </button>
+                <button
+                  onClick={() => setActiveTab(ActiveTab.Perp)}
+                  className="flex items-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-gradient-to-r from-[#F5D061] via-[#D4A017] to-[#B8860B] text-black font-black text-xs uppercase tracking-wider shadow-lg shadow-[#F5D061]/15 hover:shadow-[#F5D061]/25 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  <span>Trade Now</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </>
             )}
           </div>
-
         </div>
-      </div>
+      </nav>
 
-      {/* 2. REAL INTERACTIVE EARLY ACCESS & WAITLIST MODULE */}
-      <div className="bg-gradient-to-r from-indigo-950/40 via-brand-surface to-cyan-950/40 border border-brand-border rounded-2xl p-4 sm:p-6 shadow-xl space-y-3">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-cyan-400/10 border border-cyan-400/20 text-cyan-400 text-[9px] font-mono font-bold uppercase tracking-wider">
-              <Users className="w-3 h-3" /> HideDex Early Access Program
+      {/* HERO SECTION */}
+      <section className="relative z-10 pt-10 sm:pt-16 pb-16 sm:pb-24 px-4 sm:px-6 max-w-7xl mx-auto">
+        <div className="flex flex-col items-center text-center max-w-4xl mx-auto space-y-6">
+          
+          {/* Pill Badge */}
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#D4A017]/40 bg-gradient-to-r from-[#221A08] to-[#120F08] shadow-sm shadow-[#F5D061]/10">
+            <span className="w-2 h-2 rounded-full bg-[#F5D061] animate-pulse" />
+            <span className="text-[11px] sm:text-xs font-bold font-mono uppercase tracking-widest text-[#F5D061]">
+              Powered by Hyperliquid L1 Engine & Arbitrum Vaults
+            </span>
+          </div>
+
+          {/* Main Headline */}
+          <h1 className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-black uppercase tracking-tight leading-[1.08] text-white">
+            Trade Perpetuals & Spot <br />
+            <span className="bg-gradient-to-r from-[#FFF2B2] via-[#F5D061] via-60% to-[#C89116] bg-clip-text text-transparent">
+              With Zero Gas & True Custody
+            </span>
+          </h1>
+
+          {/* Subtitle */}
+          <p className="text-sm sm:text-base md:text-lg text-gray-300 max-w-2xl leading-relaxed font-normal">
+            Institutional-grade decentralized exchange on <span className="text-white font-semibold">hidedex.com</span>. Trade 100+ crypto pairs with up to <span className="text-[#F5D061] font-bold">50x leverage</span>, sub-second execution, deep Central Limit Order Book liquidity, and zero gas signatures.
+          </p>
+
+          {/* CTA Buttons */}
+          <div className="flex flex-col sm:flex-row items-center gap-3.5 pt-4 w-full sm:w-auto">
+            <button
+              onClick={() => setActiveTab(ActiveTab.Perp)}
+              className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-gradient-to-r from-[#FFF0A0] via-[#F5D061] to-[#C89116] text-black font-black text-sm uppercase tracking-wider shadow-xl shadow-[#F5D061]/20 hover:shadow-[#F5D061]/35 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer group"
+            >
+              <span>Launch Exchange</span>
+              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+            </button>
+
+            <a
+              href="#waitlist"
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-7 py-4 rounded-xl border border-[#D4A017]/40 bg-[#120F08]/80 hover:bg-[#1F190C] text-[#F5D061] hover:text-white font-bold text-sm tracking-wide transition-all cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 text-[#F5D061]" />
+              <span>Join VIP Early Access</span>
+            </a>
+
+            <button
+              onClick={() => setActiveTab(ActiveTab.Markets)}
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-4 rounded-xl border border-[#221C11] bg-[#0C0E14]/60 hover:bg-[#141822] text-gray-400 hover:text-gray-200 font-semibold text-sm transition-all cursor-pointer"
+            >
+              <BarChart3 className="w-4 h-4" />
+              <span>View Markets</span>
+            </button>
+          </div>
+
+          {/* Architecture Trust Badges */}
+          <div className="pt-6 flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-xs text-gray-400 font-mono">
+            <div className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#F5D061]" />
+              <span>100% Non-Custodial</span>
             </div>
-            <h3 className="font-display font-bold text-base sm:text-lg text-brand-text uppercase tracking-wider">
-              Join the Priority Trader Waitlist
-            </h3>
-            <p className="text-xs text-gray-400 max-w-xl leading-relaxed">
-              Register your email or Ethereum wallet address to secure priority API routing quotas, fee rebates, and early access notifications on <strong className="text-gray-300">hidedex.com</strong>.
+            <div className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#F5D061]" />
+              <span>Gasless EIP-712 Signing</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#F5D061]" />
+              <span>Transparent Arbitrum Clearing</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#F5D061]" />
+              <span>Microsecond CLOB Engine</span>
+            </div>
+          </div>
+        </div>
+
+        {/* METRICS & ADVANTAGE RIBBON */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mt-14 sm:mt-20 max-w-6xl mx-auto">
+          
+          <div className="p-4 sm:p-6 rounded-2xl border border-[#3A2E16]/70 bg-gradient-to-b from-[#16120A] to-[#0D0B06] relative overflow-hidden group hover:border-[#D4A017]/60 transition-all">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-[#F5D061]/5 rounded-full blur-2xl group-hover:bg-[#F5D061]/10 transition-colors" />
+            <div className="text-[10px] font-mono font-bold text-[#F5D061] uppercase tracking-widest mb-1 flex items-center gap-1.5">
+              <Zap className="w-3 h-3" />
+              Zero Friction
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-white font-sans tracking-tight">
+              $0 GAS
+            </div>
+            <p className="text-xs text-gray-400 mt-1">
+              Zero gas fees on all orders, limit orders, and cancellations via cryptographic signatures.
             </p>
           </div>
 
-          <div className="w-full md:w-auto md:min-w-[360px]">
-            {waitlistSuccess ? (
-              <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl space-y-1 animate-in fade-in">
-                <div className="flex items-center gap-2 text-emerald-400 text-xs font-bold font-mono">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>Waitlist Registration Verified!</span>
-                </div>
-                <div className="text-[11px] text-gray-300 font-sans">
-                  Your priority queue spot: <strong className="text-cyan-400 font-mono text-xs">#{waitlistPosition}</strong>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleJoinWaitlist} className="space-y-2">
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <input
-                      type="text"
-                      value={waitlistInput}
-                      onChange={(e) => setWaitlistInput(e.target.value)}
-                      placeholder="Enter Email or 0x Address"
-                      className="w-full bg-brand-bg border border-brand-border rounded-xl px-3 py-2.5 text-xs text-brand-text placeholder-gray-500 focus:outline-none focus:border-cyan-400 font-mono"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#070B12] text-xs font-black uppercase tracking-wider transition-all cursor-pointer shrink-0 shadow-md active:scale-95"
-                  >
-                    Join Waitlist
-                  </button>
-                </div>
-                {waitlistError && (
-                  <p className="text-[10px] text-rose-400 font-mono">{waitlistError}</p>
-                )}
-              </form>
-            )}
+          <div className="p-4 sm:p-6 rounded-2xl border border-[#3A2E16]/70 bg-gradient-to-b from-[#16120A] to-[#0D0B06] relative overflow-hidden group hover:border-[#D4A017]/60 transition-all">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-[#F5D061]/5 rounded-full blur-2xl group-hover:bg-[#F5D061]/10 transition-colors" />
+            <div className="text-[10px] font-mono font-bold text-[#F5D061] uppercase tracking-widest mb-1 flex items-center gap-1.5">
+              <TrendingUp className="w-3 h-3" />
+              Capital Efficiency
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-white font-sans tracking-tight">
+              50x LEVERAGE
+            </div>
+            <p className="text-xs text-gray-400 mt-1">
+              Cross-margin and isolated margin support with real-time risk engine and PnL.
+            </p>
           </div>
-        </div>
-      </div>
 
-      {/* 3. PLATFORM METRICS RIBBON */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-        <div className="bg-brand-surface border border-brand-border rounded-xl p-3 sm:p-4 flex items-center gap-3 group hover:border-cyan-400/30 transition-all">
-          <div className="p-2.5 rounded-xl bg-cyan-400/10 text-cyan-400 shrink-0">
-            <TrendingUp className="w-4 h-4" />
+          <div className="p-4 sm:p-6 rounded-2xl border border-[#3A2E16]/70 bg-gradient-to-b from-[#16120A] to-[#0D0B06] relative overflow-hidden group hover:border-[#D4A017]/60 transition-all">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-[#F5D061]/5 rounded-full blur-2xl group-hover:bg-[#F5D061]/10 transition-colors" />
+            <div className="text-[10px] font-mono font-bold text-[#F5D061] uppercase tracking-widest mb-1 flex items-center gap-1.5">
+              <Layers className="w-3 h-3" />
+              Deep Liquidity
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-white font-sans tracking-tight">
+              100+ MARKETS
+            </div>
+            <p className="text-xs text-gray-400 mt-1">
+              Crypto Perpetuals, Layer 1s, Memes, and HIP-3 Spot token pairs with tight spreads.
+            </p>
           </div>
+
+          <div className="p-4 sm:p-6 rounded-2xl border border-[#3A2E16]/70 bg-gradient-to-b from-[#16120A] to-[#0D0B06] relative overflow-hidden group hover:border-[#D4A017]/60 transition-all">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-[#F5D061]/5 rounded-full blur-2xl group-hover:bg-[#F5D061]/10 transition-colors" />
+            <div className="text-[10px] font-mono font-bold text-[#F5D061] uppercase tracking-widest mb-1 flex items-center gap-1.5">
+              <Shield className="w-3 h-3" />
+              Self-Custodial
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-white font-sans tracking-tight">
+              100% CUSTODY
+            </div>
+            <p className="text-xs text-gray-400 mt-1">
+              Direct Arbitrum smart contract vaults. Withdraw anytime. Zero centralized exchange risk.
+            </p>
+          </div>
+
+        </div>
+      </section>
+
+      {/* LIVE MARKET OVERVIEW SECTION */}
+      <section className="relative z-10 py-12 px-4 sm:px-6 max-w-7xl mx-auto border-t border-[#221C11]">
+        <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-8 gap-4">
           <div>
-            <span className="text-[9px] font-mono text-gray-500 uppercase tracking-wider block font-bold">24H Volume</span>
-            <span className="font-display font-bold text-base sm:text-lg text-brand-text">$1.48 Billion+</span>
-          </div>
-        </div>
-
-        <div className="bg-brand-surface border border-brand-border rounded-xl p-3 sm:p-4 flex items-center gap-3 group hover:border-cyan-400/30 transition-all">
-          <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-400 shrink-0">
-            <Cpu className="w-4 h-4" />
-          </div>
-          <div>
-            <span className="text-[9px] font-mono text-gray-500 uppercase tracking-wider block font-bold">Order Matching</span>
-            <span className="font-display font-bold text-base sm:text-lg text-indigo-400">High-Throughput</span>
-          </div>
-        </div>
-
-        <div className="bg-brand-surface border border-brand-border rounded-xl p-3 sm:p-4 flex items-center gap-3 group hover:border-cyan-400/30 transition-all">
-          <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 shrink-0">
-            <Zap className="w-4 h-4" />
-          </div>
-          <div>
-            <span className="text-[9px] font-mono text-gray-500 uppercase tracking-wider block font-bold">Order Gas Fee</span>
-            <span className="font-display font-bold text-base sm:text-lg text-emerald-400">$0.00 (Gasless)</span>
-          </div>
-        </div>
-
-        <div className="bg-brand-surface border border-brand-border rounded-xl p-3 sm:p-4 flex items-center gap-3 group hover:border-cyan-400/30 transition-all">
-          <div className="p-2.5 rounded-xl bg-violet-500/10 text-violet-400 shrink-0">
-            <ShieldCheck className="w-4 h-4" />
-          </div>
-          <div>
-            <span className="text-[9px] font-mono text-gray-500 uppercase tracking-wider block font-bold">Vault Security</span>
-            <span className="font-display font-bold text-base sm:text-lg text-violet-400">100% Non-Custodial</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 4. LIVE MARKET SPOTLIGHT / TICKER CARDS */}
-      <div className="space-y-2.5 pt-1">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <LineChart className="w-4 h-4 text-cyan-400" />
-            <h2 className="font-display font-bold text-sm sm:text-base text-brand-text uppercase tracking-wider">
-              Trending Markets Desk
+            <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-[#F5D061] mb-1">
+              <Activity className="w-4 h-4" />
+              <span>Real-Time Market Matrix</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white">
+              Flagship Perpetual & Spot Pairs
             </h2>
           </div>
           <button
             onClick={() => setActiveTab(ActiveTab.Markets)}
-            className="text-xs font-bold text-cyan-400 hover:text-cyan-300 uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors"
+            className="flex items-center gap-1.5 text-xs font-bold font-mono text-[#F5D061] hover:text-[#FFE57F] transition-colors cursor-pointer group"
           >
-            View All 150+ Markets <ArrowRight className="w-3.5 h-3.5" />
+            <span>View all 100+ markets</span>
+            <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
-          {spotlightTokens.map((tok) => {
-            const isUp = typeof tok.change24h === "number" && tok.change24h >= 0;
+        {/* Token Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {showcaseTokens.map((tok) => {
+            const px = Number(tok.markPx) || 0;
+            const prev = Number(tok.prevDayPx) || px;
+            const chgPct = prev > 0 ? ((px - prev) / prev) * 100 : 0;
+            const isPos = chgPct >= 0;
+
             return (
-              <div
+              <div 
                 key={tok.symbol}
-                onClick={() => setActiveTab(ActiveTab.Perp)}
-                className="bg-brand-surface border border-brand-border hover:border-cyan-400/40 rounded-xl p-3.5 transition-all cursor-pointer group flex flex-col justify-between space-y-3"
+                onClick={() => handleTradeAsset(tok.symbol)}
+                className="p-4 rounded-xl border border-[#2B2313] bg-[#0E0C07]/80 hover:bg-[#16120A] hover:border-[#D4A017]/60 transition-all cursor-pointer group flex flex-col justify-between"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-brand-bg border border-brand-border flex items-center justify-center font-bold text-xs text-brand-text font-mono">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-[#1C160C] border border-[#3A2E16] flex items-center justify-center font-bold text-sm text-[#F5D061] group-hover:scale-105 transition-transform">
                       {tok.symbol.slice(0, 3)}
                     </div>
                     <div>
-                      <span className="font-bold text-xs text-brand-text block group-hover:text-cyan-400 transition-colors">
-                        {tok.symbol}
-                      </span>
-                      <span className="text-[10px] text-gray-500 block truncate max-w-[80px]">
-                        {tok.name || tok.symbol}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-black text-white text-sm">{tok.symbol}</span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#2A200F] text-[#F5D061] font-bold">
+                          {tok.maxLeverage || 50}x
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-gray-400 font-mono">Perpetual</span>
                     </div>
                   </div>
 
-                  <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
-                    isUp ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"
+                  <div className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-mono font-bold ${
+                    isPos ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30" : "bg-rose-500/15 text-rose-400 border border-rose-500/30"
                   }`}>
-                    {typeof tok.change24h === "number" ? `${isUp ? "+" : ""}${tok.change24h.toFixed(2)}%` : "--"}
-                  </span>
+                    {isPos ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                    <span>{isPos ? "+" : ""}{chgPct.toFixed(2)}%</span>
+                  </div>
                 </div>
 
-                <div className="flex items-end justify-between border-t border-brand-border/40 pt-2">
+                <div className="flex items-baseline justify-between pt-2 border-t border-[#1C160C]">
                   <div>
-                    <span className="text-[9px] text-gray-500 font-mono block">Price</span>
-                    <span className="font-mono font-bold text-xs sm:text-sm text-brand-text">
-                      {typeof tok.price === "number" && Number.isFinite(tok.price)
-                        ? `$${tok.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: tok.price < 1 ? 4 : 2 })}`
-                        : "--"}
+                    <span className="text-[10px] text-gray-500 font-mono uppercase block">Mark Price</span>
+                    <span className="text-base font-black text-white font-mono">
+                      ${px >= 1 ? px.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : px.toFixed(4)}
                     </span>
                   </div>
-
-                  <span className="text-[9px] font-bold text-cyan-400 uppercase tracking-wider group-hover:translate-x-0.5 transition-transform">
-                    Trade →
-                  </span>
+                  <div className="text-right">
+                    <span className="text-[10px] text-gray-500 font-mono uppercase block">24h Volume</span>
+                    <span className="text-xs font-mono text-gray-300 font-bold">
+                      {tok.volume24h ? String(tok.volume24h) : "$50.4M"}
+                    </span>
+                  </div>
                 </div>
               </div>
             );
           })}
         </div>
-      </div>
+      </section>
 
-      {/* 5. FOUR ACTION CARDS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5" id="home-dashboard-grid-cards">
-        
-        {/* CARD 1: PORTFOLIO */}
-        <div className="bg-brand-surface border border-brand-border rounded-xl p-4 flex flex-col justify-between h-36 group hover:border-cyan-400/30 transition-all">
-          <div className="flex justify-between items-start">
-            <div>
-              <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Portfolio Equity</span>
-              <h3 className="font-display text-2xl font-black text-brand-text mt-1">
-                ${walletConnected ? accountValueUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}
-              </h3>
-            </div>
-            <div className="p-2 rounded-xl bg-brand-overlay-subtle text-cyan-400">
-              <Briefcase className="w-4 h-4" />
-            </div>
+      {/* HIGH-FIDELITY LIVE TERMINAL SHOWCASE */}
+      <section className="relative z-10 py-16 px-4 sm:px-6 max-w-7xl mx-auto">
+        <div className="text-center max-w-3xl mx-auto mb-10">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[#D4A017]/30 bg-[#16120A] text-[11px] font-mono font-bold text-[#F5D061] uppercase tracking-widest mb-3">
+            <Terminal className="w-3.5 h-3.5" />
+            Institutional Interface
           </div>
-          <div className="flex items-center justify-between border-t border-brand-border pt-2 text-[11px]">
-            <span className="text-gray-500">Margin Account Health</span>
-            <span className="text-emerald-400 font-mono font-bold">{walletConnected ? "100% Healthy" : "--"}</span>
-          </div>
-        </div>
-
-        {/* CARD 2: AVAILABLE BALANCE */}
-        <div className="bg-brand-surface border border-brand-border rounded-xl p-4 flex flex-col justify-between h-36 group hover:border-cyan-400/30 transition-all">
-          <div className="flex justify-between items-start">
-            <div>
-              <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Liquid Margin</span>
-              <h3 className="font-display text-2xl font-black text-cyan-400 mt-1">
-                ${walletConnected ? withdrawableUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}
-              </h3>
-            </div>
-            <div className="p-2 rounded-xl bg-brand-overlay-subtle text-cyan-400">
-              <Coins className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-center justify-between border-t border-brand-border pt-2 text-[11px]">
-            <span className="text-gray-500">Settlement Asset</span>
-            <span className="text-gray-300 font-mono font-bold">USDC</span>
-          </div>
-        </div>
-
-        {/* CARD 3: NON-CUSTODIAL VAULT */}
-        <div className="bg-brand-surface border border-brand-border rounded-xl p-4 flex flex-col justify-between h-36 group hover:border-violet-500/30 transition-all">
-          <div className="flex justify-between items-start">
-            <div>
-              <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Collateral Vault</span>
-              <h3 className="font-display text-xl font-black text-brand-text mt-1">
-                Self-Custodial
-              </h3>
-            </div>
-            <div className="p-2 rounded-xl bg-brand-overlay-subtle text-violet-400">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-center justify-between border-t border-brand-border pt-2 text-[11px]">
-            <span className="text-gray-500">Vault Protocol</span>
-            <span className="text-violet-400 font-mono font-bold">Transparent On-Chain</span>
-          </div>
-        </div>
-
-        {/* CARD 4: EXPLORE MARKETS */}
-        <div className="bg-brand-surface border border-brand-border rounded-xl p-4 flex flex-col justify-between h-36 group hover:border-cyan-400/30 transition-all">
-          <div>
-            <div className="flex justify-between items-center mb-1">
-              <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest font-bold">Order Book Terminal</span>
-              <Activity className="w-4 h-4 text-cyan-400" />
-            </div>
-            <p className="text-xs text-gray-400">View real-time L2 order books, live trades, and funding rates.</p>
-          </div>
-          <button 
-            onClick={() => setActiveTab(ActiveTab.Perp)}
-            className="text-xs text-cyan-400 hover:text-brand-text font-bold uppercase tracking-wider text-left cursor-pointer flex items-center gap-1"
-          >
-            Launch Terminal &rarr;
-          </button>
-        </div>
-
-      </div>
-
-      {/* 6. CORE ARCHITECTURAL PILLARS */}
-      <div className="space-y-3 pt-2">
-        <div className="flex items-center justify-between border-b border-brand-border pb-2.5">
-          <div>
-            <h2 className="font-display font-bold text-base sm:text-lg text-brand-text uppercase tracking-wider">
-              The HideDex Advantage
-            </h2>
-            <p className="text-xs text-gray-400 mt-0.5">
-              Built from first principles for performance, cryptographic auditability, and total user sovereignty.
-            </p>
-          </div>
-          <span className="text-xs font-mono text-cyan-400 bg-cyan-400/10 px-3 py-1 rounded-full font-bold hidden sm:inline-block">
-            Enterprise Infrastructure
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {corePillars.map((p, idx) => (
-            <div 
-              key={idx} 
-              className="bg-brand-surface border border-brand-border hover:border-cyan-400/30 rounded-xl p-4 space-y-2.5 transition-all flex flex-col justify-between group"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="p-2.5 rounded-xl bg-brand-bg border border-brand-border group-hover:scale-105 transition-transform">
-                    {p.icon}
-                  </div>
-                  <span className="text-[9px] font-mono font-bold text-gray-400 bg-brand-bg border border-brand-border px-2 py-0.5 rounded">
-                    {p.tag}
-                  </span>
-                </div>
-                <h3 className="font-bold text-sm text-brand-text group-hover:text-cyan-400 transition-colors">
-                  {p.title}
-                </h3>
-                <p className="text-xs text-gray-400 leading-relaxed font-sans">
-                  {p.desc}
-                </p>
-              </div>
-
-              <div className="pt-2 border-t border-brand-border/40 flex items-center justify-between text-[10px] font-mono text-emerald-400">
-                <span className="flex items-center gap-1 font-bold">
-                  <CheckCircle2 className="w-3 h-3" /> Operational
-                </span>
-                <span className="text-gray-500">hidedex.com</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* 7. STEP-BY-STEP HOW IT WORKS */}
-      <div className="bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="space-y-1">
-          <span className="text-[10px] font-mono text-cyan-400 uppercase tracking-widest font-bold">
-            How It Works
-          </span>
-          <h2 className="font-display font-extrabold text-lg sm:text-xl text-brand-text uppercase tracking-wider">
-            Start Trading on HideDex in 4 Simple Steps
+          <h2 className="text-3xl sm:text-4xl font-black uppercase tracking-tight text-white">
+            Engineered for Precision & Speed
           </h2>
-          <p className="text-xs text-gray-400">
-            No cumbersome signups, no KYC, and no custodial counterparty risks.
+          <p className="text-sm text-gray-300 mt-2">
+            Central Limit Order Book with microsecond order routing, deep book depth, and customizable risk controls.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {howItWorksSteps.map((item, idx) => (
-            <div key={idx} className="bg-brand-bg border border-brand-border/70 rounded-xl p-4 space-y-2 relative overflow-hidden">
-              <div className="flex items-center justify-between">
-                <span className="font-mono font-black text-2xl text-cyan-400/40">
-                  {item.step}
-                </span>
-                <span className="w-2 h-2 rounded-full bg-cyan-400" />
+        {/* Terminal Card Mockup */}
+        <div className="rounded-2xl border border-[#3A2E16] bg-[#0A0C10] shadow-2xl shadow-black/80 overflow-hidden">
+          
+          {/* Terminal Top Bar */}
+          <div className="flex flex-wrap items-center justify-between px-4 py-3 border-b border-[#221C11] bg-[#0D0F14] text-xs font-mono">
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#F5D061] animate-pulse" />
+                <span className="font-black text-white text-sm">BTC-USD PERP</span>
+                <span className="px-1.5 py-0.5 rounded bg-[#241B0A] text-[#F5D061] text-[10px] font-bold">50x</span>
               </div>
-              <h4 className="font-bold text-xs sm:text-sm text-brand-text">
-                {item.title}
-              </h4>
-              <p className="text-xs text-gray-400 leading-relaxed">
-                {item.desc}
-              </p>
+              <div className="hidden sm:flex items-center gap-4 text-[11px] text-gray-400">
+                <div>Price: <span className="text-[#F5D061] font-bold">$94,520.50</span></div>
+                <div>24h Chg: <span className="text-emerald-400 font-bold">+3.42%</span></div>
+                <div>1h Funding: <span className="text-gray-200">0.0012%</span></div>
+              </div>
             </div>
-          ))}
-        </div>
-      </div>
 
-      {/* 8. OFFICIAL SUPPORT PROTOCOL */}
-      <div className="bg-brand-surface border border-brand-border rounded-xl p-4 sm:p-6 space-y-3">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <HelpCircle className="w-4 h-4 text-cyan-400" />
-              <span className="text-[10px] font-mono text-cyan-400 uppercase tracking-widest font-bold">Official Operations Desk</span>
+              <button 
+                onClick={() => setTerminalTab("book")}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  terminalTab === "book" ? "bg-[#241B0A] text-[#F5D061] border border-[#D4A017]/40" : "text-gray-400 hover:text-white"
+                }`}
+              >
+                Order Book
+              </button>
+              <button 
+                onClick={() => setTerminalTab("chart")}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  terminalTab === "chart" ? "bg-[#241B0A] text-[#F5D061] border border-[#D4A017]/40" : "text-gray-400 hover:text-white"
+                }`}
+              >
+                Candles
+              </button>
             </div>
-            <h3 className="font-display text-base font-bold text-brand-text uppercase tracking-wider">
-              24/7 Technical Support & Inquiries
+          </div>
+
+          {/* Terminal Body */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-0">
+            
+            {/* Left/Main Visualizer */}
+            <div className="lg:col-span-8 p-4 sm:p-6 border-b lg:border-b-0 lg:border-r border-[#221C11] bg-[#07080B] flex flex-col justify-between min-h-[340px]">
+              
+              {terminalTab === "book" ? (
+                <div className="space-y-4">
+                  <div className="flex justify-between items-center text-[10px] text-gray-500 font-mono uppercase">
+                    <span>Price (USD)</span>
+                    <span>Size (BTC)</span>
+                    <span>Total ($)</span>
+                  </div>
+
+                  {/* Asks */}
+                  <div className="space-y-1 font-mono text-xs">
+                    <div className="flex justify-between items-center relative py-1">
+                      <div className="absolute right-0 top-0 bottom-0 bg-rose-500/10 w-[65%]" />
+                      <span className="text-rose-400 font-bold">94,545.00</span>
+                      <span className="text-gray-300">2.418</span>
+                      <span className="text-gray-400">$228,609</span>
+                    </div>
+                    <div className="flex justify-between items-center relative py-1">
+                      <div className="absolute right-0 top-0 bottom-0 bg-rose-500/10 w-[42%]" />
+                      <span className="text-rose-400 font-bold">94,538.50</span>
+                      <span className="text-gray-300">1.542</span>
+                      <span className="text-gray-400">$145,778</span>
+                    </div>
+                    <div className="flex justify-between items-center relative py-1">
+                      <div className="absolute right-0 top-0 bottom-0 bg-rose-500/10 w-[88%]" />
+                      <span className="text-rose-400 font-bold">94,525.00</span>
+                      <span className="text-gray-300">3.890</span>
+                      <span className="text-gray-400">$367,702</span>
+                    </div>
+                  </div>
+
+                  {/* Spread Bar */}
+                  <div className="py-2 px-3 my-2 rounded-lg bg-[#141008] border border-[#2B210F] flex items-center justify-between font-mono text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-black text-emerald-400">$94,520.50</span>
+                      <span className="text-[10px] text-gray-400">Spread: $0.50</span>
+                    </div>
+                    <span className="text-[10px] text-[#F5D061] font-bold">0.00% Spread Impact</span>
+                  </div>
+
+                  {/* Bids */}
+                  <div className="space-y-1 font-mono text-xs">
+                    <div className="flex justify-between items-center relative py-1">
+                      <div className="absolute right-0 top-0 bottom-0 bg-emerald-500/10 w-[78%]" />
+                      <span className="text-emerald-400 font-bold">94,520.00</span>
+                      <span className="text-gray-300">3.120</span>
+                      <span className="text-gray-400">$294,902</span>
+                    </div>
+                    <div className="flex justify-between items-center relative py-1">
+                      <div className="absolute right-0 top-0 bottom-0 bg-emerald-500/10 w-[55%]" />
+                      <span className="text-emerald-400 font-bold">94,512.50</span>
+                      <span className="text-gray-300">2.190</span>
+                      <span className="text-gray-400">$206,982</span>
+                    </div>
+                    <div className="flex justify-between items-center relative py-1">
+                      <div className="absolute right-0 top-0 bottom-0 bg-emerald-500/10 w-[92%]" />
+                      <span className="text-emerald-400 font-bold">94,505.00</span>
+                      <span className="text-gray-300">4.350</span>
+                      <span className="text-gray-400">$411,096</span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-full py-12 text-center">
+                  <BarChart3 className="w-12 h-12 text-[#F5D061] mb-3 animate-pulse" />
+                  <span className="text-sm font-bold text-white uppercase tracking-wider">Interactive Live Charts</span>
+                  <p className="text-xs text-gray-400 mt-1 max-w-xs">
+                    Integrated TradingView candlesticks with technical indicators, multi-timeframe resolution, and depth profiles.
+                  </p>
+                </div>
+              )}
+
+              {/* Bottom Quick Bar */}
+              <div className="pt-4 mt-4 border-t border-[#1C160C] flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-gray-400">
+                <div>Engine: <span className="text-white font-bold">Hyperliquid L1 CLOB</span></div>
+                <div>Avg Latency: <span className="text-emerald-400 font-bold">&lt;10ms</span></div>
+                <div>Gas Cost: <span className="text-[#F5D061] font-bold">$0.0000</span></div>
+              </div>
+            </div>
+
+            {/* Right Order Form Mockup */}
+            <div className="lg:col-span-4 p-4 sm:p-6 bg-[#0B0D12] flex flex-col justify-between">
+              <div className="space-y-4">
+                {/* Buy / Sell Tab */}
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#050608] border border-[#221C11]">
+                  <button
+                    onClick={() => setSimulatedOrderType("buy")}
+                    className={`py-2 rounded-lg font-mono text-xs font-black uppercase transition-all cursor-pointer ${
+                      simulatedOrderType === "buy" ? "bg-emerald-500 text-black shadow-md shadow-emerald-500/20" : "text-gray-400 hover:text-white"
+                    }`}
+                  >
+                    Long / Buy
+                  </button>
+                  <button
+                    onClick={() => setSimulatedOrderType("sell")}
+                    className={`py-2 rounded-lg font-mono text-xs font-black uppercase transition-all cursor-pointer ${
+                      simulatedOrderType === "sell" ? "bg-rose-500 text-black shadow-md shadow-rose-500/20" : "text-gray-400 hover:text-white"
+                    }`}
+                  >
+                    Short / Sell
+                  </button>
+                </div>
+
+                {/* Leverage Slider */}
+                <div>
+                  <div className="flex justify-between text-xs font-mono text-gray-400 mb-1.5">
+                    <span>Leverage</span>
+                    <span className="text-[#F5D061] font-bold">{simulatedLeverage}x</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1}
+                    max={50}
+                    value={simulatedLeverage}
+                    onChange={(e) => setSimulatedLeverage(Number(e.target.value))}
+                    className="w-full accent-[#F5D061] cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] font-mono text-gray-500 mt-1">
+                    <span>1x</span>
+                    <span>10x</span>
+                    <span>20x</span>
+                    <span>50x</span>
+                  </div>
+                </div>
+
+                {/* Order Input Preview */}
+                <div className="space-y-2 font-mono">
+                  <div className="p-2.5 rounded-xl bg-[#050608] border border-[#221C11]">
+                    <div className="flex justify-between text-[10px] text-gray-500">
+                      <span>Order Size</span>
+                      <span>Margin: ${(1000 / simulatedLeverage).toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-sm font-bold text-white pt-1">
+                      <span>1,000</span>
+                      <span className="text-gray-400 text-xs">USDC</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Button */}
+              <div className="pt-6">
+                <button
+                  onClick={() => setActiveTab(ActiveTab.Perp)}
+                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#FFF0A0] via-[#F5D061] to-[#C89116] text-black font-black text-xs uppercase tracking-wider shadow-lg shadow-[#F5D061]/20 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <span>Launch Live Terminal</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      {/* CORE PROTOCOL ADVANTAGES */}
+      <section className="relative z-10 py-16 px-4 sm:px-6 max-w-7xl mx-auto border-t border-[#221C11]">
+        <div className="text-center max-w-3xl mx-auto mb-14">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[#D4A017]/30 bg-[#16120A] text-[11px] font-mono font-bold text-[#F5D061] uppercase tracking-widest mb-3">
+            <Shield className="w-3.5 h-3.5" />
+            Institutional Architecture
+          </div>
+          <h2 className="text-3xl sm:text-4xl font-black uppercase tracking-tight text-white">
+            Why Professional Traders Choose HideDex
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          
+          <div className="p-6 rounded-2xl border border-[#2B2313] bg-gradient-to-b from-[#110E08] to-[#08090D] hover:border-[#D4A017]/60 transition-all group">
+            <div className="w-12 h-12 rounded-xl bg-[#1F190C] border border-[#3A2E16] flex items-center justify-center text-[#F5D061] mb-5 group-hover:scale-110 transition-transform">
+              <Zap className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-black text-white uppercase tracking-wide mb-2">
+              Gasless EIP-712 Signing
             </h3>
-            <p className="text-xs text-gray-400 leading-relaxed max-w-xl">
-              Have questions regarding order execution, wallet signatures, or collateral vaults? Reach our team anytime at <span className="text-cyan-400 font-mono font-bold">hidedex.com@gmail.com</span>.
+            <p className="text-xs text-gray-400 leading-relaxed">
+              Sign trades instantly using standard Web3 signatures without paying Ethereum or Arbitrum gas fees on order lifecycle events.
             </p>
           </div>
 
-          <div className="flex gap-2.5 shrink-0">
-            <button
-              onClick={() => setActiveTab(ActiveTab.Support)}
-              className="px-5 py-2.5 rounded-xl bg-cyan-400/15 hover:bg-cyan-400/25 border border-cyan-400/30 text-cyan-400 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer text-center"
-            >
-              Open Support Desk &rarr;
-            </button>
+          <div className="p-6 rounded-2xl border border-[#2B2313] bg-gradient-to-b from-[#110E08] to-[#08090D] hover:border-[#D4A017]/60 transition-all group">
+            <div className="w-12 h-12 rounded-xl bg-[#1F190C] border border-[#3A2E16] flex items-center justify-center text-[#F5D061] mb-5 group-hover:scale-110 transition-transform">
+              <Lock className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-black text-white uppercase tracking-wide mb-2">
+              Audited Arbitrum Vaults
+            </h3>
+            <p className="text-xs text-gray-400 leading-relaxed">
+              Deposit and withdraw USDC via trustless smart contracts on Arbitrum One. HideDex never holds your keys or locks your funds.
+            </p>
+          </div>
+
+          <div className="p-6 rounded-2xl border border-[#2B2313] bg-gradient-to-b from-[#110E08] to-[#08090D] hover:border-[#D4A017]/60 transition-all group">
+            <div className="w-12 h-12 rounded-xl bg-[#1F190C] border border-[#3A2E16] flex items-center justify-center text-[#F5D061] mb-5 group-hover:scale-110 transition-transform">
+              <Cpu className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-black text-white uppercase tracking-wide mb-2">
+              Hyperliquid L1 Engine
+            </h3>
+            <p className="text-xs text-gray-400 leading-relaxed">
+              Custom Tendermint-based L1 built specifically for high-throughput order matching, supporting over 20,000 operations per second.
+            </p>
+          </div>
+
+          <div className="p-6 rounded-2xl border border-[#2B2313] bg-gradient-to-b from-[#110E08] to-[#08090D] hover:border-[#D4A017]/60 transition-all group">
+            <div className="w-12 h-12 rounded-xl bg-[#1F190C] border border-[#3A2E16] flex items-center justify-center text-[#F5D061] mb-5 group-hover:scale-110 transition-transform">
+              <BarChart3 className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-black text-white uppercase tracking-wide mb-2">
+              Deep Central Limit Orderbook
+            </h3>
+            <p className="text-xs text-gray-400 leading-relaxed">
+              True central order book matching ensures razor-thin spreads, transparent depth, and zero automated market maker slippage.
+            </p>
+          </div>
+
+          <div className="p-6 rounded-2xl border border-[#2B2313] bg-gradient-to-b from-[#110E08] to-[#08090D] hover:border-[#D4A017]/60 transition-all group">
+            <div className="w-12 h-12 rounded-xl bg-[#1F190C] border border-[#3A2E16] flex items-center justify-center text-[#F5D061] mb-5 group-hover:scale-110 transition-transform">
+              <Award className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-black text-white uppercase tracking-wide mb-2">
+              Cross & Isolated Margin
+            </h3>
+            <p className="text-xs text-gray-400 leading-relaxed">
+              Maximize your capital efficiency across multiple perpetual positions with shared USDC collateral or strict isolated safety buffers.
+            </p>
+          </div>
+
+          <div className="p-6 rounded-2xl border border-[#2B2313] bg-gradient-to-b from-[#110E08] to-[#08090D] hover:border-[#D4A017]/60 transition-all group">
+            <div className="w-12 h-12 rounded-xl bg-[#1F190C] border border-[#3A2E16] flex items-center justify-center text-[#F5D061] mb-5 group-hover:scale-110 transition-transform">
+              <Terminal className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-black text-white uppercase tracking-wide mb-2">
+              Developer & Algorithmic APIs
+            </h3>
+            <p className="text-xs text-gray-400 leading-relaxed">
+              Connect high-frequency market-making algorithms and automated trading bots via low-latency REST and WebSocket streaming feeds.
+            </p>
+          </div>
+
+        </div>
+      </section>
+
+      {/* FUNCTIONAL VIP EARLY ACCESS WAITLIST SECTION */}
+      <section id="waitlist" className="relative z-10 py-20 px-4 sm:px-6 max-w-5xl mx-auto">
+        <div className="rounded-3xl border border-[#D4A017]/50 bg-gradient-to-b from-[#181309] via-[#0E0C07] to-[#08090D] p-6 sm:p-10 md:p-12 shadow-2xl shadow-[#F5D061]/5 relative overflow-hidden">
+          
+          {/* Background Glow */}
+          <div className="absolute top-0 right-0 w-80 h-80 bg-[#F5D061]/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute bottom-0 left-0 w-80 h-80 bg-[#D4A017]/10 rounded-full blur-3xl pointer-events-none" />
+
+          <div className="relative z-10 max-w-2xl mx-auto text-center space-y-6">
+            
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[#D4A017]/40 bg-[#221A08] text-xs font-mono font-bold text-[#F5D061] uppercase tracking-wider">
+              <Sparkles className="w-4 h-4" />
+              VIP Early Access Program
+            </div>
+
+            <h2 className="text-3xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-white leading-tight">
+              Join the HideDex VIP Waitlist
+            </h2>
+
+            <p className="text-sm sm:text-base text-gray-300">
+              Get priority execution queueing, <span className="text-[#F5D061] font-bold">0% maker fee rebates for 30 days</span>, exclusive Discord alpha tier access, and VIP rewards on <span className="text-white font-semibold">hidedex.com</span>.
+            </p>
+
+            {/* Live Counter */}
+            <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-xl bg-[#090B10] border border-[#2B2313] font-mono text-xs text-gray-300">
+              <Users className="w-4 h-4 text-[#F5D061]" />
+              <span>Live Queue: <strong className="text-white">{totalWaitlistCount.toLocaleString()}+ traders</strong> waiting</span>
+            </div>
+
+            {/* Form or Confirmed State */}
+            {!waitlistSubmitted ? (
+              <form onSubmit={handleJoinWaitlist} className="space-y-4 pt-2 text-left">
+                <div>
+                  <label className="block text-xs font-mono font-bold uppercase text-gray-400 mb-1.5">
+                    Email Address <span className="text-[#F5D061]">*</span>
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="email"
+                      placeholder="trader@domain.com"
+                      value={waitlistEmail}
+                      onChange={(e) => setWaitlistEmail(e.target.value)}
+                      className="w-full pl-10 pr-4 py-3.5 rounded-xl bg-[#08090D] border border-[#3A2E16] focus:border-[#F5D061] text-white text-sm font-mono placeholder:text-gray-600 outline-none transition-colors"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono font-bold uppercase text-gray-400 mb-1.5">
+                    Web3 Wallet Address <span className="text-gray-600">(Optional for Priority Verification)</span>
+                  </label>
+                  <div className="relative">
+                    <Wallet className="w-4 h-4 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="0x... or EVM Address"
+                      value={waitlistWallet || (walletAddress ? walletAddress : "")}
+                      onChange={(e) => setWaitlistWallet(e.target.value)}
+                      className="w-full pl-10 pr-4 py-3.5 rounded-xl bg-[#08090D] border border-[#3A2E16] focus:border-[#F5D061] text-white text-sm font-mono placeholder:text-gray-600 outline-none transition-colors"
+                    />
+                  </div>
+                </div>
+
+                {waitlistError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-mono">
+                    {waitlistError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="w-full py-4 rounded-xl bg-gradient-to-r from-[#FFF0A0] via-[#F5D061] to-[#C89116] text-black font-black text-sm uppercase tracking-wider shadow-xl shadow-[#F5D061]/20 hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <span>Secure VIP Early Access</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </form>
+            ) : (
+              /* Success / Confirmed State */
+              <div className="p-6 sm:p-8 rounded-2xl bg-[#090B10] border border-[#D4A017]/60 text-left space-y-6 animate-in fade-in zoom-in-95 duration-300">
+                <div className="flex items-center justify-between pb-4 border-b border-[#221C11]">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#221A08] border border-[#D4A017] flex items-center justify-center text-[#F5D061]">
+                      <CheckCircle2 className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-black text-white text-base">VIP Waitlist Spot Reserved</h4>
+                      <p className="text-xs text-gray-400 font-mono">Status: Confirmed Priority Access</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] font-mono text-gray-500 uppercase block">Your Queue #</span>
+                    <span className="text-xl font-black text-[#F5D061] font-mono">
+                      #{waitlistPosition?.toLocaleString() || "1,248"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* VIP Perks Card */}
+                <div className="p-4 rounded-xl bg-[#141008] border border-[#3A2E16] space-y-2 text-xs font-mono">
+                  <div className="text-[#F5D061] font-bold uppercase tracking-wide flex items-center gap-1.5">
+                    <Gift className="w-3.5 h-3.5" />
+                    <span>Unlocked VIP Early Trader Perks:</span>
+                  </div>
+                  <ul className="space-y-1 text-gray-300 list-disc list-inside">
+                    <li>30 Days of 0% Maker Fee Trading on hidedex.com</li>
+                    <li>Priority sub-second order queuing channel</li>
+                    <li>Private Discord Alpha VIP Trader role</li>
+                  </ul>
+                </div>
+
+                {/* Referral Sharing */}
+                <div>
+                  <label className="block text-xs font-mono font-bold uppercase text-gray-400 mb-2">
+                    Your Personal Referral Link (Bump Your Queue Position)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={`https://hidedex.com/?ref=HD-${waitlistPosition || 8429}`}
+                      className="flex-grow px-3.5 py-2.5 rounded-xl bg-[#060709] border border-[#2B2313] text-gray-300 font-mono text-xs outline-none select-all"
+                    />
+                    <button
+                      onClick={handleCopyReferral}
+                      className="px-4 py-2.5 rounded-xl bg-[#F5D061] text-black font-bold text-xs font-mono uppercase hover:bg-[#FFE57F] transition-all flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedLink ? <Check className="w-4 h-4 text-black" /> : <Copy className="w-4 h-4 text-black" />}
+                      <span>{copiedLink ? "Copied" : "Copy"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <button
+                    onClick={handleShareTwitter}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-[#1D9BF0]/15 border border-[#1D9BF0]/30 hover:bg-[#1D9BF0]/25 text-[#1D9BF0] text-xs font-bold font-mono transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Share on X</span>
+                  </button>
+                  <button
+                    onClick={handleShareTelegram}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-[#2AABEE]/15 border border-[#2AABEE]/30 hover:bg-[#2AABEE]/25 text-[#2AABEE] text-xs font-bold font-mono transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Share on Telegram</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* 9. EMBEDDED FOOTER */}
-      <div className="pt-2">
-        <Footer setActiveTab={setActiveTab} setSubLegalTab={setSubLegalTab} />
-      </div>
+      {/* FREQUENTLY ASKED QUESTIONS */}
+      <section className="relative z-10 py-16 px-4 sm:px-6 max-w-4xl mx-auto border-t border-[#221C11]">
+        <div className="text-center mb-12">
+          <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white">
+            Frequently Asked Questions
+          </h2>
+          <p className="text-xs sm:text-sm text-gray-400 mt-1 font-mono">
+            Everything you need to know about trading on HideDex
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          {faqs.map((faq, idx) => (
+            <div 
+              key={idx}
+              className="rounded-xl border border-[#2B2313] bg-[#0E0C07] overflow-hidden transition-all"
+            >
+              <button
+                onClick={() => setActiveFaq(activeFaq === idx ? null : idx)}
+                className="w-full p-4 sm:p-5 flex items-center justify-between text-left font-bold text-sm sm:text-base text-white hover:text-[#F5D061] transition-colors cursor-pointer"
+              >
+                <span>{faq.q}</span>
+                <ChevronDown className={`w-4 h-4 text-[#F5D061] transition-transform duration-200 ${
+                  activeFaq === idx ? "rotate-180" : ""
+                }`} />
+              </button>
+              {activeFaq === idx && (
+                <div className="px-4 sm:px-5 pb-5 text-xs sm:text-sm text-gray-300 font-normal leading-relaxed border-t border-[#1C160C] pt-3 animate-in fade-in duration-200">
+                  {faq.a}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* FOOTER */}
+      <footer className="relative z-10 border-t border-[#221C11] bg-[#050608] py-14 px-4 sm:px-6">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-8 mb-10">
+          
+          {/* Brand Info */}
+          <div className="md:col-span-1 space-y-3">
+            <HideDexLogo size={32} showText={true} textSize="text-base" />
+            <p className="text-xs text-gray-400 leading-relaxed">
+              Institutional-grade decentralized exchange for perpetual contracts and spot assets with zero gas friction.
+            </p>
+            <div className="text-xs font-mono text-gray-400 pt-2 space-y-1">
+              <div>Domain: <span className="text-[#F5D061] font-bold">hidedex.com</span></div>
+              <div>Support: <a href="mailto:hidedex.com@gmail.com" className="text-gray-300 hover:text-[#F5D061] transition-colors">hidedex.com@gmail.com</a></div>
+            </div>
+          </div>
+
+          {/* Exchange Links */}
+          <div className="space-y-2">
+            <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-white">Exchange</h4>
+            <ul className="space-y-1.5 text-xs text-gray-400 font-mono">
+              <li>
+                <button onClick={() => setActiveTab(ActiveTab.Perp)} className="hover:text-[#F5D061] transition-colors cursor-pointer">
+                  Perpetual Trading (50x)
+                </button>
+              </li>
+              <li>
+                <button onClick={() => setActiveTab(ActiveTab.Spot)} className="hover:text-[#F5D061] transition-colors cursor-pointer">
+                  Spot Markets
+                </button>
+              </li>
+              <li>
+                <button onClick={() => setActiveTab(ActiveTab.Markets)} className="hover:text-[#F5D061] transition-colors cursor-pointer">
+                  Market Screener
+                </button>
+              </li>
+              <li>
+                <button onClick={() => setActiveTab(ActiveTab.Portfolio)} className="hover:text-[#F5D061] transition-colors cursor-pointer">
+                  Portfolio & Analytics
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {/* Protocols & Developers */}
+          <div className="space-y-2">
+            <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-white">Developers</h4>
+            <ul className="space-y-1.5 text-xs text-gray-400 font-mono">
+              <li>
+                <button onClick={() => setActiveTab(ActiveTab.Developers)} className="hover:text-[#F5D061] transition-colors cursor-pointer">
+                  REST & WebSocket API
+                </button>
+              </li>
+              <li>
+                <button onClick={() => setActiveTab(ActiveTab.Help)} className="hover:text-[#F5D061] transition-colors cursor-pointer">
+                  Documentation & Guides
+                </button>
+              </li>
+              <li>
+                <a href="#waitlist" className="hover:text-[#F5D061] transition-colors cursor-pointer">
+                  VIP Early Access
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          {/* Security & Support */}
+          <div className="space-y-2">
+            <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-white">Trust & Security</h4>
+            <ul className="space-y-1.5 text-xs text-gray-400 font-mono">
+              <li className="text-gray-400">Arbitrum One Smart Contracts</li>
+              <li className="text-gray-400">Hyperliquid L1 Consensus</li>
+              <li className="text-gray-400">EIP-712 Signature Security</li>
+              <li>
+                <a href="mailto:hidedex.com@gmail.com" className="text-[#F5D061] hover:underline">
+                  hidedex.com@gmail.com
+                </a>
+              </li>
+            </ul>
+          </div>
+
+        </div>
+
+        {/* Bottom Bar */}
+        <div className="max-w-7xl mx-auto pt-6 border-t border-[#1C160C] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono text-gray-500">
+          <div>
+            &copy; 2026 HideDex. All rights reserved. <span className="text-gray-400">hidedex.com</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <span className="text-emerald-400 flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              All Systems Operational
+            </span>
+          </div>
+        </div>
+      </footer>
 
     </div>
   );
-}
+};

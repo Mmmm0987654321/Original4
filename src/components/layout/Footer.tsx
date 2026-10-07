@@ -7,6 +7,7 @@ import React from "react";
 import { ActiveTab } from "../../types";
 import { ShieldCheck, Cpu, HardDrive } from "lucide-react";
 import { useTrustShield } from "../../lib/TrustShieldManager";
+import { HideDexLogo } from "../common/HideDexLogo";
 
 interface FooterProps {
   setActiveTab: (tab: ActiveTab) => void;
@@ -35,14 +36,7 @@ export default function Footer({ setActiveTab, setSubLegalTab }: FooterProps) {
       <div className="w-full px-1.5 md:px-2.5">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
           <div className="col-span-2 space-y-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-cyan-500 to-indigo-600 text-brand-text font-display font-black flex items-center justify-center text-xs shadow-md">
-                HD
-              </div>
-              <span className="font-display font-black text-brand-text text-sm tracking-widest">
-                HIDEDEX
-              </span>
-            </div>
+            <HideDexLogo size={28} showText={true} textSize="text-sm" />
             <p className="text-xs text-gray-500 max-w-sm leading-relaxed">
               Next-gen non-custodial decentralized exchange. Institutional-grade order book matching, deep liquidity, zero gas fee execution, and sovereign asset protection on hidedex.com.
             </p>
