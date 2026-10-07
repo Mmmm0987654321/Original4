@@ -282,13 +282,13 @@ function renderFallbackAssetLogo(base: string) {
   switch (base) {
     case "BTC":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#f7931a] flex items-center justify-center font-sans font-black text-white text-xs select-none shadow shadow-[#f7931a]/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#f7931a] flex items-center justify-center font-sans font-black text-white text-xs select-none shadow shadow-[#f7931a]/30 shrink-0">
           ₿
         </div>
       );
     case "ETH":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#627eea] flex items-center justify-center select-none shadow shadow-[#627eea]/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#627eea] flex items-center justify-center select-none shadow shadow-[#627eea]/30 shrink-0">
           <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white fill-current" viewBox="0 0 784.37 1277.39">
             <path d="M392.07 0L383.5 29.11V874.74L392.07 883.29L784.13 651.54L392.07 0Z" fill="white" fillOpacity="0.6"/>
             <path d="M392.07 0L0 651.54L392.07 883.29V472.33V0Z" fill="white"/>
@@ -301,7 +301,7 @@ function renderFallbackAssetLogo(base: string) {
       );
     case "SOL":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-tr from-[#9945ff] via-[#00c2ff] to-[#14f195] flex items-center justify-center select-none shadow shadow-purple-500/30 shrink-0 p-1">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-tr from-[#9945ff] via-[#00c2ff] to-[#14f195] flex items-center justify-center select-none shadow shadow-purple-500/30 shrink-0 p-1">
           <div className="w-full h-full flex flex-col justify-between py-0.5">
             <div className="h-0.5 bg-white rounded-full w-full" />
             <div className="h-0.5 bg-white rounded-full w-4/5 ml-auto" />
@@ -311,13 +311,13 @@ function renderFallbackAssetLogo(base: string) {
       );
     case "SP500":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#e50914] flex items-center justify-center font-sans font-black text-white text-[10px] tracking-tight select-none shadow shadow-red-500/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#e50914] flex items-center justify-center font-sans font-black text-white text-[10px] tracking-tight select-none shadow shadow-red-500/30 shrink-0">
           500
         </div>
       );
     case "NDX100":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#1b365d] border border-blue-400/40 flex items-center justify-center relative overflow-hidden select-none shadow shadow-blue-600/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1b365d] border border-blue-400/40 flex items-center justify-center relative overflow-hidden select-none shadow shadow-blue-600/30 shrink-0">
           <div className="absolute inset-0 flex flex-col justify-center">
             <div className="h-0.5 bg-red-600 w-full" />
             <div className="h-0.5 bg-white w-full" />
@@ -332,7 +332,7 @@ function renderFallbackAssetLogo(base: string) {
       );
     case "GOLD":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-b from-[#e5b73b] to-[#996e11] border border-amber-300/40 flex items-center justify-center select-none shadow shadow-amber-500/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-b from-[#e5b73b] to-[#996e11] border border-amber-300/40 flex items-center justify-center select-none shadow shadow-amber-500/30 shrink-0">
           <div className="flex flex-col items-center gap-0.5">
             <div className="w-3 h-1 bg-[#fff3be] rounded-xs shadow-sm transform -skew-x-12" />
             <div className="w-4 h-1 bg-[#ffd700] rounded-xs shadow-sm transform -skew-x-12" />
@@ -341,7 +341,7 @@ function renderFallbackAssetLogo(base: string) {
       );
     case "SILVER":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-b from-[#cfd9df] to-[#5b6a7a] border border-slate-300/40 flex items-center justify-center select-none shadow shadow-slate-400/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-b from-[#cfd9df] to-[#5b6a7a] border border-slate-300/40 flex items-center justify-center select-none shadow shadow-slate-400/30 shrink-0">
           <div className="flex flex-col items-center gap-0.5">
             <div className="w-3 h-1 bg-[#ffffff] rounded-xs shadow-sm transform -skew-x-12" />
             <div className="w-4 h-1 bg-[#e2e8f0] rounded-xs shadow-sm transform -skew-x-12" />
@@ -350,7 +350,7 @@ function renderFallbackAssetLogo(base: string) {
       );
     case "NVDA":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#76b900] flex items-center justify-center font-sans select-none shadow shadow-[#76b900]/30 shrink-0 p-1">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#76b900] flex items-center justify-center font-sans select-none shadow shadow-[#76b900]/30 shrink-0 p-1">
           <svg className="w-4 h-4 text-white fill-current" viewBox="0 0 24 24">
             <path d="M8.7 5.8c-2.4.7-4.2 2.6-4.7 5.1-.3 1.3-.2 2.7.4 3.9.7 1.5 2 2.7 3.6 3.2 1.4.4 2.9.3 4.2-.3 2.1-1 3.5-3.1 3.7-5.5.1-1.3-.2-2.7-.9-3.8l-1.9 1.4c.5.8.7 1.7.6 2.6-.2 1.6-1.1 2.9-2.5 3.5-.9.4-1.9.4-2.8.1-1.1-.4-1.9-1.2-2.4-2.2-.4-.9-.5-1.8-.3-2.7.3-1.6 1.4-2.8 2.9-3.3 1.3-.4 2.7-.2 3.8.5l1.9-1.4C13.2 5.7 10.9 5.2 8.7 5.8z"/>
           </svg>
@@ -358,93 +358,93 @@ function renderFallbackAssetLogo(base: string) {
       );
     case "AAPL":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#232936] border border-gray-700 flex items-center justify-center select-none shadow shrink-0">
-          <svg className="w-3.5 h-3.5 text-white fill-current" viewBox="0 0 170 170">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-brand-surface border border-brand-border/60 flex items-center justify-center select-none shadow-xs shrink-0 p-1.5">
+          <svg className="w-4 h-4 text-brand-text fill-current" viewBox="0 0 170 170">
             <path d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.16-1.9-14.42-6.08-3.69-3.04-7.67-7.81-11.96-14.34-6.19-9.58-10.9-20.17-14.13-31.78-3.23-11.6-4.85-22.37-4.85-32.31 0-14.56 3.63-26.68 10.89-36.36 7.26-9.68 16.5-14.59 27.72-14.73 4.8 0 10.22 1.34 16.27 4.02 6.05 2.68 10.05 4.07 12 4.07 1.57 0 5.77-1.48 12.61-4.43 6.84-2.96 12.7-4.22 17.58-3.79 13.51 1.06 24.16 6.3 31.96 15.72-12.08 7.33-18.01 17.38-17.8 30.15.22 10.03 4.02 18.42 11.41 25.17 7.39 6.75 16.25 10.51 26.58 11.29-2.35 6.94-5.23 13.49-8.63 19.64zM119.22 33.64c0-7.23 2.6-13.9 7.81-20.02 5.21-6.12 11.65-10.01 19.33-11.66.45 1.57.67 3.19.67 4.87 0 7.38-2.73 14.28-8.2 20.7-5.46 6.42-12.18 10.37-20.14 11.86-.44-1.89-.67-3.81-.67-5.75z"/>
           </svg>
         </div>
       );
     case "TSLA":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#e82127] flex items-center justify-center font-sans font-black text-white text-[11px] select-none shadow shadow-red-500/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#e82127] flex items-center justify-center font-sans font-black text-white text-[11px] select-none shadow shadow-red-500/30 shrink-0">
           T
         </div>
       );
     case "HYPE":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#a3e635] flex items-center justify-center font-sans font-black text-[#030610] text-[11px] select-none shadow shadow-[#a3e635]/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#a3e635] flex items-center justify-center font-sans font-black text-[#030610] text-[11px] select-none shadow shadow-[#a3e635]/30 shrink-0">
           H
         </div>
       );
     case "XRP":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#1e2329] border border-[#00aae4]/50 flex items-center justify-center font-sans font-black text-[#00aae4] text-[10px] select-none shadow shadow-[#00aae4]/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1e2329] border border-[#00aae4]/50 flex items-center justify-center font-sans font-black text-[#00aae4] text-[10px] select-none shadow shadow-[#00aae4]/30 shrink-0">
           ✕
         </div>
       );
     case "AVAX":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#e84142] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#e84142]/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#e84142] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#e84142]/30 shrink-0">
           A
         </div>
       );
     case "SUI":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#4ca2ff] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#4ca2ff]/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#4ca2ff] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#4ca2ff]/30 shrink-0">
           S
         </div>
       );
     case "ARB":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#28a0f0] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#28a0f0]/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#28a0f0] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#28a0f0]/30 shrink-0">
           A
         </div>
       );
     case "OP":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#ff0420] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#ff0420]/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#ff0420] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#ff0420]/30 shrink-0">
           O
         </div>
       );
     case "ONDO":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#1e3a8a] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#1e3a8a]/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1e3a8a] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#1e3a8a]/30 shrink-0">
           O
         </div>
       );
     case "BNB":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#f3ba2f] flex items-center justify-center font-sans font-black text-[#1e2026] text-[10px] select-none shadow shadow-[#f3ba2f]/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#f3ba2f] flex items-center justify-center font-sans font-black text-[#1e2026] text-[10px] select-none shadow shadow-[#f3ba2f]/30 shrink-0">
           B
         </div>
       );
     case "DOGE":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#c2a633] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#c2a633]/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#c2a633] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#c2a633]/30 shrink-0">
           Ð
         </div>
       );
     case "LINK":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#375bd2] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#375bd2]/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#375bd2] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-[#375bd2]/30 shrink-0">
           ⬡
         </div>
       );
     case "EUR":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#003399] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-blue-800/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#003399] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-blue-800/30 shrink-0">
           €
         </div>
       );
     case "JPY":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#bc002d] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-red-700/30 shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#bc002d] flex items-center justify-center font-sans font-black text-white text-[10px] select-none shadow shadow-red-700/30 shrink-0">
           ¥
         </div>
       );
     case "OIL":
       return (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#1f2937] border border-gray-600 flex items-center justify-center select-none shadow shrink-0">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1f2937] border border-gray-600 flex items-center justify-center select-none shadow shrink-0">
           <span className="text-amber-400 text-[10px]">🛢</span>
         </div>
       );
@@ -460,7 +460,7 @@ function renderFallbackAssetLogo(base: string) {
 
       return (
         <div
-          className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-brand-card border border-brand-border flex items-center justify-center font-sans font-black text-brand-text text-[8px] sm:text-[9px] uppercase select-none shrink-0 shadow-sm"
+          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-white border border-black/10 flex items-center justify-center font-sans font-black text-slate-900 text-[9px] sm:text-[10px] uppercase select-none shrink-0 shadow-xs"
           title={base}
         >
           {label}
@@ -514,12 +514,18 @@ function OfficialAssetLogo({
   return (
     <div
       className="
-        w-7 h-7
-        sm:w-8 sm:h-8
+        w-8 h-8
+        sm:w-9 sm:h-9
+        rounded-lg
+        bg-white
+        border
+        border-black/10
         flex
         items-center
         justify-center
         shrink-0
+        p-1
+        shadow-xs
       "
       title={base}
     >
@@ -680,28 +686,77 @@ export default function MarketSelector({
 
   const getPrice = useCallback((tok: TokenMetadata): number | null => {
     if (activeCategory === "spot") {
-      const spotKey = tok.spotSymbol;
-      const livePriceRaw = spotKey
-        ? pickPrice(pricesRef.current, {
-            coin: spotKey,
-            symbol: spotKey,
-          })
-        : undefined;
-      const parsedLivePrice =
-        livePriceRaw !== undefined && livePriceRaw !== null
-          ? parseFloat(String(livePriceRaw))
+      /*
+       * PRIMARY:
+       * Exact Spot pair context from spotMetaAndAssetCtxs.
+       *
+       * Never borrow a similarly-named Perp/general price
+       * when exact Spot context exists.
+       */
+      const exactSpotMarkRaw =
+        tok.spotCtx?.markPx;
+
+      const exactSpotMark =
+        exactSpotMarkRaw !== undefined &&
+        exactSpotMarkRaw !== null
+          ? parseFloat(
+              String(
+                exactSpotMarkRaw,
+              ),
+            )
           : NaN;
-      const spotMark =
-        tok.spotCtx?.markPx !== undefined && tok.spotCtx.markPx !== null
-          ? parseFloat(String(tok.spotCtx.markPx))
-          : null;
-      return typeof parsedLivePrice === "number" &&
-        Number.isFinite(parsedLivePrice) &&
+
+      if (
+        Number.isFinite(
+          exactSpotMark,
+        ) &&
+        exactSpotMark > 0
+      ) {
+        return exactSpotMark;
+      }
+
+      /*
+       * SECONDARY fallback:
+       * exact real spotSymbol only.
+       *
+       * Do NOT use display symbol or loose base-symbol lookup here.
+       */
+      const exactSpotSymbol =
+        String(
+          tok.spotSymbol || "",
+        ).trim();
+
+      if (!exactSpotSymbol) {
+        return null;
+      }
+
+      const livePriceRaw =
+        pickPrice(
+          pricesRef.current,
+          {
+            coin:
+              exactSpotSymbol,
+            symbol:
+              exactSpotSymbol,
+          },
+        );
+
+      const parsedLivePrice =
+        livePriceRaw !== undefined &&
+        livePriceRaw !== null
+          ? parseFloat(
+              String(
+                livePriceRaw,
+              ),
+            )
+          : NaN;
+
+      return Number.isFinite(
+        parsedLivePrice,
+      ) &&
         parsedLivePrice > 0
-        ? parsedLivePrice
-        : spotMark !== null && Number.isFinite(spotMark) && spotMark > 0
-        ? spotMark
-        : null;
+          ? parsedLivePrice
+          : null;
     }
 
     const livePriceRaw = pickPrice(pricesRef.current, {
@@ -906,19 +961,16 @@ export default function MarketSelector({
   const content = (
     <div
       data-market-selector-portal="true"
-      className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-sm flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4 animate-in fade-in duration-200 select-none"
+      className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-sm flex flex-col justify-center sm:items-center p-0 sm:p-4 animate-in fade-in duration-200 select-none"
       onClick={onClose}
     >
-      {/* Modal / Bottom Sheet Card: Compact ~84dvh on mobile, centered modal on desktop */}
+      {/* Modal: Fullscreen on mobile, centered modal on desktop */}
       <div
-        className="w-full h-[84dvh] max-h-[84dvh] sm:h-[620px] sm:max-h-[85vh] sm:w-[500px] bg-brand-bg text-brand-text border-t sm:border border-brand-border rounded-t-[24px] sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-5 duration-200 pb-safe"
+        className="fixed inset-0 h-[100dvh] w-screen sm:relative sm:inset-auto sm:h-[620px] sm:max-h-[85vh] sm:w-[500px] sm:max-w-[500px] bg-brand-bg text-brand-text border-0 sm:border border-brand-border rounded-none sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-5 duration-200 pt-safe pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Mobile Centered Drag Handle */}
-        <div className="w-9 h-0.5 bg-brand-border rounded-full mx-auto mt-2 mb-1 shrink-0 sm:hidden" />
-
         {/* Top Header: Select Market + Subtitle + Close Button */}
-        <div className="px-3.5 sm:px-5 pt-1.5 pb-1 sm:pt-2.5 sm:pb-1.5 flex items-start justify-between shrink-0">
+        <div className="px-3.5 sm:px-5 pt-3 pb-1 sm:pt-4 sm:pb-1.5 flex items-start justify-between shrink-0">
           <div>
             <h2 className="text-lg sm:text-2xl font-bold text-brand-text tracking-tight leading-tight">
               Select Market
@@ -933,10 +985,10 @@ export default function MarketSelector({
               e.stopPropagation();
               onClose();
             }}
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-brand-surface border border-brand-border text-brand-sub hover:text-brand-text flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-3"
+            className="w-8 h-8 rounded-full bg-brand-surface border border-brand-border text-brand-sub hover:text-brand-text flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-3"
             title="Close"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 

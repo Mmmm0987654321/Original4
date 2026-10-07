@@ -1641,7 +1641,7 @@ export default function PortfolioPanel({
                 : 0;
 
             return (
-              <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4 bg-black/70 backdrop-blur-xs">
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-xs">
                 {/* Backdrop */}
                 <motion.div 
                   initial={{ opacity: 0 }}
@@ -1651,19 +1651,14 @@ export default function PortfolioPanel({
                   onClick={() => setActiveModal(null)} 
                 />
 
-                {/* Dialog Panel: Mobile Bottom Sheet + Desktop Centered Modal */}
+                {/* Dialog Panel: Mobile Full Screen + Desktop Centered Modal */}
                 <motion.div 
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 20 }}
                   transition={{ type: "spring", duration: 0.25 }}
-                  className="relative bg-brand-surface border border-b-0 sm:border-b border-brand-border rounded-t-[28px] sm:rounded-[24px] w-full h-[92dvh] max-h-[92dvh] sm:h-auto sm:max-h-[90dvh] sm:max-w-[32rem] shadow-2xl flex flex-col overflow-hidden"
+                  className="relative bg-brand-surface border-0 sm:border border-brand-border rounded-none sm:rounded-[24px] w-screen sm:w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] sm:max-w-[32rem] shadow-2xl flex flex-col overflow-hidden pt-safe pb-safe"
                 >
-                  {/* Mobile Drag Handle */}
-                  <div className="flex h-5 shrink-0 items-center justify-center sm:hidden pt-2">
-                    <div className="h-1 w-10 rounded-full bg-brand-border/80" />
-                  </div>
-
                   {/* Header */}
                   <div className="p-4 sm:p-6 pb-2 sm:pb-3 shrink-0">
                     <div className="flex items-center justify-between">
