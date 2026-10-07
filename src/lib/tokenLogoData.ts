@@ -337,9 +337,38 @@ export function getOfficialTokenLogoCandidates(
     }
 
     /*
+     * #3 Verified static logo fallback for HIP-3 assets.
+     */
+    const hip3StaticKey = (
+      dexDisplayName || base
+    ).toUpperCase();
+
+    const knownHip3Url =
+      REAL_TOKEN_LOGO_URLS[
+        hip3StaticKey
+      ];
+
+    if (knownHip3Url) {
+      pushUrl(knownHip3Url);
+    }
+
+    const hip3Aliases =
+      OFFICIAL_LOGO_SYMBOL_CANDIDATES[
+        hip3StaticKey
+      ] || [];
+
+    for (const alias of hip3Aliases) {
+      const aliasUpper = String(alias || "").trim().toUpperCase();
+      const aliasUrl = REAL_TOKEN_LOGO_URLS[aliasUpper];
+      if (aliasUrl) {
+        pushUrl(aliasUrl);
+      }
+    }
+
+    /*
      * IMPORTANT:
      *
-     * Do NOT fall through to bare-symbol remote logos.
+     * Do NOT fall through to arbitrary bare-symbol remote logos.
      *
      * Same ticker can represent a different asset on another DEX.
      *
@@ -348,13 +377,30 @@ export function getOfficialTokenLogoCandidates(
     return urls;
   }
 
+  /*
+   * NATIVE / NORMAL:
+   *
+   * TASK 7 — Exact native sourceCoin must be first
+   * (e.g. sourceCoin = kSHIB -> kSHIB.svg then kSHIB.png)
+   */
+  if (
+    exactSourceCoin &&
+    !exactSourceCoin.startsWith("@")
+  ) {
+    pushUrl(
+      `https://app.hyperliquid.xyz/coins/${exactSourceCoin}.svg`,
+    );
+
+    pushUrl(
+      `https://uni.onekey-asset.com/static/hyperliquid/${exactSourceCoin}.png`,
+    );
+  }
+
   if (!base) {
     return urls;
   }
 
   /*
-   * NATIVE / NORMAL:
-   *
    * existing verified static URL
    */
   const knownUrl =

@@ -146,9 +146,17 @@ const PRIMARY_MARKET_ORDER = {
   ],
 } as const;
 
-export function extractBaseSymbol(sym: string): string {
+export function extractBaseSymbol(
+  sym: string,
+): string {
   if (!sym) return "";
-  return sym.replace("-PERP", "").replace("-SPOT", "").replace("/USDC", "").replace("-USDC", "").toUpperCase();
+
+  return sym
+    .replace("-PERP", "")
+    .replace("-SPOT", "")
+    .replace("/USDC", "")
+    .replace("-USDC", "")
+    .toUpperCase();
 }
 
 export type MainCategory = "perps" | "spot";
@@ -177,8 +185,67 @@ interface MarketSelectorProps {
   onToggleFavorite?: (symbol: string) => void;
 }
 
-export function getDisplaySymbol(tok: TokenMetadata): string {
-  return tok.name || tok.symbol;
+export function getDisplaySymbol(
+  tok: TokenMetadata,
+): string {
+  const fallback =
+    String(
+      tok.name ||
+      tok.symbol ||
+      "",
+    ).trim();
+
+  const exactSourceCoin =
+    String(
+      tok.sourceCoin ||
+      "",
+    ).trim();
+
+  /*
+   * Native Perp sourceCoin:
+   *
+   * kSHIB
+   * kPEPE
+   * kBONK
+   *
+   * Preserve exact source casing when sourceCoin represents
+   * the SAME ticker identity.
+   *
+   * Do NOT expose HIP-3 dex prefixes.
+   * Do NOT expose Spot @ identifiers.
+   */
+  const sourceIsNativePerp =
+    Boolean(
+      exactSourceCoin,
+    ) &&
+    !exactSourceCoin.includes(
+      ":",
+    ) &&
+    !exactSourceCoin.startsWith(
+      "@",
+    );
+
+  const fallbackBase =
+    extractBaseSymbol(
+      fallback,
+    );
+
+  const sourceBase =
+    extractBaseSymbol(
+      exactSourceCoin,
+    );
+
+  if (
+    sourceIsNativePerp &&
+    sourceBase &&
+    fallbackBase &&
+    sourceBase ===
+      fallbackBase
+  ) {
+    return exactSourceCoin;
+  }
+
+  return fallback;
 }
 
 const SUBCATEGORIES: { id: PerpSubcategory; name: string; icon?: string }[] = [
@@ -505,11 +572,11 @@ export function renderAssetLogo(
   const base =
     extractBaseSymbol(
       afterDex
-    ).toUpperCase();
+    );
 
   const fallback =
     renderFallbackAssetLogo(
-      base
+      base.toUpperCase()
     );
 
   const officialLogoUrls =
@@ -1082,7 +1149,10 @@ export default function MarketSelector({
                 cleanTokSymbol === cleanSelected;
               const isSpot = activeCategory === "spot";
               const leverage = getPerpLeverageFormatted(tok.symbol, tok.maxLeverage);
-              const displayTicker = tok.name || tok.symbol;
+              const displayTicker =
+                getDisplaySymbol(
+                  tok,
+                );
 
               const livePrice = getPrice(tok);
               const effectiveVol = getVolume(tok);
@@ -1136,7 +1206,7 @@ export default function MarketSelector({
                     )}
 
                     <div className="flex flex-col min-w-0 ml-0.5">
-                      <span className="text-xs sm:text-sm font-bold tracking-tight leading-tight text-brand-text uppercase truncate">
+                      <span className="text-xs sm:text-sm font-bold tracking-tight leading-tight text-brand-text truncate">
                         {displayTicker}
                       </span>
                       <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-600 dark:text-[#00e599] leading-tight block mt-0.5 whitespace-nowrap">
