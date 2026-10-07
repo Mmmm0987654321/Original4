@@ -5850,6 +5850,31 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
         ? spotData[1]
         : [];
 
+    const spotCtxByCoin =
+      new Map<
+        string,
+        any
+      >();
+
+    for (
+      const ctx
+      of ctxs
+    ) {
+      const coin =
+        String(
+          ctx?.coin || ""
+        )
+          .trim()
+          .toUpperCase();
+
+      if (coin) {
+        spotCtxByCoin.set(
+          coin,
+          ctx
+        );
+      }
+    }
+
     const reservedRwaSpotBases =
       new Set<string>();
 
@@ -6032,9 +6057,9 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
       }
 
       const ctx =
-        i < ctxs.length
-          ? ctxs[i] || {}
-          : {};
+        spotCtxByCoin.get(
+          spotSymbol.toUpperCase()
+        ) || {};
 
       const marketIndexRaw =
         Number(
