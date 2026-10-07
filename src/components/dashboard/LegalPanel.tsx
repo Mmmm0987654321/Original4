@@ -72,11 +72,11 @@ export default function LegalPanel({ activeSection = "terms" }: LegalPanelProps)
           <div className="space-y-4">
             <h3 className="font-display font-bold text-lg text-brand-text">1. Terms of Service (Sewa ke Niyam)</h3>
             <p className="text-gray-400">
-              Anonymous Liquid website ko use karne se pehle kripya niyam aur sharto ko dhyan se padhein. Is website ka upayog karke aap sahmat hote hain ki aap cryptocurrency assets aur automated margin contracts trading se jude sabhi risks ko achhe se samajhte hain.
+              HideDex website (hidedex.com) ko use karne se pehle kripya niyam aur sharto ko dhyan se padhein. Is website ka upayog karke aap sahmat hote hain ki aap cryptocurrency assets aur automated margin contracts trading se jude sabhi risks ko achhe se samajhte hain.
             </p>
             <h4 className="font-semibold text-brand-text mt-4">1.1 Registration and Builder Fee Signatures</h4>
             <p className="text-gray-400">
-              Anonymous Liquid platform trading services use karne ke liye aapko gasless wallet signature pass karna hoga jo hamare Partner Builder Protocol Fee ko approve karta hai. Yeh interface monetization aur gas bundling operations ko enable karta hai.
+              HideDex platform trading services use karne ke liye aapko gasless wallet signature pass karna hoga jo hamare Partner Builder Protocol Fee ko approve karta hai. Yeh interface monetization aur gas bundling operations ko enable karta hai.
             </p>
             <h4 className="font-semibold text-brand-text mt-4">1.2 Prohibited Jurisdictions</h4>
             <p className="text-gray-400">
@@ -89,11 +89,11 @@ export default function LegalPanel({ activeSection = "terms" }: LegalPanelProps)
           <div className="space-y-4">
             <h3 className="font-display font-bold text-lg text-brand-text">2. Privacy Protocols (Nijata Niti)</h3>
             <p className="text-gray-400">
-              Hum aapke privacy ka pura dhyan rakhte hain. Anonymous Liquid poori tarah se non-custodial decentralized platform hai, isliye hum aapse koi bhi personal identifiable records jaise ki naam, email, IP address, ya mobile number store nahi karte.
+              Hum aapke privacy ka pura dhyan rakhte hain. HideDex poori tarah se non-custodial decentralized platform hai, isliye hum aapse koi bhi personal identifiable records jaise ki naam, email, IP address, ya mobile number store nahi karte.
             </p>
             <h4 className="font-semibold text-brand-text mt-4">2.1 Blockchain Data and Transparency</h4>
             <p className="text-gray-400">
-              Aapki trades, balances, positions, aur orders directly Anonymous Liquid Layer-1 network par securely submit aur settle hoti hain. Yeh sabhi activities transparent hain aur inko open explorer par easily trace kiya ja sakta hai.
+              Aapki trades, balances, positions, aur orders directly HideDex Layer-1 protocol network par securely submit aur settle hoti hain. Yeh sabhi activities transparent hain aur inko open explorer par easily trace kiya ja sakta hai.
             </p>
           </div>
         )}
@@ -108,7 +108,7 @@ export default function LegalPanel({ activeSection = "terms" }: LegalPanelProps)
               </p>
             </div>
             <p className="text-gray-400 mt-4">
-              Anonymous Liquid kisi bhi trading decision, profit, loss, ya server connectivity failures ke liye financial and legal roop se accountable nahi hai. Decentralized protocols ko completely use karna aapki personal choice aur research par nirbhar hai.
+              HideDex kisi bhi trading decision, profit, loss, ya server connectivity failures ke liye financial and legal roop se accountable nahi hai. Decentralized protocols ko completely use karna aapki personal choice aur research par nirbhar hai.
             </p>
           </div>
         )}
@@ -117,7 +117,7 @@ export default function LegalPanel({ activeSection = "terms" }: LegalPanelProps)
           <div className="space-y-4">
             <h3 className="font-display font-bold text-lg text-brand-text">4. Cookie Management (Cookie Niti)</h3>
             <p className="text-gray-400">
-              Anonymous Liquid platform aapke trading preferences (jaise leverage sizing preferences, selected currency charts metrics, aur notifications dismissal history) ko save karne ke liye localized client-side cookies ya browser state buffers (localStorage) use karta hai.
+              HideDex platform aapke trading preferences (jaise leverage sizing preferences, selected currency charts metrics, aur notifications dismissal history) ko save karne ke liye localized client-side cookies ya browser state buffers (localStorage) use karta hai.
             </p>
             <h4 className="font-semibold text-brand-text mt-4">4.1 Analytics Cookies</h4>
             <p className="text-gray-400">

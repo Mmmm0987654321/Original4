@@ -1,6 +1,6 @@
 {
-  "name": "Original AnonymousLiquid4",
-  "description": "Is wale mein withdrawal aur deposit kam kar raha hai hundred percent pichhle wale mein sahi tha",
+  "name": "HideDex",
+  "description": "HideDex - Next-Gen Non-Custodial Decentralized Spot and Perpetual Leverage Exchange on hidedex.com",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

@@ -433,7 +433,7 @@ export default function DeveloperCenter() {
 
             <div className="p-3 bg-black/35 rounded-xl border border-brand-border font-mono text-xs">
               <span className="text-gray-400 block font-bold text-[9px] uppercase tracking-wider mb-1">Websocket URI</span>
-              <span className="text-brand-text">wss://api.aether.exchange/v1/ws</span>
+              <span className="text-brand-text">wss://api.hyperliquid.xyz/ws</span>
             </div>
 
             <div className="space-y-2 pt-2">
@@ -453,7 +453,7 @@ export default function DeveloperCenter() {
       <div className="p-4 bg-violet-950/10 border border-violet-950/30 rounded-2xl text-[10px] text-gray-500 leading-relaxed flex gap-3">
         <ShieldCheck className="w-5 h-5 text-violet-400 shrink-0 mt-0.5" />
         <span>
-          Anonymous Liquid Developer API permissions are local and fully protected. Never share your secret private API access keys with third parties or unverified clients. Settle actions are authenticated in gasless L1 consensus.
+          HideDex Developer API permissions are local and fully protected. Never share your secret private API access keys with third parties or unverified clients. Settle actions are authenticated in gasless L1 consensus.
         </span>
       </div>
 

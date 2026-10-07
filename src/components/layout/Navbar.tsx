@@ -160,12 +160,12 @@ export default function Navbar({
         
         {/* Brand Logo & Name */}
         <div 
-          onClick={() => handleNavClick(ActiveTab.Perp)} 
+          onClick={() => handleNavClick(ActiveTab.Landing)} 
           className="flex items-center gap-2 sm:gap-3 cursor-pointer group shrink-0"
           id="navbar-logo"
         >
-          <div className="relative flex items-center justify-center w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-lg sm:rounded-xl bg-gradient-to-tr from-accent/40 to-accent text-brand-text font-display font-black text-sm sm:text-lg shadow-md shadow-indigo-500/10 group-hover:scale-102 transition-transform">
-            AL
+          <div className="relative flex items-center justify-center w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-lg sm:rounded-xl bg-gradient-to-tr from-accent/40 to-accent text-brand-text font-display font-black text-sm sm:text-base shadow-md shadow-indigo-500/10 group-hover:scale-102 transition-transform">
+            HD
             <div className="absolute inset-0 rounded-lg sm:rounded-xl border border-brand-border" />
           </div>
         </div>

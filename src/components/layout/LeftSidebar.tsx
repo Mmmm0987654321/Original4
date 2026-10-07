@@ -97,14 +97,14 @@ export default function LeftSidebar({
         <div className={`flex items-center gap-3 border-b border-brand-border pb-3 shrink-0 ${
           isCollapsed ? "justify-center" : "px-1"
         }`}>
-          <div className="relative flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-tr from-[#003868] to-accent font-display font-black text-brand-text text-base shadow-lg shadow-indigo-500/10">
-            A
+          <div className="relative flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-tr from-accent/40 to-accent font-display font-black text-brand-text text-sm shadow-lg shadow-indigo-500/10">
+            HD
             <div className="absolute inset-0 rounded-xl border border-brand-border" />
           </div>
           {!isCollapsed && (
             <div className="animate-in fade-in duration-300">
-              <h2 className="text-xs font-black text-brand-text uppercase tracking-wider leading-none">ANONYMOUS</h2>
-              <span className="text-[9px] text-accent font-mono font-bold tracking-tight leading-none">LIQUID</span>
+              <h2 className="text-xs font-black text-brand-text uppercase tracking-wider leading-none">HIDE</h2>
+              <span className="text-accent font-mono font-bold tracking-tight leading-none text-[9px]">DEX</span>
             </div>
           )}
         </div>

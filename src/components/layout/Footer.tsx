@@ -37,14 +37,14 @@ export default function Footer({ setActiveTab, setSubLegalTab }: FooterProps) {
           <div className="col-span-2 space-y-4">
             <div className="flex items-center gap-2.5">
               <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-cyan-500 to-indigo-600 text-brand-text font-display font-black flex items-center justify-center text-xs shadow-md">
-                AL
+                HD
               </div>
               <span className="font-display font-black text-brand-text text-sm tracking-widest">
-                ANONYMOUS LIQUID
+                HIDEDEX
               </span>
             </div>
             <p className="text-xs text-gray-500 max-w-sm leading-relaxed">
-              World-class institutional-grade trading terminal, leveraging deep liquidity, non-custodial clearing structures, and sub-millisecond execution parameters. All order matching is cryptographically auditable.
+              Next-gen non-custodial decentralized exchange. Institutional-grade order book matching, deep liquidity, zero gas fee execution, and sovereign asset protection on hidedex.com.
             </p>
           </div>
 
@@ -100,12 +100,12 @@ export default function Footer({ setActiveTab, setSubLegalTab }: FooterProps) {
 
         {/* Low Margin Status Bar - Institutional style, humble, sleek */}
         <div className="flex flex-col md:flex-row items-center justify-between pt-6 border-t border-brand-border text-[10px] font-mono text-gray-500 gap-4">
-          <p>© 2026 Anonymous Liquid. Non-custodial clearing node networks.</p>
+          <p>© 2026 HideDex. Non-custodial clearing node networks.</p>
           
           <div className="flex items-center gap-5">
             <div className="flex items-center gap-1.5">
               <Cpu className="w-3.5 h-3.5 text-indigo-400 animate-pulse" />
-              <span>Anonymous Liquid Network</span>
+              <span>HideDex Protocol</span>
             </div>
             <div className="flex items-center gap-1.5">
               <HardDrive className="w-3.5 h-3.5 text-emerald-400" />

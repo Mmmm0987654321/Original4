@@ -21,7 +21,7 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
   const [attachedImagePreview, setAttachedImagePreview] = useState<string | null>(null);
   const [ticketSuccess, setTicketSuccess] = useState(false);
 
-  const OFFICIAL_EMAIL = "anonymousliquid.com@gmail.com";
+  const OFFICIAL_EMAIL = "hidedex.com@gmail.com";
 
   const ISSUE_REASONS = [
     "Deposit / Withdrawal Issue",
@@ -35,40 +35,40 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
 
   const faqItems = [
     {
-      q: "Anonymous Liquid kya hai aur yeh kaise kaam karta hai?",
-      a: "Anonymous Liquid ek non-custodial decentralized exchange hai jo Anonymous Liquid high-performance protocol ko apna primary execution infrastructure banata hai. Iska matlab saari liquidity aur order settlement real decentralized network par hoti hai jabki aapko hamara custom luxury branding aur low latency terminal support milta hai.",
+      q: "HideDex kya hai aur yeh kaise kaam karta hai?",
+      a: "HideDex ek state-of-the-art non-custodial decentralized spot aur perpetual exchange hai jo high-performance protocol ko apna primary execution infrastructure banata hai. Saari liquidity aur order settlement real decentralized network par hoti hai jabki aapko custom luxury branding aur ultra-low latency terminal support milta hai.",
     },
     {
       q: "Kya trading shuru karne ke liye gas fees ki zaroorat hai?",
-      a: "Nahi. Anonymous Liquid L1 completely off-chain gas signatures par chalte hain. Aapko sirf initial clearing fund deposit karne ke waqt normal gas lagti hai, uske baad trading contracts execute karna bilkul free aur instant hai.",
+      a: "Nahi. HideDex completely off-chain gasless cryptographic signatures par chalta hai. Aapko sirf initial clearing fund deposit karne ke waqt normal gas lagti hai, uske baad trading contracts execute karna bilkul free aur instant hai.",
     },
     {
       q: "Wallet Signature verify karna kyun zaroorat hai?",
-      a: "Anonymous Liquid L1 network gasless operations aur instant settlement enable karne ke liye aapke wallet se cryptographic ownership verify karta hai. Yeh signature completely gasless aur safe hai, jisse trading forms secure aur authorize ho jate hain.",
+      a: "HideDex network gasless operations aur instant settlement enable karne ke liye aapke wallet se cryptographic ownership verify karta hai via EIP-712. Yeh signature completely gasless aur safe hai, jisse trading orders secure aur authorize ho jate hain.",
     },
     {
       q: "Mere funds kahan store hote hain? Kya platform custodial hai?",
-      a: "Bilkul nahi. Anonymous Liquid poori tarah non-custodial hai. Aapka fund hamesha smart-contracts and Anonymous Liquid vault chains par securely locked rehta hai. Kisi bhi point par platform moderators ya servers aapka funds control nahi kar sakte.",
+      a: "Bilkul nahi. HideDex poori tarah non-custodial hai. Aapka fund hamesha smart-contracts and decentralized vault chains par securely locked rehta hai. Kisi bhi point par platform moderators ya servers aapke funds control nahi kar sakte.",
     },
   ];
 
   const blogPosts = [
     {
-      title: "Anonymous Liquid Upgraded to L1 Engine Mainnet Integration",
+      title: "HideDex Engine Synchronized with Sub-Millisecond L1 Matching",
       date: "July 02, 2026",
       desc: "Our primary clearing layers successfully synchronized with the latest L1 state transition engine. Execution speed reduced to an astonishing 1.2 milliseconds average round-trip latency.",
       category: "Upgrades",
     },
     {
-      title: "Introducing Community Affiliate Rebates & Gas Bundling",
+      title: "Introducing HideDex Community Affiliate Rebates & Gas Bundling",
       date: "June 25, 2026",
       desc: "Affiliate partners can now adjust community rebate fractions from 0% to 20%, returning immediate USDC refunds to their referrers upon each epoch clearing cycle.",
       category: "Rebates",
     },
     {
-      title: "Anonymous Liquid Spot & Perpetual Cleared Vault Audits",
+      title: "HideDex Spot & Perpetual Cleared Vault Audits Completed",
       date: "May 18, 2026",
-      desc: "Consensys Diligence completed security code auditing of our direct API wrapping mechanisms. Zero vulnerabilities found in the gasless EVM signing logic.",
+      desc: "Security code auditing completed of our direct API wrapping mechanisms. Zero vulnerabilities found in the gasless EVM signing logic.",
       category: "Security",
     },
   ];
@@ -94,10 +94,10 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
     e.preventDefault();
     if (!ticketMsg) return;
 
-    const subject = encodeURIComponent(`[Anonymous Liquid Support] - ${ticketReason}`);
+    const subject = encodeURIComponent(`[HideDex Support] - ${ticketReason}`);
     const imageInfo = attachedImage ? `\n\n[Attached Screenshot: ${attachedImage.name}]` : "";
     const bodyText = encodeURIComponent(
-      `Support Category: ${ticketReason}\n\nMessage:\n${ticketMsg}${imageInfo}\n\nSent from Anonymous Liquid App Platform`
+      `Support Category: ${ticketReason}\n\nMessage:\n${ticketMsg}${imageInfo}\n\nSent from HideDex App Platform (hidedex.com)`
     );
 
     // Open direct Gmail composer

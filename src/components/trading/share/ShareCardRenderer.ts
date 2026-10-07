@@ -204,11 +204,11 @@ export function renderShareCardToCanvas(
 
     ctx.fillStyle = textColor;
     ctx.font = getFont(18, "900");
-    ctx.fillText("ANONYMOUS LIQUID", x + 24, y + 5);
+    ctx.fillText("HIDEDEX", x + 24, y + 5);
 
     ctx.fillStyle = mutedTextColor;
     ctx.font = getFont(11, "bold", true);
-    ctx.fillText("DECENTRALIZED L1 PERPETUAL TERMINAL", x + 24, y + 19);
+    ctx.fillText("DECENTRALIZED L1 PERPETUAL & SPOT EXCHANGE", x + 24, y + 19);
     ctx.restore();
   };
 

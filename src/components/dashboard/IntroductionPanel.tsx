@@ -23,7 +23,7 @@ interface IntroductionPanelProps {
 }
 
 export default function IntroductionPanel({ setActiveTab }: IntroductionPanelProps) {
-  const OFFICIAL_EMAIL = "anonymousliquid.com@gmail.com";
+  const OFFICIAL_EMAIL = "hidedex.com@gmail.com";
 
   const coreFeatures = [
     {
@@ -73,7 +73,7 @@ export default function IntroductionPanel({ setActiveTab }: IntroductionPanelPro
     {
       step: "02",
       title: "Activate Session Key",
-      desc: "Initialize your gasless trading session on Anonymous Liquid L1. This allows smooth order submission without signature prompts on every trade."
+      desc: "Initialize your gasless trading session on HideDex Protocol. This allows smooth order submission without signature prompts on every trade."
     },
     {
       step: "03",
@@ -111,11 +111,11 @@ export default function IntroductionPanel({ setActiveTab }: IntroductionPanelPro
           </div>
 
           <h1 className="font-display font-black text-3xl md:text-5xl text-brand-text tracking-tight uppercase leading-tight">
-            Anonymous Liquid L1
+            HideDex Protocol
           </h1>
 
           <p className="text-sm md:text-base text-brand-muted leading-relaxed font-sans">
-            Welcome to <strong className="text-brand-text font-bold">Anonymous Liquid L1 Exchange</strong> — an enterprise-grade, high-throughput decentralized derivatives and spot trading infrastructure. Built for sub-millisecond order execution, zero gas friction, and absolute capital efficiency.
+            Welcome to <strong className="text-brand-text font-bold">HideDex</strong> — an enterprise-grade, high-throughput decentralized derivatives and spot trading infrastructure on <strong className="text-violet-400">hidedex.com</strong>. Built for sub-millisecond order execution, zero gas friction, and absolute capital efficiency.
           </p>
 
           <div className="pt-2 flex flex-wrap gap-4">
@@ -194,7 +194,7 @@ export default function IntroductionPanel({ setActiveTab }: IntroductionPanelPro
             <FileText className="w-4 h-4" /> User Operating Guide
           </div>
           <h2 className="font-display font-extrabold text-2xl text-brand-text uppercase tracking-wider">
-            How To Use Anonymous Liquid L1 (Step-by-Step)
+            How To Use HideDex (Step-by-Step)
           </h2>
           <p className="text-xs text-brand-muted">
             Follow this simple walkthrough to get started with gasless trading and collateral management.

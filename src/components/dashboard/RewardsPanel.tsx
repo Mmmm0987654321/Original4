@@ -56,7 +56,7 @@ export default function RewardsPanel({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-brand-border pb-2">
         <div>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 text-[9px] font-bold uppercase tracking-wider mb-1">
-            <Gift className="w-3.5 h-3.5 text-yellow-500" /> Anonymous Liquid Growth Vouchers
+            <Gift className="w-3.5 h-3.5 text-yellow-500" /> HideDex Growth Vouchers
           </div>
           <h1 className="font-display font-medium text-xl text-brand-text tracking-tight uppercase">Rewards & Incentives</h1>
           <p className="text-xs text-gray-400 mt-0.5">

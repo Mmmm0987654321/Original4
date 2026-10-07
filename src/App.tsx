@@ -145,9 +145,9 @@ function ConnectionRequired({ tabName, onConnect }: ConnectionRequiredProps) {
       <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mb-5">
         <Wallet className="w-6 h-6 text-indigo-400" />
       </div>
-      <h2 className="text-base font-black text-brand-text uppercase tracking-wider mb-2">Node Access Restricted</h2>
+      <h2 className="text-base font-black text-brand-text uppercase tracking-wider mb-2">Wallet Connection Required</h2>
       <p className="text-xs text-gray-500 leading-relaxed mb-6">
-        The <strong>{tabName}</strong> ledger requires an authenticated connection with Anonymous Liquid validators. Connect your wallet to proceed.
+        The <strong>{tabName}</strong> section requires a connected Web3 wallet. Connect your wallet to proceed.
       </p>
       <button
         onClick={onConnect}
@@ -776,22 +776,11 @@ export default function App() {
     refetchSpotClearinghouseState,
   ]);
   const [selectedSymbol, setSelectedSymbol] = useState("");
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
-    if (typeof window !== "undefined") {
-      const isLargeScreen = window.innerWidth >= 640;
-      const saved = localStorage.getItem("anon_active_tab");
-      if (saved && saved !== ActiveTab.Landing && Object.values(ActiveTab).includes(saved as ActiveTab)) {
-        if (isLargeScreen && saved === ActiveTab.Markets) {
-          return ActiveTab.Perp;
-        }
-        return saved as ActiveTab;
-      }
-    }
-    return ActiveTab.Perp;
-  });
+  const [activeTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
+  const isPublicLanding = activeTab === ActiveTab.Landing;
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && activeTab !== ActiveTab.Landing) {
       localStorage.setItem("anon_active_tab", activeTab);
     }
   }, [activeTab]);
@@ -928,7 +917,7 @@ export default function App() {
     }
     return {
       displayName: savedNick,
-      email: "trader@anonliquid.exchange",
+      email: "hidedex.com@gmail.com",
       avatarId: 1,
       antiPhishingCode: "",
       tier: "Standard",
@@ -3681,7 +3670,7 @@ export default function App() {
         <div className="relative max-w-7xl mx-auto w-full px-4 sm:px-6">
           <div className="absolute right-4 top-1 w-80 rounded-2xl glass-panel p-4 border border-brand-border shadow-2xl z-40 max-h-[400px] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-brand-border pb-2 mb-3">
-              <span className="text-xs font-bold text-brand-text uppercase tracking-wider">Anonymous Liquid Logs</span>
+              <span className="text-xs font-bold text-brand-text uppercase tracking-wider">HideDex Logs</span>
               <button 
                 onClick={() => setNotifications([])}
                 className="text-[10px] text-gray-500 hover:text-brand-text"
@@ -3719,7 +3708,7 @@ export default function App() {
             </div>
             <h1 className="text-xl font-display font-bold text-brand-text uppercase tracking-wider">Scheduled Protocol Upgrade</h1>
             <p className="text-xs text-gray-400 leading-relaxed">
-              Anonymous Liquid L1 Exchange is undergoing scheduled gasless ledger optimizations. Liquidity settlement and perpetual consensus matching engines are temporarily in sync state.
+              HideDex Decentralized Exchange is undergoing scheduled optimizations. Liquidity settlement and perpetual consensus matching engines are temporarily in sync state.
             </p>
             <div className="p-3 bg-brand-overlay-subtle border border-brand-border rounded-xl text-[10px] text-amber-300 font-bold uppercase tracking-wider animate-pulse">
               Estimated Completion: ~12 Mins
@@ -3738,23 +3727,25 @@ export default function App() {
       )}
 
       {/* Main Layout Area */}
-      <div className="flex-grow flex flex-col md:flex-row w-full overflow-hidden">
-        {/* Left Sidebar Navigation */}
-        <LeftSidebar
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          onOpenSettings={() => setActiveTab(ActiveTab.Profile)}
-          walletAddress={walletAddress}
-          balanceUSDC={realAccountValueUsd}
-          onDisconnectWallet={handleDisconnectWallet}
-          isMobileOpen={mobileSidebarOpen}
-          onCloseMobile={() => setMobileSidebarOpen(false)}
-          watchlist={watchlist}
-          onToggleWatchlist={handleToggleWatchlist}
-          onSelectToken={(symbol) => setSelectedSymbol(symbol)}
-          tokens={tokens}
-          onOpenPoints={() => setShowPointsModal(true)}
-        />
+      <div className={`flex-grow flex flex-col ${activeTab !== ActiveTab.Landing ? "md:flex-row" : ""} w-full overflow-hidden`}>
+        {/* Left Sidebar Navigation (Hidden on Public Landing) */}
+        {activeTab !== ActiveTab.Landing && (
+          <LeftSidebar
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            onOpenSettings={() => setActiveTab(ActiveTab.Profile)}
+            walletAddress={walletAddress}
+            balanceUSDC={realAccountValueUsd}
+            onDisconnectWallet={handleDisconnectWallet}
+            isMobileOpen={mobileSidebarOpen}
+            onCloseMobile={() => setMobileSidebarOpen(false)}
+            watchlist={watchlist}
+            onToggleWatchlist={handleToggleWatchlist}
+            onSelectToken={(symbol) => setSelectedSymbol(symbol)}
+            tokens={tokens}
+            onOpenPoints={() => setShowPointsModal(true)}
+          />
+        )}
 
         {/* Conditional Global Announcement Banner */}
         {announcements.some(a => a.isActive) && (
@@ -4097,7 +4088,7 @@ export default function App() {
               <div className="space-y-6 animate-in fade-in duration-200">
                 <div className="flex flex-col gap-1.5 border-b border-brand-border pb-4">
                   <h1 className="text-xl font-bold font-sans text-brand-text uppercase tracking-wider">Trigger Orders</h1>
-                  <p className="text-xs text-gray-500">View and manage your active stops, limits, and take-profit thresholds routing via Anonymous Liquid Gateway.</p>
+                  <p className="text-xs text-gray-500">View and manage your active stops, limits, and take-profit thresholds routing via HideDex Gateway.</p>
                 </div>
                 <PositionTable
                   isPerp={true}
@@ -4124,7 +4115,7 @@ export default function App() {
               <div className="space-y-6 animate-in fade-in duration-200">
                 <div className="flex flex-col gap-1.5 border-b border-brand-border pb-4">
                   <h1 className="text-xl font-bold font-sans text-brand-text uppercase tracking-wider">Settled Audits</h1>
-                  <p className="text-xs text-gray-500">Comprehensive cryptographic ledger of all filled, cancelled, or closed positions processed by Anonymous Liquid nodes.</p>
+                  <p className="text-xs text-gray-500">Comprehensive cryptographic ledger of all filled, cancelled, or closed positions processed by HideDex nodes.</p>
                 </div>
                 <PositionTable
                   isPerp={true}
@@ -4184,68 +4175,70 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile Sticky Bottom Navigation */}
-      <div className="md:hidden fixed bottom-1.5 left-1.5 right-1.5 z-40 h-12 bg-brand-bg/95 backdrop-blur-lg border border-brand-border rounded-lg px-2 flex items-center justify-between shadow-[0_4px_20px_rgb(0,0,0,0.6)]">
-        {/* Market */}
-        <button
-          onClick={() => setActiveTab(ActiveTab.Markets)}
-          id="mobile-nav-markets"
-          className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
-            activeTab === ActiveTab.Markets 
-              ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
-              : "text-gray-400 hover:text-gray-200"
-          }`}
-        >
-          <Compass className="w-4 h-4" />
-          <span className="text-[8px] font-bold uppercase tracking-wider">Market</span>
-        </button>
-
-        {/* Trade */}
-        <button
-          onClick={() => setActiveTab(ActiveTab.Perp)}
-          id="mobile-nav-trade"
-          className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
-            activeTab === ActiveTab.Perp || activeTab === ActiveTab.Spot
-              ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
-              : "text-gray-400 hover:text-gray-200"
-          }`}
-        >
-          <Activity className="w-4 h-4" />
-          <span className="text-[8px] font-bold uppercase tracking-wider">Trade</span>
-        </button>
-
-        {/* Funds (Only visible after wallet connection) */}
-        {walletConnected && (
+      {/* Mobile Sticky Bottom Navigation (Hidden on Public Landing) */}
+      {activeTab !== ActiveTab.Landing && (
+        <div className="md:hidden fixed bottom-1.5 left-1.5 right-1.5 z-40 h-12 bg-brand-bg/95 backdrop-blur-lg border border-brand-border rounded-lg px-2 flex items-center justify-between shadow-[0_4px_20px_rgb(0,0,0,0.6)]">
+          {/* Market */}
           <button
-            onClick={() => setActiveTab(ActiveTab.Portfolio)}
-            id="mobile-nav-funds"
+            onClick={() => setActiveTab(ActiveTab.Markets)}
+            id="mobile-nav-markets"
             className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
-              activeTab === ActiveTab.Portfolio
+              activeTab === ActiveTab.Markets 
                 ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
                 : "text-gray-400 hover:text-gray-200"
             }`}
           >
-            <Briefcase className="w-4 h-4" />
-            <span className="text-[8px] font-bold uppercase tracking-wider">Funds</span>
+            <Compass className="w-4 h-4" />
+            <span className="text-[8px] font-bold uppercase tracking-wider">Market</span>
           </button>
-        )}
 
-        {/* Account */}
-        {mode !== "ANONYMOUS" && (
+          {/* Trade */}
           <button
-            onClick={() => setActiveTab(ActiveTab.Profile)}
-            id="mobile-nav-account"
+            onClick={() => setActiveTab(ActiveTab.Perp)}
+            id="mobile-nav-trade"
             className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
-              activeTab === ActiveTab.Profile 
+              activeTab === ActiveTab.Perp || activeTab === ActiveTab.Spot
                 ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
                 : "text-gray-400 hover:text-gray-200"
             }`}
           >
-            <User className="w-4 h-4" />
-            <span className="text-[8px] font-bold uppercase tracking-wider">Account</span>
+            <Activity className="w-4 h-4" />
+            <span className="text-[8px] font-bold uppercase tracking-wider">Trade</span>
           </button>
-        )}
-      </div>
+
+          {/* Funds (Only visible after wallet connection) */}
+          {walletConnected && (
+            <button
+              onClick={() => setActiveTab(ActiveTab.Portfolio)}
+              id="mobile-nav-funds"
+              className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
+                activeTab === ActiveTab.Portfolio
+                  ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
+                  : "text-gray-400 hover:text-gray-200"
+              }`}
+            >
+              <Briefcase className="w-4 h-4" />
+              <span className="text-[8px] font-bold uppercase tracking-wider">Funds</span>
+            </button>
+          )}
+
+          {/* Account */}
+          {mode !== "ANONYMOUS" && (
+            <button
+              onClick={() => setActiveTab(ActiveTab.Profile)}
+              id="mobile-nav-account"
+              className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
+                activeTab === ActiveTab.Profile 
+                  ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
+                  : "text-gray-400 hover:text-gray-200"
+              }`}
+            >
+              <User className="w-4 h-4" />
+              <span className="text-[8px] font-bold uppercase tracking-wider">Account</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* VIP Points Hub Modal */}
       <PointsModal
