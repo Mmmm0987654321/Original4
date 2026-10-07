@@ -285,22 +285,67 @@ export function getOfficialTokenLogoCandidates(
     }
   };
 
+  const hasDexPrefix =
+    exactSourceCoin.includes(
+      ":",
+    );
+
+  const dexParts =
+    hasDexPrefix
+      ? exactSourceCoin.split(
+          ":",
+          2,
+        )
+      : [];
+
+  const dexLabel =
+    String(
+      dexParts[0] || "",
+    ).trim();
+
+  const dexDisplayName =
+    String(
+      dexParts[1] || "",
+    ).trim();
+
   /*
-   * PRIORITY 1:
-   * exact live Hyperliquid sourceCoin.
+   * HIP-3 / SUB-DEX:
    *
-   * Example:
-   * xyz:SNDK
-   *
-   * Keep the dex prefix and exact casing.
+   * #1 exact Hyperliquid official sourceCoin SVG.
    */
   if (
-    exactSourceCoin &&
-    !exactSourceCoin.startsWith("@")
+    hasDexPrefix &&
+    exactSourceCoin
   ) {
     pushUrl(
       `https://app.hyperliquid.xyz/coins/${exactSourceCoin}.svg`,
     );
+
+    /*
+     * #2 Authorized SECONDARY source.
+     *
+     * xyz:ARM -> xyzARM.png
+     * para:AVGO -> paraAVGO.png
+     */
+    if (
+      dexLabel &&
+      dexDisplayName
+    ) {
+      pushUrl(
+        `https://uni.onekey-asset.com/static/hyperliquid/${dexLabel}${dexDisplayName}.png`,
+      );
+    }
+
+    /*
+     * IMPORTANT:
+     *
+     * Do NOT fall through to bare-symbol remote logos.
+     *
+     * Same ticker can represent a different asset on another DEX.
+     *
+     * Existing local fallback is safer than a WRONG logo.
+     */
+    return urls;
   }
 
   if (!base) {
@@ -308,8 +353,9 @@ export function getOfficialTokenLogoCandidates(
   }
 
   /*
-   * PRIORITY 2:
-   * known verified static logo URL.
+   * NATIVE / NORMAL:
+   *
+   * existing verified static URL
    */
   const knownUrl =
     REAL_TOKEN_LOGO_URLS[
@@ -323,8 +369,7 @@ export function getOfficialTokenLogoCandidates(
   }
 
   /*
-   * PRIORITY 3:
-   * verified alternate display/source identities.
+   * existing VERIFIED aliases
    */
   const candidateSymbols =
     OFFICIAL_LOGO_SYMBOL_CANDIDATES[
@@ -361,11 +406,17 @@ export function getOfficialTokenLogoCandidates(
   }
 
   /*
-   * PRIORITY 4:
-   * normal user-facing symbol.
+   * normal official SVG
    */
   pushUrl(
     `https://app.hyperliquid.xyz/coins/${base}.svg`,
+  );
+
+  /*
+   * Authorized SECONDARY normal asset.
+   */
+  pushUrl(
+    `https://uni.onekey-asset.com/static/hyperliquid/${base}.png`,
   );
 
   return urls;

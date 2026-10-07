@@ -6529,9 +6529,100 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
   const assets:
     HypertradeRwaAsset[] = [];
 
-  const perpDexRows =
-    await getPerpDexsCached()
-      .catch(() => []);
+  const [
+    perpDexRows,
+    mainPerpDataForDedup,
+    sharedSpotData,
+  ] = await Promise.all([
+    getPerpDexsCached()
+      .catch(() => []),
+
+    getMainPerpMetaAndAssetCtxsCached()
+      .catch(() => null),
+
+    getSpotMetaAndAssetCtxsCached()
+      .catch(() => null),
+  ]);
+
+  const sharedSpotMeta =
+    Array.isArray(
+      sharedSpotData,
+    ) &&
+    sharedSpotData.length >= 1
+      ? sharedSpotData[0] || {}
+      : {};
+
+  const sharedSpotTokens =
+    Array.isArray(
+      sharedSpotMeta?.tokens,
+    )
+      ? sharedSpotMeta.tokens
+      : [];
+
+  const usdcSpotToken =
+    sharedSpotTokens.find(
+      (token: any) =>
+        String(
+          token?.name || "",
+        )
+          .trim()
+          .toUpperCase() ===
+        "USDC",
+    );
+
+  const usdcCollateralTokenIndex =
+    Number(
+      usdcSpotToken?.index,
+    );
+
+  const hasVerifiedUsdcCollateralIndex =
+    Number.isFinite(
+      usdcCollateralTokenIndex,
+    );
+
+  const mainPerpMetaForDedup =
+    Array.isArray(
+      mainPerpDataForDedup,
+    ) &&
+    mainPerpDataForDedup.length >= 1
+      ? mainPerpDataForDedup[0] || {}
+      : {};
+
+  const mainPerpUniverseForDedup =
+    Array.isArray(
+      mainPerpMetaForDedup?.universe,
+    )
+      ? mainPerpMetaForDedup.universe
+      : [];
+
+  const nativePerpDisplaySymbols =
+    new Set<string>(
+      mainPerpUniverseForDedup
+        .map(
+          (entry: any) => {
+            const raw =
+              String(
+                entry?.name || "",
+              )
+                .trim()
+                .toUpperCase();
+
+            if (!raw) {
+              return "";
+            }
+
+            return String(
+              CRYPTO_METADATA[
+                raw
+              ]?.symbol ||
+                raw,
+            )
+              .trim()
+              .toUpperCase();
+          },
+        )
+        .filter(Boolean),
+    );
 
   const discoveredDexNames =
     Array.from(
@@ -6546,14 +6637,13 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
           .map(
             (row: any) =>
               String(
-                row?.name ||
-                  ""
+                row?.name || "",
               )
                 .trim()
-                .toLowerCase()
+                .toLowerCase(),
           )
-          .filter(Boolean)
-      )
+          .filter(Boolean),
+      ),
     );
 
   const dexNames =
@@ -6599,6 +6689,22 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
       const meta =
         data[0] || {};
 
+      const dexCollateralTokenIndex =
+        Number(
+          meta?.collateralToken,
+        );
+
+      if (
+        !hasVerifiedUsdcCollateralIndex ||
+        !Number.isFinite(
+          dexCollateralTokenIndex,
+        ) ||
+        dexCollateralTokenIndex !==
+          usdcCollateralTokenIndex
+      ) {
+        continue;
+      }
+
       const assetCtxs =
         Array.isArray(data[1])
           ? data[1]
@@ -6631,11 +6737,6 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
                 .pop() || ''
             : coinName;
 
-        const ctx =
-          i < assetCtxs.length
-            ? assetCtxs[i] || {}
-            : {};
-
         const {
           key: displayKey,
           meta: metaInfo,
@@ -6653,6 +6754,20 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
           )
             .trim()
             .toUpperCase();
+
+        // Skip if this display symbol is already a native Hyperliquid perp
+        if (
+          nativePerpDisplaySymbols.has(
+            displaySymbol,
+          )
+        ) {
+          continue;
+        }
+
+        const ctx =
+          i < assetCtxs.length
+            ? assetCtxs[i] || {}
+            : {};
 
         const displayName =
           metaInfo?.name ||
@@ -6759,7 +6874,7 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
   ) {
     try {
       const spotData =
-        await getSpotMetaAndAssetCtxsCached();
+        sharedSpotData;
 
       if (
         Array.isArray(spotData) &&
@@ -6912,36 +7027,79 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
       HypertradeRwaAsset
     >();
 
+  const numericVolume = (
+    value: string | null,
+  ): number => {
+    const parsed =
+      Number(value);
+
+    return Number.isFinite(
+      parsed,
+    )
+      ? parsed
+      : -1;
+  };
+
   for (
     const asset
     of assets
   ) {
+    const isSpotOnly =
+      asset.isSpotOnly ===
+      true;
+
     const key =
-      String(
-        asset.coin || ""
-      )
-        .trim()
-        .toLowerCase();
+      isSpotOnly
+        ? `spot:${String(
+            asset.coin || "",
+          )
+            .trim()
+            .toLowerCase()}`
+        : `perp:${String(
+            asset.symbol || "",
+          )
+            .trim()
+            .toUpperCase()}`;
 
     if (!key) {
       continue;
     }
 
+    const existing =
+      uniqueAssets.get(
+        key,
+      );
+
+    if (!existing) {
+      uniqueAssets.set(
+        key,
+        asset,
+      );
+      continue;
+    }
+
+    if (isSpotOnly) {
+      continue;
+    }
+
     if (
-      !uniqueAssets.has(
-        key
+      numericVolume(
+        asset.dayNtlVlm,
+      ) >
+      numericVolume(
+        existing.dayNtlVlm,
       )
     ) {
       uniqueAssets.set(
         key,
-        asset
+        asset,
       );
     }
   }
 
   const result =
     Array.from(
-      uniqueAssets.values()
+      uniqueAssets.values(),
     );
 
   return {
