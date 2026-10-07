@@ -45,6 +45,7 @@ export function getPerpLeverageFormatted(symbol: string, maxLeverageFromMeta?: n
 
 export interface SpotAssetContext {
   markPx?: string | number | null;
+  midPx?: string | number | null;
   prevDayPx?: string | number | null;
   dayNtlVlm?: string | number | null;
 }
