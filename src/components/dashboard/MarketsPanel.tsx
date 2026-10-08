@@ -56,7 +56,7 @@ interface MarketsPanelProps {
   fundingHistory?: any[];
   onCancelOrder?: (id: string) => Promise<void> | void;
   onCancelAllOrders?: () => Promise<void> | void;
-  onClosePosition?: (position: Position) => Promise<void> | void;
+  onClosePosition?: (position: Position, closePercent: number) => Promise<void> | void;
   onCloseAllPositions?: () => Promise<void> | void;
   spotAvailableBalances?: Record<string, number>;
   onCloseSpotPosition?: (baseSymbol: string) => Promise<void> | void;
@@ -769,6 +769,11 @@ export default function MarketsPanel({
         <ClosePositionModal
           position={positions.find(p => p.id === selectedClosePosition.id) || selectedClosePosition}
           onClose={() => setSelectedClosePosition(null)}
+          onConfirmClose={(pos, closePercent) => {
+            if (onClosePosition) {
+              return onClosePosition(pos, closePercent);
+            }
+          }}
         />
       )}
 

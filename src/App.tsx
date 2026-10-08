@@ -943,6 +943,24 @@ export default function App() {
     };
   });
 
+  // Synchronize theme with documentElement
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const theme = userSettings?.theme || "dark";
+    if (theme === "light") {
+      document.documentElement.classList.add("light");
+      document.documentElement.classList.remove("dark");
+    } else {
+      document.documentElement.classList.add("dark");
+      document.documentElement.classList.remove("light");
+    }
+    try {
+      localStorage.setItem("anon_theme", theme);
+    } catch {
+      /* ignore */
+    }
+  }, [userSettings?.theme]);
+
   const [priceAlerts, setPriceAlerts] = useState<PriceAlert[]>([
     { id: "al-1", symbol: "BTC", targetPrice: 95000.00, type: "ABOVE", isActive: true, timestamp: "2026-07-04" },
     { id: "al-2", symbol: "ETH", targetPrice: 3200.00, type: "BELOW", isActive: true, timestamp: "2026-07-04" },
@@ -2741,10 +2759,21 @@ export default function App() {
   // Real Perpetual Market Close Position Handler
   const handleClosePerpPosition = useCallback(async (
     position: Position,
-    closePercent: number = 100
+    closePercent: number
   ): Promise<void> => {
     if (!walletConnected || !walletAddress) {
       const errorMsg = "Wallet not connected. Please connect your wallet to close positions.";
+      addNotification("Close Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    if (
+      typeof closePercent !== "number" ||
+      !Number.isFinite(closePercent) ||
+      closePercent <= 0 ||
+      closePercent > 100
+    ) {
+      const errorMsg = "Invalid close percentage specified. Close aborted for safety.";
       addNotification("Close Failed", errorMsg, "error");
       throw new Error(errorMsg);
     }
@@ -2772,7 +2801,7 @@ export default function App() {
 
     const safeClosePercent = Math.min(
       100,
-      Math.max(1, Number(closePercent) || 100)
+      Math.max(1, closePercent)
     );
 
     const closeSziNum =

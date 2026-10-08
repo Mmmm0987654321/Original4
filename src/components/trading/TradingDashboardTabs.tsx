@@ -39,7 +39,7 @@ interface TradingDashboardTabsProps {
   fundingHistory?: any[];
   onCancelOrder?: (id: string) => Promise<void> | void;
   onCancelAllOrders?: () => Promise<void> | void;
-  onClosePosition?: (position: Position, closePercent?: number) => Promise<void> | void;
+  onClosePosition?: (position: Position, closePercent: number) => Promise<void> | void;
   onCloseAllPositions?: () => Promise<void> | void;
   onCloseSpotPosition?: (symbol: string) => Promise<void> | void;
   onCloseAllSpotPositions?: () => Promise<void> | void;
@@ -1684,11 +1684,6 @@ export default function TradingDashboardTabs({
           position={positions.find(p => p.id === selectedClosePosition.id) || selectedClosePosition}
           onClose={() => setSelectedClosePosition(null)}
           onConfirmClose={(pos, closePercent) => {
-            if (onClosePosition) {
-              return onClosePosition(pos, closePercent);
-            }
-          }}
-          onConfirmSuccess={(pos, closePercent) => {
             if (onClosePosition) {
               return onClosePosition(pos, closePercent);
             }

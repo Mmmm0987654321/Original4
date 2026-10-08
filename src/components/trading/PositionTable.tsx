@@ -36,7 +36,7 @@ interface PositionTableProps {
   onCancelOrder?: (id: string) => Promise<void> | void;
   onClosePosition?: (
     position: Position,
-    closePercent?: number
+    closePercent: number
   ) => Promise<void> | void;
   onModifyOrder?: (id: string, newPrice: number, newSize: number) => Promise<void> | void;
   onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
@@ -711,7 +711,7 @@ export default function PositionTable({
           onClose={() => setSelectedClosePosition(null)}
           onConfirmClose={(position, closePercent) => {
             if (onClosePosition) {
-              return onClosePosition(position, closePercent ?? 100);
+              return onClosePosition(position, closePercent);
             }
           }}
         />

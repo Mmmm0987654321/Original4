@@ -11,14 +11,12 @@ import { Position } from "../../types";
 interface ClosePositionModalProps {
   position: Position;
   onClose: () => void;
-  onConfirmSuccess?: (position: Position, closePercent?: number) => Promise<void> | void;
-  onConfirmClose?: (position: Position, closePercent: number) => Promise<void> | void;
+  onConfirmClose: (position: Position, closePercent: number) => Promise<void> | void;
 }
 
 export default function ClosePositionModal({
   position,
   onClose,
-  onConfirmSuccess,
   onConfirmClose,
 }: ClosePositionModalProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -58,11 +56,7 @@ export default function ClosePositionModal({
     setIsSubmitting(true);
 
     try {
-      if (onConfirmClose) {
-        await onConfirmClose(position, safeClosePercent);
-      } else if (onConfirmSuccess) {
-        await onConfirmSuccess(position, safeClosePercent);
-      }
+      await onConfirmClose(position, safeClosePercent);
       onClose();
     } catch (err: any) {
       setErrorMsg(err?.message || "An unexpected error occurred.");
