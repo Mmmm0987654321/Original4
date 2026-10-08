@@ -7,7 +7,7 @@
  * Official Support: hidedex.com@gmail.com
  */
 
-import React, { useState, useEffect, useId } from "react";
+import React, { useState, useEffect, useCallback, useId } from "react";
 import { 
   TrendingUp, 
   TrendingDown, 
@@ -39,6 +39,8 @@ import {
 } from "lucide-react";
 import { ActiveTab, TokenMetadata } from "../../types";
 import { HideDexLogo } from "../common/HideDexLogo";
+import { getUserLifetimeVolumeUsd } from "../../lib/hyperliquid";
+import { getLighterLifetimeVolumeUsd } from "../../lib/lighter";
 
 const SUPABASE_URL = "https://nqlzjregtvjspescfqcn.supabase.co";
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
@@ -50,6 +52,25 @@ type EarlyAccessAccessState =
   | "pending"
   | "granted"
   | "error";
+
+type WalletVolumeState = {
+  hyperliquid: number | null;
+  lighter: number | null;
+  total: number | null;
+  loading: boolean;
+  error: string | null;
+};
+
+const formatVolumeDisplay = (val: number | null): string => {
+  if (val === null) return "--";
+  if (val === 0) return "$0.00";
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(val);
+};
 
 interface LandingPageProps {
   tokens: TokenMetadata[];
@@ -96,6 +117,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     useState<number | null>(null);
   const [earlyAccessBusy, setEarlyAccessBusy] = useState(false);
 
+  const [walletVolume, setWalletVolume] = useState<WalletVolumeState>({
+    hyperliquid: null,
+    lighter: null,
+    total: null,
+    loading: false,
+    error: null,
+  });
+
   const callEarlyAccessRpc = async (
     functionName: string,
     body: Record<string, unknown>
@@ -124,47 +153,89 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     return response.json();
   };
 
-  // Automatic wallet status check
+  const checkEarlyAccessStatus = useCallback(async (targetWallet: string) => {
+    if (!targetWallet) return;
+    const normalized = targetWallet.trim().toLowerCase();
+    setEarlyAccessState("checking");
+    setEarlyAccessError("");
+
+    try {
+      const data = await callEarlyAccessRpc("get_early_access_status", {
+        p_wallet: normalized,
+      });
+      const record = Array.isArray(data) ? data[0] : data;
+      if (!record || !record.access_status) {
+        setEarlyAccessState("none");
+        setEarlyAccessQueuePosition(null);
+      } else if (record.access_status === "granted") {
+        setEarlyAccessState("granted");
+        setEarlyAccessQueuePosition(record.queue_position ?? null);
+      } else if (record.access_status === "pending") {
+        setEarlyAccessState("pending");
+        setEarlyAccessQueuePosition(record.queue_position ?? null);
+      } else {
+        setEarlyAccessState("none");
+        setEarlyAccessQueuePosition(null);
+      }
+    } catch {
+      setEarlyAccessState("error");
+    }
+  }, []);
+
+  const fetchWalletVolumes = useCallback(async (targetWallet: string) => {
+    if (!targetWallet) return;
+    setWalletVolume((prev) => ({ ...prev, loading: true, error: null }));
+    try {
+      const [hlVol, lighterVol] = await Promise.all([
+        getUserLifetimeVolumeUsd(targetWallet as `0x${string}`).catch(() => null),
+        getLighterLifetimeVolumeUsd(targetWallet).catch(() => null),
+      ]);
+
+      let totalVol: number | null = null;
+      if (hlVol !== null && lighterVol !== null) {
+        totalVol = hlVol + lighterVol;
+      } else if (hlVol !== null) {
+        totalVol = hlVol;
+      } else if (lighterVol !== null) {
+        totalVol = lighterVol;
+      }
+
+      setWalletVolume({
+        hyperliquid: hlVol,
+        lighter: lighterVol,
+        total: totalVol,
+        loading: false,
+        error: null,
+      });
+    } catch {
+      setWalletVolume((prev) => ({
+        ...prev,
+        loading: false,
+        error: "Unable to retrieve wallet volume.",
+      }));
+    }
+  }, []);
+
+  // Parallel wallet-first flow on connection / modal open
   useEffect(() => {
     if (!isEarlyAccessOpen || !walletConnected || !walletAddress) {
       if (!walletConnected) {
         setEarlyAccessState("idle");
         setEarlyAccessQueuePosition(null);
+        setWalletVolume({
+          hyperliquid: null,
+          lighter: null,
+          total: null,
+          loading: false,
+          error: null,
+        });
       }
       return;
     }
 
-    let isMounted = true;
-    setEarlyAccessState("checking");
-    setEarlyAccessError("");
-
-    callEarlyAccessRpc("get_early_access_status", { p_wallet: walletAddress })
-      .then((data) => {
-        if (!isMounted) return;
-        const record = Array.isArray(data) ? data[0] : data;
-        if (!record || !record.access_status) {
-          setEarlyAccessState("none");
-          setEarlyAccessQueuePosition(null);
-        } else if (record.access_status === "granted") {
-          setEarlyAccessState("granted");
-          setEarlyAccessQueuePosition(record.queue_position ?? null);
-        } else if (record.access_status === "pending") {
-          setEarlyAccessState("pending");
-          setEarlyAccessQueuePosition(record.queue_position ?? null);
-        } else {
-          setEarlyAccessState("none");
-          setEarlyAccessQueuePosition(null);
-        }
-      })
-      .catch(() => {
-        if (!isMounted) return;
-        setEarlyAccessState("error");
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [isEarlyAccessOpen, walletConnected, walletAddress]);
+    void checkEarlyAccessStatus(walletAddress);
+    void fetchWalletVolumes(walletAddress);
+  }, [isEarlyAccessOpen, walletConnected, walletAddress, checkEarlyAccessStatus, fetchWalletVolumes]);
 
   const handleEarlyAccessSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -175,6 +246,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       return;
     }
 
+    const normalized = walletAddress.trim().toLowerCase();
     const xTrimmed = earlyAccessX.trim();
     const emailTrimmed = earlyAccessEmail.trim();
 
@@ -193,7 +265,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
     try {
       const data = await callEarlyAccessRpc("join_early_access", {
-        p_wallet: walletAddress,
+        p_wallet: normalized,
         p_x_username: xTrimmed,
         p_gmail: emailTrimmed.toLowerCase(),
       });
@@ -211,6 +283,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           setEarlyAccessQueuePosition(record.queue_position);
         }
       }
+      void fetchWalletVolumes(walletAddress);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Unable to submit Early Access right now.";
       setEarlyAccessError(msg);
@@ -774,16 +847,73 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </p>
               </div>
 
-              {/* Modal Content - Wallet Section FIRST */}
+              {/* Modal Content - Wallet-First Flow */}
               <div className="space-y-4 text-left">
-                {/* 1. Wallet Connection / Wallet Status */}
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
-                    Wallet Address <span className="text-emerald-500">*</span>
-                  </label>
+                {/* When Wallet Connected: Real Volume Cards + Wallet Details */}
+                {walletConnected && walletAddress ? (
+                  <>
+                    {/* Real Wallet Volume Summary */}
+                    <div className="rounded-xl border border-gray-200 bg-gray-50/80 p-3 dark:border-gray-800 dark:bg-[#12151B]">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                          Wallet Volume
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void fetchWalletVolumes(walletAddress)}
+                          disabled={walletVolume.loading}
+                          className="flex items-center gap-1 text-[10px] font-medium text-gray-500 hover:text-black dark:text-gray-400 dark:hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                          title="Refresh Volume"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${walletVolume.loading ? "animate-spin" : ""}`} />
+                          <span>Refresh</span>
+                        </button>
+                      </div>
 
-                  {walletConnected && walletAddress ? (
-                    <div className="space-y-2">
+                      <div className="grid grid-cols-3 gap-2">
+                        {/* Hyperliquid */}
+                        <div className="rounded-lg bg-white p-2.5 border border-gray-200/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
+                          <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                            HYPERLIQUID
+                          </div>
+                          <div className="mt-1 text-xs font-mono font-bold text-black dark:text-white truncate">
+                            {walletVolume.loading && walletVolume.hyperliquid === null
+                              ? "--"
+                              : formatVolumeDisplay(walletVolume.hyperliquid)}
+                          </div>
+                        </div>
+
+                        {/* Lighter */}
+                        <div className="rounded-lg bg-white p-2.5 border border-gray-200/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
+                          <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                            LIGHTER
+                          </div>
+                          <div className="mt-1 text-xs font-mono font-bold text-black dark:text-white truncate">
+                            {walletVolume.loading && walletVolume.lighter === null
+                              ? "--"
+                              : formatVolumeDisplay(walletVolume.lighter)}
+                          </div>
+                        </div>
+
+                        {/* Total Volume */}
+                        <div className="rounded-lg bg-white p-2.5 border border-gray-200/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
+                          <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                            TOTAL VOLUME
+                          </div>
+                          <div className="mt-1 text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 truncate">
+                            {walletVolume.loading && walletVolume.total === null
+                              ? "--"
+                              : formatVolumeDisplay(walletVolume.total)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Connected Wallet Address (read-only) */}
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                        Wallet Address <span className="text-emerald-500">*</span>
+                      </label>
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
@@ -795,130 +925,146 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           Wallet Connected
                         </span>
                       </div>
-
-                      {/* Supabase Status Feedback */}
-                      {earlyAccessState === "checking" && (
-                        <p className="text-xs text-gray-500 dark:text-gray-400 py-1">
-                          Checking Early Access...
-                        </p>
-                      )}
-
-                      {earlyAccessState === "granted" && (
-                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-left space-y-2">
-                          <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                            ACCESS GRANTED
-                          </div>
-                          <p className="text-xs text-gray-700 dark:text-gray-300">
-                            Your connected wallet has HideDex Early Access.
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsEarlyAccessOpen(false);
-                              setActiveTab(ActiveTab.Perp);
-                            }}
-                            className="w-full mt-2 rounded-xl bg-gradient-to-r from-[#FFF09A] via-[#F5C64D] to-[#D49B13] py-2.5 text-xs font-black uppercase tracking-wider text-black shadow-lg hover:opacity-95 transition-all"
-                          >
-                            Launch App / Trade Now
-                          </button>
-                        </div>
-                      )}
-
-                      {earlyAccessState === "pending" && (
-                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-left">
-                          <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                            EARLY ACCESS PENDING
-                          </div>
-                          <p className="mt-1 text-xs font-medium text-gray-700 dark:text-gray-300">
-                            Waitlist #{earlyAccessQueuePosition ?? "—"}
-                          </p>
-                          <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
-                            Access not granted yet. We will notify you when access is enabled.
-                          </p>
-                        </div>
-                      )}
-
-                      {earlyAccessState === "none" && (
-                        <p className="text-xs text-gray-500 dark:text-gray-400 py-1">
-                          Not registered yet. Complete the form below to request access.
-                        </p>
-                      )}
-
-                      {earlyAccessState === "error" && (
-                        <p className="text-xs text-rose-500 py-1">
-                          Unable to check Early Access right now.
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between rounded-xl border border-dashed border-gray-300 bg-gray-50 p-3 dark:border-gray-800 dark:bg-[#12151B]">
-                      <span className="text-xs text-gray-500 dark:text-gray-400">
-                        Wallet not connected
-                      </span>
-                      <button
-                        type="button"
-                        onClick={onConnectWallet}
-                        className="rounded-lg bg-black px-3.5 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90 dark:bg-white dark:text-black"
-                      >
-                        Connect Wallet
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Form fields for new / unregistered wallets */}
-                {earlyAccessState !== "granted" && earlyAccessState !== "pending" && (
-                  <form onSubmit={handleEarlyAccessSubmit} className="space-y-3.5 pt-1">
-                    {/* 2. X / Twitter Username */}
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                        X / Twitter Username <span className="text-emerald-500">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="@hidedex_com"
-                        value={earlyAccessX}
-                        onChange={(e) => {
-                          setEarlyAccessX(e.target.value);
-                          if (earlyAccessError) setEarlyAccessError("");
-                        }}
-                        className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-black placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
-                      />
                     </div>
 
-                    {/* 3. Gmail Address */}
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                        Gmail Address <span className="text-emerald-500">*</span>
-                      </label>
-                      <input
-                        type="email"
-                        placeholder="name@gmail.com"
-                        value={earlyAccessEmail}
-                        onChange={(e) => {
-                          setEarlyAccessEmail(e.target.value);
-                          if (earlyAccessError) setEarlyAccessError("");
-                        }}
-                        className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-black placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
-                      />
-                    </div>
-
-                    {/* Error Message */}
-                    {earlyAccessError && (
-                      <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-600 dark:text-rose-400">
-                        {earlyAccessError}
+                    {/* Checking status */}
+                    {earlyAccessState === "checking" && (
+                      <div className="flex items-center gap-2 py-3 px-1 text-xs text-gray-500 dark:text-gray-400">
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-500" />
+                        <span>Checking Early Access registration...</span>
                       </div>
                     )}
 
-                    {/* Submit Button */}
+                    {/* Status check error: Retry button, DO NOT show new form */}
+                    {earlyAccessState === "error" && (
+                      <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-left space-y-2">
+                        <div className="text-[11px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                          Status Check Error
+                        </div>
+                        <p className="text-xs text-gray-700 dark:text-gray-300">
+                          Unable to verify your Early Access status right now.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void checkEarlyAccessStatus(walletAddress)}
+                          className="rounded-lg bg-black px-3 py-1.5 text-xs font-bold text-white hover:bg-gray-800 dark:bg-white dark:text-black dark:hover:bg-gray-200 transition-colors cursor-pointer"
+                        >
+                          Retry Status
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Pending state: NEVER show submission form again */}
+                    {earlyAccessState === "pending" && (
+                      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-left space-y-1">
+                        <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                          EARLY ACCESS PENDING
+                        </div>
+                        <p className="text-xs font-bold text-gray-800 dark:text-gray-200">
+                          Waitlist #{earlyAccessQueuePosition ?? "—"}
+                        </p>
+                        <p className="text-xs text-gray-600 dark:text-gray-400 pt-0.5">
+                          Application already submitted.
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Granted state: START TRADING button */}
+                    {earlyAccessState === "granted" && (
+                      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-left space-y-2.5">
+                        <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                          ACCESS GRANTED
+                        </div>
+                        <p className="text-xs text-gray-700 dark:text-gray-300">
+                          Your connected wallet has HideDex Early Access.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsEarlyAccessOpen(false);
+                            setActiveTab(ActiveTab.Perp);
+                          }}
+                          className="w-full rounded-xl bg-black py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg hover:bg-gray-800 dark:bg-white dark:text-black dark:hover:bg-gray-200 transition-all cursor-pointer"
+                        >
+                          START TRADING
+                        </button>
+                      </div>
+                    )}
+
+                    {/* New wallet only: show application form */}
+                    {earlyAccessState === "none" && (
+                      <form onSubmit={handleEarlyAccessSubmit} className="space-y-3.5 pt-1">
+                        {/* 2. X / Twitter Username */}
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                            X / Twitter Username <span className="text-emerald-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="@hidedex_com"
+                            value={earlyAccessX}
+                            onChange={(e) => {
+                              setEarlyAccessX(e.target.value);
+                              if (earlyAccessError) setEarlyAccessError("");
+                            }}
+                            className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-black placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
+                          />
+                        </div>
+
+                        {/* 3. Gmail Address */}
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                            Gmail Address <span className="text-emerald-500">*</span>
+                          </label>
+                          <input
+                            type="email"
+                            placeholder="name@gmail.com"
+                            value={earlyAccessEmail}
+                            onChange={(e) => {
+                              setEarlyAccessEmail(e.target.value);
+                              if (earlyAccessError) setEarlyAccessError("");
+                            }}
+                            className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-black placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
+                          />
+                        </div>
+
+                        {/* Error Message */}
+                        {earlyAccessError && (
+                          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-600 dark:text-rose-400">
+                            {earlyAccessError}
+                          </div>
+                        )}
+
+                        {/* Submit Button */}
+                        <button
+                          type="submit"
+                          disabled={earlyAccessBusy}
+                          className="w-full rounded-xl bg-black py-3 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.99] hover:bg-gray-900 disabled:opacity-60 dark:bg-white dark:text-black dark:hover:bg-gray-100 cursor-pointer"
+                        >
+                          {earlyAccessBusy ? "Submitting..." : "Submit Early Access"}
+                        </button>
+                      </form>
+                    )}
+                  </>
+                ) : (
+                  /* Not Connected: Connect Wallet button, NO form yet, NO volume numbers yet */
+                  <div className="flex items-center justify-between rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 dark:border-gray-800 dark:bg-[#12151B]">
+                    <div className="text-left">
+                      <span className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        Wallet not connected
+                      </span>
+                      <span className="block text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                        Connect your wallet to verify Early Access
+                      </span>
+                    </div>
                     <button
-                      type="submit"
-                      disabled={earlyAccessBusy}
-                      className="w-full rounded-xl bg-black py-3 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.99] hover:bg-gray-900 disabled:opacity-60 dark:bg-white dark:text-black dark:hover:bg-gray-100"
+                      type="button"
+                      onClick={onConnectWallet}
+                      className="rounded-lg bg-black px-4 py-2 text-xs font-bold text-white transition-opacity hover:opacity-90 dark:bg-white dark:text-black cursor-pointer shadow-sm"
                     >
-                      {earlyAccessBusy ? "Submitting..." : "Submit Early Access"}
+                      Connect Wallet
                     </button>
-                  </form>
+                  </div>
                 )}
               </div>
             </div>
