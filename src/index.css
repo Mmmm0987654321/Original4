@@ -300,27 +300,6 @@ html, body {
   color: #FFFFFF !important;
 }
 
-/* HideDex Logo Brand Wordmark Typography */
-.hidedex-wordmark {
-  background: linear-gradient(to right, #FFF0A0 0%, #F5D061 50%, #C89116 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-  display: inline-block;
-}
-
-:root.light .hidedex-wordmark,
-.light .hidedex-wordmark,
-html.light .hidedex-wordmark {
-  background: linear-gradient(to right, #B47B00 0%, #8C5D00 50%, #5C3D00 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-  display: inline-block;
-}
-
 /* Hide scrollbar utility class */
 .scrollbar-none::-webkit-scrollbar {
   display: none !important;
