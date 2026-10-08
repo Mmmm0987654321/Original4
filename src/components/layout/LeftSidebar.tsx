@@ -66,7 +66,6 @@ export default function LeftSidebar({
   const { t } = useLanguage();
   
   const menuItems = [
-    { id: ActiveTab.Introduction, label: "Overview", icon: Info, desc: "Features & User Guide" },
     { id: ActiveTab.Profile, label: "Account", icon: User, desc: "Manage profile & alerts" },
     { id: ActiveTab.Portfolio, label: "Fund", icon: Briefcase, desc: "Wallet & portfolio balance" },
     { id: ActiveTab.Points, label: "Airdrop/Point", icon: Trophy, desc: "Complete tasks & earn rewards" },

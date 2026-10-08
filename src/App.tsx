@@ -3639,34 +3639,36 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-brand-bg text-gray-100 flex flex-col justify-between selection:bg-violet-600/30">
-      {/* Header bar navigation */}
-      <Navbar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        walletConnected={walletConnected}
-        walletAddress={walletAddress}
-        walletType={walletType}
-        balanceUSDC={realAccountValueUsd}
-        onConnectWallet={() => setShowWalletModal(true)}
-        onDisconnectWallet={handleDisconnectWallet}
-        topTokens={tokens.slice(0, 4)}
-        onOpenSettings={() => setActiveTab(ActiveTab.Profile)}
-        notificationsCount={notifications.length}
-        onOpenNotifications={() => setShowNotificationsDropdown(!showNotificationsDropdown)}
-        chainId={chainId}
-        onSwitchNetwork={handleSwitchNetwork}
-        onToggleMobileSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-        isSidebarOpen={mobileSidebarOpen}
-        showWalletModal={showWalletModal}
-        setShowWalletModal={setShowWalletModal}
-        userSettings={userSettings}
-        onUpdateSettings={(s) => setUserSettings((prev) => ({ ...prev, ...s }))}
-        onOpenPoints={() => setShowPointsModal(true)}
-      />
+    <div className="min-h-screen bg-brand-bg text-gray-100 flex flex-col justify-between selection:bg-[#F5D061]/20">
+      {/* Header bar navigation (Hidden on Public Landing) */}
+      {!isPublicLanding && (
+        <Navbar
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          walletConnected={walletConnected}
+          walletAddress={walletAddress}
+          walletType={walletType}
+          balanceUSDC={realAccountValueUsd}
+          onConnectWallet={() => setShowWalletModal(true)}
+          onDisconnectWallet={handleDisconnectWallet}
+          topTokens={tokens.slice(0, 4)}
+          onOpenSettings={() => setActiveTab(ActiveTab.Profile)}
+          notificationsCount={notifications.length}
+          onOpenNotifications={() => setShowNotificationsDropdown(!showNotificationsDropdown)}
+          chainId={chainId}
+          onSwitchNetwork={handleSwitchNetwork}
+          onToggleMobileSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
+          isSidebarOpen={mobileSidebarOpen}
+          showWalletModal={showWalletModal}
+          setShowWalletModal={setShowWalletModal}
+          userSettings={userSettings}
+          onUpdateSettings={(s) => setUserSettings((prev) => ({ ...prev, ...s }))}
+          onOpenPoints={() => setShowPointsModal(true)}
+        />
+      )}
 
-      {/* Global notifications overlay box dropdown */}
-      {showNotificationsDropdown && (
+      {/* Global notifications overlay box dropdown (Hidden on Public Landing) */}
+      {!isPublicLanding && showNotificationsDropdown && (
         <div className="relative max-w-7xl mx-auto w-full px-4 sm:px-6">
           <div className="absolute right-4 top-1 w-80 rounded-2xl glass-panel p-4 border border-brand-border shadow-2xl z-40 max-h-[400px] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-brand-border pb-2 mb-3">
@@ -3727,9 +3729,9 @@ export default function App() {
       )}
 
       {/* Main Layout Area */}
-      <div className={`flex-grow flex flex-col ${activeTab !== ActiveTab.Landing ? "md:flex-row" : ""} w-full overflow-hidden`}>
+      <div className={`flex-grow flex flex-col ${!isPublicLanding ? "md:flex-row" : ""} w-full overflow-hidden`}>
         {/* Left Sidebar Navigation (Hidden on Public Landing) */}
-        {activeTab !== ActiveTab.Landing && (
+        {!isPublicLanding && (
           <LeftSidebar
             activeTab={activeTab}
             setActiveTab={setActiveTab}
@@ -3747,8 +3749,8 @@ export default function App() {
           />
         )}
 
-        {/* Conditional Global Announcement Banner */}
-        {announcements.some(a => a.isActive) && (
+        {/* Conditional Global Announcement Banner (Hidden on Public Landing) */}
+        {!isPublicLanding && announcements.some(a => a.isActive) && (
           <div className="bg-cyan-950/90 border-b border-cyan-500/30 px-4 py-2 text-xs text-cyan-300 flex items-center justify-between font-mono z-20">
             <div className="flex items-center gap-2 overflow-hidden">
               <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-400 font-bold text-[10px] uppercase">Announcement</span>
@@ -3758,7 +3760,7 @@ export default function App() {
         )}
 
         {/* Main Panel content viewport */}
-        <main className="flex-grow w-full overflow-y-auto p-1.5 pb-16 bg-brand-bg">
+        <main className={`flex-grow w-full overflow-y-auto ${isPublicLanding ? "p-0 pb-0" : "p-1.5 pb-16"} bg-brand-bg`}>
           
           {/* LANDING / HOME DASHBOARD PAGE */}
           {activeTab === ActiveTab.Landing && (
@@ -4177,7 +4179,7 @@ export default function App() {
       </div>
 
       {/* Mobile Sticky Bottom Navigation (Hidden on Public Landing) */}
-      {activeTab !== ActiveTab.Landing && (
+      {!isPublicLanding && (
         <div className="md:hidden fixed bottom-1.5 left-1.5 right-1.5 z-40 h-12 bg-brand-bg/95 backdrop-blur-lg border border-brand-border rounded-lg px-2 flex items-center justify-between shadow-[0_4px_20px_rgb(0,0,0,0.6)]">
           {/* Market */}
           <button

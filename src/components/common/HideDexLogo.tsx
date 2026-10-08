@@ -130,3 +130,5 @@ export const HideDexLogo: React.FC<HideDexLogoProps> = ({
     </div>
   );
 };
+
+export default HideDexLogo;
