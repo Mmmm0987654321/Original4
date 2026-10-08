@@ -74,6 +74,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [simulatedLeverage, setSimulatedLeverage] = useState<number>(20);
   const [terminalTab, setTerminalTab] = useState<"book" | "chart" | "trades">("book");
 
+  const [mobileLandingView, setMobileLandingView] =
+    useState<"overview" | "early-access">("overview");
+
+  const openMobileOverview = () => {
+    setMobileLandingView("overview");
+    window.scrollTo({ top: 0, behavior: "auto" });
+  };
+
+  const openMobileEarlyAccess = () => {
+    setMobileLandingView("early-access");
+    window.scrollTo({ top: 0, behavior: "auto" });
+  };
+
   // Dynamic waitlist counter
   const [totalWaitlistCount, setTotalWaitlistCount] = useState(18492);
 
@@ -227,6 +240,126 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   return (
     <div className="relative min-h-screen bg-[#08090D] text-gray-100 font-sans selection:bg-[#F5D061]/30 selection:text-white overflow-x-hidden">
       
+      {/* MOBILE PUBLIC LANDING PAGE */}
+      <div className="block md:hidden w-full max-w-none bg-black overflow-x-hidden relative z-10">
+
+        {mobileLandingView === "overview" ? (
+          <div className="w-full max-w-none bg-black m-0 p-0 leading-none">
+
+            {/* IMAGE 1 + FLOATING NAVIGATION */}
+            <div className="relative w-full max-w-none m-0 p-0 leading-none">
+
+              <img
+                src="https://nqlzjregtvjspescfqcn.supabase.co/storage/v1/object/public/Hide/5.png"
+                alt="HideDex"
+                className="block w-full max-w-none h-auto m-0 p-0 border-0"
+                loading="eager"
+              />
+
+              {/* REAL CONTROLS FLOATING OVER IMAGE — ZERO LAYOUT HEIGHT */}
+              <div className="absolute top-2 left-0 right-0 z-40 pointer-events-none">
+
+                {/* CENTER CONTROLS */}
+                <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-1.5 pointer-events-auto">
+
+                  <button
+                    type="button"
+                    onClick={openMobileEarlyAccess}
+                    className="whitespace-nowrap rounded-full border border-[#E6B83E]/80 bg-black/65 backdrop-blur-md px-2.5 py-1.5 text-[9px] font-bold text-[#FFD96A] shadow-lg"
+                  >
+                    Early Access
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={openMobileOverview}
+                    className="whitespace-nowrap rounded-full border border-[#E6B83E]/80 bg-black/65 backdrop-blur-md px-2.5 py-1.5 text-[9px] font-bold text-white shadow-lg"
+                  >
+                    Overview
+                  </button>
+
+                </div>
+
+                {/* RIGHT CONTROL */}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab(ActiveTab.Perp)}
+                  className="absolute right-2 pointer-events-auto whitespace-nowrap rounded-full bg-gradient-to-r from-[#FFF09A] via-[#F5C64D] to-[#D49B13] px-2.5 py-1.5 text-[9px] font-black text-black shadow-lg"
+                >
+                  Launch App
+                </button>
+
+              </div>
+            </div>
+
+            {/* IMAGE 2 — NO GAP */}
+            <img
+              src="https://nqlzjregtvjspescfqcn.supabase.co/storage/v1/object/public/Hide/2.png"
+              alt="HideDex Markets"
+              className="block w-full max-w-none h-auto m-0 p-0 border-0 -mt-px"
+              loading="lazy"
+            />
+
+            {/* IMAGE 3 — NO GAP */}
+            <img
+              src="https://nqlzjregtvjspescfqcn.supabase.co/storage/v1/object/public/Hide/3.png"
+              alt="HideDex Privacy"
+              className="block w-full max-w-none h-auto m-0 p-0 border-0 -mt-px"
+              loading="lazy"
+            />
+
+            {/* IMAGE 4 — NO GAP */}
+            <img
+              src="https://nqlzjregtvjspescfqcn.supabase.co/storage/v1/object/public/Hide/4.png"
+              alt="HideDex Mobile"
+              className="block w-full max-w-none h-auto m-0 p-0 border-0 -mt-px"
+              loading="lazy"
+            />
+
+          </div>
+        ) : (
+
+          /* EARLY ACCESS TEMPORARY SEPARATE PAGE */
+          <div className="min-h-[100dvh] w-full bg-black text-white">
+
+            <div className="sticky top-0 z-40 flex items-center justify-between border-b border-[#D4A017]/30 bg-black/90 px-4 py-3 backdrop-blur-md">
+
+              <button
+                type="button"
+                onClick={openMobileOverview}
+                className="rounded-full border border-[#D4A017]/60 px-4 py-2 text-xs font-bold text-[#F5D061]"
+              >
+                ← Overview
+              </button>
+
+              <div className="text-sm font-black text-white">
+                Early Access
+              </div>
+
+              <div className="w-[82px]" />
+
+            </div>
+
+            <div className="flex min-h-[75dvh] items-center justify-center px-6 text-center">
+              <div>
+                <h1 className="text-3xl font-black text-white">
+                  Early Access
+                </h1>
+
+                <p className="mt-3 text-sm text-gray-400">
+                  Early Access registration is coming in the next implementation step.
+                </p>
+              </div>
+            </div>
+
+          </div>
+        )}
+
+      </div>
+
+      {/* DESKTOP & TABLET LANDING PAGE LAYOUT (HIDDEN ON MOBILE) */}
+      <div className="hidden md:block">
+        
       {/* Dynamic Ambient Gold Spotlights & Mesh Background */}
       <div className="fixed inset-0 pointer-events-none z-0">
         <div className="absolute top-[-10%] left-[20%] w-[600px] h-[600px] bg-[#F5D061]/[0.04] rounded-full blur-[140px]" />
@@ -1125,6 +1258,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </div>
       </footer>
+      </div>
 
     </div>
   );
