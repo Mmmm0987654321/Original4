@@ -62,7 +62,7 @@ type WalletVolumeState = {
 };
 
 const formatVolumeDisplay = (val: number | null): string => {
-  if (val === null) return "--";
+  if (val === null) return "—";
   if (val === 0) return "$0.00";
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -847,86 +847,115 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </p>
               </div>
 
-              {/* Modal Content - Wallet-First Flow */}
+              {/* Modal Content - Complete Form & Volume Shell */}
               <div className="space-y-4 text-left">
-                {/* When Wallet Connected: Real Volume Cards + Wallet Details */}
-                {walletConnected && walletAddress ? (
+                {/* Volume Summary Cards - Always Shown */}
+                <div className="rounded-xl border border-gray-200 bg-gray-50/80 p-3 dark:border-gray-800 dark:bg-[#12151B]">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      Wallet Volume
+                    </span>
+                    {walletConnected && walletAddress && (
+                      <button
+                        type="button"
+                        onClick={() => void fetchWalletVolumes(walletAddress)}
+                        disabled={walletVolume.loading}
+                        className="flex items-center gap-1 text-[10px] font-medium text-gray-500 hover:text-black dark:text-gray-400 dark:hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                        title="Refresh Volume"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${walletVolume.loading ? "animate-spin" : ""}`} />
+                        <span>Refresh</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {/* Hyperliquid */}
+                    <div className="rounded-lg bg-white p-2.5 border border-gray-200/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
+                      <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                        HYPERLIQUID
+                      </div>
+                      <div className="mt-1 text-xs font-mono font-bold text-black dark:text-white truncate">
+                        {!walletConnected
+                          ? "—"
+                          : walletVolume.loading && walletVolume.hyperliquid === null
+                          ? "—"
+                          : formatVolumeDisplay(walletVolume.hyperliquid)}
+                      </div>
+                    </div>
+
+                    {/* Lighter */}
+                    <div className="rounded-lg bg-white p-2.5 border border-gray-200/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
+                      <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                        LIGHTER
+                      </div>
+                      <div className="mt-1 text-xs font-mono font-bold text-black dark:text-white truncate">
+                        {!walletConnected
+                          ? "—"
+                          : walletVolume.loading && walletVolume.lighter === null
+                          ? "—"
+                          : formatVolumeDisplay(walletVolume.lighter)}
+                      </div>
+                    </div>
+
+                    {/* Total Volume */}
+                    <div className="rounded-lg bg-white p-2.5 border border-gray-200/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
+                      <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                        TOTAL VOLUME
+                      </div>
+                      <div className="mt-1 text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 truncate">
+                        {!walletConnected
+                          ? "—"
+                          : walletVolume.loading && walletVolume.total === null
+                          ? "—"
+                          : formatVolumeDisplay(walletVolume.total)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {!walletConnected && (
+                    <p className="mt-2 text-[10px] text-gray-500 dark:text-gray-400 text-left">
+                      Connect your wallet to calculate your trading volume.
+                    </p>
+                  )}
+                </div>
+
+                {/* Step 1: Wallet Address */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                    Wallet Address <span className="text-emerald-500">*</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      placeholder="Connect wallet to populate address"
+                      value={
+                        walletConnected && walletAddress
+                          ? `${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}`
+                          : ""
+                      }
+                      className="flex-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-mono text-gray-700 outline-none cursor-default placeholder:text-gray-400 dark:border-gray-800 dark:bg-[#12151B] dark:text-gray-300 dark:placeholder:text-gray-500"
+                    />
+                    {walletConnected && walletAddress ? (
+                      <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        Wallet Connected
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onConnectWallet}
+                        className="shrink-0 rounded-xl bg-black px-3.5 py-2.5 text-xs font-bold text-white transition-opacity hover:opacity-90 dark:bg-white dark:text-black cursor-pointer shadow-sm"
+                      >
+                        Connect Wallet
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Status checks when wallet is connected */}
+                {walletConnected && (
                   <>
-                    {/* Real Wallet Volume Summary */}
-                    <div className="rounded-xl border border-gray-200 bg-gray-50/80 p-3 dark:border-gray-800 dark:bg-[#12151B]">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                          Wallet Volume
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void fetchWalletVolumes(walletAddress)}
-                          disabled={walletVolume.loading}
-                          className="flex items-center gap-1 text-[10px] font-medium text-gray-500 hover:text-black dark:text-gray-400 dark:hover:text-white transition-colors cursor-pointer disabled:opacity-50"
-                          title="Refresh Volume"
-                        >
-                          <RefreshCw className={`w-3 h-3 ${walletVolume.loading ? "animate-spin" : ""}`} />
-                          <span>Refresh</span>
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2">
-                        {/* Hyperliquid */}
-                        <div className="rounded-lg bg-white p-2.5 border border-gray-200/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
-                          <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
-                            HYPERLIQUID
-                          </div>
-                          <div className="mt-1 text-xs font-mono font-bold text-black dark:text-white truncate">
-                            {walletVolume.loading && walletVolume.hyperliquid === null
-                              ? "--"
-                              : formatVolumeDisplay(walletVolume.hyperliquid)}
-                          </div>
-                        </div>
-
-                        {/* Lighter */}
-                        <div className="rounded-lg bg-white p-2.5 border border-gray-200/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
-                          <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
-                            LIGHTER
-                          </div>
-                          <div className="mt-1 text-xs font-mono font-bold text-black dark:text-white truncate">
-                            {walletVolume.loading && walletVolume.lighter === null
-                              ? "--"
-                              : formatVolumeDisplay(walletVolume.lighter)}
-                          </div>
-                        </div>
-
-                        {/* Total Volume */}
-                        <div className="rounded-lg bg-white p-2.5 border border-gray-200/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
-                          <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
-                            TOTAL VOLUME
-                          </div>
-                          <div className="mt-1 text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 truncate">
-                            {walletVolume.loading && walletVolume.total === null
-                              ? "--"
-                              : formatVolumeDisplay(walletVolume.total)}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Connected Wallet Address (read-only) */}
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
-                        Wallet Address <span className="text-emerald-500">*</span>
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          readOnly
-                          value={`${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}`}
-                          className="flex-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-mono text-gray-700 outline-none cursor-default dark:border-gray-800 dark:bg-[#12151B] dark:text-gray-300"
-                        />
-                        <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                          Wallet Connected
-                        </span>
-                      </div>
-                    </div>
-
                     {/* Checking status */}
                     {earlyAccessState === "checking" && (
                       <div className="flex items-center gap-2 py-3 px-1 text-xs text-gray-500 dark:text-gray-400">
@@ -935,7 +964,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </div>
                     )}
 
-                    {/* Status check error: Retry button, DO NOT show new form */}
+                    {/* Status check error: Retry button */}
                     {earlyAccessState === "error" && (
                       <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-left space-y-2">
                         <div className="text-[11px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
@@ -954,7 +983,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </div>
                     )}
 
-                    {/* Pending state: NEVER show submission form again */}
+                    {/* Pending state: Waitlist queue position */}
                     {earlyAccessState === "pending" && (
                       <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-left space-y-1">
                         <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
@@ -990,81 +1019,77 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         </button>
                       </div>
                     )}
-
-                    {/* New wallet only: show application form */}
-                    {earlyAccessState === "none" && (
-                      <form onSubmit={handleEarlyAccessSubmit} className="space-y-3.5 pt-1">
-                        {/* 2. X / Twitter Username */}
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                            X / Twitter Username <span className="text-emerald-500">*</span>
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="@hidedex_com"
-                            value={earlyAccessX}
-                            onChange={(e) => {
-                              setEarlyAccessX(e.target.value);
-                              if (earlyAccessError) setEarlyAccessError("");
-                            }}
-                            className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-black placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
-                          />
-                        </div>
-
-                        {/* 3. Gmail Address */}
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                            Gmail Address <span className="text-emerald-500">*</span>
-                          </label>
-                          <input
-                            type="email"
-                            placeholder="name@gmail.com"
-                            value={earlyAccessEmail}
-                            onChange={(e) => {
-                              setEarlyAccessEmail(e.target.value);
-                              if (earlyAccessError) setEarlyAccessError("");
-                            }}
-                            className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-black placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
-                          />
-                        </div>
-
-                        {/* Error Message */}
-                        {earlyAccessError && (
-                          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-600 dark:text-rose-400">
-                            {earlyAccessError}
-                          </div>
-                        )}
-
-                        {/* Submit Button */}
-                        <button
-                          type="submit"
-                          disabled={earlyAccessBusy}
-                          className="w-full rounded-xl bg-black py-3 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.99] hover:bg-gray-900 disabled:opacity-60 dark:bg-white dark:text-black dark:hover:bg-gray-100 cursor-pointer"
-                        >
-                          {earlyAccessBusy ? "Submitting..." : "Submit Early Access"}
-                        </button>
-                      </form>
-                    )}
                   </>
-                ) : (
-                  /* Not Connected: Connect Wallet button, NO form yet, NO volume numbers yet */
-                  <div className="flex items-center justify-between rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 dark:border-gray-800 dark:bg-[#12151B]">
-                    <div className="text-left">
-                      <span className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                        Wallet not connected
-                      </span>
-                      <span className="block text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
-                        Connect your wallet to verify Early Access
-                      </span>
+                )}
+
+                {/* Show Steps 2 & 3 and Submit Button when not connected OR when wallet is connected but not yet submitted (earlyAccessState === "none") */}
+                {(!walletConnected || earlyAccessState === "none") && (
+                  <form
+                    onSubmit={(e) => {
+                      if (!walletConnected) {
+                        e.preventDefault();
+                        onConnectWallet();
+                      } else {
+                        void handleEarlyAccessSubmit(e);
+                      }
+                    }}
+                    className="space-y-3.5 pt-1"
+                  >
+                    {/* Step 2: X / Twitter Username */}
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                        X / Twitter Username <span className="text-emerald-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="@hidedex_com"
+                        value={earlyAccessX}
+                        onChange={(e) => {
+                          setEarlyAccessX(e.target.value);
+                          if (earlyAccessError) setEarlyAccessError("");
+                        }}
+                        className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-black placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
+                      />
                     </div>
+
+                    {/* Step 3: Gmail Address */}
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                        Gmail Address <span className="text-emerald-500">*</span>
+                      </label>
+                      <input
+                        type="email"
+                        placeholder="name@gmail.com"
+                        value={earlyAccessEmail}
+                        onChange={(e) => {
+                          setEarlyAccessEmail(e.target.value);
+                          if (earlyAccessError) setEarlyAccessError("");
+                        }}
+                        className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-black placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
+                      />
+                    </div>
+
+                    {/* Error Message */}
+                    {earlyAccessError && (
+                      <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-600 dark:text-rose-400">
+                        {earlyAccessError}
+                      </div>
+                    )}
+
+                    {/* Submit Button */}
                     <button
-                      type="button"
-                      onClick={onConnectWallet}
-                      className="rounded-lg bg-black px-4 py-2 text-xs font-bold text-white transition-opacity hover:opacity-90 dark:bg-white dark:text-black cursor-pointer shadow-sm"
+                      type={walletConnected ? "submit" : "button"}
+                      onClick={!walletConnected ? onConnectWallet : undefined}
+                      disabled={walletConnected && earlyAccessBusy}
+                      className="w-full rounded-xl bg-black py-3 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.99] hover:bg-gray-900 disabled:opacity-60 dark:bg-white dark:text-black dark:hover:bg-gray-100 cursor-pointer"
                     >
-                      Connect Wallet
+                      {!walletConnected
+                        ? "Connect Wallet to Submit"
+                        : earlyAccessBusy
+                        ? "Submitting..."
+                        : "Submit Early Access"}
                     </button>
-                  </div>
+                  </form>
                 )}
               </div>
             </div>

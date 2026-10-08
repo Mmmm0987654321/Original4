@@ -68,7 +68,7 @@ export default function LeftSidebar({
   const menuItems = [
     { id: ActiveTab.Profile, label: "Account", icon: User, desc: "Manage profile & alerts" },
     { id: ActiveTab.Portfolio, label: "Fund", icon: Briefcase, desc: "Wallet & portfolio balance" },
-    { id: ActiveTab.Points, label: "Airdrop/Point", icon: Trophy, desc: "Complete tasks & earn rewards" },
+    { id: ActiveTab.Points, label: "Points", badge: "Upcoming", icon: Trophy, desc: "Rewards program upcoming" },
     { id: ActiveTab.Markets, label: "Market", icon: Compass, desc: "Global asset screener" },
     { id: ActiveTab.Perp, label: "Trade", icon: Activity, desc: "Leverage trading desk" },
   ].filter(item => !(item.id === ActiveTab.Profile && trustShieldMode === "ANONYMOUS"));
@@ -154,7 +154,7 @@ export default function LeftSidebar({
                     ? "bg-accent/5 text-accent border border-accent/15 shadow-sm shadow-accent/5" 
                     : "hover:bg-brand-overlay-subtle text-brand-sub hover:text-brand-text border border-transparent"
                 }`}
-                title={isCollapsed ? item.label : undefined}
+                title={isCollapsed ? (item.badge ? `${item.label} (${item.badge})` : item.label) : undefined}
               >
                 {isSelected && (
                   <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-accent rounded-r-md" />
@@ -164,7 +164,14 @@ export default function LeftSidebar({
                 }`} />
                 {!isCollapsed && (
                   <div className="flex-grow min-w-0">
-                    <div className="text-[11px] font-extrabold leading-none">{item.label}</div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-extrabold leading-none">{item.label}</span>
+                      {item.badge && (
+                        <span className="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/25 ml-1">
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[8px] text-brand-muted tracking-wide font-normal group-hover:text-brand-sub truncate mt-0.5">{item.desc}</div>
                   </div>
                 )}

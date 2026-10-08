@@ -190,6 +190,30 @@ const DEPOSIT_ERC20_ABI = [
   "function transfer(address to, uint256 amount) returns (bool)",
 ];
 
+const SUPABASE_URL = "https://nqlzjregtvjspescfqcn.supabase.co";
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
+
+const fetchEarlyAccessStatus = async (wallet: string): Promise<string | null> => {
+  if (!wallet || !SUPABASE_ANON_KEY) return null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_early_access_status`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_wallet: wallet.trim().toLowerCase() }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const record = Array.isArray(data) ? data[0] : data;
+    return record?.access_status ?? null;
+  } catch {
+    return null;
+  }
+};
+
 function loadOwnerFavoritesWithMigration(owner: string): string[] {
   if (typeof window === "undefined") {
     return ["BTC", "ETH", "SOL", "HYPE"];
@@ -776,7 +800,23 @@ export default function App() {
     refetchSpotClearinghouseState,
   ]);
   const [selectedSymbol, setSelectedSymbol] = useState("");
-  const [activeTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const grantedWallet = localStorage.getItem("hidedex_granted_wallet");
+        const savedTab = localStorage.getItem("anon_active_tab");
+        if (grantedWallet) {
+          if (savedTab && savedTab !== ActiveTab.Landing) {
+            return savedTab as ActiveTab;
+          }
+          return ActiveTab.Perp;
+        }
+      } catch {
+        /* ignore localStorage read errors */
+      }
+    }
+    return ActiveTab.Landing;
+  });
   const isPublicLanding = activeTab === ActiveTab.Landing;
 
   useEffect(() => {
@@ -784,6 +824,61 @@ export default function App() {
       localStorage.setItem("anon_active_tab", activeTab);
     }
   }, [activeTab]);
+
+  // PART 1 — GRANTED WALLET: REFRESH MUST OPEN TRADE
+  useEffect(() => {
+    if (!walletConnected || !walletAddress) return;
+    const normalized = walletAddress.trim().toLowerCase();
+
+    // 1. Immediate check: if already cached in localStorage as granted
+    try {
+      const cachedGranted = localStorage.getItem(`early_access_granted_${normalized}`) === "true";
+      if (cachedGranted) {
+        localStorage.setItem("hidedex_granted_wallet", normalized);
+        if (activeTab === ActiveTab.Landing) {
+          const savedTab = localStorage.getItem("anon_active_tab");
+          if (savedTab && savedTab !== ActiveTab.Landing) {
+            setActiveTab(savedTab as ActiveTab);
+          } else {
+            setActiveTab(ActiveTab.Perp);
+          }
+        }
+      }
+    } catch {
+      /* ignore storage read error */
+    }
+
+    // 2. Authoritative check via Supabase RPC
+    let isCancelled = false;
+    void fetchEarlyAccessStatus(normalized).then((status) => {
+      if (isCancelled) return;
+      if (status === "granted") {
+        try {
+          localStorage.setItem(`early_access_granted_${normalized}`, "true");
+          localStorage.setItem("hidedex_granted_wallet", normalized);
+        } catch {}
+        if (activeTab === ActiveTab.Landing) {
+          const savedTab = localStorage.getItem("anon_active_tab");
+          if (savedTab && savedTab !== ActiveTab.Landing) {
+            setActiveTab(savedTab as ActiveTab);
+          } else {
+            setActiveTab(ActiveTab.Perp);
+          }
+        }
+      } else {
+        try {
+          localStorage.removeItem(`early_access_granted_${normalized}`);
+          if (localStorage.getItem("hidedex_granted_wallet") === normalized) {
+            localStorage.removeItem("hidedex_granted_wallet");
+          }
+        } catch {}
+      }
+    });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [walletConnected, walletAddress, activeTab]);
 
   useEffect(() => {
     const checkAndRedirect = () => {
@@ -2526,9 +2621,15 @@ export default function App() {
       });
     }
 
+    try {
+      localStorage.removeItem("hidedex_granted_wallet");
+      localStorage.removeItem("anon_active_tab");
+    } catch {}
+
     setWalletConnected(false);
     setWalletAddress("");
     setWalletType(null);
+    setActiveTab(ActiveTab.Landing);
     setTradingSetupComplete(false);
     setTradingSetupDismissed(false);
     setTradingSetupBusy(false);
