@@ -77,11 +77,11 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-md animate-fade-in"
       onClick={onClose}
     >
       <div 
-        className="relative w-full max-w-[420px] bg-[#0c1424] border border-[#1d2d4d] p-5 sm:p-6 rounded-3xl text-slate-100 shadow-[0_25px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(23,68,148,0.15)] z-50 space-y-6"
+        className="relative w-full max-w-[420px] bg-[#0c1424] border border-[#1d2d4d] p-5 sm:p-6 rounded-3xl text-slate-100 shadow-[0_25px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(23,68,148,0.15)] z-[201] space-y-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top-Right Circular Close Button */}

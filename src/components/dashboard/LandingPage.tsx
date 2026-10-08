@@ -34,10 +34,22 @@ import {
   Award,
   Terminal,
   RefreshCw,
-  Mail
+  Mail,
+  X
 } from "lucide-react";
 import { ActiveTab, TokenMetadata } from "../../types";
 import { HideDexLogo } from "../common/HideDexLogo";
+
+const SUPABASE_URL = "https://nqlzjregtvjspescfqcn.supabase.co";
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
+
+type EarlyAccessAccessState =
+  | "idle"
+  | "checking"
+  | "none"
+  | "pending"
+  | "granted"
+  | "error";
 
 interface LandingPageProps {
   tokens: TokenMetadata[];
@@ -74,17 +86,137 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [simulatedLeverage, setSimulatedLeverage] = useState<number>(20);
   const [terminalTab, setTerminalTab] = useState<"book" | "chart" | "trades">("book");
 
-  const [mobileLandingView, setMobileLandingView] =
-    useState<"overview" | "early-access">("overview");
+  const [isEarlyAccessOpen, setIsEarlyAccessOpen] = useState(false);
+  const [earlyAccessX, setEarlyAccessX] = useState("");
+  const [earlyAccessEmail, setEarlyAccessEmail] = useState("");
+  const [earlyAccessError, setEarlyAccessError] = useState("");
+  const [earlyAccessState, setEarlyAccessState] =
+    useState<EarlyAccessAccessState>("idle");
+  const [earlyAccessQueuePosition, setEarlyAccessQueuePosition] =
+    useState<number | null>(null);
+  const [earlyAccessBusy, setEarlyAccessBusy] = useState(false);
 
-  const openMobileOverview = () => {
-    setMobileLandingView("overview");
-    window.scrollTo({ top: 0, behavior: "auto" });
+  const callEarlyAccessRpc = async (
+    functionName: string,
+    body: Record<string, unknown>
+  ) => {
+    if (!SUPABASE_ANON_KEY) {
+      throw new Error("Early Access service is not configured.");
+    }
+
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/rpc/${functionName}`,
+      {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Early Access request failed.");
+    }
+
+    return response.json();
   };
 
-  const openMobileEarlyAccess = () => {
-    setMobileLandingView("early-access");
-    window.scrollTo({ top: 0, behavior: "auto" });
+  // Automatic wallet status check
+  useEffect(() => {
+    if (!isEarlyAccessOpen || !walletConnected || !walletAddress) {
+      if (!walletConnected) {
+        setEarlyAccessState("idle");
+        setEarlyAccessQueuePosition(null);
+      }
+      return;
+    }
+
+    let isMounted = true;
+    setEarlyAccessState("checking");
+    setEarlyAccessError("");
+
+    callEarlyAccessRpc("get_early_access_status", { p_wallet: walletAddress })
+      .then((data) => {
+        if (!isMounted) return;
+        const record = Array.isArray(data) ? data[0] : data;
+        if (!record || !record.access_status) {
+          setEarlyAccessState("none");
+          setEarlyAccessQueuePosition(null);
+        } else if (record.access_status === "granted") {
+          setEarlyAccessState("granted");
+          setEarlyAccessQueuePosition(record.queue_position ?? null);
+        } else if (record.access_status === "pending") {
+          setEarlyAccessState("pending");
+          setEarlyAccessQueuePosition(record.queue_position ?? null);
+        } else {
+          setEarlyAccessState("none");
+          setEarlyAccessQueuePosition(null);
+        }
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setEarlyAccessState("error");
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isEarlyAccessOpen, walletConnected, walletAddress]);
+
+  const handleEarlyAccessSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEarlyAccessError("");
+
+    if (!walletConnected || !walletAddress) {
+      setEarlyAccessError("Please connect your wallet before submitting.");
+      return;
+    }
+
+    const xTrimmed = earlyAccessX.trim();
+    const emailTrimmed = earlyAccessEmail.trim();
+
+    if (!xTrimmed) {
+      setEarlyAccessError("Please enter your X / Twitter username.");
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(emailTrimmed) || !emailTrimmed.toLowerCase().endsWith("@gmail.com")) {
+      setEarlyAccessError("Please provide a valid Gmail address ending with @gmail.com.");
+      return;
+    }
+
+    setEarlyAccessBusy(true);
+
+    try {
+      const data = await callEarlyAccessRpc("join_early_access", {
+        p_wallet: walletAddress,
+        p_x_username: xTrimmed,
+        p_gmail: emailTrimmed.toLowerCase(),
+      });
+
+      const record = Array.isArray(data) ? data[0] : data;
+      if (record?.access_status === "granted") {
+        setEarlyAccessState("granted");
+        setEarlyAccessQueuePosition(record.queue_position ?? null);
+      } else if (record?.access_status === "pending") {
+        setEarlyAccessState("pending");
+        setEarlyAccessQueuePosition(record.queue_position ?? null);
+      } else {
+        setEarlyAccessState("pending");
+        if (record?.queue_position) {
+          setEarlyAccessQueuePosition(record.queue_position);
+        }
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unable to submit Early Access right now.";
+      setEarlyAccessError(msg);
+    } finally {
+      setEarlyAccessBusy(false);
+    }
   };
 
   // Dynamic waitlist counter
@@ -242,120 +374,557 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       
       {/* MOBILE PUBLIC LANDING PAGE */}
       <div className="block md:hidden w-full max-w-none bg-black overflow-x-hidden relative z-10">
+        <div className="w-full max-w-none bg-black m-0 p-0 leading-none">
 
-        {mobileLandingView === "overview" ? (
-          <div className="w-full max-w-none bg-black m-0 p-0 leading-none">
-
-            {/* IMAGE 1 + FLOATING NAVIGATION */}
-            <div className="relative w-full max-w-none m-0 p-0 leading-none">
-
-              <img
-                src="https://nqlzjregtvjspescfqcn.supabase.co/storage/v1/object/public/Hide/5.png"
-                alt="HideDex"
-                className="block w-full max-w-none h-auto m-0 p-0 border-0"
-                loading="eager"
-              />
-
-              {/* REAL CONTROLS FLOATING OVER IMAGE — ZERO LAYOUT HEIGHT */}
-              <div className="absolute top-2 left-0 right-0 z-40 pointer-events-none">
-
-                {/* CENTER CONTROLS */}
-                <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-1.5 pointer-events-auto">
-
-                  <button
-                    type="button"
-                    onClick={openMobileEarlyAccess}
-                    className="whitespace-nowrap rounded-full border border-[#E6B83E]/80 bg-black/65 backdrop-blur-md px-2.5 py-1.5 text-[9px] font-bold text-[#FFD96A] shadow-lg"
-                  >
-                    Early Access
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={openMobileOverview}
-                    className="whitespace-nowrap rounded-full border border-[#E6B83E]/80 bg-black/65 backdrop-blur-md px-2.5 py-1.5 text-[9px] font-bold text-white shadow-lg"
-                  >
-                    Overview
-                  </button>
-
-                </div>
-
-                {/* RIGHT CONTROL */}
-                <button
-                  type="button"
-                  onClick={() => setActiveTab(ActiveTab.Perp)}
-                  className="absolute right-2 pointer-events-auto whitespace-nowrap rounded-full bg-gradient-to-r from-[#FFF09A] via-[#F5C64D] to-[#D49B13] px-2.5 py-1.5 text-[9px] font-black text-black shadow-lg"
-                >
-                  Launch App
-                </button>
-
-              </div>
-            </div>
-
-            {/* IMAGE 2 — NO GAP */}
+          {/* IMAGE 1 + FLOATING OVERLAYS */}
+          <div className="relative w-full max-w-none m-0 p-0 leading-none">
             <img
-              src="https://nqlzjregtvjspescfqcn.supabase.co/storage/v1/object/public/Hide/2.png"
-              alt="HideDex Markets"
-              className="block w-full max-w-none h-auto m-0 p-0 border-0 -mt-px"
-              loading="lazy"
+              src="https://nqlzjregtvjspescfqcn.supabase.co/storage/v1/object/public/Hide/6.png"
+              alt="HideDex"
+              className="block w-full max-w-none h-auto m-0 p-0 border-0"
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
             />
 
-            {/* IMAGE 3 — NO GAP */}
-            <img
-              src="https://nqlzjregtvjspescfqcn.supabase.co/storage/v1/object/public/Hide/3.png"
-              alt="HideDex Privacy"
-              className="block w-full max-w-none h-auto m-0 p-0 border-0 -mt-px"
-              loading="lazy"
-            />
-
-            {/* IMAGE 4 — NO GAP */}
-            <img
-              src="https://nqlzjregtvjspescfqcn.supabase.co/storage/v1/object/public/Hide/4.png"
-              alt="HideDex Mobile"
-              className="block w-full max-w-none h-auto m-0 p-0 border-0 -mt-px"
-              loading="lazy"
-            />
-
-          </div>
-        ) : (
-
-          /* EARLY ACCESS TEMPORARY SEPARATE PAGE */
-          <div className="min-h-[100dvh] w-full bg-black text-white">
-
-            <div className="sticky top-0 z-40 flex items-center justify-between border-b border-[#D4A017]/30 bg-black/90 px-4 py-3 backdrop-blur-md">
-
+            {/* TOP-RIGHT LAUNCH APP BUTTON */}
+            <div className="absolute top-2 right-2 z-40 pointer-events-auto">
               <button
                 type="button"
-                onClick={openMobileOverview}
-                className="rounded-full border border-[#D4A017]/60 px-4 py-2 text-xs font-bold text-[#F5D061]"
+                onClick={() => setActiveTab(ActiveTab.Perp)}
+                className="whitespace-nowrap rounded-full bg-gradient-to-r from-[#FFF09A] via-[#F5C64D] to-[#D49B13] px-2.5 py-1.5 text-[9px] font-black text-black shadow-lg"
               >
-                ← Overview
+                Launch App
+              </button>
+            </div>
+
+            {/* EARLY ACCESS BUTTON POSITIONED BELOW 'YOUR FREEDOM YOUR PRIVACY' */}
+            <div
+              className="
+                absolute
+                left-1/2
+                top-[49%]
+                z-40
+                -translate-x-1/2
+                pointer-events-auto
+              "
+            >
+              <button
+                type="button"
+                onClick={() => setIsEarlyAccessOpen(true)}
+                className="
+                  w-[42vw]
+                  min-w-[145px]
+                  max-w-[170px]
+                  rounded-full
+                  border
+                  border-emerald-500/40
+                  bg-black/90
+                  px-5
+                  py-2.5
+                  text-xs
+                  font-black
+                  tracking-wide
+                  text-white
+                  shadow-lg
+                  transition-transform
+                  active:scale-[0.98]
+                "
+              >
+                Early Access
+              </button>
+            </div>
+          </div>
+
+          {/* IMAGE 2 — NO GAP */}
+          <img
+            src="https://nqlzjregtvjspescfqcn.supabase.co/storage/v1/object/public/Hide/7.png"
+            alt="HideDex Markets"
+            className="block w-full max-w-none h-auto m-0 p-0 border-0 -mt-px"
+            loading="eager"
+            fetchPriority="auto"
+            decoding="async"
+          />
+
+          {/* IMAGE 3 — NO GAP */}
+          <img
+            src="https://nqlzjregtvjspescfqcn.supabase.co/storage/v1/object/public/Hide/8.png"
+            alt="HideDex Privacy"
+            className="block w-full max-w-none h-auto m-0 p-0 border-0 -mt-px"
+            loading="eager"
+            fetchPriority="auto"
+            decoding="async"
+          />
+
+          {/* IMAGE 4 — NO GAP */}
+          <img
+            src="https://nqlzjregtvjspescfqcn.supabase.co/storage/v1/object/public/Hide/9.png"
+            alt="HideDex Mobile"
+            className="block w-full max-w-none h-auto m-0 p-0 border-0 -mt-px"
+            loading="eager"
+            fetchPriority="auto"
+            decoding="async"
+          />
+
+          {/* MOBILE PUBLIC FOOTER */}
+          <footer className="w-full bg-white text-black border-t border-black/10 dark:bg-[#090B0F] dark:text-white dark:border-white/10 px-6 py-10 text-left">
+            {/* BRAND HEADER */}
+            <div className="mb-8">
+              <h2 className="text-2xl font-black tracking-tight text-black dark:text-white">
+                HIDEDEX
+              </h2>
+              <p className="mt-1 text-xs text-gray-600 dark:text-gray-400 font-medium">
+                Trade Freely. Stay Private.
+              </p>
+            </div>
+
+            {/* NAVIGATION COLUMNS GRID */}
+            <div className="grid grid-cols-2 gap-x-6 gap-y-8 text-xs mb-8">
+              {/* PRODUCT */}
+              <div>
+                <h3 className="text-[11px] font-black uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-3">
+                  Product
+                </h3>
+                <ul className="space-y-2.5">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab(ActiveTab.Perp)}
+                      className="text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      Trade
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab(ActiveTab.Markets)}
+                      className="text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      Markets
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab(ActiveTab.Rewards)}
+                      className="text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      Earn
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab(ActiveTab.DeveloperCenter)}
+                      className="text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      API
+                    </button>
+                  </li>
+                </ul>
+              </div>
+
+              {/* COMPANY */}
+              <div>
+                <h3 className="text-[11px] font-black uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-3">
+                  Company
+                </h3>
+                <ul className="space-y-2.5">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab(ActiveTab.Introduction)}
+                      className="text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      About
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab(ActiveTab.Blog)}
+                      className="text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      Blog
+                    </button>
+                  </li>
+                  <li>
+                    <span
+                      aria-disabled="true"
+                      title="Coming Soon"
+                      className="text-gray-400 dark:text-gray-600 cursor-not-allowed"
+                    >
+                      Careers
+                    </span>
+                  </li>
+                  <li>
+                    <span
+                      aria-disabled="true"
+                      title="Coming Soon"
+                      className="text-gray-400 dark:text-gray-600 cursor-not-allowed"
+                    >
+                      Brand Kit
+                    </span>
+                  </li>
+                </ul>
+              </div>
+
+              {/* SUPPORT */}
+              <div>
+                <h3 className="text-[11px] font-black uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-3">
+                  Support
+                </h3>
+                <ul className="space-y-2.5">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab(ActiveTab.Support)}
+                      className="text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      Docs
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab(ActiveTab.Support)}
+                      className="text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      Help Center
+                    </button>
+                  </li>
+                  <li>
+                    <span
+                      aria-disabled="true"
+                      title="Coming Soon"
+                      className="text-gray-400 dark:text-gray-600 cursor-not-allowed"
+                    >
+                      Status
+                    </span>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab(ActiveTab.Support)}
+                      className="text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      Contact
+                    </button>
+                  </li>
+                  <li>
+                    <a
+                      href="mailto:hidedex.com@gmail.com"
+                      className="text-[11px] text-gray-500 dark:text-gray-400 hover:underline break-all"
+                    >
+                      hidedex.com@gmail.com
+                    </a>
+                  </li>
+                </ul>
+              </div>
+
+              {/* LEGAL */}
+              <div>
+                <h3 className="text-[11px] font-black uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-3">
+                  Legal
+                </h3>
+                <ul className="space-y-2.5">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (setSubLegalTab) setSubLegalTab("privacy");
+                        setActiveTab(ActiveTab.Legal);
+                      }}
+                      className="text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      Privacy Policy
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (setSubLegalTab) setSubLegalTab("terms");
+                        setActiveTab(ActiveTab.Legal);
+                      }}
+                      className="text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      Terms
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (setSubLegalTab) setSubLegalTab("disclaimer");
+                        setActiveTab(ActiveTab.Legal);
+                      }}
+                      className="text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      Risk Disclosure
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            {/* SOCIAL ROW */}
+            <div className="pt-6 border-t border-gray-100 dark:border-gray-800 flex items-center gap-4 mb-6">
+              {/* X / Twitter (Clickable) */}
+              <a
+                href="https://x.com/hidedex_com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800/80 flex items-center justify-center text-black dark:text-white hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+                aria-label="X (Twitter) @hidedex_com"
+              >
+                <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                </svg>
+              </a>
+
+              {/* Telegram (Coming Soon) */}
+              <span
+                aria-disabled="true"
+                title="Coming Soon"
+                className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800/80 flex items-center justify-center text-gray-400 dark:text-gray-600 cursor-not-allowed"
+                aria-label="Telegram"
+              >
+                <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z" />
+                </svg>
+              </span>
+
+              {/* Discord (Coming Soon) */}
+              <span
+                aria-disabled="true"
+                title="Coming Soon"
+                className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800/80 flex items-center justify-center text-gray-400 dark:text-gray-600 cursor-not-allowed"
+                aria-label="Discord"
+              >
+                <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                  <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.929 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.894.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
+                </svg>
+              </span>
+
+              {/* GitHub (Coming Soon) */}
+              <span
+                aria-disabled="true"
+                title="Coming Soon"
+                className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800/80 flex items-center justify-center text-gray-400 dark:text-gray-600 cursor-not-allowed"
+                aria-label="GitHub"
+              >
+                <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                  <path fillRule="evenodd" clipRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+                </svg>
+              </span>
+
+              {/* YouTube (Coming Soon) */}
+              <span
+                aria-disabled="true"
+                title="Coming Soon"
+                className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800/80 flex items-center justify-center text-gray-400 dark:text-gray-600 cursor-not-allowed"
+                aria-label="YouTube"
+              >
+                <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                  <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+                </svg>
+              </span>
+            </div>
+
+            {/* COPYRIGHT */}
+            <div className="text-[11px] text-gray-500 dark:text-gray-500">
+              © 2026 HideDex. All rights reserved.
+            </div>
+          </footer>
+
+        </div>
+      </div>
+
+      {/* EARLY ACCESS FULLSCREEN (MOBILE) / MODAL (DESKTOP) */}
+      {isEarlyAccessOpen && (
+        <div
+          className="fixed inset-0 z-[100] bg-white dark:bg-[#090B0F] md:bg-black/65 md:flex md:items-center md:justify-center"
+          onClick={() => setIsEarlyAccessOpen(false)}
+        >
+          <div
+            className="relative w-screen h-[100dvh] max-w-none max-h-none rounded-none overflow-y-auto bg-white p-6 text-black dark:bg-[#090B0F] dark:text-white md:w-full md:max-w-[380px] md:h-auto md:max-h-[85dvh] md:rounded-[20px] md:p-5 md:dark:bg-[#0B0D10] md:shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Inner Content Container */}
+            <div className="w-full max-w-md mx-auto">
+              {/* Top-Right X Close Button */}
+              <button
+                type="button"
+                onClick={() => setIsEarlyAccessOpen(false)}
+                className="absolute right-4 top-4 rounded-full p-2 text-gray-500 hover:bg-gray-100 hover:text-black dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white transition-colors"
+                aria-label="Close"
+              >
+                <X className="w-5 h-5" />
               </button>
 
-              <div className="text-sm font-black text-white">
-                Early Access
-              </div>
-
-              <div className="w-[82px]" />
-
-            </div>
-
-            <div className="flex min-h-[75dvh] items-center justify-center px-6 text-center">
-              <div>
-                <h1 className="text-3xl font-black text-white">
+              {/* Modal Title */}
+              <div className="mb-4 pr-8 text-left">
+                <h2 className="text-xl font-black tracking-tight text-black dark:text-white">
                   Early Access
-                </h1>
-
-                <p className="mt-3 text-sm text-gray-400">
-                  Early Access registration is coming in the next implementation step.
+                </h2>
+                <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+                  Join HideDex Early Access
                 </p>
               </div>
+
+              {/* Modal Content - Wallet Section FIRST */}
+              <div className="space-y-4 text-left">
+                {/* 1. Wallet Connection / Wallet Status */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                    Wallet Address <span className="text-emerald-500">*</span>
+                  </label>
+
+                  {walletConnected && walletAddress ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          readOnly
+                          value={`${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}`}
+                          className="flex-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-mono text-gray-700 outline-none cursor-default dark:border-gray-800 dark:bg-[#12151B] dark:text-gray-300"
+                        />
+                        <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          Wallet Connected
+                        </span>
+                      </div>
+
+                      {/* Supabase Status Feedback */}
+                      {earlyAccessState === "checking" && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400 py-1">
+                          Checking Early Access...
+                        </p>
+                      )}
+
+                      {earlyAccessState === "granted" && (
+                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-left space-y-2">
+                          <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                            ACCESS GRANTED
+                          </div>
+                          <p className="text-xs text-gray-700 dark:text-gray-300">
+                            Your connected wallet has HideDex Early Access.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsEarlyAccessOpen(false);
+                              setActiveTab(ActiveTab.Perp);
+                            }}
+                            className="w-full mt-2 rounded-xl bg-gradient-to-r from-[#FFF09A] via-[#F5C64D] to-[#D49B13] py-2.5 text-xs font-black uppercase tracking-wider text-black shadow-lg hover:opacity-95 transition-all"
+                          >
+                            Launch App / Trade Now
+                          </button>
+                        </div>
+                      )}
+
+                      {earlyAccessState === "pending" && (
+                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-left">
+                          <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                            EARLY ACCESS PENDING
+                          </div>
+                          <p className="mt-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+                            Waitlist #{earlyAccessQueuePosition ?? "—"}
+                          </p>
+                          <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                            Access not granted yet. We will notify you when access is enabled.
+                          </p>
+                        </div>
+                      )}
+
+                      {earlyAccessState === "none" && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400 py-1">
+                          Not registered yet. Complete the form below to request access.
+                        </p>
+                      )}
+
+                      {earlyAccessState === "error" && (
+                        <p className="text-xs text-rose-500 py-1">
+                          Unable to check Early Access right now.
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between rounded-xl border border-dashed border-gray-300 bg-gray-50 p-3 dark:border-gray-800 dark:bg-[#12151B]">
+                      <span className="text-xs text-gray-500 dark:text-gray-400">
+                        Wallet not connected
+                      </span>
+                      <button
+                        type="button"
+                        onClick={onConnectWallet}
+                        className="rounded-lg bg-black px-3.5 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90 dark:bg-white dark:text-black"
+                      >
+                        Connect Wallet
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Form fields for new / unregistered wallets */}
+                {earlyAccessState !== "granted" && earlyAccessState !== "pending" && (
+                  <form onSubmit={handleEarlyAccessSubmit} className="space-y-3.5 pt-1">
+                    {/* 2. X / Twitter Username */}
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                        X / Twitter Username <span className="text-emerald-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="@hidedex_com"
+                        value={earlyAccessX}
+                        onChange={(e) => {
+                          setEarlyAccessX(e.target.value);
+                          if (earlyAccessError) setEarlyAccessError("");
+                        }}
+                        className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-black placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
+                      />
+                    </div>
+
+                    {/* 3. Gmail Address */}
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                        Gmail Address <span className="text-emerald-500">*</span>
+                      </label>
+                      <input
+                        type="email"
+                        placeholder="name@gmail.com"
+                        value={earlyAccessEmail}
+                        onChange={(e) => {
+                          setEarlyAccessEmail(e.target.value);
+                          if (earlyAccessError) setEarlyAccessError("");
+                        }}
+                        className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-black placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
+                      />
+                    </div>
+
+                    {/* Error Message */}
+                    {earlyAccessError && (
+                      <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-600 dark:text-rose-400">
+                        {earlyAccessError}
+                      </div>
+                    )}
+
+                    {/* Submit Button */}
+                    <button
+                      type="submit"
+                      disabled={earlyAccessBusy}
+                      className="w-full rounded-xl bg-black py-3 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.99] hover:bg-gray-900 disabled:opacity-60 dark:bg-white dark:text-black dark:hover:bg-gray-100"
+                    >
+                      {earlyAccessBusy ? "Submitting..." : "Submit Early Access"}
+                    </button>
+                  </form>
+                )}
+              </div>
             </div>
-
           </div>
-        )}
-
-      </div>
+        </div>
+      )}
 
       {/* DESKTOP & TABLET LANDING PAGE LAYOUT (HIDDEN ON MOBILE) */}
       <div className="hidden md:block">
@@ -1211,12 +1780,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-white">Developers</h4>
             <ul className="space-y-1.5 text-xs text-gray-400 font-mono">
               <li>
-                <button onClick={() => setActiveTab(ActiveTab.Developers)} className="hover:text-[#F5D061] transition-colors cursor-pointer">
+                <button onClick={() => setActiveTab(ActiveTab.DeveloperCenter)} className="hover:text-[#F5D061] transition-colors cursor-pointer">
                   REST & WebSocket API
                 </button>
               </li>
               <li>
-                <button onClick={() => setActiveTab(ActiveTab.Help)} className="hover:text-[#F5D061] transition-colors cursor-pointer">
+                <button onClick={() => setActiveTab(ActiveTab.Support)} className="hover:text-[#F5D061] transition-colors cursor-pointer">
                   Documentation & Guides
                 </button>
               </li>
