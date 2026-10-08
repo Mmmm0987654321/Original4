@@ -114,7 +114,7 @@ interface RedesignedTerminalProps {
   onSpotOrderSuccess?: () => Promise<void> | void;
   onCancelOrder?: (id: string) => Promise<void> | void;
   onCancelAllOrders?: () => Promise<void> | void;
-  onClosePosition?: (position: Position) => Promise<void> | void;
+  onClosePosition?: (position: Position, closePercent?: number) => Promise<void> | void;
   onCloseAllPositions?: () => Promise<void> | void;
   onCloseSpotPosition?: (baseSymbol: string) => Promise<void> | void;
   onCloseAllSpotPositions?: () => Promise<void> | void;

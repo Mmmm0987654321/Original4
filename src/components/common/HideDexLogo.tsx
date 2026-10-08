@@ -120,7 +120,7 @@ export const HideDexLogo: React.FC<HideDexLogoProps> = ({
       {showText && (
         <div className="flex flex-col">
           <span
-            className={`font-black tracking-wider uppercase bg-gradient-to-r from-[#FFF0A0] via-[#F5D061] to-[#C89116] bg-clip-text text-transparent font-sans ${textSize}`}
+            className={`font-black tracking-wider uppercase bg-gradient-to-r from-[#B47B00] via-[#8C5D00] to-[#5C3D00] dark:from-[#FFF0A0] dark:via-[#F5D061] dark:to-[#C89116] bg-clip-text text-transparent font-sans ${textSize}`}
             style={{ letterSpacing: "0.08em" }}
           >
             HIDEDEX
