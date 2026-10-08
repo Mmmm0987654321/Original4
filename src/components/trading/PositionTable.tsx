@@ -34,7 +34,10 @@ interface PositionTableProps {
   openOrders: OpenOrder[];
   tradeHistory: TradeHistoryItem[];
   onCancelOrder?: (id: string) => Promise<void> | void;
-  onClosePosition?: (position: Position) => Promise<void> | void;
+  onClosePosition?: (
+    position: Position,
+    closePercent?: number
+  ) => Promise<void> | void;
   onModifyOrder?: (id: string, newPrice: number, newSize: number) => Promise<void> | void;
   onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   initialTab?: "POSITIONS" | "OPEN_ORDERS" | "HISTORY";
@@ -706,9 +709,9 @@ export default function PositionTable({
         <ClosePositionModal
           position={positions.find(p => p.id === selectedClosePosition.id) || selectedClosePosition}
           onClose={() => setSelectedClosePosition(null)}
-          onConfirmSuccess={() => {
+          onConfirmClose={(position, closePercent) => {
             if (onClosePosition) {
-              return onClosePosition(selectedClosePosition);
+              return onClosePosition(position, closePercent ?? 100);
             }
           }}
         />

@@ -11,8 +11,8 @@ import { Position } from "../../types";
 interface ClosePositionModalProps {
   position: Position;
   onClose: () => void;
-  onConfirmSuccess?: (position: Position) => Promise<void> | void;
-  onConfirmClose?: (position: Position) => Promise<void> | void;
+  onConfirmSuccess?: (position: Position, closePercent?: number) => Promise<void> | void;
+  onConfirmClose?: (position: Position, closePercent: number) => Promise<void> | void;
 }
 
 export default function ClosePositionModal({
@@ -23,11 +23,15 @@ export default function ClosePositionModal({
 }: ClosePositionModalProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [closePercent, setClosePercent] = useState<number>(100);
 
-  // Full market close constants
-  const closingSize = position.size;
-  const estimatedPnl = position.unrealizedPnl;
-  const closedMargin = position.margin;
+  const safeClosePercent = Math.min(100, Math.max(1, closePercent));
+
+  // Proportional market close calculations
+  const closeFraction = safeClosePercent / 100;
+  const closingSize = position.size * closeFraction;
+  const estimatedPnl = position.unrealizedPnl * closeFraction;
+  const closedMargin = position.margin * closeFraction;
   const estReceive = Math.max(0, closedMargin + estimatedPnl);
 
   const cleanSym = (position.symbol || "").replace("-PERP", "").replace("-SPOT", "").replace("-USDC", "").toUpperCase();
@@ -49,14 +53,15 @@ export default function ClosePositionModal({
   }
 
   const handleConfirmClose = async () => {
+    if (isSubmitting) return;
     setErrorMsg(null);
     setIsSubmitting(true);
 
     try {
       if (onConfirmClose) {
-        await onConfirmClose(position);
+        await onConfirmClose(position, safeClosePercent);
       } else if (onConfirmSuccess) {
-        await onConfirmSuccess(position);
+        await onConfirmSuccess(position, safeClosePercent);
       }
       onClose();
     } catch (err: any) {
@@ -182,20 +187,51 @@ export default function ClosePositionModal({
           </div>
         </div>
 
-        {/* Closing Size UI (Full Close) */}
-        <div className="space-y-2">
+        {/* Closing Size UI with Interactive Slider & Quick Percent Buttons */}
+        <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-[10px] text-brand-muted font-bold uppercase tracking-wider">
               Closing Size
             </span>
             <span className="text-brand-profit font-bold text-xs font-mono">
-              100% ({closingSize.toLocaleString(undefined, { maximumFractionDigits: 5 })} {cleanSym || position.symbol})
+              {safeClosePercent}% ({closingSize.toLocaleString(undefined, { maximumFractionDigits: 5 })} {cleanSym || position.symbol})
             </span>
           </div>
 
-          {/* Polished 100% filled progress bar representing full market close */}
-          <div className="w-full h-2 bg-brand-overlay-active rounded-full overflow-hidden">
-            <div className="w-full h-full bg-brand-profit rounded-full" />
+          {/* Interactive Range Control */}
+          <div className="relative w-full flex items-center">
+            <input
+              type="range"
+              min={1}
+              max={100}
+              step={1}
+              value={safeClosePercent}
+              onChange={(e) => setClosePercent(Number(e.target.value))}
+              disabled={isSubmitting}
+              className="w-full h-2 rounded-full appearance-none cursor-pointer bg-brand-overlay-active accent-emerald-500 focus:outline-none disabled:opacity-50"
+              style={{
+                background: `linear-gradient(to right, rgb(16 185 129) 0%, rgb(16 185 129) ${safeClosePercent}%, rgba(255, 255, 255, 0.08) ${safeClosePercent}%, rgba(255, 255, 255, 0.08) 100%)`,
+              }}
+            />
+          </div>
+
+          {/* Quick Selection Buttons */}
+          <div className="grid grid-cols-5 gap-1.5 pt-0.5">
+            {[10, 20, 50, 75, 100].map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setClosePercent(pct)}
+                className={`py-1 px-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-bold transition-all cursor-pointer text-center ${
+                  safeClosePercent === pct
+                    ? "bg-brand-profit/20 text-brand-profit border border-brand-profit/40 shadow-xs"
+                    : "bg-brand-surface border border-brand-border text-brand-sub hover:text-brand-text hover:bg-brand-overlay-normal"
+                } disabled:opacity-50`}
+              >
+                {pct}%
+              </button>
+            ))}
           </div>
         </div>
 
@@ -258,8 +294,10 @@ export default function ClosePositionModal({
               <>
                 <Loader2 className="w-4 h-4 animate-spin" /> Closing...
               </>
-            ) : (
+            ) : safeClosePercent === 100 ? (
               "Market Close"
+            ) : (
+              `Close ${safeClosePercent}%`
             )}
           </button>
         </div>

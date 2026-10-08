@@ -2739,7 +2739,10 @@ export default function App() {
   }, [openOrders, rawOpenOrders, refetchOpenOrders]);
 
   // Real Perpetual Market Close Position Handler
-  const handleClosePerpPosition = useCallback(async (position: Position): Promise<void> => {
+  const handleClosePerpPosition = useCallback(async (
+    position: Position,
+    closePercent: number = 100
+  ): Promise<void> => {
     if (!walletConnected || !walletAddress) {
       const errorMsg = "Wallet not connected. Please connect your wallet to close positions.";
       addNotification("Close Failed", errorMsg, "error");
@@ -2760,9 +2763,23 @@ export default function App() {
       throw new Error(errorMsg);
     }
 
-    const sziNum = parseFloat(perpSzi);
-    if (!Number.isFinite(sziNum) || sziNum === 0) {
+    const rawSziNum = Number(position.rawSzi);
+    if (!Number.isFinite(rawSziNum) || rawSziNum === 0) {
       const errorMsg = "Position has invalid size.";
+      addNotification("Close Failed", errorMsg, "error");
+      throw new Error(errorMsg);
+    }
+
+    const safeClosePercent = Math.min(
+      100,
+      Math.max(1, Number(closePercent) || 100)
+    );
+
+    const closeSziNum =
+      rawSziNum * (safeClosePercent / 100);
+
+    if (!Number.isFinite(closeSziNum) || closeSziNum === 0) {
+      const errorMsg = "Calculated close size is invalid.";
       addNotification("Close Failed", errorMsg, "error");
       throw new Error(errorMsg);
     }
@@ -2781,13 +2798,17 @@ export default function App() {
         await marketClosePosition({
           agentPrivateKey: agentKey.agentPrivateKey,
           symbol: perpSymbol,
-          szi: perpSzi,
+          szi: String(closeSziNum),
           oraclePx: undefined,
         });
 
         // Real post-processing
         await handlePerpOrderSuccess();
-        addNotification("Position Closed", `Closed ${position.symbol} position`, "success");
+        if (safeClosePercent >= 100) {
+          addNotification("Position Closed", `Closed ${position.symbol} position`, "success");
+        } else {
+          addNotification("Position Reduced", `Closed ${safeClosePercent}% of ${position.symbol} position`, "success");
+        }
         return;
       } catch (err: any) {
         lastError = err;
