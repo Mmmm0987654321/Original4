@@ -93,6 +93,7 @@ export default function BuilderFeePopup({
   const [awaitingConfirm, setAwaitingConfirm] = useState(false);
 
   const cancelledRef = useRef(false);
+  const singleStepStopRef = useRef(false);
   const runningRef = useRef(false);
   const onCompleteRef = useRef(onComplete);
   const onRunningChangeRef = useRef(onRunningChange);
@@ -333,6 +334,7 @@ export default function BuilderFeePopup({
     }
 
     cancelledRef.current = false;
+    singleStepStopRef.current = false;
 
     runningRef.current = true;
     setRunning(true);
@@ -353,7 +355,7 @@ export default function BuilderFeePopup({
         userWalletProvider: provider,
         userAddress: tradingAddress,
         confirmTimeoutMs: 60_000,
-        isCancelled: () => cancelledRef.current,
+        isCancelled: () => cancelledRef.current || singleStepStopRef.current,
         onStep: (step, phase) => {
           if (step === "accountMode") {
             setShowAccountModeStep(true);
@@ -362,8 +364,9 @@ export default function BuilderFeePopup({
           if (phase === "signing") {
             setHasSignedAny(true);
             markStep(step, "signing");
-          } else {
+          } else if (phase === "done") {
             markStep(step, "done");
+            singleStepStopRef.current = true;
           }
         },
       });
@@ -375,8 +378,17 @@ export default function BuilderFeePopup({
         setAwaitingConfirm(true);
         keepParentPinned = true;
       } else if (!cancelledRef.current) {
-        applyStatusToUi(result.status);
-        keepParentPinned = true;
+        try {
+          const freshStatus = await inspectSeamlessSetupStatus(tradingAddress);
+          applyStatusToUi(freshStatus);
+          if (freshStatus.allComplete) {
+            await markTradingSetupComplete().catch(() => {});
+            onCompleteRef.current();
+            return;
+          }
+        } catch {
+          applyStatusToUi(result.status);
+        }
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -460,6 +472,7 @@ export default function BuilderFeePopup({
 
   const handleClose = () => {
     cancelledRef.current = true;
+    singleStepStopRef.current = true;
     runningRef.current = false;
     setRunning(false);
     onRunningChangeRef.current?.(false);
@@ -473,28 +486,28 @@ export default function BuilderFeePopup({
     stepStates.builderFee === "done" &&
     (!showAccountModeStep || stepStates.accountMode === "done");
 
-  const visibleSteps = STEP_ORDER.filter(
-    (step) => step !== "accountMode" || showAccountModeStep
-  );
+  const activeStep: SeamlessStepId | null =
+    stepStates.agent !== "done"
+      ? "agent"
+      : stepStates.builderFee !== "done"
+      ? "builderFee"
+      : showAccountModeStep && stepStates.accountMode !== "done"
+      ? "accountMode"
+      : null;
 
-  const completedCount = visibleSteps.filter(
-    (step) => stepStates[step] === "done"
-  ).length;
+  if (allDone || !activeStep) return null;
 
-  const currentStepIndex = visibleSteps.findIndex(
-    (step) => stepStates[step] !== "done"
-  );
+  const isVerifying = awaitingConfirm || inspecting;
+  const isWalletRequest = running && !isVerifying;
+  const showButtonLoader = isVerifying || isWalletRequest;
+  const buttonLoaderLabel = isWalletRequest ? "CHECK YOUR WALLET" : "VERIFYING...";
 
-  const currentStepNumber =
-    currentStepIndex >= 0 ? currentStepIndex + 1 : visibleSteps.length;
-  const totalSteps = visibleSteps.length;
-
-  const anyStepSigning = STEP_ORDER.some(
-    (step) => stepStates[step] === "signing"
-  );
-
-  const showButtonLoader =
-    inspecting || awaitingConfirm || (running && !anyStepSigning);
+  const primaryButtonLabel =
+    activeStep === "agent"
+      ? "SIGN TO ENABLE TRADING"
+      : activeStep === "builderFee"
+      ? "APPROVE TRADING FEE"
+      : "ENABLE UNIFIED TRADING";
 
   return (
     <AnimatePresence>
@@ -514,11 +527,11 @@ export default function BuilderFeePopup({
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: "100%", opacity: 0 }}
           transition={{ type: "spring", damping: 28, stiffness: 320 }}
-          className="relative w-full sm:max-w-md md:max-w-lg bg-brand-surface p-5 sm:p-6 md:p-8 rounded-t-3xl sm:rounded-2xl border-t sm:border border-brand-border text-gray-200 shadow-2xl z-50 max-h-[92vh] flex flex-col overflow-y-auto"
+          className="relative w-full sm:max-w-md bg-brand-surface p-5 sm:p-6 rounded-t-[28px] rounded-b-none sm:rounded-2xl sm:rounded-b-2xl border-t sm:border border-brand-border text-gray-200 shadow-2xl z-50 max-h-[92vh] flex flex-col overflow-y-auto"
           id="confirm-signature-modal"
         >
           {/* Top visual gradient accent */}
-          <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-violet-600 via-indigo-600 to-cyan-500 rounded-t-3xl sm:rounded-t-2xl" />
+          <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-violet-600 via-indigo-600 to-cyan-500 rounded-t-[28px] sm:rounded-t-2xl" />
 
           {/* Drag Handle Bar (Mobile Only) */}
           <div className="sm:hidden flex justify-center pb-2 pt-0.5">
@@ -534,33 +547,66 @@ export default function BuilderFeePopup({
             <X className="w-4 h-4" />
           </button>
 
-          <div className="flex flex-col">
+          <div className="flex flex-col pt-1">
+            {/* Header Icon + Title */}
             <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 rounded-xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-5 h-5 text-violet-400" />
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                  activeStep === "accountMode"
+                    ? "bg-cyan-500/10 border-cyan-500/20 text-cyan-400"
+                    : "bg-violet-500/10 border-violet-500/20 text-violet-400"
+                }`}
+              >
+                {activeStep === "accountMode" ? (
+                  <Layers className="w-5 h-5" />
+                ) : (
+                  <ShieldCheck className="w-5 h-5" />
+                )}
               </div>
               <div className="flex-1 min-w-0 pr-6">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-sans text-base sm:text-lg font-bold text-brand-text tracking-tight">
-                    Activate Trading
-                  </h2>
-                  <span className="text-[10px] font-mono font-bold text-violet-400 bg-violet-500/10 border border-violet-500/20 px-2 py-0.5 rounded-full shrink-0">
-                    Step {currentStepNumber} of {totalSteps}
-                  </span>
-                </div>
-                <p className="text-gray-400 text-xs leading-relaxed mt-0.5">
-                  One-time signatures in your wallet. Non-custodial, pause or cancel anytime.
-                </p>
+                <h2 className="font-sans text-base sm:text-lg font-bold text-brand-text tracking-tight">
+                  {activeStep === "agent"
+                    ? "Enable Trading"
+                    : activeStep === "builderFee"
+                    ? "Confirm Trading Fee"
+                    : "Enable Unified Trading"}
+                </h2>
               </div>
             </div>
 
-            {/* Step Progress Bar */}
-            <div className="w-full bg-brand-overlay-normal h-1.5 rounded-full overflow-hidden my-2.5 border border-brand-border/40">
-              <div
-                className="h-full bg-gradient-to-r from-violet-500 to-cyan-400 transition-all duration-300 rounded-full"
-                style={{ width: `${(completedCount / totalSteps) * 100}%` }}
-              />
-            </div>
+            {/* Description & Details for Agent */}
+            {activeStep === "agent" && (
+              <div className="my-2">
+                <p className="text-gray-300 text-xs sm:text-sm leading-relaxed">
+                  Confirm once in your wallet to enable trading on HideDex. Your wallet private key is never shared with HideDex.
+                </p>
+                <p className="text-gray-500 text-xs mt-1.5 leading-relaxed">
+                  This permission is used for trading actions on Hyperliquid.
+                </p>
+              </div>
+            )}
+
+            {/* Description & Details for Builder Fee */}
+            {activeStep === "builderFee" && (
+              <div className="my-2">
+                <p className="text-gray-300 text-xs sm:text-sm leading-relaxed">
+                  One-time wallet approval for the existing HideDex trading fee. The current Hyperliquid fee cap remains unchanged.
+                </p>
+                <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-overlay-normal border border-brand-border text-xs text-gray-400 font-mono">
+                  <span>Maximum fee:</span>
+                  <span className="text-brand-text font-semibold">0.1%</span>
+                </div>
+              </div>
+            )}
+
+            {/* Description & Details for Unified Trading */}
+            {activeStep === "accountMode" && (
+              <div className="my-2">
+                <p className="text-gray-300 text-xs sm:text-sm leading-relaxed">
+                  One final wallet confirmation is required to enable the existing Hyperliquid account mode used by HideDex.
+                </p>
+              </div>
+            )}
 
             {/* Error banner */}
             {error && (
@@ -580,110 +626,19 @@ export default function BuilderFeePopup({
               </div>
             )}
 
-            {/* Step list with numbered badges & real-time states */}
-            <div className="my-3 space-y-2.5">
-              {visibleSteps.map((stepId, index) => {
-                const state = stepStates[stepId];
-                const stepNum = index + 1;
-                const isAgent = stepId === "agent";
-                const isFee = stepId === "builderFee";
-
-                const title = isAgent
-                  ? "Authorize trading agent"
-                  : isFee
-                  ? "Approve protocol fee"
-                  : "Enable unified balance";
-
-                const desc = isAgent
-                  ? "Lets HideDex place your orders. Your funds never leave your wallet."
-                  : isFee
-                  ? "One-time builder-fee approval, capped at 0.1%."
-                  : "Use one USDC balance across every market.";
-
-                const isCurrent = currentStepIndex === index;
-
-                return (
-                  <div
-                    key={stepId}
-                    className={`flex items-start gap-3 p-3 rounded-xl border transition-all ${
-                      state === "done"
-                        ? "bg-emerald-500/5 border-emerald-500/20 text-gray-300"
-                        : state === "signing"
-                        ? "bg-violet-500/10 border-violet-500/30 text-brand-text shadow-sm"
-                        : isCurrent
-                        ? "bg-brand-overlay-normal border-violet-500/30 text-gray-200 shadow-sm"
-                        : "bg-brand-overlay-subtle border-brand-border/60 text-gray-400 opacity-70"
-                    }`}
-                  >
-                    <div className="mt-0.5 shrink-0">
-                      {state === "done" ? (
-                        <div className="w-6 h-6 rounded-full bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
-                          <Check className="w-3.5 h-3.5" />
-                        </div>
-                      ) : state === "signing" ? (
-                        <div className="w-6 h-6 rounded-full bg-violet-500/20 border border-violet-500/40 flex items-center justify-center text-violet-400">
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        </div>
-                      ) : (
-                        <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-mono font-bold ${
-                          isCurrent
-                            ? "bg-violet-500/20 border border-violet-500/40 text-violet-300"
-                            : "bg-brand-overlay-normal border border-brand-border text-gray-500"
-                        }`}>
-                          {stepNum}
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`text-xs font-semibold ${
-                          state === "done"
-                            ? "text-emerald-400"
-                            : state === "signing"
-                            ? "text-violet-300"
-                            : isCurrent
-                            ? "text-brand-text"
-                            : "text-gray-400"
-                        }`}>
-                          {title}
-                        </span>
-                        {state === "signing" && (
-                          <span className="text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-500/30 animate-pulse">
-                            Signing in wallet
-                          </span>
-                        )}
-                        {state === "done" && (
-                          <span className="text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                            Completed
-                          </span>
-                        )}
-                        {state === "pending" && isCurrent && (
-                          <span className="text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded bg-brand-overlay-normal text-violet-400 border border-violet-500/20">
-                            Next Up
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-gray-400 mt-0.5 leading-relaxed">
-                        {desc}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
+            {/* Verifying on Hyperliquid indicator */}
             {awaitingConfirm && (
-              <div className="flex items-center justify-center gap-2 py-2 px-3 mb-3 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs">
+              <div className="flex items-center justify-center gap-2 py-2 px-3 my-2 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs">
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                <span>Confirming on Hyperliquid…</span>
+                <span>Verifying on Hyperliquid…</span>
               </div>
             )}
 
             {/* Action buttons */}
-            <div className="w-full flex gap-3 mt-2 pt-1 pb-1 sm:pb-0">
+            <div className="w-full flex gap-3 mt-4 pt-1 pb-1 sm:pb-0">
               <button
                 onClick={handleClose}
-                className="flex-1 bg-brand-overlay-normal hover:bg-brand-overlay-active text-gray-300 hover:text-brand-text font-semibold py-3 sm:py-2.5 rounded-xl transition-all text-xs cursor-pointer"
+                className="flex-1 bg-brand-overlay-normal hover:bg-brand-overlay-active text-gray-400 hover:text-brand-text font-medium py-3 sm:py-2.5 rounded-xl transition-all text-xs cursor-pointer"
                 id="cancel-sig-btn"
               >
                 Cancel
@@ -691,23 +646,18 @@ export default function BuilderFeePopup({
               <button
                 onClick={handleRun}
                 disabled={running || inspecting || ownerMismatch || awaitingConfirm || allDone}
-                className="flex-1 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-brand-text font-semibold py-3 sm:py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-500/10 active:scale-98 cursor-pointer text-xs uppercase tracking-wider"
+                className="flex-[2] bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-brand-text font-semibold py-3 sm:py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-500/10 active:scale-98 cursor-pointer text-xs uppercase tracking-wider font-mono"
                 id="sign-sig-btn"
               >
                 {showButtonLoader ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>{awaitingConfirm ? "Confirming..." : "Processing in wallet..."}</span>
-                  </>
-                ) : allDone ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Setup Complete</span>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span>{buttonLoaderLabel}</span>
                   </>
                 ) : (
                   <>
-                    <span>Continue (Step {currentStepNumber} of {totalSteps})</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <span>{primaryButtonLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                   </>
                 )}
               </button>
