@@ -96,7 +96,7 @@ export default function AccountSettingsPanel({
           </button>
         </div>
 
-        <div className="p-2 sm:p-3">
+        <div className="px-2 pb-2 pt-1 sm:px-3 sm:pb-3 sm:pt-1">
           {section ===
           "SETTINGS" ? (
             <TradingPreferencesModal

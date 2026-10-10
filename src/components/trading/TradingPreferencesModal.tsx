@@ -819,14 +819,13 @@ export default function TradingPreferencesModal({
         transition={{ type: "spring", damping: 28, stiffness: 320 }}
         className={
           embedded
-            ? "relative w-full bg-brand-card border border-brand-border rounded-2xl shadow-xl flex flex-col overflow-hidden text-left font-sans min-h-[620px]"
+            ? "relative w-full bg-transparent flex flex-col text-left font-sans overflow-visible"
             : "relative w-full max-w-[390px] sm:max-w-[540px] md:max-w-[660px] lg:max-w-[740px] bg-brand-card border border-brand-border rounded-2xl shadow-2xl flex flex-col z-10 overflow-hidden text-left font-sans h-[540px] sm:h-[580px] md:h-[640px] max-h-[90vh]"
         }
       >
-        {/* Header - Styled like screenshot with Green active dot and X icon */}
-        <div className="flex items-center justify-between px-4 py-3.5 border-b border-brand-border bg-brand-surface">
+        {/* Simple header without the decorative green dot or a nested header border */}
+        <div className={embedded ? "flex items-center justify-between px-2 py-2 bg-transparent" : "flex items-center justify-between px-4 py-3.5 border-b border-brand-border bg-brand-surface"}>
           <div className="flex items-center gap-2 select-none">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <h2 className="text-brand-text font-extrabold text-xs uppercase tracking-wider">
               {t("trading_settings")}
             </h2>
@@ -842,7 +841,7 @@ export default function TradingPreferencesModal({
         </div>
 
         {/* Tab Navigation Row - 5 Buttons in user-specified order */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1 border-b border-brand-border bg-brand-surface p-2 select-none">
+        <div className={embedded ? "flex gap-0.5 overflow-x-auto scrollbar-none select-none px-1 border-b border-brand-border/40" : "flex gap-0.5 overflow-x-auto scrollbar-none select-none border-b border-brand-border bg-brand-surface px-2.5"}>
           {[
             { id: "TRADE_SETTING" as const, label: t("trade_setting"), icon: Sliders },
             { id: "TRUST_SHIELD" as const, label: t("privacy_trust"), icon: Shield },
@@ -855,7 +854,7 @@ export default function TradingPreferencesModal({
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center justify-center min-w-0 gap-1 py-2.5 px-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider transition-all border-b-2 cursor-pointer relative ${tab.id === "LANGUAGE" ? "col-span-2 sm:col-span-1" : ""} ${
+                className={`flex items-center justify-center gap-1.5 px-3 py-2.5 text-[10px] font-bold uppercase tracking-wide transition-all border-b-2 cursor-pointer relative shrink-0 whitespace-nowrap ${
                   isActive
                     ? "text-accent border-accent font-black"
                     : "text-brand-muted border-transparent hover:text-brand-text"
@@ -869,7 +868,7 @@ export default function TradingPreferencesModal({
         </div>
 
         {/* Middle Body View Container */}
-        <div className="flex-1 overflow-y-auto p-4 bg-brand-bg text-brand-text select-none">
+        <div className={embedded ? "px-2 sm:px-3 py-3 bg-transparent text-brand-text select-none" : "flex-1 overflow-y-auto p-4 bg-brand-bg text-brand-text select-none"}>
           <AnimatePresence mode="wait">
             {activeTab === "TRADE_SETTING" && (
               <motion.div
@@ -1030,10 +1029,10 @@ export default function TradingPreferencesModal({
                 <div className="space-y-2 bg-brand-surface/60 rounded-xl border border-brand-border p-3">
                   <div className="flex items-center justify-between border-b border-brand-border/40 pb-1.5 mb-1.5">
                     <span className="text-[9px] font-black text-brand-text uppercase tracking-wider flex items-center gap-1">
-                      <Shield className="w-3.5 h-3.5 text-accent" />
+                      <Shield className="w-3.5 h-3.5 text-brand-sub" />
                       Trust Shield
                     </span>
-                    <span className="text-[8px] text-accent font-extrabold uppercase bg-accent/10 px-1.5 py-0.2 rounded border border-accent/20">
+                    <span className="text-[8px] text-brand-text font-extrabold uppercase bg-brand-surface px-1.5 py-0.5 rounded border border-brand-border/50">
                       {selectedShieldMode}
                     </span>
                   </div>
@@ -1052,7 +1051,7 @@ export default function TradingPreferencesModal({
                           onClick={() => handleModeChange(m.id)}
                           className={`py-1.5 text-[9px] font-extrabold uppercase tracking-wider rounded-lg border cursor-pointer transition-all ${
                             isSel
-                              ? "bg-accent/10 border-accent text-accent"
+                              ? "bg-accent/10 border-accent text-brand-text"
                               : `bg-brand-card border-brand-border text-brand-sub hover:text-brand-text ${m.color}`
                           }`}
                         >
@@ -1066,7 +1065,7 @@ export default function TradingPreferencesModal({
                 {/* Display effects only; source-backed TrustShieldManager capabilities. */}
                 <div className="rounded-xl border border-brand-border bg-brand-surface/60 p-3 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="text-accent text-[11px] font-extrabold">
+                    <span className="text-brand-text text-[11px] font-extrabold">
                       {selectedShieldMode === "STANDARD" ? t("full_access") : selectedShieldMode === "PRIVATE" ? t("private") : t("anonymous")}
                     </span>
                     <span className="text-brand-muted text-[9px]">{t("mode_features")}</span>
@@ -1419,7 +1418,7 @@ export default function TradingPreferencesModal({
         </div>
 
         {/* Footer - Styled EXACTLY like screenshot with three buttons: reset, cancel, apply */}
-        <div className={`flex items-center justify-between gap-2 p-3.5 bg-brand-surface border-t border-brand-border select-none ${embedded ? "mb-20 sm:mb-0" : ""}`}>
+        <div className={embedded ? "flex items-center justify-between gap-2 px-2 py-3 bg-transparent border-t border-brand-border/40 select-none" : "flex items-center justify-between gap-2 p-3.5 bg-brand-surface border-t border-brand-border select-none"}>
           {/* RESET GENERAL / SETTINGS Button */}
           <button
             type="button"

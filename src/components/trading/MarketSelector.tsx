@@ -461,7 +461,7 @@ function renderFallbackAssetLogo(base: string) {
 
       return (
         <div
-          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-brand-surface border border-brand-border flex items-center justify-center font-sans font-bold text-brand-text text-[9px] sm:text-[10px] uppercase select-none shrink-0 shadow-xs"
+          className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white border border-black/10 flex items-center justify-center font-sans font-black text-slate-900 text-[9px] sm:text-[10px] uppercase select-none shrink-0 shadow-sm"
           title={base}
         >
           {label}
@@ -497,6 +497,7 @@ function OfficialAssetLogo({
 
   useEffect(() => {
     setSourceIndex(0);
+    setLoadedSrc(null);
   }, [
     candidateKey,
   ]);
@@ -516,16 +517,16 @@ function OfficialAssetLogo({
 
   return (
     <div
-      className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden shrink-0"
+      className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white border border-black/10 shadow-sm flex items-center justify-center shrink-0 overflow-hidden"
       title={base}
     >
-      {/* Always-visible, asset-specific fallback avoids an empty white box on slow/failed URLs. */}
-      {loadedSrc !== src && <div className="absolute inset-0 rounded-full overflow-hidden flex items-center justify-center">{fallback}</div>}
+      {/* Neutral white badge until the requested icon finishes loading.
+          Do not display an unrelated token logo in the interim. */}
       <img
         key={src}
         src={src}
         alt={`${base} logo`}
-        className={`absolute inset-0 w-full h-full object-cover rounded-full transition-opacity duration-150 ${loadedSrc === src ? "opacity-100" : "opacity-0"}`}
+        className={`absolute inset-0 w-full h-full object-contain p-1 transition-none ${loadedSrc === src ? "opacity-100" : "opacity-0"}`}
         draggable={false}
         decoding="async"
         loading="lazy"
