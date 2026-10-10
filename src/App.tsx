@@ -15,15 +15,11 @@ import {
   LeaderboardTrader,
   UserProfile,
   UserSettings,
-  PriceAlert,
-  AdminActivityLog,
-  AdminErrorLog,
-  SystemAnnouncement
+  PriceAlert
 } from "./types";
 
 // Import custom components
 import Navbar from "./components/layout/Navbar";
-import Footer from "./components/layout/Footer";
 import LeftSidebar from "./components/layout/LeftSidebar";
 import GeneralDashboard from "./components/dashboard/GeneralDashboard";
 import BuilderFeePopup from "./components/trading/BuilderFeePopup";
@@ -36,16 +32,10 @@ import PortfolioPanel from "./components/dashboard/PortfolioPanel";
 import MarketsPanel from "./components/dashboard/MarketsPanel";
 import SupportPanel from "./components/dashboard/SupportPanel";
 import LegalPanel from "./components/dashboard/LegalPanel";
-import IntroductionPanel from "./components/dashboard/IntroductionPanel";
 import LandingPage from "./components/dashboard/LandingPage";
-import AdminDashboard from "./components/dashboard/AdminDashboard";
 import AccountSettingsPanel from "./components/dashboard/AccountSettingsPanel";
-import RewardsPanel from "./components/dashboard/RewardsPanel";
 import AnalyticsPanel from "./components/dashboard/AnalyticsPanel";
-import DeveloperCenter from "./components/dashboard/DeveloperCenter";
-import BuilderPanel from "./components/dashboard/BuilderPanel";
 import { applyPreferencesToDOM } from "./components/trading/TradingPreferencesModal";
-import PointsModal from "./components/common/PointsModal";
 import { WalletConnectModal } from "./components/common/WalletConnectModal";
 
 // Import beautiful premium icons
@@ -1097,17 +1087,8 @@ export default function App() {
 
   const [recentSearches, setRecentSearches] = useState<string[]>(["BTC", "ETH", "SOL", "PURR"]);
 
-  // Admin System logs & announcements state (Phase 3 requirements)
-  const [adminActivityLogs, setAdminActivityLogs] = useState<AdminActivityLog[]>([]);
-
-  const [adminErrorLogs, setAdminErrorLogs] = useState<AdminErrorLog[]>([]);
-
-  const [announcements, setAnnouncements] = useState<SystemAnnouncement[]>([]);
-
-  const [maintenanceMode, setMaintenanceMode] = useState(false);
 
   // Settings State
-  const [showPointsModal, setShowPointsModal] = useState(false);
   const [slippageTolerance, setSlippageTolerance] = useState<number>(() => {
     if (typeof window === "undefined") return 0.5;
 
@@ -3414,17 +3395,6 @@ export default function App() {
 
         // 3. Mark alert as triggered/inactive so it doesn't fire continuously
         setPriceAlerts((prev) => prev.map((a) => a.id === alert.id ? { ...a, isActive: false } : a));
-
-        // 4. Log admin activity for auditing
-        const newAct: AdminActivityLog = { 
-          id: Math.random().toString(), 
-          address: walletAddress || "0x89C...45",
-          action: "PRICE_ALERT_TRIGGERED", 
-          details: `Target crossed for ${alert.symbol} at $${alert.targetPrice}`, 
-          status: "SUCCESS",
-          timestamp: "Just now" 
-        };
-        setAdminActivityLogs(prev => [newAct, ...prev]);
       }
     });
   }, [tokens, priceAlerts, userSettings.priceAlerts, userSettings.soundEnabled]);
@@ -3796,7 +3766,6 @@ export default function App() {
           setShowWalletModal={setShowWalletModal}
           userSettings={userSettings}
           onUpdateSettings={(s) => setUserSettings((prev) => ({ ...prev, ...s }))}
-          onOpenPoints={() => setShowPointsModal(true)}
         />
       )}
 
@@ -3833,33 +3802,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Maintenance Mode Protective Cover */}
-      {maintenanceMode && activeTab !== ActiveTab.Admin && (
-        <div className="fixed inset-0 z-50 bg-brand-bg flex flex-col items-center justify-center text-center p-6 text-brand-text font-mono" id="maintenance-cover">
-          <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-500 via-rose-500 to-amber-500 animate-pulse" />
-          <div className="max-w-md space-y-6 bg-brand-surface/80 border border-amber-500/10 p-8 rounded-3xl shadow-2xl backdrop-blur-xl relative overflow-hidden">
-            <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mx-auto text-amber-400">
-              <ShieldCheck className="w-8 h-8 animate-pulse" />
-            </div>
-            <h1 className="text-xl font-display font-bold text-brand-text uppercase tracking-wider">Scheduled Protocol Upgrade</h1>
-            <p className="text-xs text-gray-400 leading-relaxed">
-              HideDex Decentralized Exchange is undergoing scheduled optimizations. Liquidity settlement and perpetual consensus matching engines are temporarily in sync state.
-            </p>
-            <div className="p-3 bg-brand-overlay-subtle border border-brand-border rounded-xl text-[10px] text-amber-300 font-bold uppercase tracking-wider animate-pulse">
-              Estimated Completion: ~12 Mins
-            </div>
-            
-            <div className="pt-4 border-t border-brand-border">
-              <button 
-                onClick={() => setActiveTab(ActiveTab.Admin)}
-                className="px-4 py-2 bg-brand-overlay-normal hover:bg-brand-overlay-active text-gray-300 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all cursor-pointer"
-              >
-                Enter Admin Hub Bypasser
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Main Layout Area */}
       <div className={`flex-grow flex flex-col ${!isPublicLanding ? "md:flex-row" : ""} w-full overflow-hidden`}>
@@ -3878,19 +3820,9 @@ export default function App() {
             onToggleWatchlist={handleToggleWatchlist}
             onSelectToken={(symbol) => setSelectedSymbol(symbol)}
             tokens={tokens}
-            onOpenPoints={() => setShowPointsModal(true)}
           />
         )}
 
-        {/* Conditional Global Announcement Banner (Hidden on Public Landing) */}
-        {!isPublicLanding && announcements.some(a => a.isActive) && (
-          <div className="bg-cyan-950/90 border-b border-cyan-500/30 px-4 py-2 text-xs text-cyan-300 flex items-center justify-between font-mono z-20">
-            <div className="flex items-center gap-2 overflow-hidden">
-              <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-400 font-bold text-[10px] uppercase">Announcement</span>
-              <span className="truncate">{announcements.find(a => a.isActive)?.message}</span>
-            </div>
-          </div>
-        )}
 
         {/* Main Panel content viewport */}
         <main className={`flex-grow w-full overflow-y-auto ${isPublicLanding ? "p-0 pb-0" : "p-1.5 pb-16"} bg-brand-bg`}>
@@ -4156,17 +4088,9 @@ export default function App() {
             )
           )}
 
-          {/* INTRODUCTION & PLATFORM OVERVIEW */}
-          {activeTab === ActiveTab.Introduction && (
-            <IntroductionPanel setActiveTab={setActiveTab} />
-          )}
-
-          {/* BLOG, FAQ AND API DETAILS PANEL */}
+          {/* BLOG AND FAQ DETAILS PANEL */}
           {activeTab === ActiveTab.Blog && (
             mode === "PRIVATE" ? <PrivateModeBlockedMessage /> : <SupportPanel initialTab="blog" />
-          )}
-          {activeTab === ActiveTab.API && (
-            mode === "PRIVATE" ? <PrivateModeBlockedMessage /> : <SupportPanel initialTab="faq" />
           )}
           {activeTab === ActiveTab.Support && (
             <SupportPanel initialTab="faq" />
@@ -4175,37 +4099,6 @@ export default function App() {
           {/* LEGAL PAGES WITH INTEGRATED ROUTER SUB-TABS */}
           {activeTab === ActiveTab.Legal && (
             <LegalPanel activeSection={selectedSubLegalTab} />
-          )}
-
-          {/* ADMIN DASHBOARD PORTAL */}
-          {activeTab === ActiveTab.Admin && (
-            <AdminDashboard
-              activityLogs={adminActivityLogs}
-              errorLogs={adminErrorLogs}
-              announcements={announcements}
-              maintenanceMode={maintenanceMode}
-              onToggleMaintenance={() => {
-                setMaintenanceMode(prev => !prev);
-                const newAct: AdminActivityLog = { id: Math.random().toString(), address: walletAddress || "0x89C...45", action: "MAINTENANCE_TOGGLE", details: `Maintenance mode flipped to: ${!maintenanceMode}`, status: "SUCCESS", timestamp: "Just now" };
-                setAdminActivityLogs(prev => [newAct, ...prev]);
-              }}
-              onAddAnnouncement={(msg, severity) => {
-                const newAnn: SystemAnnouncement = { id: Math.random().toString(), message: msg, severity, isActive: true, timestamp: "Just now" };
-                setAnnouncements(prev => [newAnn, ...prev]);
-                const newAct: AdminActivityLog = { id: Math.random().toString(), address: walletAddress || "0x89C...45", action: "ANNOUNCEMENT_POST", details: `Added active bulletin: ${msg}`, status: "SUCCESS", timestamp: "Just now" };
-                setAdminActivityLogs(prev => [newAct, ...prev]);
-              }}
-              onToggleAnnouncement={(id) => {
-                setAnnouncements(prev => prev.map(a => a.id === id ? { ...a, isActive: !a.isActive } : a));
-              }}
-              onDeleteAnnouncement={(id) => {
-                setAnnouncements(prev => prev.filter(a => a.id !== id));
-              }}
-              onClearLogs={() => {
-                setAdminActivityLogs([]);
-                setAdminErrorLogs([]);
-              }}
-            />
           )}
 
           {/* ACCOUNT & SETTINGS PAGE */}
@@ -4268,18 +4161,6 @@ export default function App() {
             )
           )}
 
-          {/* REWARDS PANEL */}
-          {activeTab === ActiveTab.Rewards && (
-            <RewardsPanel
-              walletConnected={walletConnected}
-              walletAddress={walletAddress}
-              balanceUSDC={realAccountValueUsd}
-              onAddBalance={() => {}}
-              onAddNotification={addNotification}
-              onConnectWallet={() => setShowWalletModal(true)}
-            />
-          )}
-
           {/* ANALYTICS PANEL */}
           {activeTab === ActiveTab.Analytics && (
             mode !== "STANDARD" ? (
@@ -4290,22 +4171,6 @@ export default function App() {
                 walletAddress={walletAddress}
               />
             )
-          )}
-
-          {/* DEVELOPER CENTER */}
-          {activeTab === ActiveTab.DeveloperCenter && (
-            <DeveloperCenter />
-          )}
-
-          {/* BUILDER PLATFORM */}
-          {activeTab === ActiveTab.Builder && (
-            <BuilderPanel
-              walletConnected={walletConnected}
-              balanceUSDC={realAccountValueUsd}
-              onAddBalance={() => {}}
-              onAddNotification={addNotification}
-              onConnectWallet={() => setShowWalletModal(true)}
-            />
           )}
 
         </main>
@@ -4376,12 +4241,6 @@ export default function App() {
         </div>
       )}
 
-      {/* VIP Points Hub Modal */}
-      <PointsModal
-        isOpen={showPointsModal}
-        onClose={() => setShowPointsModal(false)}
-        walletAddress={walletAddress}
-      />
 
       {/* Wallet Selector Modal (Compact, real Web3 wallet gateway with mobile deep links) */}
       <WalletConnectModal

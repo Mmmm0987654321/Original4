@@ -28,7 +28,6 @@ import {
   Search,
   Sun,
   Moon,
-  Shield,
   Zap,
   User,
   Trophy
@@ -60,7 +59,6 @@ interface NavbarProps {
   setShowWalletModal: (show: boolean) => void;
   userSettings?: UserSettings;
   onUpdateSettings?: (settings: Partial<UserSettings>) => void;
-  onOpenPoints?: () => void;
 }
 
 export default function Navbar({
@@ -86,7 +84,6 @@ export default function Navbar({
   setShowWalletModal,
   userSettings,
   onUpdateSettings,
-  onOpenPoints,
 }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [walletDropdownOpen, setWalletDropdownOpen] = useState(false);
@@ -269,19 +266,6 @@ export default function Navbar({
               )}
             </div>
 
-            {/* Admin Node Trigger */}
-            <button
-              onClick={() => handleNavClick(ActiveTab.Admin)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all duration-150 cursor-pointer border ${
-                activeTab === ActiveTab.Admin
-                  ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
-                  : "bg-brand-overlay-subtle border-transparent text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal"
-              }`}
-              id="nav-admin-btn"
-            >
-              <Shield className="w-3.5 h-3.5 text-amber-400" />
-              <span>Node Audit</span>
-            </button>
 
             {/* Notifications Button */}
             <button 
@@ -344,9 +328,8 @@ export default function Navbar({
                         )}
 
                         <div className="py-1">
-                          <button 
-                            onClick={() => { if (onOpenPoints) onOpenPoints(); setWalletDropdownOpen(false); }}
-                            className="flex w-full items-center justify-between px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs text-gray-300 hover:text-brand-text hover:bg-brand-overlay-normal transition-all cursor-pointer font-semibold"
+                          <div
+                            className="flex w-full items-center justify-between px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs text-gray-300 font-semibold cursor-default select-none opacity-80"
                           >
                             <div className="flex items-center gap-2">
                               <Trophy className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
@@ -355,7 +338,7 @@ export default function Navbar({
                             <span className="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/25">
                               Upcoming
                             </span>
-                          </button>
+                          </div>
                         </div>
 
                         <div className="border-t border-brand-border pt-1">
@@ -511,9 +494,6 @@ export default function Navbar({
                   <HelpCircle className="w-4 h-4" /> Support
                 </button>
               )}
-              <button onClick={() => { handleNavClick(ActiveTab.Admin); }} className="flex items-center gap-1 text-amber-400 hover:text-amber-300 cursor-pointer">
-                <Shield className="w-4 h-4" /> Node
-              </button>
               {trustShieldMode !== "ANONYMOUS" && (
                 <button onClick={() => { handleNavClick(ActiveTab.Profile); }} className="flex items-center gap-1 hover:text-brand-text cursor-pointer">
                   <Settings className="w-4 h-4" /> Profile

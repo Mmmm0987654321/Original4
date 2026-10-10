@@ -42,7 +42,6 @@ interface LeftSidebarProps {
   onToggleWatchlist?: (symbol: string) => void;
   onSelectToken?: (symbol: string) => void;
   tokens?: any[];
-  onOpenPoints?: () => void;
 }
 
 export default function LeftSidebar({
@@ -58,7 +57,6 @@ export default function LeftSidebar({
   onToggleWatchlist,
   onSelectToken,
   tokens = [],
-  onOpenPoints,
 }: LeftSidebarProps) {
   const { mode: trustShieldMode } = useTrustShield();
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -75,7 +73,7 @@ export default function LeftSidebar({
 
   const handleItemClick = (id: ActiveTab) => {
     if (id === ActiveTab.Points) {
-      if (onOpenPoints) onOpenPoints();
+      // Upcoming only - click does nothing
       return;
     }
     setActiveTab(id);
@@ -147,7 +145,9 @@ export default function LeftSidebar({
               <button
                 key={idx}
                 onClick={() => handleItemClick(item.id)}
-                className={`w-full flex items-center rounded-lg text-left transition-all group relative cursor-pointer ${
+                className={`w-full flex items-center rounded-lg text-left transition-all group relative ${
+                  item.id === ActiveTab.Points ? "cursor-default opacity-85" : "cursor-pointer"
+                } ${
                   isCollapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-1.5"
                 } ${
                   isSelected 

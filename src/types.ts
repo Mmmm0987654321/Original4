@@ -5,7 +5,6 @@
 
 export enum ActiveTab {
   Landing = "landing",
-  Introduction = "introduction",
   Markets = "markets",
   Spot = "spot",
   Perp = "perp",
@@ -13,20 +12,15 @@ export enum ActiveTab {
   Leaderboard = "leaderboard",
   Referral = "referral",
   Blog = "blog",
-  API = "api",
   Support = "support",
   Legal = "legal",
-  Admin = "admin",
   Profile = "profile",
   Dashboard = "dashboard",
   Orders = "orders",
   TradeHistory = "trade_history",
   Prediction = "prediction",
   Vaults = "vaults",
-  Rewards = "rewards",
   Analytics = "analytics",
-  DeveloperCenter = "developer_center",
-  Builder = "builder",
   Points = "points",
 }
 
@@ -228,30 +222,5 @@ export interface UserSettings {
   soundEnabled: boolean;
   orderFills: boolean;
   priceAlerts: boolean;
-}
-
-export interface AdminActivityLog {
-  id: string;
-  address: string;
-  action: string;
-  details: string;
-  status: "SUCCESS" | "WARNING" | "FAILED";
-  timestamp: string;
-}
-
-export interface AdminErrorLog {
-  id: string;
-  error: string;
-  source: string;
-  severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-  timestamp: string;
-}
-
-export interface SystemAnnouncement {
-  id: string;
-  message: string;
-  severity: "info" | "warning" | "success";
-  isActive: boolean;
-  timestamp: string;
 }
 

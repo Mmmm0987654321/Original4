@@ -35,7 +35,6 @@ import { UserProfile, UserSettings, PriceAlert, TokenMetadata, Position, OpenOrd
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import PortfolioPanel from "./PortfolioPanel";
 import PositionTable from "../trading/PositionTable";
-import RewardsPanel from "./RewardsPanel";
 import SupportPanel from "./SupportPanel";
 
 interface ProfilePanelProps {
@@ -85,7 +84,6 @@ interface ProfilePanelProps {
   onClosePosition?: (position: Position) => Promise<void> | void;
   onModifyOrder?: (id: string, newPrice: number, newSize: number) => Promise<void> | void;
   onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
-  onOpenPoints?: () => void;
 }
 
 export default function ProfilePanel({
@@ -130,10 +128,9 @@ export default function ProfilePanel({
   onClosePosition = () => {},
   onModifyOrder = () => {},
   onSavePositionTpSl,
-  onOpenPoints,
 }: ProfilePanelProps) {
   const [activeProfileTab, setActiveProfileTab] = useState<
-    "WALLET" | "PORTFOLIO" | "ORDERS" | "HISTORY" | "EARN" | "REFERRAL" | "SECURITY" | "SETTINGS" | "SUPPORT" | "WATCHLIST"
+    "WALLET" | "PORTFOLIO" | "ORDERS" | "HISTORY" | "REFERRAL" | "SECURITY" | "SETTINGS" | "SUPPORT" | "WATCHLIST"
   >("SETTINGS");
   
   const { 
@@ -253,13 +250,17 @@ export default function ProfilePanel({
             Profile & Settings
           </button>
 
-          <button
-            onClick={() => { if (onOpenPoints) onOpenPoints(); }}
-            className="w-full text-left px-4 py-3 rounded-xl text-xs font-bold transition-all flex items-center gap-3 text-amber-400 hover:text-amber-300 hover:bg-brand-overlay-subtle border border-transparent cursor-pointer"
+          <div
+            className="w-full text-left px-4 py-3 rounded-xl text-xs font-bold flex items-center justify-between text-amber-400/80 bg-brand-overlay-subtle/50 border border-transparent cursor-default select-none"
           >
-            <Trophy className="w-4 h-4 shrink-0 text-amber-400" />
-            Airdrop / Point Hub
-          </button>
+            <div className="flex items-center gap-3">
+              <Trophy className="w-4 h-4 shrink-0 text-amber-400" />
+              <span>Points Hub</span>
+            </div>
+            <span className="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/25">
+              Upcoming
+            </span>
+          </div>
 
           <button
             id="account-tab-support"
@@ -503,20 +504,6 @@ export default function ProfilePanel({
                 </button>
               </div>
             )}
-          </div>
-        )}
-
-        {/* EARN SYSTEMS (REWARDS PROGRAM) */}
-        {activeProfileTab === "EARN" && (
-          <div className="space-y-6">
-            <RewardsPanel
-              walletConnected={walletConnected}
-              walletAddress={walletAddress}
-              balanceUSDC={balanceUSDC}
-              onAddBalance={onAddBalance || (() => {})}
-              onAddNotification={onAddNotification || (() => {})}
-              onConnectWallet={onConnectWallet}
-            />
           </div>
         )}
 
