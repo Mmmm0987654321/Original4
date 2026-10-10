@@ -1063,120 +1063,71 @@ export default function TradingPreferencesModal({
                   </div>
                 </div>
 
-                {/* Conditional Sub-panel depending on selectedShieldMode */}
-                {selectedShieldMode === "STANDARD" ? (
-                  <div className="bg-brand-surface/60 rounded-xl border border-brand-border p-3 text-center">
-                    <span className="text-[10px] text-emerald-400 font-sans tracking-wide uppercase font-extrabold">
-                      Full Exchange Access
+                {/* Display effects only; source-backed TrustShieldManager capabilities. */}
+                <div className="rounded-xl border border-brand-border bg-brand-surface/60 p-3 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="text-accent text-[11px] font-extrabold">
+                      {selectedShieldMode === "STANDARD" ? t("full_access") : selectedShieldMode === "PRIVATE" ? t("private") : t("anonymous")}
                     </span>
+                    <span className="text-brand-muted text-[9px]">{t("mode_features")}</span>
                   </div>
-                ) : (
-                  <div className="space-y-3 bg-brand-surface/60 rounded-xl border border-brand-border p-3">
-                    <div className="flex items-center justify-between border-b border-brand-border/40 pb-1.5">
-                      <span className="text-[9px] font-black text-brand-text uppercase tracking-wider flex items-center gap-1">
-                        <Lock className="w-3.5 h-3.5 text-accent" />
-                        Privacy Password
-                      </span>
+                  <ul className="space-y-2 text-[11px] text-brand-text font-sans leading-relaxed">
+                    {(selectedShieldMode === "STANDARD" ? [
+                      "Trading, chart and order controls remain available",
+                      "Balances, portfolio values and PnL shown normally",
+                      "Trade, order, position and funding histories visible",
+                      "Analytics, profile and supported sharing controls visible"
+                    ] : selectedShieldMode === "PRIVATE" ? [
+                      "Trading and order controls remain available",
+                      "Balance and portfolio values masked until local unlock",
+                      "Trade, position, order and funding history hidden in supported panels",
+                      "Profile, analytics, shares and exports hidden where supported"
+                    ] : [
+                      "Trading and order controls remain available",
+                      "Balance and portfolio values masked until local unlock",
+                      "Trade, position, order and funding history hidden in supported panels",
+                      "Additional profile, account details, analytics and sharing hidden where supported"
+                    ]).map(item => (
+                      <li key={item} className="flex items-start gap-2">
+                        <Check className="h-3.5 w-3.5 mt-0.5 shrink-0 text-emerald-400" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-[9px] text-brand-muted leading-relaxed">
+                    {t("mode_privacy_notice")} Wallet signing and blockchain transactions remain publicly traceable.
+                  </p>
+                  <button type="button" onClick={handleApplyPrivacyMode}
+                    className="w-full min-h-[42px] rounded-lg bg-accent text-brand-bg font-bold text-xs uppercase cursor-pointer hover:opacity-90">
+                    {selectedShieldMode === currentShieldMode ? "Current Mode" : t("apply_mode")}
+                  </button>
+                  {selectedShieldMode !== "STANDARD" && !isPasswordSet && (
+                    <p className="text-[9px] text-center text-brand-sub">A local password is requested only after Apply Mode.</p>
+                  )}
+                </div>
+                {selectedShieldMode !== "STANDARD" && isPasswordSet && (
+                  <div className="p-3 rounded-xl border border-brand-border bg-brand-surface/60 space-y-2">
+                    <div className="text-emerald-400 text-[10px] font-bold flex gap-2 items-center">
+                      <Lock className="w-4 h-4" /> Local privacy password configured
                     </div>
-                    {isPasswordSet ? (
-                      <div className="space-y-2">
-                        <div className="text-[9px] font-bold text-emerald-400 flex items-center gap-1 justify-center py-1 bg-emerald-500/5 rounded-lg border border-emerald-500/10">
-                          <Check className="w-3.5 h-3.5" />
-                          PASSWORD CONFIGURED LOCALLY
+                    {showChangePasswordForm ? (
+                      <form onSubmit={event => {event.preventDefault();handleUpdatePassword();}} className="space-y-2">
+                        <input type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)}
+                          placeholder="New password (minimum 4 characters)"
+                          className="w-full p-2 rounded-lg border border-brand-border bg-brand-card text-brand-text text-xs" />
+                        {passwordError && <p className="text-rose-400 text-xs">{passwordError}</p>}
+                        <div className="flex gap-2">
+                          <button type="button" onClick={() => {setShowChangePasswordForm(false);setNewPassword("");}}
+                            className="flex-1 py-2 rounded-lg border border-brand-border text-xs">Cancel</button>
+                          <button type="submit" className="flex-1 py-2 rounded-lg bg-accent text-brand-bg text-xs">Save</button>
                         </div>
-                        
-                        {showChangePasswordForm ? (
-                          <form onSubmit={(e) => { e.preventDefault(); handleUpdatePassword(); }} className="space-y-2 pt-1">
-                            <input
-                              type="password"
-                              value={newPassword}
-                              onChange={(e) => setNewPassword(e.target.value)}
-                              placeholder="Enter new password (min 4 chars)"
-                              className="w-full bg-brand-card border border-brand-border focus:border-accent p-2 rounded-lg text-[10px] text-brand-text focus:outline-none placeholder:text-brand-muted text-center"
-                              autoFocus
-                            />
-                            {passwordError && (
-                              <div className="text-[8px] text-rose-400 font-sans text-center">{passwordError}</div>
-                            )}
-                            <div className="flex gap-2">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setShowChangePasswordForm(false);
-                                  setNewPassword("");
-                                  setPasswordError("");
-                                }}
-                                className="flex-1 py-1 bg-brand-surface border border-brand-border text-brand-sub hover:text-brand-text font-extrabold text-[9px] uppercase tracking-wider rounded-lg transition-all cursor-pointer text-center"
-                              >
-                                Cancel
-                              </button>
-                              <button
-                                type="submit"
-                                className="flex-1 py-1 bg-accent text-brand-bg font-black text-[9px] uppercase tracking-wider rounded-lg transition-all cursor-pointer text-center"
-                              >
-                                Save
-                              </button>
-                            </div>
-                          </form>
-                        ) : (
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setShowChangePasswordForm(true);
-                                setNewPassword("");
-                                setPasswordError("");
-                              }}
-                              className="flex-1 py-1.5 bg-accent/10 hover:bg-accent/20 border border-accent/20 text-accent hover:text-accent font-extrabold text-[9px] uppercase tracking-wider rounded-lg transition-all cursor-pointer text-center"
-                            >
-                              Change Password
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                localStorage.removeItem("privacyPasswordHash");
-                                localStorage.removeItem("privacy_unlocked");
-                                sessionStorage.removeItem("funds_unlocked");
-                                setShieldMode("STANDARD");
-                                setSelectedShieldMode("STANDARD");
-                                setIsPasswordSet(false);
-                                setPasswordError("");
-                                window.dispatchEvent(new CustomEvent("trading-notification", {
-                                  detail: {
-                                    title: "Password Removed",
-                                    description: "Privacy password deleted. Trust Shield reset to Standard.",
-                                    type: "info"
-                                  }
-                                }));
-                              }}
-                              className="flex-1 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-400 hover:text-rose-300 font-extrabold text-[9px] uppercase tracking-wider rounded-lg transition-all cursor-pointer text-center"
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                      </form>
                     ) : (
-                      <div className="space-y-2">
-                        <p className="text-[8px] text-brand-muted font-sans leading-relaxed">
-                          Select Set Privacy Password to lock down your Private or Anonymous session under local security.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowCompactCreatePassword(true);
-                            setCompactPasswordInput("");
-                            setCompactPasswordError("");
-                          }}
-                          className="w-full py-1.5 bg-accent hover:opacity-90 text-brand-bg font-black text-[9px] uppercase tracking-wider rounded-lg transition-all cursor-pointer text-center"
-                        >
-                          Set Privacy Password
-                        </button>
-                      </div>
+                      <button type="button" onClick={() => setShowChangePasswordForm(true)}
+                        className="rounded-lg px-3 py-2 text-xs border border-brand-border text-brand-text">Change Password</button>
                     )}
                   </div>
                 )}
-
                 {/* 3. Clear Anonymous Data */}
                 <div className="bg-brand-surface/60 rounded-xl border border-brand-border p-3 space-y-2">
                   <div className="flex items-center justify-between border-b border-brand-border/40 pb-1.5">
@@ -1581,7 +1532,7 @@ export default function TradingPreferencesModal({
             <form onSubmit={(e) => { e.preventDefault(); handleCompactSavePassword(); }} className="space-y-3 font-mono">
               <div className="space-y-1">
                 <input
-                  type="password"
+                  type={showGeneratedPassword ? "text" : "password"}
                   value={compactPasswordInput}
                   onChange={(e) => {
                     setCompactPasswordInput(e.target.value);
@@ -1594,6 +1545,11 @@ export default function TradingPreferencesModal({
                 {compactPasswordError && (
                   <div className="text-[8px] text-rose-400 font-sans text-center">{compactPasswordError}</div>
                 )}
+                <button type="button" onClick={generateLocalPrivacyPassword}
+                  className="w-full mt-2 py-2 rounded-lg border border-accent/50 text-accent font-bold text-xs">
+                  Generate Strong Password
+                </button>
+                <p className="text-[9px] text-brand-muted mt-1">Keep a safe copy of this local privacy password.</p>
               </div>
 
               <div className="flex gap-2">
