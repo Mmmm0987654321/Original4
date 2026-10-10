@@ -894,8 +894,8 @@ export default function MarketSelector({
     // 2. Sorting based on selected sortField (Symbol A-Z/Z-A, Price High-Low/Low-High, Volume High-Low/Low-High)
     return [...baseFiltered].sort((a, b) => {
       if (sortField === "symbol") {
-        const symA = getDisplaySymbol(a).toUpperCase();
-        const symB = getDisplaySymbol(b).toUpperCase();
+        const symA = (activeCategory === "spot" ? String(a.symbol || a.name || "") : getDisplaySymbol(a)).toUpperCase();
+        const symB = (activeCategory === "spot" ? String(b.symbol || b.name || "") : getDisplaySymbol(b)).toUpperCase();
         const cmp = symA.localeCompare(symB);
         return sortDirection === "asc" ? cmp : -cmp;
       }
@@ -1201,10 +1201,10 @@ export default function MarketSelector({
                 cleanTokSymbol === cleanSelected;
               const isSpot = activeCategory === "spot";
               const leverage = getPerpLeverageFormatted(tok.symbol, tok.maxLeverage);
-              const displayTicker =
-                getDisplaySymbol(
-                  tok,
-                );
+              // Spot display must use the resolved ticker, never raw sourceCoin/spotSymbol.
+              const displayTicker = isSpot
+                ? String(tok.symbol || tok.name || "").trim().toUpperCase()
+                : getDisplaySymbol(tok);
 
               const livePrice = getPrice(tok);
               const effectiveVol = getVolume(tok);

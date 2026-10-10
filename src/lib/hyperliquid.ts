@@ -1467,6 +1467,41 @@ export async function getSpotMetaAndAssetCtxsCached(): Promise<any> {
   return promise;
 }
 
+/**
+ * Match Spot context to the exact market. The PRIMARY HyperTrade source
+ * uses the exact coin identifier, with positional fallback for older arrays.
+ */
+function getSpotContextForMarket(
+  market: any,
+  universePosition: number,
+  contexts: any[],
+  byCoin?: Map<string, any>,
+): any {
+  if (!Array.isArray(contexts)) return {};
+  const marketName = String(market?.name ?? "").trim().toUpperCase();
+  const rawIndex = market?.index;
+  const indexNumber = Number(rawIndex);
+  const marketIndex =
+    rawIndex !== null && rawIndex !== undefined &&
+    Number.isInteger(indexNumber) && indexNumber >= 0
+      ? indexNumber : universePosition;
+  const identifier = `@${marketIndex}`;
+  const found = byCoin
+    ? (byCoin.get(marketName) ?? byCoin.get(identifier))
+    : contexts.find((context: any) => {
+        const coin = String(context?.coin ?? "").trim().toUpperCase();
+        return Boolean(coin) && (coin === marketName || coin === identifier);
+      });
+  if (found) return found;
+  // Never attribute a different labeled context to this market.
+  if (contexts.some((context: any) =>
+    String(context?.coin ?? "").trim().length > 0)) {
+    return {};
+  }
+  // Unlabeled responses match the spot metadata universe by position.
+  return contexts[universePosition] ?? {};
+}
+
 async function resolveSpotSymbol(baseOrPair: string): Promise<string> {
   const data = await getSpotMetaAndAssetCtxsCached();
   if (!Array.isArray(data) || data.length < 2) {
@@ -1558,7 +1593,7 @@ async function getSpotAssetIdAndMeta(spotSymbol: string): Promise<{ assetId: num
   }
   const entry = universe[idx] ?? {};
   const entryIndex = Number(entry?.index);
-  const ctx = assetCtxs.find((c: any) => String(c?.coin ?? '').toUpperCase() === spotSymbol.toUpperCase()) ?? {};
+  const ctx = getSpotContextForMarket(entry, idx, assetCtxs);
   const baseTokenIndex = Array.isArray(entry?.tokens) ? entry.tokens[0] : undefined;
   const token = tokens.find((t: any) => t?.index === baseTokenIndex) ?? {};
   const entrySzDecimals = Number(entry?.szDecimals ?? entry?.szDec);
@@ -1605,11 +1640,8 @@ export async function getSpotAssetData(baseSymbolOrPair: string): Promise<{
   if (idx < 0) {
     throw new Error(`Spot symbol not found: ${spotSymbol}`);
   }
-  const ctx =
-    assetCtxs.find((c: any) => String(c?.coin ?? '').toUpperCase() === spotSymbol.toUpperCase()) ??
-    assetCtxs[idx] ??
-    {};
   const entry = universe[idx] ?? {};
+  const ctx = getSpotContextForMarket(entry, idx, assetCtxs);
   const baseTokenIndex = Array.isArray(entry?.tokens) ? entry.tokens[0] : undefined;
   const token = tokens.find((t: any) => t?.index === baseTokenIndex) ?? {};
   const { assetId, szDecimals, pxDecimals } = await getSpotAssetIdAndMeta(spotSymbol);
@@ -1657,7 +1689,7 @@ export async function getSpotSymbolMap(): Promise<{
     const name = String(token?.name ?? '').toUpperCase();
     if (index != null && name) byToken[String(index)] = name;
   });
-  (universe ?? []).forEach((entry: any) => {
+  (universe ?? []).forEach((entry: any, universePosition: number) => {
     if (!entry?.name || !Array.isArray(entry?.tokens) || entry.tokens.length < 2) return;
     if (!Number.isFinite(usdcIndex) || entry.tokens[1] !== usdcIndex) return;
     const baseToken = tokens.find((t: any) => t?.index === entry.tokens[0]);
@@ -1666,7 +1698,7 @@ export async function getSpotSymbolMap(): Promise<{
     const symbol = String(entry.name).toUpperCase();
     bySymbol[symbol] = { baseCoin };
     if (!byBase[baseCoin]) byBase[baseCoin] = symbol;
-    const ctx = assetCtxs.find((c: any) => String(c?.coin ?? '').toUpperCase() === symbol);
+    const ctx = getSpotContextForMarket(entry, universePosition, assetCtxs);
     const markPx = ctx?.markPx ?? ctx?.midPx;
     if (markPx != null) {
       markPxBySymbol[symbol] = String(markPx);
@@ -5850,6 +5882,13 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
         ? spotData[1]
         : [];
 
+    // Lookup live context by exact market identity before mapping Spot tickers.
+    const spotCtxByCoin = new Map<string, any>();
+    for (const spotCtx of ctxs) {
+      const ctxCoin = String(spotCtx?.coin ?? "").trim().toUpperCase();
+      if (ctxCoin) spotCtxByCoin.set(ctxCoin, spotCtx);
+    }
+
     const reservedRwaSpotBases =
       new Set<string>();
 
@@ -6031,22 +6070,12 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
         continue;
       }
 
-      const ctx =
-        i < ctxs.length
-          ? ctxs[i] || {}
-          : {};
-
-      const marketIndexRaw =
-        Number(
-          market?.index
-        );
-
+      const marketIndexRaw = Number(market?.index);
       const marketIndex =
-        Number.isFinite(
-          marketIndexRaw
-        )
+        Number.isInteger(marketIndexRaw) && marketIndexRaw >= 0
           ? marketIndexRaw
           : i;
+      const ctx = getSpotContextForMarket(market, i, ctxs, spotCtxByCoin);
 
       const szRaw =
         Number(
