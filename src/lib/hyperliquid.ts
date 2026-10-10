@@ -5114,6 +5114,7 @@ export type HypertradeCryptoAsset = {
   spotSymbol?: string | null;
   spotCtx?: {
     markPx?: string | number | null;
+    midPx?: string | number | null;
     prevDayPx?: string | number | null;
     dayNtlVlm?: string | number | null;
   };
@@ -5174,6 +5175,7 @@ export type HypertradeRwaAsset = {
   deployerFeeScale?: number | null;
   spotCtx?: {
     markPx?: string | number | null;
+    midPx?: string | number | null;
     prevDayPx?: string | number | null;
     dayNtlVlm?: string | number | null;
   };
@@ -5841,6 +5843,7 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
     name: string;
     spotSymbol: string;
     markPx: string | null;
+    midPx: string | null;
     prevDayPx: string | null;
     dayNtlVlm: string | null;
     szDecimals: number;
@@ -6103,6 +6106,10 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
             ctx?.markPx ??
             null,
 
+          midPx:
+            ctx?.midPx ??
+            null,
+
           prevDayPx:
             ctx?.prevDayPx ??
             null,
@@ -6287,6 +6294,9 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
         markPx:
           spot.markPx,
 
+        midPx:
+          spot.midPx,
+
         prevDayPx:
           spot.prevDayPx,
 
@@ -6376,6 +6386,9 @@ export async function getCryptoAssetsFromHyperliquid(): Promise<{
       spotCtx: {
         markPx:
           spot.markPx,
+
+        midPx:
+          spot.midPx,
 
         prevDayPx:
           spot.prevDayPx,
@@ -6928,41 +6941,13 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
             continue;
           }
 
-          let ctx =
-            spotCtxs.find(
-              (c: any) =>
-                String(
-                  c?.coin || ''
-                ).toUpperCase() ===
-                spotName.toUpperCase(),
-            ) || null;
-
-          if (!ctx) {
-            const index =
-              spotUniverse.findIndex(
-                (u: any) =>
-                  u?.name ===
-                  spotName,
-              );
-
-            if (
-              index >= 0 &&
-              index <
-                spotCtxs.length
-            ) {
-              ctx =
-                spotCtxs[index];
-            }
-          }
-
-          ctx = ctx || {};
-
-          const spotEntry =
-            spotUniverse.find(
-              (u: any) =>
-                u?.name ===
-                spotName,
-            ) || {};
+          const spotIndex = spotUniverse.findIndex(
+            (u: any) => String(u?.name || "").toUpperCase() === spotName.toUpperCase(),
+          );
+          if (spotIndex < 0) continue;
+          const spotEntry = spotUniverse[spotIndex] || {};
+          // Same exact USDC market context as the trading terminal.
+          const ctx = getSpotContextForMarket(spotEntry, spotIndex, spotCtxs);
 
           const markPx =
             ctx?.markPx ?? null;
@@ -7012,6 +6997,7 @@ export async function getRwaAssetsFromHyperliquid(): Promise<{
               spotName,
             spotCtx: {
               markPx,
+              midPx: ctx?.midPx ?? null,
               prevDayPx,
               dayNtlVlm:
                 ctx?.dayNtlVlm ??
