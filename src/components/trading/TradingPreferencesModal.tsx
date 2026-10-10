@@ -469,6 +469,7 @@ export default function TradingPreferencesModal({
   const [selectedShieldMode, setSelectedShieldMode] = useState<typeof currentShieldMode>(currentShieldMode);
 
   const [newPassword, setNewPassword] = useState("");
+  const [currentPasswordInput, setCurrentPasswordInput] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [showClearDataConfirm, setShowClearDataConfirm] = useState(false);
   const [isPasswordSet, setIsPasswordSet] = useState(() => {
@@ -631,6 +632,11 @@ export default function TradingPreferencesModal({
   };
 
   const handleUpdatePassword = async () => {
+    const authorized = await verifyPrivacyPassword(currentPasswordInput).catch(() => false);
+    if (!authorized) {
+      setPasswordError("Enter your current password before changing it.");
+      return;
+    }
     if (!newPassword || newPassword.length < 8) {
       setPasswordError("Password must be at least 8 characters long.");
       return;
@@ -639,6 +645,7 @@ export default function TradingPreferencesModal({
     catch (error) { setPasswordError(error instanceof Error ? error.message : "Unable to save password"); return; }
     setIsPasswordSet(true);
     setNewPassword("");
+    setCurrentPasswordInput("");
     setPasswordError("");
     setShowChangePasswordForm(false);
 
@@ -1058,7 +1065,7 @@ export default function TradingPreferencesModal({
                               : `bg-brand-card border-brand-border text-brand-sub hover:text-brand-text ${m.color}`
                           }`}
                         >
-                          {m.name}
+                          {t(m.id.toLowerCase())}
                         </button>
                       );
                     })}
@@ -1113,13 +1120,18 @@ export default function TradingPreferencesModal({
                       <Lock className="w-4 h-4" /> Local privacy password configured
                     </div>
                     {showChangePasswordForm ? (
-                      <form onSubmit={event => {event.preventDefault();handleUpdatePassword();}} className="space-y-2">
+                      <form onSubmit={event => {event.preventDefault();void handleUpdatePassword();}} className="space-y-2">
+                        <input type="password" value={currentPasswordInput}
+                          onChange={event => setCurrentPasswordInput(event.target.value)}
+                          placeholder="Current privacy password"
+                          autoComplete="current-password"
+                          className="w-full p-2 rounded-lg border border-brand-border bg-brand-card text-brand-text text-xs" />
                         <input type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)}
                           placeholder="New password (minimum 8 characters)"
                           className="w-full p-2 rounded-lg border border-brand-border bg-brand-card text-brand-text text-xs" />
                         {passwordError && <p className="text-rose-400 text-xs">{passwordError}</p>}
                         <div className="flex gap-2">
-                          <button type="button" onClick={() => {setShowChangePasswordForm(false);setNewPassword("");}}
+                          <button type="button" onClick={() => {setShowChangePasswordForm(false);setNewPassword("");setCurrentPasswordInput("");setPasswordError("");}}
                             className="flex-1 py-2 rounded-lg border border-brand-border text-xs">Cancel</button>
                           <button type="submit" className="flex-1 py-2 rounded-lg bg-accent text-brand-bg text-xs">Save</button>
                         </div>

@@ -910,10 +910,10 @@ export default function PortfolioPanel({
                 Security Shield Active
               </span>
               <h2 className="text-2xl font-extrabold text-brand-text tracking-tight uppercase">
-                Funds Portal Locked
+                {t("funds_locked")}
               </h2>
               <p className="text-xs text-brand-muted max-w-sm mx-auto leading-relaxed">
-                Your on-chain wallet addresses, deposit history, order cache, and asset balances are encrypted under {trustShieldMode === "ANONYMOUS" ? "Anonymous" : "Private"} Liquid L1 security protocols.
+                This privacy mode masks supported balances and account details on your screen. It does not encrypt blockchain records or hide on-chain activity.
               </p>
             </div>
 
@@ -1587,7 +1587,7 @@ export default function PortfolioPanel({
                       <span>Reset Password?</span>
                     </div>
                     <p className="text-[10px] text-gray-400 leading-normal">
-                      Resetting will permanently delete your privacy password and clear the local encrypted trade, order, and activity history caches.
+                      Resetting deletes the local privacy password and clears browser-cached trade, order and activity data. On-chain history is not affected.
                     </p>
                   </div>
 

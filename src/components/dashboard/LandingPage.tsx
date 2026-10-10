@@ -395,10 +395,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {/* Modal Title */}
               <div className="mb-4 pr-8 text-left">
                 <h2 className="text-xl font-black tracking-tight text-white dark:text-white">
-                  Early Access
+                  {t("early_access")}
                 </h2>
                 <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
-                  Join HideDex Early Access
+                  {t("join_early_access")}
                 </p>
               </div>
 
@@ -494,7 +494,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     />
                     {walletConnected && walletAddress ? (
                       <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                        Wallet Connected
+                        {t("wallet_connected")}
                       </span>
                     ) : (
                       <button
@@ -502,7 +502,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         onClick={onConnectWallet}
                         className="shrink-0 rounded-xl bg-black px-3.5 py-2.5 text-xs font-bold text-white transition-opacity hover:opacity-90 dark:bg-[#0B0D10] dark:text-white cursor-pointer shadow-sm"
                       >
-                        Connect Wallet
+                        {t("connect_wallet")}
                       </button>
                     )}
                   </div>
@@ -639,7 +639,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       className="w-full rounded-xl bg-black py-3 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.99] hover:bg-gray-900 disabled:opacity-60 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-800 cursor-pointer"
                     >
                       {!walletConnected
-                        ? "Connect Wallet to Submit"
+                        ? t("connect_wallet")
                         : earlyAccessBusy
                         ? "Submitting..."
                         : t("submit_early_access")}
