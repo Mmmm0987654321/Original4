@@ -443,25 +443,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     }
   ];
 
-  const handleLaunchApp = async () => {
-    if (!walletConnected || !walletAddress) {
-      setIsEarlyAccessOpen(true);
-      return;
-    }
-    try {
-      const data = await callEarlyAccessRpc("get_early_access_status", {
-        p_wallet: walletAddress.trim().toLowerCase(),
-      });
-      const record = Array.isArray(data) ? data[0] : data;
-      if (record?.access_status === "granted") {
-        setEarlyAccessState("granted");
-        setActiveTab(ActiveTab.Perp);
-        return;
-      }
-    } catch {
-      // Fail closed: never enter the trading app on network or RPC failure.
-    }
-    setIsEarlyAccessOpen(true);
+  // Early Access enrollment remains separate; Launch App opens the public trading UI.
+  // Wallet connection and trading signing checks are still enforced by the trading components.
+  const handleLaunchApp = () => {
+    setIsEarlyAccessOpen(false);
+    setActiveTab(ActiveTab.Perp);
   };
 
   return (
