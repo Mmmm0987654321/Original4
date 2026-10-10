@@ -460,7 +460,7 @@ function renderFallbackAssetLogo(base: string) {
 
       return (
         <div
-          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-white border border-black/10 flex items-center justify-center font-sans font-black text-slate-900 text-[9px] sm:text-[10px] uppercase select-none shrink-0 shadow-xs"
+          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-brand-surface border border-brand-border flex items-center justify-center font-sans font-bold text-brand-text text-[9px] sm:text-[10px] uppercase select-none shrink-0 shadow-xs"
           title={base}
         >
           {label}
@@ -486,6 +486,8 @@ function OfficialAssetLogo({
     setSourceIndex,
   ] =
     useState(0);
+  // Keep the token's unmistakable initials visible until an image really loads.
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
 
   const candidateKey =
     srcCandidates.join(
@@ -513,39 +515,23 @@ function OfficialAssetLogo({
 
   return (
     <div
-      className="
-        w-8 h-8
-        sm:w-9 sm:h-9
-        rounded-lg
-        bg-white
-        border
-        border-black/10
-        flex
-        items-center
-        justify-center
-        shrink-0
-        p-1
-        shadow-xs
-      "
+      className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg shrink-0"
       title={base}
     >
+      {/* Always-visible, asset-specific fallback avoids an empty white box on slow/failed URLs. */}
+      <div className="absolute inset-0 flex items-center justify-center">{fallback}</div>
       <img
+        key={src}
         src={src}
         alt={`${base} logo`}
-        className="
-          block
-          w-full
-          h-full
-          object-contain
-          shrink-0
-        "
+        className={`absolute inset-[3px] w-[calc(100%-6px)] h-[calc(100%-6px)] object-contain rounded-sm transition-opacity duration-100 ${loadedSrc === src ? "opacity-100 bg-white" : "opacity-0"}`}
         draggable={false}
         decoding="async"
+        loading="lazy"
+        onLoad={() => setLoadedSrc(src)}
         onError={() => {
-          setSourceIndex(
-            (current) =>
-              current + 1,
-          );
+          setLoadedSrc(null);
+          setSourceIndex(current => current + 1);
         }}
       />
     </div>
@@ -1017,7 +1003,8 @@ export default function MarketSelector({
           </div>
         </div>
 
-        {/* Categories Chips Row */}
+        {/* Categories filter Perpetuals only. Never switch Spot to Perps from a hidden category chip. */}
+        {activeCategory === "perps" && (
         <div className="px-3.5 sm:px-5 py-1 sm:py-1.5 flex items-center gap-1 sm:gap-1.5 overflow-x-auto scrollbar-none shrink-0 select-none">
           {SUBCATEGORIES.map((sub) => {
             const isActive = activeSubcategory === sub.id;
@@ -1071,6 +1058,7 @@ export default function MarketSelector({
             );
           })}
         </div>
+        )}
 
         {/* Table Header: Symbol | Last Price | 24H Vol with Real Interactive Sort Buttons */}
         <div className="px-3.5 sm:px-5 pt-1.5 pb-1 grid grid-cols-12 text-[10px] sm:text-xs font-semibold text-brand-text select-none shrink-0 border-b border-brand-border">

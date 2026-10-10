@@ -241,6 +241,23 @@ const OFFICIAL_LOGO_SYMBOL_CANDIDATES:
       "PENGU",
       "HPENGU",
     ],
+
+    /*
+     * xStocks on HyperCore Spot: verified underlying identifiers.
+     * Keep the actual xStock ticker and raw spotSymbol unchanged.
+     * Use a company icon only as a logo fallback when the original
+     * token-specific image is unavailable.
+     */
+    NVDAX: ["NVDA"],
+    SKHYX: ["SKHY"],
+    MUX: ["MU"],
+    SNDKX: ["SNDK"],
+    SPCXX: ["SPCX"],
+    TSLAX: ["TSLA"],
+    AAPLX: ["AAPL"],
+    CRCLX: ["CRCL"],
+    // SPYX/QQQX have different ETF identities; do not substitute
+    // unrelated company logos or generic stock-perp identities.
   });
 
 function normalizeLogoSymbol(
@@ -441,14 +458,11 @@ export function getOfficialTokenLogoCandidates(
       ];
 
     if (mappedUrl) {
-      pushUrl(
-        mappedUrl,
-      );
+      pushUrl(mappedUrl);
     }
-
-    pushUrl(
-      `https://app.hyperliquid.xyz/coins/${symbol}.svg`,
-    );
+    // Official source image and small CDN fallback: never bundle binary logos.
+    pushUrl(`https://app.hyperliquid.xyz/coins/${symbol}.svg`);
+    pushUrl(`https://uni.onekey-asset.com/static/hyperliquid/${symbol}.png`);
   }
 
   /*
