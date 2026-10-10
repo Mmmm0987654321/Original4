@@ -49,6 +49,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { TokenMetadata, Position, OpenOrder } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
+import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { 
   type PnlTimeseries,
   lastPnlHistoryValue,
@@ -125,6 +126,78 @@ interface PortfolioPanelProps {
   hlLedger?: any[];
   pnlTimeseries?: PnlTimeseries | null;
   lockedOrderMarginUsd?: number;
+}
+
+
+/**
+ * Resolve the holding's icon from the existing exact Hyperliquid token-logo
+ * catalog. Keep actual balance/quantity identity unchanged, and never show an
+ * unrelated logo if all URLs fail. Remote assets add no binary bundle size.
+ */
+function HoldingAssetLogo({
+  symbol,
+  sourceCoin,
+  compact = false,
+}: {
+  symbol: string;
+  sourceCoin?: string;
+  compact?: boolean;
+}) {
+  const canonicalSymbol = String(symbol || "").trim().toUpperCase();
+  const candidates = useMemo(() => {
+    const urls = getOfficialTokenLogoCandidates(canonicalSymbol, sourceCoin);
+    if (canonicalSymbol === "USDC") {
+      const officialUsdcFallback =
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/arbitrum/assets/0xaf88d065e77c8cC2239327C5EDb3A432268e5831/logo.png";
+      if (!urls.includes(officialUsdcFallback)) urls.push(officialUsdcFallback);
+    }
+    return urls;
+  }, [canonicalSymbol, sourceCoin]);
+
+  const [sourceIndex, setSourceIndex] = useState(0);
+  const [loaded, setLoaded] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSourceIndex(0);
+    setLoaded(null);
+  }, [canonicalSymbol, sourceCoin]);
+
+  const src = candidates[sourceIndex] ?? null;
+  return (
+    <span
+      className={`relative shrink-0 inline-flex items-center justify-center overflow-hidden rounded-full border border-brand-border/50 bg-brand-surface ${compact ? "w-5 h-5" : "w-7 h-7 sm:w-8 sm:h-8"}`}
+      title={canonicalSymbol}
+      aria-label={`${canonicalSymbol} token logo`}
+    >
+      {canonicalSymbol === "USDC" ? (
+        <svg viewBox="0 0 32 32" aria-hidden="true" className="absolute inset-0 w-full h-full">
+          <circle cx="16" cy="16" r="15" fill="#2775CA" />
+          <path d="M16 7v18M20.3 11.2c-1.1-1.1-2.5-1.7-4.3-1.7-2.6 0-4.4 1.2-4.4 3.2 0 1.9 1.4 2.7 4.5 3.4 3.1.7 4.5 1.6 4.5 3.5 0 1.9-1.7 3.1-4.5 3.1-1.9 0-3.5-.6-4.7-1.8" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round"/>
+          <path d="M9 10.5a9.5 9.5 0 0 0 0 11M23 10.5a9.5 9.5 0 0 1 0 11" stroke="#fff" strokeWidth="1.7" fill="none" strokeLinecap="round"/>
+        </svg>
+      ) : (
+        <span className="font-bold text-brand-text font-sans text-[9px] sm:text-[10px] uppercase">
+          {canonicalSymbol.slice(0, compact ? 2 : 3)}
+        </span>
+      )}
+      {src && (
+        <img
+          key={src}
+          src={src}
+          alt=""
+          aria-hidden="true"
+          decoding="async"
+          loading="lazy"
+          className={`absolute inset-0 w-full h-full object-contain ${loaded === src ? "opacity-100" : "opacity-0"}`}
+          onLoad={() => setLoaded(src)}
+          onError={() => {
+            setLoaded(null);
+            setSourceIndex(current => current + 1);
+          }}
+        />
+      )}
+    </span>
+  );
 }
 
 const MIN_DEPOSIT_USDC = 6;
@@ -406,6 +479,7 @@ export default function PortfolioPanel({
       return {
         symbol,
         name: token ? token.name : symbol,
+        sourceCoin: token?.sourceCoin,
         quantity,
         price,
         valueUSD:
@@ -700,6 +774,7 @@ export default function PortfolioPanel({
       price: number | null;
       valueUSD: number | null;
       isUsdc?: boolean;
+      sourceCoin?: string;
     }> = [];
 
     // 1. USDC primary holding
@@ -723,6 +798,7 @@ export default function PortfolioPanel({
         list.push({
           symbol: holding.symbol,
           name: holding.name,
+          sourceCoin: holding.sourceCoin,
           quantity: holding.quantity,
           price: holding.price,
           valueUSD: holding.valueUSD,
@@ -1037,8 +1113,8 @@ export default function PortfolioPanel({
             </div>
 
             {/* Optional Transfer action for Standard Account */}
-            {!isPooledAccount && (
-              <div className="flex justify-end -mt-1">
+            {tradingStateReady && accountModeKnown && !isPooledAccount && (
+              <div className="flex justify-stretch sm:justify-end w-full">
                 <button
                   type="button"
                   onClick={() => {
@@ -1048,11 +1124,11 @@ export default function PortfolioPanel({
                     }
                     setActiveModal("TRANSFER");
                   }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-surface border border-brand-border hover:bg-brand-overlay-normal text-[11px] font-semibold text-brand-sub hover:text-brand-text transition-colors cursor-pointer"
+                  className="flex w-full sm:w-auto min-w-0 items-center justify-center gap-2 px-3 py-2.5 sm:py-2 rounded-xl bg-brand-surface border border-brand-border hover:bg-brand-overlay-normal text-[10px] sm:text-[11px] font-semibold text-brand-text transition-colors cursor-pointer text-center"
                   id="transfer-modal-trigger-btn"
                 >
-                  <ArrowRightLeft className="w-3 h-3 text-accent" />
-                  <span>Transfer between Spot & Perps</span>
+                  <ArrowRightLeft className="w-4 h-4 shrink-0 text-accent" />
+                  <span className="leading-tight">Transfer between Spot &amp; Perps</span>
                 </button>
               </div>
             )}
@@ -1112,7 +1188,7 @@ export default function PortfolioPanel({
                     <Unlock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
                   <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
-                    Available Power
+                    Available for Trade
                   </span>
                 </div>
                 <div>
@@ -1132,7 +1208,7 @@ export default function PortfolioPanel({
                     <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
                   <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
-                    Locked Margin
+                    In Trade
                   </span>
                 </div>
                 <div>
@@ -1196,7 +1272,9 @@ export default function PortfolioPanel({
                   {assetDistributionData.map((item, idx) => (
                     <div key={idx} className="flex items-center justify-between py-1 border-b border-brand-border/20 last:border-b-0">
                       <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                        {idx === 0
+                          ? <HoldingAssetLogo symbol="USDC" compact />
+                          : <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />}
                         <span className="text-brand-sub font-sans text-[11px] sm:text-xs truncate">{item.name}</span>
                       </div>
                       <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-2">
@@ -1430,15 +1508,7 @@ export default function PortfolioPanel({
                     className="flex items-center justify-between p-2 sm:p-2.5 rounded-xl bg-brand-overlay-subtle/50 hover:bg-brand-overlay-subtle border border-brand-border/40 transition-colors"
                   >
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                      {holding.symbol === "USDC" ? (
-                        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-blue-500/15 border border-blue-500/30 flex items-center justify-center font-bold text-xs text-blue-400 shrink-0 font-mono">
-                          $
-                        </div>
-                      ) : (
-                        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center font-bold text-xs text-accent shrink-0 font-mono">
-                          {holding.symbol.slice(0, 1).toUpperCase()}
-                        </div>
-                      )}
+                      <HoldingAssetLogo symbol={holding.symbol} sourceCoin={holding.sourceCoin} />
                       <div className="min-w-0">
                         <span className="text-xs sm:text-sm font-bold text-brand-text block truncate">
                           {holding.symbol}

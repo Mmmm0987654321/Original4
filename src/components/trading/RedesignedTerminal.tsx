@@ -4726,25 +4726,23 @@ export default function RedesignedTerminal({
                 </span>
               </div>
 
-              {/* 24H High */}
-              <div>
-                <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H High</span>
-                <span className="text-gray-200 font-bold block mt-0.5">
-                  {typeof currentToken?.high24h === "number" && Number.isFinite(currentToken.high24h)
-                    ? `$${currentToken.high24h.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 3 : 2 })}`
-                    : "--"}
-                </span>
-              </div>
-
-              {/* 24H Low */}
-              <div>
-                <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Low</span>
-                <span className="text-gray-200 font-bold block mt-0.5">
-                  {typeof currentToken?.low24h === "number" && Number.isFinite(currentToken.low24h)
-                    ? `$${currentToken.low24h.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 3 : 2 })}`
-                    : "--"}
-                </span>
-              </div>
+              {/* Hide absent daily high/low values instead of showing fake placeholders. */}
+              {typeof currentToken?.high24h === "number" && Number.isFinite(currentToken.high24h) && currentToken.high24h > 0 && (
+                <div>
+                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase">24H High</span>
+                  <span className="text-brand-text font-bold block mt-0.5">
+                    {`${currentToken.high24h.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 3 : 2 })}`}
+                  </span>
+                </div>
+              )}
+              {typeof currentToken?.low24h === "number" && Number.isFinite(currentToken.low24h) && currentToken.low24h > 0 && (
+                <div>
+                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase">24H Low</span>
+                  <span className="text-brand-text font-bold block mt-0.5">
+                    {`${currentToken.low24h.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 3 : 2 })}`}
+                  </span>
+                </div>
+              )}
 
               {/* 24H Volume */}
               <div>
