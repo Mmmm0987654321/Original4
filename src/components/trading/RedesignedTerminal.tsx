@@ -4485,11 +4485,11 @@ export default function RedesignedTerminal({
 
             <div className="mt-0.5 text-[9px] font-semibold tracking-wider leading-none">
               {isPerp ? (
-                <span className="text-success">
+                <span className="text-accent">
                   {mobileTradeMarketLeverage} Perp
                 </span>
               ) : (
-                <span className="text-success">
+                <span className="text-accent">
                   Spot
                 </span>
               )}
@@ -4549,7 +4549,7 @@ export default function RedesignedTerminal({
 
         {/* REAL Spot / Perp quick switch */}
         {isSpotOnly ? (
-          <div className="shrink-0 px-2 py-1 rounded-full bg-success/10 border border-success/30 text-success font-mono text-[9px] font-bold uppercase">
+          <div className="shrink-0 px-2 py-1 rounded-full bg-accent/10 border border-accent/30 text-accent font-mono text-[9px] font-bold uppercase">
             SPOT
           </div>
         ) : canToggleSpot ? (
@@ -4571,12 +4571,12 @@ export default function RedesignedTerminal({
             }}
             className={`shrink-0 w-9 h-5 rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
               isPerp
-                ? "bg-success"
+                ? "bg-accent"
                 : "bg-brand-overlay-active"
             }`}
           >
             <div
-              className={`w-4 h-4 rounded-full bg-white shadow transform transition-transform duration-200 ${
+              className={`w-4 h-4 rounded-full bg-brand-bg shadow transform transition-transform duration-200 ${
                 isPerp
                   ? "translate-x-4"
                   : "translate-x-0"
@@ -4584,7 +4584,7 @@ export default function RedesignedTerminal({
             />
           </button>
         ) : (
-          <div className="shrink-0 px-2 py-1 rounded-full bg-success/10 border border-success/30 text-success font-mono text-[9px] font-bold uppercase">
+          <div className="shrink-0 px-2 py-1 rounded-full bg-accent/10 border border-accent/30 text-accent font-mono text-[9px] font-bold uppercase">
             {mobileTradeMarketLeverage} PERP
           </div>
         )}
@@ -4620,7 +4620,7 @@ export default function RedesignedTerminal({
                   </span>
                   <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-gray-400" />
                 </div>
-                <span className="text-[7px] sm:text-[8px] text-gray-500 font-mono font-bold uppercase tracking-wider block leading-none mt-0.5">
+                <span className="text-[7px] sm:text-[8px] text-accent font-mono font-bold uppercase tracking-wider block leading-none mt-0.5">
                   {isPerp ? `${leverage}x Perpetual` : "Spot Asset"}
                 </span>
               </div>
@@ -4697,13 +4697,13 @@ export default function RedesignedTerminal({
                   {isPerp ? "PERP → Switch Spot" : "SPOT → Switch Perp"}
                 </button>
               ) : (
-                <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-400 font-mono text-[9px] font-bold uppercase">
+                <span className="px-1.5 py-0.5 rounded bg-accent/10 text-accent font-mono text-[9px] font-bold uppercase">
                   {leverage}x PERPETUAL
                 </span>
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-x-4 gap-y-3 font-mono text-xs">
+            <div className="flex flex-col items-start gap-3 font-mono text-xs">
               {/* Mark Price / Real Price */}
               <div className="border-b border-brand-border/20 pb-1.5">
                 <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Mark Price</span>
@@ -4728,25 +4728,8 @@ export default function RedesignedTerminal({
                 </span>
               </div>
 
-              {/* Hide absent daily high/low values instead of showing fake placeholders. */}
-              {typeof currentToken?.high24h === "number" && Number.isFinite(currentToken.high24h) && currentToken.high24h > 0 && (
-                <div>
-                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase">24H High</span>
-                  <span className="text-brand-text font-bold block mt-0.5">
-                    {`${currentToken.high24h.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 3 : 2 })}`}
-                  </span>
-                </div>
-              )}
-              {typeof currentToken?.low24h === "number" && Number.isFinite(currentToken.low24h) && currentToken.low24h > 0 && (
-                <div>
-                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase">24H Low</span>
-                  <span className="text-brand-text font-bold block mt-0.5">
-                    {`${currentToken.low24h.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 3 : 2 })}`}
-                  </span>
-                </div>
-              )}
-
-              {/* Funding Rate (if Perp) */}
+              {/* Funding rate is only defined for perpetual markets. */}
+              {isPerp && (
               <div>
                 <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Funding Rate</span>
                 <span className={`font-bold block mt-0.5 text-xs ${
@@ -4759,10 +4742,11 @@ export default function RedesignedTerminal({
                     : "--"}
                 </span>
               </div>
+              )}
 
               {/* Open Interest (if Perp) */}
               {isPerp && (
-                <div className="col-span-2 border-t border-brand-border/20 pt-2">
+                <div className="w-full border-t border-brand-border/20 pt-2">
                   <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Open Interest</span>
                   <span className="text-indigo-400 font-bold block mt-0.5">
                     {typeof effectiveOpenInterest === "number" && Number.isFinite(effectiveOpenInterest)

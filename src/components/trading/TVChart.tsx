@@ -1385,7 +1385,7 @@ function TVChartComponent({
                   className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal cursor-pointer"
                 >
                   <span className="text-brand-sub">High / low labels</span>
-                  <span className={showHighLow ? "font-bold text-success" : "font-semibold text-brand-muted"}>
+                  <span className={showHighLow ? "font-bold text-accent" : "font-semibold text-brand-muted"}>
                     {showHighLow ? "On" : "Off"}
                   </span>
                 </button>
@@ -1400,7 +1400,7 @@ function TVChartComponent({
                   className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal cursor-pointer"
                 >
                   <span className="text-brand-sub">OHLCV values</span>
-                  <span className={showOhlcv ? "font-bold text-success" : "font-semibold text-brand-muted"}>
+                  <span className={showOhlcv ? "font-bold text-accent" : "font-semibold text-brand-muted"}>
                     {showOhlcv ? "On" : "Off"}
                   </span>
                 </button>
@@ -1415,7 +1415,7 @@ function TVChartComponent({
                   className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal cursor-pointer"
                 >
                   <span className="text-brand-sub">Positions & orders</span>
-                  <span className={showPositionLines ? "font-bold text-success" : "font-semibold text-brand-muted"}>
+                  <span className={showPositionLines ? "font-bold text-accent" : "font-semibold text-brand-muted"}>
                     {showPositionLines ? "On" : "Off"}
                   </span>
                 </button>
@@ -1430,7 +1430,7 @@ function TVChartComponent({
                   className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] hover:bg-brand-overlay-normal cursor-pointer"
                 >
                   <span className="text-brand-sub">Trade markers</span>
-                  <span className={showTradeMarkers ? "font-bold text-success" : "font-semibold text-brand-muted"}>
+                  <span className={showTradeMarkers ? "font-bold text-accent" : "font-semibold text-brand-muted"}>
                     {showTradeMarkers ? "On" : "Off"}
                   </span>
                 </button>

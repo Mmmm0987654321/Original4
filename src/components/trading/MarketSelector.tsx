@@ -983,7 +983,7 @@ export default function MarketSelector({
               }}
               className={`flex-1 py-1.5 sm:py-2 text-center text-xs font-bold rounded-lg transition-all cursor-pointer ${
                 activeCategory === "perps"
-                  ? "border-2 border-success text-brand-text bg-brand-card shadow-xs"
+                  ? "border-2 border-accent text-brand-text bg-brand-card shadow-xs"
                   : "text-brand-text hover:bg-brand-overlay-normal border border-transparent"
               }`}
             >
@@ -997,7 +997,7 @@ export default function MarketSelector({
               }}
               className={`flex-1 py-1.5 sm:py-2 text-center text-xs font-bold rounded-lg transition-all cursor-pointer ${
                 activeCategory === "spot"
-                  ? "border-2 border-success text-brand-text bg-brand-card shadow-xs"
+                  ? "border-2 border-accent text-brand-text bg-brand-card shadow-xs"
                   : "text-brand-text hover:bg-brand-overlay-normal border border-transparent"
               }`}
             >
@@ -1024,8 +1024,8 @@ export default function MarketSelector({
                 }}
                 className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 shrink-0 transition-all cursor-pointer ${
                   isActive
-                    ? "bg-success text-black font-bold shadow-sm border border-success"
-                    : "bg-brand-surface border border-brand-border text-brand-text hover:bg-brand-overlay-normal hover:border-success/50"
+                    ? "bg-accent text-brand-bg font-bold shadow-sm border border-accent"
+                    : "bg-brand-surface border border-brand-border text-brand-text hover:bg-brand-overlay-normal hover:border-accent/50"
                 }`}
               >
                 {sub.icon === "crypto" && (
@@ -1164,7 +1164,7 @@ export default function MarketSelector({
                   }}
                   className={`grid grid-cols-12 items-center px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl cursor-pointer transition-all ${
                     isSelected
-                      ? "border border-success bg-success/10 text-brand-text"
+                      ? "border border-accent bg-accent/10 text-brand-text"
                       : "border border-transparent bg-transparent text-brand-text hover:bg-brand-surface"
                   }`}
                 >
@@ -1177,7 +1177,7 @@ export default function MarketSelector({
                         isFavorite
                           ? "text-amber-500 dark:text-amber-400"
                           : isSelected
-                          ? "text-success"
+                          ? "text-accent"
                           : "text-brand-text/60 hover:text-brand-text"
                       }`}
                       title={isFavorite ? "Remove from Favorites" : "Add to Favorites"}
@@ -1199,7 +1199,7 @@ export default function MarketSelector({
                       <span className="text-xs sm:text-sm font-bold tracking-tight leading-tight text-brand-text truncate">
                         {displayTicker}
                       </span>
-                      <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-600 dark:text-[#00e599] leading-tight block mt-0.5 whitespace-nowrap">
+                      <span className="text-[9px] sm:text-[10px] font-semibold text-accent leading-tight block mt-0.5 whitespace-nowrap">
                         {isSpot ? t("spot") : `${leverage} ${t("perp_short")}`}
                       </span>
                     </div>

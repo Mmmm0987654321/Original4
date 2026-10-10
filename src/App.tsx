@@ -799,7 +799,7 @@ export default function App() {
           if (savedTab && savedTab !== ActiveTab.Landing) {
             return savedTab as ActiveTab;
           }
-          return ActiveTab.Perp;
+          return ActiveTab.Markets;
         }
       } catch {
         /* ignore localStorage read errors */
@@ -830,7 +830,7 @@ export default function App() {
           if (savedTab && savedTab !== ActiveTab.Landing) {
             setActiveTab(savedTab as ActiveTab);
           } else {
-            setActiveTab(ActiveTab.Perp);
+            setActiveTab(ActiveTab.Markets);
           }
         }
       }
@@ -852,7 +852,7 @@ export default function App() {
           if (savedTab && savedTab !== ActiveTab.Landing) {
             setActiveTab(savedTab as ActiveTab);
           } else {
-            setActiveTab(ActiveTab.Perp);
+            setActiveTab(ActiveTab.Markets);
           }
         }
       } else {
@@ -4088,11 +4088,8 @@ export default function App() {
             )
           )}
 
-          {/* BLOG AND FAQ DETAILS PANEL */}
-          {activeTab === ActiveTab.Blog && (
-            mode === "PRIVATE" ? <PrivateModeBlockedMessage /> : <SupportPanel initialTab="blog" />
-          )}
-          {activeTab === ActiveTab.Support && (
+          {/* Support & FAQ. Legacy bookmarked Blog tab resolves to real FAQ, never fabricated posts. */}
+          {(activeTab === ActiveTab.Blog || activeTab === ActiveTab.Support) && (
             <SupportPanel initialTab="faq" />
           )}
 

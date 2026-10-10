@@ -7,11 +7,11 @@ import React, { useState } from "react";
 import { HelpCircle, ChevronDown, Terminal, BookOpen, Send, Mail, CheckCircle, Paperclip, Image as ImageIcon, X, ExternalLink } from "lucide-react";
 
 interface SupportPanelProps {
-  initialTab?: "faq" | "blog" | "support";
+  initialTab?: "faq" | "support";
 }
 
 export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) {
-  const [activeSubTab, setActiveSubTab] = useState<"faq" | "blog" | "support">(initialTab);
+  const [activeSubTab, setActiveSubTab] = useState<"faq" | "support">(initialTab);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   
   // Support state
@@ -49,27 +49,6 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
     {
       q: "Mere funds kahan store hote hain? Kya platform custodial hai?",
       a: "Bilkul nahi. HideDex poori tarah non-custodial hai. Aapka fund hamesha smart-contracts and decentralized vault chains par securely locked rehta hai. Kisi bhi point par platform moderators ya servers aapke funds control nahi kar sakte.",
-    },
-  ];
-
-  const blogPosts = [
-    {
-      title: "HideDex Engine Synchronized with Sub-Millisecond L1 Matching",
-      date: "July 02, 2026",
-      desc: "Our primary clearing layers successfully synchronized with the latest L1 state transition engine. Execution speed reduced to an astonishing 1.2 milliseconds average round-trip latency.",
-      category: "Upgrades",
-    },
-    {
-      title: "Introducing HideDex Community Affiliate Rebates & Gas Bundling",
-      date: "June 25, 2026",
-      desc: "Affiliate partners can now adjust community rebate fractions from 0% to 20%, returning immediate USDC refunds to their referrers upon each epoch clearing cycle.",
-      category: "Rebates",
-    },
-    {
-      title: "HideDex Spot & Perpetual Cleared Vault Audits Completed",
-      date: "May 18, 2026",
-      desc: "Security code auditing completed of our direct API wrapping mechanisms. Zero vulnerabilities found in the gasless EVM signing logic.",
-      category: "Security",
     },
   ];
 
@@ -117,7 +96,7 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
     <div className="space-y-2" id="support-docs-panel">
       {/* Category selector */}
       <div className="flex bg-brand-overlay-subtle rounded-xl p-1 border border-brand-border w-full">
-        {(["faq", "blog", "support"] as const).map((tab) => (
+        {(["faq", "support"] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveSubTab(tab)}
@@ -157,35 +136,6 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
                 </div>
               );
             })}
-          </div>
-        )}
-
-        {/* Blog View */}
-        {activeSubTab === "blog" && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {blogPosts.map((post, idx) => (
-              <div 
-                key={idx} 
-                className="glass-panel hover:glass-panel-neon rounded-xl p-3.5 hover:border-violet-500/20 transition-all flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex justify-between text-[10px] font-mono mb-2">
-                    <span className="text-violet-400 font-bold">{post.category}</span>
-                    <span className="text-gray-500">{post.date}</span>
-                  </div>
-                  <h4 className="font-display font-bold text-brand-text text-sm mb-2 group-hover:text-violet-400 transition-colors">
-                    {post.title}
-                  </h4>
-                  <p className="text-xs text-gray-400 leading-relaxed">
-                    {post.desc}
-                  </p>
-                </div>
-
-                <button className="text-[10px] font-bold text-violet-400 hover:text-brand-text mt-4 text-left">
-                  Read Full Article →
-                </button>
-              </div>
-            ))}
           </div>
         )}
 

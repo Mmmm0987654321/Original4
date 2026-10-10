@@ -359,7 +359,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   // Wallet connection and trading signing checks are still enforced by the trading components.
   const handleLaunchApp = () => {
     setIsEarlyAccessOpen(false);
-    setActiveTab(ActiveTab.Perp);
+    setActiveTab(ActiveTab.Markets);
   };
 
   return (
@@ -566,7 +566,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           type="button"
                           onClick={() => {
                             setIsEarlyAccessOpen(false);
-                            setActiveTab(ActiveTab.Perp);
+                            setActiveTab(ActiveTab.Markets);
                           }}
                           className="w-full rounded-xl bg-black py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-all cursor-pointer"
                         >

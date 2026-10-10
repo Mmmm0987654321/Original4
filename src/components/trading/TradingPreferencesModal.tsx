@@ -10,7 +10,7 @@ import { useLanguage, LANGUAGES, LanguageCode } from "../../lib/LanguageContext"
 import { hasPrivacyPassword, setPrivacyPassword, verifyPrivacyPassword } from "../../lib/privacyPassword";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 
-// Define the 9 psychological themes with their custom properties
+// Theme profiles, including monochrome black and white options.
 export interface ThemeProfile {
   id: string;
   name: string;
@@ -265,6 +265,60 @@ export const THEME_PROFILES: ThemeProfile[] = [
       "--bg-overlay-normal": "rgba(15, 23, 42, 0.05)",
       "--bg-overlay-active": "rgba(15, 23, 42, 0.1)"
     }
+  },
+  {
+    id: "mono-light",
+    name: "Mono White",
+    emoji: "◻️",
+    tagline: "Pure White & Black",
+    description: "White surfaces, black type and minimal neutral gray.",
+    accentColor: "#111111",
+    bgPreview: "#FFFFFF",
+    variables: {
+      "--bg-main": "#FFFFFF",
+      "--bg-secondary": "#FAFAFA",
+      "--bg-card": "#FFFFFF",
+      "--bg-elevated": "#F2F2F2",
+      "--border-brand": "#D9D9D9",
+      "--accent-primary": "#111111",
+      "--accent-secondary": "#F0F0F0",
+      "--text-primary": "#111111",
+      "--text-secondary": "#303030",
+      "--text-muted": "#707070",
+      "--divider-brand": "#D9D9D9",
+      "--color-profit": "#272727",
+      "--color-loss": "#626262",
+      "--bg-overlay-subtle": "rgba(0,0,0,0.02)",
+      "--bg-overlay-normal": "rgba(0,0,0,0.05)",
+      "--bg-overlay-active": "rgba(0,0,0,0.10)"
+    }
+  },
+  {
+    id: "mono-dark",
+    name: "Mono Black",
+    emoji: "◼️",
+    tagline: "Pure Black & White",
+    description: "Black surfaces, white type and minimal neutral gray.",
+    accentColor: "#FAFAFA",
+    bgPreview: "#050505",
+    variables: {
+      "--bg-main": "#050505",
+      "--bg-secondary": "#0A0A0A",
+      "--bg-card": "#101010",
+      "--bg-elevated": "#191919",
+      "--border-brand": "#303030",
+      "--accent-primary": "#FAFAFA",
+      "--accent-secondary": "#262626",
+      "--text-primary": "#FAFAFA",
+      "--text-secondary": "#D6D6D6",
+      "--text-muted": "#9C9C9C",
+      "--divider-brand": "#303030",
+      "--color-profit": "#FAFAFA",
+      "--color-loss": "#989898",
+      "--bg-overlay-subtle": "rgba(255,255,255,0.02)",
+      "--bg-overlay-normal": "rgba(255,255,255,0.05)",
+      "--bg-overlay-active": "rgba(255,255,255,0.10)"
+    }
   }
 ];
 
@@ -343,7 +397,7 @@ export const applyPreferencesToDOM = (
   });
 
   // Toggle .light classes correctly
-  if (themeId === "light") {
+  if (themeId === "light" || themeId === "mono-light") {
     doc.classList.add("light");
     doc.classList.remove("dark");
   } else {
@@ -370,7 +424,7 @@ function MiniTerminalPreview({
   isSelected: boolean; 
   onClick: () => void;
 }) {
-  const isLight = themeId === "light";
+  const isLight = themeId === "light" || themeId === "mono-light";
   const panelBg = isLight ? "#F8FAFC" : "#111827";
   const borderCol = isLight ? "#E2E8F0" : "#223247";
 
@@ -722,7 +776,7 @@ export default function TradingPreferencesModal({
     // Privacy mode activation is handled solely by Apply Mode + password flow.
 
     // Save actual theme value used by navbar/app state
-    localStorage.setItem("anon_theme", selectedThemeId === "light" ? "light" : "dark");
+    localStorage.setItem("anon_theme", (selectedThemeId === "light" || selectedThemeId === "mono-light") ? "light" : "dark");
 
     // 2. Apply styling changes immediately on the DOM tree
     applyPreferencesToDOM(selectedThemeId, fontSizePercent, headersFont, numbersFont);

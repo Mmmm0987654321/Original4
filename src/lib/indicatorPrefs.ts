@@ -73,9 +73,9 @@ export const CHART_COLOR_PRESETS = [
   '#111827',
 ];
 
-const EMA_SLOT_PERIODS = [3, 7, 20, 50, 100, 200];
-/** First three match the previous web default MA 7 / 25 / 99. */
-const MA_SLOT_PERIODS = [7, 25, 99, 50, 100, 200];
+const EMA_SLOT_PERIODS = [9, 21, 50, 100, 200, 400];
+/** Conventional default moving-average bands; saved user preferences remain untouched. */
+const MA_SLOT_PERIODS = [20, 50, 200, 9, 100, 300];
 
 const EMA_DEFAULT_COLORS = [
   '#FF9600',
@@ -94,7 +94,7 @@ const MA_DEFAULT_COLORS = [
   '#76808F',
 ];
 
-const RSI_SLOT_PERIODS = [6, 12, 24];
+const RSI_SLOT_PERIODS = [14, 7, 21];
 const RSI_DEFAULT_COLORS = ['#ec4899', '#a78bfa', '#facc15'];
 
 export const DEFAULT_RSI_ROWS: RsiBandRow[] = RSI_SLOT_PERIODS.map((period, i) => ({
@@ -152,7 +152,7 @@ export const EXTRA_INDICATOR_SPECS: ExtraIndicatorSpec[] = [
   {
     name: 'SMA',
     label: 'SMA',
-    defaultParams: [12, 2],
+    defaultParams: [20, 50],
     overlay: true,
     defaultColors: ['#FF9600', '#935EBD'],
     paramLabels: ['Period 1', 'Period 2'],

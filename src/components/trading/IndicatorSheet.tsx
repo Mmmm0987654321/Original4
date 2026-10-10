@@ -51,14 +51,15 @@ const LIBRARY_BASE_9: LibraryItem[] = [
   { id: 'CCI', name: 'CCI', alias: 'Commodity Channel Index', isOverlay: false },
 ];
 
+// Search aliases resolve to existing implemented indicators, never fake studies.
 const EXTRA_ALIASES: Record<string, string> = {
-  SMA: 'Simple Moving Average',
+  SMA: 'Simple Moving Average SMA 20 50',
   DMI: 'Average Directional Index ADX Directional Movement',
   MTM: 'Momentum',
   WR: 'Williams %R',
   AO: 'Awesome Oscillator',
   OBV: 'On Balance Volume',
-  SAR: 'Parabolic SAR',
+  SAR: 'Parabolic SAR Stop And Reverse',
   PVT: 'Price Volume Trend PVT',
   ROC: 'Rate Of Change Rate of Change ROC',
 };
