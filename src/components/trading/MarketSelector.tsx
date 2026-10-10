@@ -10,6 +10,7 @@ import { TokenMetadata, getPerpLeverageFormatted } from "../../types";
 import { usePricesRef } from "../../providers/WebSocketProvider";
 import { pickPrice } from "../../lib/priceKeys";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
+import { useLanguage } from "../../lib/LanguageContext";
 
 const PRIMARY_MARKET_ORDER = {
   all: [
@@ -460,7 +461,7 @@ function renderFallbackAssetLogo(base: string) {
 
       return (
         <div
-          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-brand-surface border border-brand-border flex items-center justify-center font-sans font-bold text-brand-text text-[9px] sm:text-[10px] uppercase select-none shrink-0 shadow-xs"
+          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-brand-surface border border-brand-border flex items-center justify-center font-sans font-bold text-brand-text text-[9px] sm:text-[10px] uppercase select-none shrink-0 shadow-xs"
           title={base}
         >
           {label}
@@ -515,16 +516,16 @@ function OfficialAssetLogo({
 
   return (
     <div
-      className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg shrink-0"
+      className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden shrink-0"
       title={base}
     >
       {/* Always-visible, asset-specific fallback avoids an empty white box on slow/failed URLs. */}
-      <div className="absolute inset-0 flex items-center justify-center">{fallback}</div>
+      {loadedSrc !== src && <div className="absolute inset-0 rounded-full overflow-hidden flex items-center justify-center">{fallback}</div>}
       <img
         key={src}
         src={src}
         alt={`${base} logo`}
-        className={`absolute inset-[3px] w-[calc(100%-6px)] h-[calc(100%-6px)] object-contain rounded-sm transition-opacity duration-100 ${loadedSrc === src ? "opacity-100 bg-white" : "opacity-0"}`}
+        className={`absolute inset-0 w-full h-full object-cover rounded-full transition-opacity duration-150 ${loadedSrc === src ? "opacity-100" : "opacity-0"}`}
         draggable={false}
         decoding="async"
         loading="lazy"
@@ -601,6 +602,7 @@ export default function MarketSelector({
 }: MarketSelectorProps) {
   const pricesRef = usePricesRef();
   const [searchQuery, setSearchQuery] = useState("");
+  const { t } = useLanguage();
   const [activeCategory, setActiveCategory] = useState<MainCategory>(
     initialCategory ?? "perps"
   );
@@ -906,10 +908,10 @@ export default function MarketSelector({
         <div className="px-3.5 sm:px-5 pt-3 pb-1 sm:pt-4 sm:pb-1.5 flex items-start justify-between shrink-0">
           <div>
             <h2 className="text-lg sm:text-2xl font-bold text-brand-text tracking-tight leading-tight">
-              Select Market
+              {t("select_market")}
             </h2>
             <p className="text-[10px] sm:text-xs text-brand-sub mt-0.5 font-normal">
-              Choose an asset to trade
+              {t("choose_asset")}
             </p>
           </div>
           <button
@@ -934,7 +936,7 @@ export default function MarketSelector({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onClick={(e) => e.stopPropagation()}
-              placeholder="Search market (e.g. BTC, ETH, GOLD...)"
+              placeholder={t("search_market")}
               className="w-full bg-transparent text-[11px] sm:text-xs text-brand-text placeholder:text-brand-muted focus:outline-none font-medium"
             />
             {searchQuery && (
@@ -984,7 +986,7 @@ export default function MarketSelector({
                   : "text-brand-text hover:bg-brand-overlay-normal border border-transparent"
               }`}
             >
-              Perpetuals
+              {t("perp")}
             </button>
             <button
               type="button"
@@ -998,7 +1000,7 @@ export default function MarketSelector({
                   : "text-brand-text hover:bg-brand-overlay-normal border border-transparent"
               }`}
             >
-              Spot
+              {t("spot")}
             </button>
           </div>
         </div>
@@ -1053,7 +1055,7 @@ export default function MarketSelector({
                     <line x1="6" y1="20" x2="6" y2="14"/>
                   </svg>
                 )}
-                <span>{sub.name}</span>
+                <span>{t({all:"filter_all",crypto:"filter_crypto",stocks:"filter_stocks",commodities:"filter_commodities",forex:"filter_forex",indices:"filter_indices"}[sub.id])}</span>
               </button>
             );
           })}
@@ -1068,7 +1070,7 @@ export default function MarketSelector({
             className="col-span-5 flex items-center gap-1 cursor-pointer hover:text-brand-text transition-colors text-left"
           >
             <span className="text-brand-text">
-              Symbol
+              {t("symbol")}
             </span>
             {sortField === "symbol" ? (
               sortDirection === "asc" ? (
@@ -1087,7 +1089,7 @@ export default function MarketSelector({
             className="col-span-4 flex items-center justify-end gap-1 cursor-pointer hover:text-brand-text transition-colors text-right"
           >
             <span className="text-brand-text">
-              Last Price
+              {t("last_price")}
             </span>
             {sortField === "price" ? (
               sortDirection === "asc" ? (
@@ -1106,7 +1108,7 @@ export default function MarketSelector({
             className="col-span-3 flex items-center justify-end gap-1 cursor-pointer hover:text-brand-text transition-colors text-right"
           >
             <span className="text-brand-text">
-              24H Vol
+              {t("volume_24h")}
             </span>
             {sortField === "volume" ? (
               sortDirection === "asc" ? (
@@ -1124,7 +1126,7 @@ export default function MarketSelector({
         <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-5 py-1 space-y-1 scrollbar-thin">
           {filteredTokens.length === 0 ? (
             <div className="py-16 text-center text-brand-muted text-xs font-mono">
-              No live markets available in this section.
+              {t("no_live_markets")}
             </div>
           ) : (
             filteredTokens.map((tok) => {
@@ -1197,7 +1199,7 @@ export default function MarketSelector({
                         {displayTicker}
                       </span>
                       <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-600 dark:text-[#00e599] leading-tight block mt-0.5 whitespace-nowrap">
-                        {isSpot ? "Spot" : `${leverage} Perp`}
+                        {isSpot ? t("spot") : `${leverage} ${t("perp_short")}`}
                       </span>
                     </div>
                   </div>

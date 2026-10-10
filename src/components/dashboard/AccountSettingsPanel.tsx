@@ -18,6 +18,7 @@ import TradingPreferencesModal
 
 import SupportPanel
   from "./SupportPanel";
+import { useLanguage } from "../../lib/LanguageContext";
 
 interface AccountSettingsPanelProps {
   walletConnected: boolean;
@@ -40,6 +41,7 @@ export default function AccountSettingsPanel({
   initialSlippage,
   onApplySlippage,
 }: AccountSettingsPanelProps) {
+  const { t } = useLanguage();
   const [
     section,
     setSection,
@@ -71,7 +73,7 @@ export default function AccountSettingsPanel({
           >
             <Settings className="w-4 h-4" />
 
-            Settings
+            {t("settings")}
           </button>
 
           <button
@@ -90,7 +92,7 @@ export default function AccountSettingsPanel({
           >
             <HelpCircle className="w-4 h-4" />
 
-            Support
+            {t("support")}
           </button>
         </div>
 
@@ -125,7 +127,7 @@ export default function AccountSettingsPanel({
         >
           <LogOut className="w-4 h-4" />
 
-          Disconnect Wallet
+          {t("disconnect")}
         </button>
       )}
     </div>
