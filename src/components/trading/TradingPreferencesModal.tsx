@@ -452,7 +452,7 @@ export default function TradingPreferencesModal({
   onApplySlippage,
   embedded = false,
 }: TradingPreferencesModalProps) {
-  const { language: currentLanguage, setLanguage: setCurrentLanguage } = useLanguage();
+  const { language: currentLanguage, setLanguage: setCurrentLanguage, t } = useLanguage();
   const { mode: currentShieldMode, setMode: setShieldMode, resetPopupStatus } = useTrustShield();
 
   const closeSettings = () => {
@@ -479,6 +479,7 @@ export default function TradingPreferencesModal({
   const [showCompactVerifyPassword, setShowCompactVerifyPassword] = useState(false);
   const [pendingShieldMode, setPendingShieldMode] = useState<typeof currentShieldMode | null>(null);
   const [compactPasswordInput, setCompactPasswordInput] = useState("");
+  const [showGeneratedPassword, setShowGeneratedPassword] = useState(false);
   const [compactPasswordError, setCompactPasswordError] = useState("");
   const [showChangePasswordForm, setShowChangePasswordForm] = useState(false);
 
@@ -555,7 +556,9 @@ export default function TradingPreferencesModal({
 
   const handleCancelCompactCreate = () => {
     setShowCompactCreatePassword(false);
-    setSelectedShieldMode("STANDARD");
+    setSelectedShieldMode(currentShieldMode);
+    setPendingShieldMode(null);
+    setShowGeneratedPassword(false);
   };
 
   const handleCompactSavePassword = () => {
@@ -564,6 +567,12 @@ export default function TradingPreferencesModal({
       return;
     }
     localStorage.setItem("privacyPasswordHash", compactPasswordInput);
+    if (pendingShieldMode && pendingShieldMode !== "STANDARD") {
+      setShieldMode(pendingShieldMode);
+      setSelectedShieldMode(pendingShieldMode);
+    }
+    setPendingShieldMode(null);
+    setShowGeneratedPassword(false);
     setIsPasswordSet(true);
     setCompactPasswordInput("");
     setCompactPasswordError("");
@@ -639,28 +648,37 @@ export default function TradingPreferencesModal({
     }));
   };
 
+  // A mode tab selects a preview; no mode is activated until Apply Mode.
   const handleModeChange = (modeId: "STANDARD" | "PRIVATE" | "ANONYMOUS") => {
-    const isTransitionProtected = 
-      (currentShieldMode === "ANONYMOUS" && (modeId === "PRIVATE" || modeId === "STANDARD")) ||
-      (currentShieldMode === "PRIVATE" && modeId === "STANDARD");
+    setSelectedShieldMode(modeId);
+  };
 
-    const hasPassword = typeof window !== "undefined" && !!localStorage.getItem("privacyPasswordHash");
-
-    if (isTransitionProtected && hasPassword) {
-      // Transition is protected! Must verify password first
-      setPendingShieldMode(modeId);
+  const handleApplyPrivacyMode = () => {
+    if (selectedShieldMode === currentShieldMode) return;
+    const hasPassword = !!localStorage.getItem("privacyPasswordHash");
+    const downgrade = (currentShieldMode === "ANONYMOUS" && selectedShieldMode !== "ANONYMOUS")
+      || (currentShieldMode === "PRIVATE" && selectedShieldMode === "STANDARD");
+    setPendingShieldMode(selectedShieldMode);
+    setCompactPasswordInput("");
+    setCompactPasswordError("");
+    if (downgrade && hasPassword) {
       setShowCompactVerifyPassword(true);
-      setCompactPasswordInput("");
-      setCompactPasswordError("");
+    } else if (selectedShieldMode !== "STANDARD" && !hasPassword) {
+      setShowGeneratedPassword(false);
+      setShowCompactCreatePassword(true);
     } else {
-      // Allowed transition, or setting up password for first time
-      setSelectedShieldMode(modeId);
-      if ((modeId === "PRIVATE" || modeId === "ANONYMOUS") && !hasPassword) {
-        setShowCompactCreatePassword(true);
-        setCompactPasswordInput("");
-        setCompactPasswordError("");
-      }
+      setShieldMode(selectedShieldMode);
+      setPendingShieldMode(null);
     }
+  };
+
+  const generateLocalPrivacyPassword = () => {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%";
+    const bytes = new Uint8Array(18);
+    window.crypto.getRandomValues(bytes);
+    setCompactPasswordInput(Array.from(bytes, value => alphabet[value % alphabet.length]).join(""));
+    setShowGeneratedPassword(true);
+    setCompactPasswordError("");
   };
 
   // Sync selectedShieldMode with currentShieldMode on mount/change
@@ -691,8 +709,7 @@ export default function TradingPreferencesModal({
     localStorage.setItem("pref_headers_font", headersFont);
     localStorage.setItem("pref_numbers_font", numbersFont);
 
-    // Apply selected Trust Shield mode
-    setShieldMode(selectedShieldMode);
+    // Privacy mode activation is handled solely by Apply Mode + password flow.
 
     // Save actual theme value used by navbar/app state
     localStorage.setItem("anon_theme", selectedThemeId === "light" ? "light" : "dark");
@@ -739,6 +756,7 @@ export default function TradingPreferencesModal({
       descriptionStr = "Trading parameters reverted to default config.";
     } else if (activeTab === "LANGUAGE") {
       setSelectedLanguage("EN");
+      setCurrentLanguage("EN");
       feedbackStr = "Language Reset! ✓";
       descriptionStr = "Interface locale reverted to English.";
     } else if (activeTab === "TRUST_SHIELD") {
@@ -810,7 +828,7 @@ export default function TradingPreferencesModal({
           <div className="flex items-center gap-2 select-none">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <h2 className="text-brand-text font-extrabold text-xs uppercase tracking-wider">
-              Trading Settings
+              {t("trading_settings")}
             </h2>
           </div>
           {!embedded && (
@@ -824,20 +842,20 @@ export default function TradingPreferencesModal({
         </div>
 
         {/* Tab Navigation Row - 5 Buttons in user-specified order */}
-        <div className="flex border-b border-brand-border bg-brand-surface px-2.5 overflow-x-auto scrollbar-none select-none">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1 border-b border-brand-border bg-brand-surface p-2 select-none">
           {[
-            { id: "TRADE_SETTING" as const, label: "Trade/setting", icon: Sliders },
-            { id: "TRUST_SHIELD" as const, label: "Privacy & Trust", icon: Shield },
-            { id: "THEME" as const, label: "Theme", icon: Palette },
-            { id: "TEXT_STYLE" as const, label: "Text/style", icon: Type },
-            { id: "LANGUAGE" as const, label: "Language", icon: Globe },
+            { id: "TRADE_SETTING" as const, label: t("trade_setting"), icon: Sliders },
+            { id: "TRUST_SHIELD" as const, label: t("privacy_trust"), icon: Shield },
+            { id: "THEME" as const, label: t("theme"), icon: Palette },
+            { id: "TEXT_STYLE" as const, label: t("text_style"), icon: Type },
+            { id: "LANGUAGE" as const, label: t("language"), icon: Globe },
           ].filter(tab => !((currentShieldMode === "PRIVATE" || currentShieldMode === "ANONYMOUS") && (tab.id === "LANGUAGE"))).map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-1.5 py-3 px-3.5 text-[10px] font-bold uppercase tracking-wider transition-all border-b-2 cursor-pointer relative shrink-0 ${
+                className={`flex items-center justify-center min-w-0 gap-1 py-2.5 px-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider transition-all border-b-2 cursor-pointer relative ${tab.id === "LANGUAGE" ? "col-span-2 sm:col-span-1" : ""} ${
                   isActive
                     ? "text-accent border-accent font-black"
                     : "text-brand-muted border-transparent hover:text-brand-text"
@@ -1190,9 +1208,9 @@ export default function TradingPreferencesModal({
                 className="space-y-3 font-mono"
               >
                 <div className="text-center py-1">
-                  <span className="text-[8px] text-brand-muted font-bold uppercase tracking-wider block">Global Language Locale</span>
+                  <span className="text-[8px] text-brand-muted font-bold uppercase tracking-wider block">{t("language_title")}</span>
                   <p className="text-[10px] text-brand-sub max-w-xs mx-auto mt-1">
-                    Select your preferred language interface for local order matching and clearing.
+                    {t("language_hint")}
                   </p>
                 </div>
 
@@ -1204,7 +1222,7 @@ export default function TradingPreferencesModal({
                       <button
                         key={lang.code}
                         type="button"
-                        onClick={() => setSelectedLanguage(lang.code)}
+                        onClick={() => { setSelectedLanguage(lang.code); setCurrentLanguage(lang.code); }}
                         className={`flex items-center justify-between p-2.5 rounded-xl border text-[10px] font-bold transition-all cursor-pointer text-left ${
                           isSelected
                             ? "bg-accent/5 border-accent/30 text-accent"
@@ -1450,7 +1468,7 @@ export default function TradingPreferencesModal({
         </div>
 
         {/* Footer - Styled EXACTLY like screenshot with three buttons: reset, cancel, apply */}
-        <div className="flex items-center justify-between p-3.5 bg-brand-surface border-t border-brand-border select-none">
+        <div className={`flex items-center justify-between gap-2 p-3.5 bg-brand-surface border-t border-brand-border select-none ${embedded ? "mb-20 sm:mb-0" : ""}`}>
           {/* RESET GENERAL / SETTINGS Button */}
           <button
             type="button"
@@ -1482,7 +1500,7 @@ export default function TradingPreferencesModal({
               onClick={handleApplySettings}
               className="py-1.5 px-3 bg-accent hover:opacity-90 text-brand-bg font-black text-[9px] uppercase tracking-widest rounded-lg shadow-lg hover:shadow-accent/10 transition-all cursor-pointer select-none active:scale-98"
             >
-              Apply Settings
+              {t("apply_settings")}
             </button>
           </div>
         </div>
