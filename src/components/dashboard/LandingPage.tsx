@@ -42,6 +42,7 @@ import { HideDexLogo } from "../common/HideDexLogo";
 import { getUserLifetimeVolumeUsd } from "../../lib/hyperliquid";
 import { getLighterLifetimeVolumeUsd } from "../../lib/lighter";
 import HideDexLandingPage from "./HideDexLandingPage";
+import { useLanguage } from "../../lib/LanguageContext";
 
 const SUPABASE_URL = "https://nqlzjregtvjspescfqcn.supabase.co";
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
@@ -96,6 +97,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   setSubLegalTab,
   onSelectToken
 }) => {
+  const { t } = useLanguage();
   // Early Access enrollment is handled by verified Supabase RPC only.
   const [activeFaq, setActiveFaq] = useState<number | null>(0);
   const [simulatedOrderType, setSimulatedOrderType] = useState<"buy" | "sell">("buy");
@@ -513,7 +515,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     {earlyAccessState === "checking" && (
                       <div className="flex items-center gap-2 py-3 px-1 text-xs text-gray-500 dark:text-gray-400">
                         <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-500" />
-                        <span>Checking Early Access registration...</span>
+                        <span>{t("checking_early_access")}</span>
                       </div>
                     )}
 
@@ -540,7 +542,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     {earlyAccessState === "pending" && (
                       <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-left space-y-1">
                         <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                          EARLY ACCESS PENDING
+                          {t("pending_early_access")}
                         </div>
                         <p className="text-xs font-bold text-gray-200 dark:text-gray-200">
                           Waitlist #{earlyAccessQueuePosition ?? "—"}
@@ -555,7 +557,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     {earlyAccessState === "granted" && (
                       <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-left space-y-2.5">
                         <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                          ACCESS GRANTED
+                          {t("access_granted")}
                         </div>
                         <p className="text-xs text-gray-300 dark:text-gray-300">
                           Your connected wallet has HideDex Early Access.
@@ -568,7 +570,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           }}
                           className="w-full rounded-xl bg-black py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-all cursor-pointer"
                         >
-                          START TRADING
+                          {t("start_trading")}
                         </button>
                       </div>
                     )}
@@ -640,7 +642,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         ? "Connect Wallet to Submit"
                         : earlyAccessBusy
                         ? "Submitting..."
-                        : "Submit Early Access"}
+                        : t("submit_early_access")}
                     </button>
                   </form>
                 )}

@@ -69,6 +69,7 @@ import {
   estimateLiqPriceIsolated,
 } from "../../lib/hlMargin";
 import { useTrustShield } from "../../lib/TrustShieldManager";
+import { useLanguage } from "../../lib/LanguageContext";
 import TradingDashboardTabs from "./TradingDashboardTabs";
 import MarketSelector, {
   renderAssetLogo,
@@ -339,6 +340,7 @@ export default function RedesignedTerminal({
   pricePreset,
   onPricePresetConsumed,
 }: RedesignedTerminalProps) {
+  const { t } = useLanguage();
   const effectiveSlippageBps =
     Math.round(
       Math.max(
@@ -4661,7 +4663,7 @@ export default function RedesignedTerminal({
                 className="h-11 sm:h-12 flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 text-[9px] sm:text-xs font-bold text-brand-text hover:text-brand-text bg-brand-surface hover:bg-brand-overlay-subtle rounded-lg border border-brand-border transition-all select-none uppercase tracking-wider cursor-pointer shadow-sm whitespace-nowrap"
                 id="market-info-toggle-btn"
               >
-                <span>{isMarketInfoOpen ? "▲" : "▼"} Market Info</span>
+                <span>{isMarketInfoOpen ? "▲" : "▼"} {t("market_info")}</span>
               </button>
             </div>
           </div>
@@ -4873,7 +4875,7 @@ export default function RedesignedTerminal({
               <div className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center mb-1.5">
                 <Wallet className="w-4 h-4 text-indigo-400" />
               </div>
-              <h4 className="font-sans font-bold text-brand-text text-[10px] md:text-xs uppercase tracking-wider mb-0.5">Wallet Not Connected</h4>
+              <h4 className="font-sans font-bold text-brand-text text-[10px] md:text-xs uppercase tracking-wider mb-0.5">{t("not_connected")}</h4>
               <p className="text-[9px] md:text-[10px] text-gray-500 max-w-[180px] leading-snug mb-2.5">
                 Connect your wallet to trade.
               </p>

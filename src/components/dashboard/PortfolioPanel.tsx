@@ -51,6 +51,7 @@ import { TokenMetadata, Position, OpenOrder } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import { hasPrivacyPassword, verifyPrivacyPassword, clearPrivacyPassword } from "../../lib/privacyPassword";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
+import { useLanguage } from "../../lib/LanguageContext";
 import { 
   type PnlTimeseries,
   lastPnlHistoryValue,
@@ -233,6 +234,7 @@ export default function PortfolioPanel({
   lockedOrderMarginUsd = 0,
 }: PortfolioPanelProps) {
   
+  const { t } = useLanguage();
   const hyperliquidAccountModeLabel =
     !tradingStateReady || !accountModeKnown
       ? "--"
@@ -922,7 +924,7 @@ export default function PortfolioPanel({
                 id="main-unlock-funds-btn"
               >
                 <Unlock className="w-4 h-4" />
-                <span>Unlock Funds Portal</span>
+                <span>{t("unlock_funds")}</span>
               </button>
             </div>
           </motion.div>
@@ -942,7 +944,7 @@ export default function PortfolioPanel({
               <div className="relative flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   <span className="text-[10px] sm:text-xs font-bold text-brand-muted uppercase tracking-wider">
-                    Total Funds
+                    {t("total_funds")}
                   </span>
                   {trustShieldMode !== "PRIVATE" && (
                     <button 
@@ -1017,7 +1019,7 @@ export default function PortfolioPanel({
                   </div>
                   <div className="min-w-0 flex-1">
                     <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-brand-muted block truncate">
-                      Wallet Address
+                      {t("wallet_address")}
                     </span>
                     <div className="flex items-center gap-1 mt-0.5">
                       <span className="text-xs font-mono font-bold text-brand-text truncate">
@@ -1044,7 +1046,7 @@ export default function PortfolioPanel({
                   </div>
                   <div className="min-w-0 flex-1">
                     <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-brand-muted block truncate">
-                      Account Type
+                      {t("account_type")}
                     </span>
                     <span className="text-xs font-mono font-bold text-brand-text block mt-0.5 truncate">
                       {hyperliquidAccountModeLabel}
@@ -1081,8 +1083,8 @@ export default function PortfolioPanel({
                     <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-bg" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs sm:text-sm font-black tracking-wider uppercase block truncate">DEPOSIT</span>
-                    <span className="text-[9px] sm:text-[11px] font-semibold opacity-90 truncate block">Add funds</span>
+                    <span className="text-xs sm:text-sm font-black tracking-wider uppercase block truncate">{t("deposit")}</span>
+                    <span className="text-[9px] sm:text-[11px] font-semibold opacity-90 truncate block">{t("add_funds")}</span>
                   </div>
                 </div>
                 <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 opacity-75 shrink-0 transition-transform group-hover:translate-x-0.5 ml-1" />
@@ -1106,8 +1108,8 @@ export default function PortfolioPanel({
                     <ArrowDownRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs sm:text-sm font-black tracking-wider uppercase block truncate">WITHDRAWAL</span>
-                    <span className="text-[9px] sm:text-[11px] font-medium text-brand-sub truncate block">Send funds</span>
+                    <span className="text-xs sm:text-sm font-black tracking-wider uppercase block truncate">{t("withdrawal")}</span>
+                    <span className="text-[9px] sm:text-[11px] font-medium text-brand-sub truncate block">{t("send_funds")}</span>
                   </div>
                 </div>
                 <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-muted shrink-0 transition-transform group-hover:translate-x-0.5 ml-1" />
@@ -1130,7 +1132,7 @@ export default function PortfolioPanel({
                   id="transfer-modal-trigger-btn"
                 >
                   <ArrowRightLeft className="w-4 h-4 shrink-0 text-accent" />
-                  <span className="leading-tight">Transfer between Spot &amp; Perps</span>
+                  <span className="leading-tight">{t("transfer_spot_perps")}</span>
                 </button>
               </div>
             )}
@@ -1144,7 +1146,7 @@ export default function PortfolioPanel({
                     <Wallet className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
                   <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
-                    Spot Balance
+                    {t("spot_balance")}
                   </span>
                 </div>
                 <div>
@@ -1164,7 +1166,7 @@ export default function PortfolioPanel({
                     <TrendingUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
                   <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
-                    Perpetual Balance
+                    {t("perpetual_balance")}
                   </span>
                 </div>
                 <div>
@@ -1190,7 +1192,7 @@ export default function PortfolioPanel({
                     <Unlock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
                   <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
-                    Available for Trade
+                    {t("available_for_trade")}
                   </span>
                 </div>
                 <div>
@@ -1210,7 +1212,7 @@ export default function PortfolioPanel({
                     <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
                   <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
-                    In Trade
+                    {t("in_trade")}
                   </span>
                 </div>
                 <div>
@@ -1229,7 +1231,7 @@ export default function PortfolioPanel({
               <div className="flex items-center justify-between mb-2.5 sm:mb-3">
                 <h3 className="text-brand-text text-[11px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2">
                   <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent" />
-                  <span>Asset Allocation</span>
+                  <span>{t("asset_allocation")}</span>
                 </h3>
               </div>
 
@@ -1299,7 +1301,7 @@ export default function PortfolioPanel({
               <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
                 <h3 className="text-brand-text text-[11px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2">
                   <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent" />
-                  <span>Performance</span>
+                  <span>{t("performance")}</span>
                 </h3>
 
                 <div className="flex items-center gap-1 bg-brand-overlay-subtle p-0.5 sm:p-1 rounded-lg border border-brand-border/40">
@@ -1335,7 +1337,7 @@ export default function PortfolioPanel({
                 {/* Net PnL Card */}
                 <div className="bg-brand-overlay-subtle border border-brand-border/50 rounded-xl p-2.5 sm:p-3 min-w-0">
                   <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-brand-muted block truncate">
-                    Net PnL
+                    {t("net_pnl")}
                   </span>
                   <span
                     className={`text-sm sm:text-lg font-mono font-black block mt-0.5 truncate ${
@@ -1364,7 +1366,7 @@ export default function PortfolioPanel({
                 {/* Total Volume Card */}
                 <div className="bg-brand-overlay-subtle border border-brand-border/50 rounded-xl p-2.5 sm:p-3 min-w-0">
                   <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-brand-muted block truncate">
-                    Total Volume
+                    {t("total_volume")}
                   </span>
                   <span className="text-sm sm:text-lg font-mono font-black text-brand-text block mt-0.5 truncate">
                     {shouldHideBalances
@@ -1496,10 +1498,10 @@ export default function PortfolioPanel({
               <div className="flex items-center justify-between mb-2.5 sm:mb-3">
                 <h3 className="text-brand-text text-[11px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2">
                   <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent" />
-                  <span>Holdings</span>
+                  <span>{t("holdings")}</span>
                 </h3>
                 <span className="text-[10px] font-mono font-bold text-brand-muted uppercase">
-                  {nonZeroHoldings.length} {nonZeroHoldings.length === 1 ? "Asset" : "Assets"}
+                  {nonZeroHoldings.length} {nonZeroHoldings.length === 1 ? t("asset") : t("assets")}
                 </span>
               </div>
 
