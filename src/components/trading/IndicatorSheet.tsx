@@ -63,7 +63,7 @@ const EXTRA_ALIASES: Record<string, string> = {
   ROC: 'Rate Of Change Rate of Change ROC',
 };
 
-const ALL_INDICATORS: LibraryItem[] = [
+export const ALL_INDICATORS: LibraryItem[] = [
   ...LIBRARY_BASE_9,
   ...EXTRA_INDICATOR_SPECS.map((spec) => ({
     id: spec.name,
@@ -109,8 +109,10 @@ export function IndicatorSheet({
   prefs,
   onChange,
   onClose,
+  initialSearchQuery = '',
 }: {
   open: boolean;
+  initialSearchQuery?: string;
   prefs: WebIndicatorPrefs;
   onChange: (next: WebIndicatorPrefs) => void;
   onClose: () => void;
@@ -120,6 +122,10 @@ export function IndicatorSheet({
   const [mainId, setMainId] = useState<string>('ma');
   const [subId, setSubId] = useState<string>('vol');
   const [colorPick, setColorPick] = useState<ColorPick>(null);
+
+  useEffect(() => {
+    if (open) { setSection('library'); setSearchQuery(initialSearchQuery); }
+  }, [open, initialSearchQuery]);
 
   useEffect(() => {
     if (!open) {

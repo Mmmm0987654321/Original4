@@ -1132,7 +1132,7 @@ function TVChartComponent({
             }}
             className={`shrink-0 px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold tracking-wide transition-all cursor-pointer ${
               interval === "5m"
-                ? "border border-[#00d166] text-[#00d166] bg-[#00d166]/10 font-bold"
+                ? "border border-accent text-accent bg-accent/10 font-bold"
                 : "text-brand-text hover:bg-brand-card"
             }`}
           >
@@ -1147,7 +1147,7 @@ function TVChartComponent({
             }}
             className={`shrink-0 px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold tracking-wide transition-all cursor-pointer ${
               interval === "15m"
-                ? "border border-[#00d166] text-[#00d166] bg-[#00d166]/10 font-bold"
+                ? "border border-accent text-accent bg-accent/10 font-bold"
                 : "text-brand-text hover:bg-brand-card"
             }`}
           >
@@ -1166,7 +1166,7 @@ function TVChartComponent({
             }}
             className={`shrink-0 rounded-md px-1 sm:px-1.5 py-0.5 text-[10px] sm:text-[11px] font-bold transition-colors flex items-center gap-0.5 sm:gap-1 cursor-pointer ${
               timeframeMenuOpen || (interval !== "5m" && interval !== "15m")
-                ? "border border-[#00d166] text-[#00d166] bg-[#00d166]/10"
+                ? "border border-accent text-accent bg-accent/10"
                 : "text-brand-text hover:bg-brand-card"
             }`}
           >
@@ -1216,7 +1216,7 @@ function TVChartComponent({
                       }}
                       className={`rounded-md px-1.5 py-1 text-[10px] font-semibold cursor-pointer transition-colors border ${
                         interval === id
-                          ? "bg-success/10 text-success font-bold border-success/40"
+                          ? "bg-accent/10 text-accent font-bold border-accent/40"
                           : "bg-brand-surface text-brand-text border-brand-border/50 hover:bg-brand-overlay-normal"
                       }`}
                     >
@@ -1245,7 +1245,7 @@ function TVChartComponent({
             }}
             className={`p-1 sm:p-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-0.5 ${
               chartStylePickerOpen
-                ? "bg-brand-overlay-active text-success"
+                ? "bg-brand-overlay-active text-accent"
                 : "text-brand-sub hover:text-brand-text hover:bg-brand-overlay-normal"
             }`}
             title={`Chart type: ${CHART_STYLE_OPTIONS.find((o) => o.id === chartType)?.label || "Candles"}`}
@@ -1292,15 +1292,15 @@ function TVChartComponent({
                         }}
                         className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[12px] sm:text-[11px] font-medium transition-colors cursor-pointer ${
                           isSelected
-                            ? "bg-brand-overlay-active text-success font-semibold"
+                            ? "bg-brand-overlay-active text-accent font-semibold"
                             : "text-brand-text hover:bg-brand-overlay-normal hover:text-brand-text"
                         }`}
                       >
                         <div className="flex items-center gap-2">
-                          <BarChart3 className={`w-3.5 h-3.5 ${isSelected ? "text-success" : "text-brand-sub"}`} />
+                          <BarChart3 className={`w-3.5 h-3.5 ${isSelected ? "text-accent" : "text-brand-sub"}`} />
                           <span>{opt.label}</span>
                         </div>
-                        {isSelected && <Check className="w-3.5 h-3.5 text-success" />}
+                        {isSelected && <Check className="w-3.5 h-3.5 text-accent" />}
                       </button>
                     );
                   })}
@@ -1339,7 +1339,7 @@ function TVChartComponent({
             }}
             className={`p-1 sm:p-1.5 rounded-lg transition-colors cursor-pointer ${
               chartDisplayMenu === "settings"
-                ? "bg-brand-overlay-active text-success"
+                ? "bg-brand-overlay-active text-accent"
                 : "text-brand-sub hover:text-brand-text hover:bg-brand-overlay-normal"
             }`}
           >

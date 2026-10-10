@@ -157,13 +157,15 @@ export default function Navbar({
       <div className="w-full flex h-14 items-center justify-between px-1.5 md:px-2.5">
         
         {/* Brand Logo & Name */}
-        <div 
-          onClick={() => handleNavClick(ActiveTab.Landing)} 
-          className="flex items-center cursor-pointer group shrink-0"
-          id="navbar-logo"
-        >
-          <HideDexLogo size={32} showText={true} textSize="text-sm sm:text-base" />
-        </div>
+        {trustShieldMode !== "ANONYMOUS" && (
+          <div
+            onClick={() => handleNavClick(ActiveTab.Landing)}
+            className="flex items-center cursor-pointer group shrink-0"
+            id="navbar-logo"
+          >
+            <HideDexLogo size={32} showText={true} textSize="text-sm sm:text-base" />
+          </div>
+        )}
 
         {/* Search Markets Input (Desktop Only) */}
         <div className="hidden md:block relative w-64 max-w-xs" ref={searchRef}>

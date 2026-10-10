@@ -4634,7 +4634,7 @@ export default function RedesignedTerminal({
               onClick={() => setTopViewMode("chart")}
               className={`h-full flex items-center justify-center px-2.5 sm:px-4 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
                 topViewMode === "chart"
-                  ? "bg-[#00d166] text-black font-black shadow-sm"
+                  ? "bg-accent text-brand-bg font-black shadow-sm"
                   : "text-brand-text hover:text-brand-text hover:bg-brand-overlay-subtle"
               }`}
             >
@@ -4645,7 +4645,7 @@ export default function RedesignedTerminal({
               onClick={() => setTopViewMode("orderbook")}
               className={`h-full flex items-center justify-center px-2.5 sm:px-4 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
                 topViewMode === "orderbook"
-                  ? "bg-[#00d166] text-black font-black shadow-sm"
+                  ? "bg-accent text-brand-bg font-black shadow-sm"
                   : "text-brand-text hover:text-brand-text hover:bg-brand-overlay-subtle"
               }`}
             >
@@ -4745,16 +4745,6 @@ export default function RedesignedTerminal({
                   </span>
                 </div>
               )}
-
-              {/* 24H Volume */}
-              <div>
-                <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Volume</span>
-                <span className="text-gray-200 font-bold block mt-0.5">
-                  {typeof effectiveVolume24h === "number" && Number.isFinite(effectiveVolume24h)
-                    ? formatVolume(effectiveVolume24h)
-                    : "--"}
-                </span>
-              </div>
 
               {/* Funding Rate (if Perp) */}
               <div>

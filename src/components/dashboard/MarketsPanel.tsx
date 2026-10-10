@@ -511,7 +511,7 @@ export default function MarketsPanel({
                   onClick={() => setActiveCenterTab(tab)}
                   className={`h-full flex items-center justify-center px-2.5 sm:px-4 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
                     isTabActive 
-                      ? "bg-[#00d166] text-black font-black shadow-sm" 
+                      ? "bg-accent text-brand-bg font-black shadow-sm" 
                       : "text-brand-text hover:text-brand-text hover:bg-brand-overlay-subtle"
                   }`}
                 >
@@ -599,22 +599,6 @@ export default function MarketsPanel({
                   </div>
                 )}
 
-                {/* 24H Volume */}
-                <div>
-                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Volume</span>
-                  <span className="text-gray-200 font-bold block mt-0.5">
-                    {typeof currentToken?.volume24h === "number" && Number.isFinite(currentToken.volume24h)
-                      ? (currentToken.volume24h >= 1_000_000_000
-                          ? `$${(currentToken.volume24h / 1_000_000_000).toFixed(1)}B`
-                          : currentToken.volume24h >= 1_000_000
-                          ? `$${(currentToken.volume24h / 1_000_000).toFixed(1)}M`
-                          : currentToken.volume24h >= 1_000
-                          ? `$${(currentToken.volume24h / 1_000).toFixed(1)}K`
-                          : `$${currentToken.volume24h.toFixed(0)}`)
-                      : "--"}
-                  </span>
-                </div>
-
                 {/* Funding Rate */}
                 <div className="border-t border-brand-border/20 pt-2">
                   <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Funding Rate</span>
@@ -626,14 +610,6 @@ export default function MarketsPanel({
                     {typeof currentToken?.fundingRate === "number" && Number.isFinite(currentToken.fundingRate)
                       ? `${currentToken.fundingRate >= 0 ? "+" : ""}${currentToken.fundingRate.toFixed(4)}%`
                       : "--"}
-                  </span>
-                </div>
-
-                {/* Next Funding Time countdown */}
-                <div className="border-t border-brand-border/20 pt-2">
-                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Next Funding</span>
-                  <span className="text-yellow-500 font-bold block mt-0.5 text-xs">
-                    {currentToken?.nextFundingIn ?? "--"}
                   </span>
                 </div>
 

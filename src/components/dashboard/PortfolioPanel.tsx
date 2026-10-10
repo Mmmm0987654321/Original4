@@ -1145,7 +1145,7 @@ export default function PortfolioPanel({
                   <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center text-accent shrink-0">
                     <Wallet className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
-                  <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
+                  <span className="min-w-0 text-[9px] sm:text-[11px] font-bold uppercase tracking-normal sm:tracking-wide text-brand-muted leading-tight whitespace-normal break-words">
                     {t("spot_balance")}
                   </span>
                 </div>
@@ -1165,7 +1165,7 @@ export default function PortfolioPanel({
                   <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-success/10 border border-success/20 flex items-center justify-center text-success shrink-0">
                     <TrendingUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
-                  <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
+                  <span className="min-w-0 text-[9px] sm:text-[11px] font-bold uppercase tracking-normal sm:tracking-wide text-brand-muted leading-tight whitespace-normal break-words">
                     {t("perpetual_balance")}
                   </span>
                 </div>
@@ -1191,7 +1191,7 @@ export default function PortfolioPanel({
                   <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center text-accent shrink-0">
                     <Unlock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
-                  <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
+                  <span className="min-w-0 text-[9px] sm:text-[11px] font-bold uppercase tracking-normal sm:tracking-wide text-brand-muted leading-tight whitespace-normal break-words">
                     {t("available_for_trade")}
                   </span>
                 </div>
@@ -1211,7 +1211,7 @@ export default function PortfolioPanel({
                   <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 shrink-0">
                     <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
-                  <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-muted truncate">
+                  <span className="min-w-0 text-[9px] sm:text-[11px] font-bold uppercase tracking-normal sm:tracking-wide text-brand-muted leading-tight whitespace-normal break-words">
                     {t("in_trade")}
                   </span>
                 </div>

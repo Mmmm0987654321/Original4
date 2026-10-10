@@ -89,6 +89,7 @@ import {
 
 import {
   IndicatorSheet,
+  ALL_INDICATORS,
 } from './IndicatorSheet';
 
 import type {
@@ -1195,6 +1196,7 @@ export default function KLineChartPane({
 
   const [toolFinderOpen, setToolFinderOpen] = useState(false);
   const [toolSearch, setToolSearch] = useState('');
+  const [indicatorSearchSeed, setIndicatorSearchSeed] = useState('');
   const [toolFinderCategory, setToolFinderCategory] = useState<string>('all');
 
   const normalizeToolSearch = (value: string) =>
@@ -2722,7 +2724,7 @@ export default function KLineChartPane({
   const searchKeywords = normalizeToolSearch(toolSearch).split(/\s+/).filter(Boolean);
 
   const filteredCategories = DRAW_CATEGORIES.map((cat) => {
-    if (toolFinderCategory !== 'all' && cat.id !== toolFinderCategory) {
+    if (searchKeywords.length === 0 && toolFinderCategory !== 'all' && cat.id !== toolFinderCategory) {
       return { ...cat, tools: [] };
     }
     if (searchKeywords.length === 0) {
@@ -2734,6 +2736,17 @@ export default function KLineChartPane({
     });
     return { ...cat, tools: matchingTools };
   }).filter((cat) => cat.tools.length > 0);
+  // Use the original full indicator catalog, no fake or duplicate indicators.
+  const matchingIndicators = searchKeywords.length ? ALL_INDICATORS.filter(item => {
+    const haystack = normalizeToolSearch(`${item.id} ${item.name} ${item.alias || ''} indicator study`);
+    return searchKeywords.every(word => haystack.includes(word));
+  }) : [];
+  const openSearchedIndicator = (name: string) => {
+    setIndicatorSearchSeed(name);
+    setToolFinderOpen(false);
+    if (onIndicatorsOpenChange) onIndicatorsOpenChange(true);
+    else setIndicatorOpen(true);
+  };
 
   return (
     <div className="relative flex h-full min-h-[240px] w-full flex-col overflow-hidden bg-brand-bg">
@@ -2759,8 +2772,8 @@ export default function KLineChartPane({
           {/* Search Button */}
           <button
             type="button"
-            title="Search drawing tools"
-            aria-label="Search drawing tools"
+            title="Search tools and indicators"
+            aria-label="Search tools and indicators"
             onClick={() => {
               setMenuAnchor(null);
               setToolFinderOpen(true);
@@ -2950,7 +2963,7 @@ export default function KLineChartPane({
               <div className="flex items-center justify-between px-4 py-3 border-b border-brand-border shrink-0">
                 <div className="flex items-center gap-2">
                   <Search size={16} className="text-[#2196F3]" />
-                  <h3 className="text-sm font-semibold text-brand-text">Drawing Tools</h3>
+                  <h3 className="text-sm font-semibold text-brand-text">Tools &amp; Indicators</h3>
                 </div>
                 <button
                   type="button"
@@ -2969,7 +2982,7 @@ export default function KLineChartPane({
                     type="text"
                     value={toolSearch}
                     onChange={(e) => setToolSearch(e.target.value)}
-                    placeholder="Search drawing tools..."
+                    placeholder="Search tools or indicators (RSI, MACD, lines...)"
                     autoFocus
                     className="w-full pl-9 pr-8 py-2 rounded-lg bg-brand-bg border border-brand-border text-xs text-brand-text placeholder:text-brand-muted focus:outline-hidden focus:border-[#2196F3] focus:ring-1 focus:ring-[#2196F3]/30 transition-colors"
                   />
@@ -3016,9 +3029,26 @@ export default function KLineChartPane({
 
               {/* Results List */}
               <div className="flex-1 overflow-y-auto p-3 space-y-4">
-                {filteredCategories.length === 0 ? (
+                {matchingIndicators.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-bold text-brand-muted uppercase tracking-wide px-1">Indicators ({matchingIndicators.length})</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                      {matchingIndicators.map(item => (
+                        <button key={item.id} type="button" onClick={() => openSearchedIndicator(item.name)}
+                          className="flex items-center justify-between gap-2 p-2 rounded-lg text-left border border-brand-border/50 bg-brand-bg/50 text-brand-text hover:bg-brand-overlay-normal">
+                          <span className="min-w-0 flex items-center gap-2">
+                            <BarChart3 size={14} className="shrink-0 text-accent" />
+                            <span className="text-xs truncate">{item.name}</span>
+                          </span>
+                          <span className="shrink-0 text-[9px] font-semibold text-accent bg-accent/10 rounded px-1.5 py-0.5">Indicator</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {filteredCategories.length === 0 && matchingIndicators.length === 0 ? (
                   <div className="py-12 text-center text-xs text-brand-muted">
-                    No drawing tools found
+                    No matching tools or indicators
                   </div>
                 ) : (
                   filteredCategories.map((cat) => (
@@ -3133,6 +3163,7 @@ export default function KLineChartPane({
 
       {/* IndicatorSheet (separate, preserved) */}
       <IndicatorSheet
+        initialSearchQuery={indicatorSearchSeed}
         open={
           indicatorsOpen !== undefined
             ? indicatorsOpen
@@ -3145,6 +3176,7 @@ export default function KLineChartPane({
           patchPrefs
         }
         onClose={() => {
+          setIndicatorSearchSeed('');
           if (onIndicatorsOpenChange) {
             onIndicatorsOpenChange(false);
           }

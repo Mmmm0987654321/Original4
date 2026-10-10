@@ -29,7 +29,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
   useEffect(() => {
     if (isOpen) {
       const hasPassword = hasPrivacyPassword();
-      const savedMode = (localStorage.getItem("trust_shield_mode") || currentTrustShieldMode || "STANDARD") as TrustShieldMode;
+      const savedMode = currentTrustShieldMode;
       
       setSelectedMode(savedMode);
       if (!hasPassword && (savedMode === "PRIVATE" || savedMode === "ANONYMOUS")) {
@@ -40,15 +40,10 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
       setPwError("");
       setPasswordInput("");
     }
-  }, [isOpen]);
+  }, [isOpen, currentTrustShieldMode]);
 
   const handleClose = () => {
-    // Closing automatically applies Standard mode if nothing is set
-    if (!localStorage.getItem("trustShieldMode")) {
-      setMode("STANDARD");
-      localStorage.setItem("trustShieldMode", "standard");
-      localStorage.setItem("trust_shield_mode", "STANDARD");
-    }
+    // Closing never silently resets an already active mode.
     setPopupSeen(true);
     setView("modes");
     onClose();
