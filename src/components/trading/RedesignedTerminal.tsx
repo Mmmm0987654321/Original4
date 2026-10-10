@@ -1454,6 +1454,10 @@ export default function RedesignedTerminal({
   const isSpotOnly =
     currentToken?.isSpotOnly === true;
 
+  // Strip the routing-only suffix from visible labels; preserve the real trading symbol.
+  const headerTickerRaw = String(currentToken?.symbol || currentToken?.name || symbol || "");
+  const headerTicker = isPerp ? headerTickerRaw : headerTickerRaw.replace(/-SPOT$/i, "");
+
   const spotPair = useMemo(
     () =>
       currentToken?.spotSymbol ||
@@ -4471,9 +4475,7 @@ export default function RedesignedTerminal({
           <div className="min-w-0">
             <div className="flex items-center gap-1">
               <span className="font-display font-bold text-sm tracking-tight leading-none text-brand-text uppercase truncate">
-                {currentToken?.symbol ||
-                  currentToken?.name ||
-                  symbol}
+                {headerTicker}
               </span>
 
               <ChevronDown className="w-3.5 h-3.5 text-brand-muted shrink-0" />
@@ -4612,7 +4614,7 @@ export default function RedesignedTerminal({
               <div className="text-left">
                 <div className="flex items-center gap-1 sm:gap-1.5">
                   <span className="font-display font-bold text-brand-text text-xs sm:text-sm tracking-tight uppercase leading-none">
-                    {currentToken.name || symbol}
+                    {headerTicker}
                   </span>
                   <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-gray-400" />
                 </div>
@@ -4674,7 +4676,7 @@ export default function RedesignedTerminal({
           >
             <div className="flex items-center justify-between border-b border-brand-border pb-1.5">
               <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest font-sans">
-                {currentToken?.symbol || symbol || "--"} Market Metrics
+                {headerTicker || "--"} Market Metrics
               </span>
               {/* Spot/Perp control or badge */}
               {isSpotOnly ? (

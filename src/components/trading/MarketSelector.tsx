@@ -686,77 +686,24 @@ export default function MarketSelector({
 
   const getPrice = useCallback((tok: TokenMetadata): number | null => {
     if (activeCategory === "spot") {
-      /*
-       * PRIMARY:
-       * Exact Spot pair context from spotMetaAndAssetCtxs.
-       *
-       * Never borrow a similarly-named Perp/general price
-       * when exact Spot context exists.
-       */
-      const exactSpotMarkRaw =
-        tok.spotCtx?.markPx;
+      // Display the same exact Spot-pair midpoint as the trading terminal.
+      // markPx is an index/mark estimate, not necessarily the current tradable price.
+      const mid = Number(tok.spotCtx?.midPx);
+      if (Number.isFinite(mid) && mid > 0) return mid;
 
-      const exactSpotMark =
-        exactSpotMarkRaw !== undefined &&
-        exactSpotMarkRaw !== null
-          ? parseFloat(
-              String(
-                exactSpotMarkRaw,
-              ),
-            )
-          : NaN;
-
-      if (
-        Number.isFinite(
-          exactSpotMark,
-        ) &&
-        exactSpotMark > 0
-      ) {
-        return exactSpotMark;
+      const exactSpotSymbol = String(tok.spotSymbol || "").trim();
+      if (exactSpotSymbol) {
+        const live = Number(pickPrice(pricesRef.current, {
+          coin: exactSpotSymbol,
+          symbol: exactSpotSymbol,
+        }));
+        if (Number.isFinite(live) && live > 0) return live;
       }
 
-      /*
-       * SECONDARY fallback:
-       * exact real spotSymbol only.
-       *
-       * Do NOT use display symbol or loose base-symbol lookup here.
-       */
-      const exactSpotSymbol =
-        String(
-          tok.spotSymbol || "",
-        ).trim();
-
-      if (!exactSpotSymbol) {
-        return null;
-      }
-
-      const livePriceRaw =
-        pickPrice(
-          pricesRef.current,
-          {
-            coin:
-              exactSpotSymbol,
-            symbol:
-              exactSpotSymbol,
-          },
-        );
-
-      const parsedLivePrice =
-        livePriceRaw !== undefined &&
-        livePriceRaw !== null
-          ? parseFloat(
-              String(
-                livePriceRaw,
-              ),
-            )
-          : NaN;
-
-      return Number.isFinite(
-        parsedLivePrice,
-      ) &&
-        parsedLivePrice > 0
-          ? parsedLivePrice
-          : null;
+      // If midpoint / exact-pair quote is unavailable, show the mark as fallback.
+      // Never borrow a Perp or a similarly named Spot ticker.
+      const mark = Number(tok.spotCtx?.markPx);
+      return Number.isFinite(mark) && mark > 0 ? mark : null;
     }
 
     const livePriceRaw = pickPrice(pricesRef.current, {
@@ -894,8 +841,8 @@ export default function MarketSelector({
     // 2. Sorting based on selected sortField (Symbol A-Z/Z-A, Price High-Low/Low-High, Volume High-Low/Low-High)
     return [...baseFiltered].sort((a, b) => {
       if (sortField === "symbol") {
-        const symA = getDisplaySymbol(a).toUpperCase();
-        const symB = getDisplaySymbol(b).toUpperCase();
+        const symA = (activeCategory === "spot" ? String(a.symbol || a.name || "").replace(/-SPOT$/i, "") : getDisplaySymbol(a)).toUpperCase();
+        const symB = (activeCategory === "spot" ? String(b.symbol || b.name || "").replace(/-SPOT$/i, "") : getDisplaySymbol(b)).toUpperCase();
         const cmp = symA.localeCompare(symB);
         return sortDirection === "asc" ? cmp : -cmp;
       }
@@ -1201,10 +1148,10 @@ export default function MarketSelector({
                 cleanTokSymbol === cleanSelected;
               const isSpot = activeCategory === "spot";
               const leverage = getPerpLeverageFormatted(tok.symbol, tok.maxLeverage);
-              const displayTicker =
-                getDisplaySymbol(
-                  tok,
-                );
+              // Spot display must use the resolved ticker, never raw sourceCoin/spotSymbol.
+              const displayTicker = isSpot
+                ? String(tok.symbol || tok.name || "").trim().replace(/-SPOT$/i, "").toUpperCase()
+                : getDisplaySymbol(tok);
 
               const livePrice = getPrice(tok);
               const effectiveVol = getVolume(tok);
