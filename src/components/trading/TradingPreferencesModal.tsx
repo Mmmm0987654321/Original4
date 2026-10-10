@@ -7,6 +7,7 @@ import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X, RefreshCw, Globe, Palette, Type, Sliders, Check, ChevronDown, Shield, Eye, Lock } from "lucide-react";
 import { useLanguage, LANGUAGES, LanguageCode } from "../../lib/LanguageContext";
+import { hasPrivacyPassword, setPrivacyPassword, verifyPrivacyPassword } from "../../lib/privacyPassword";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 
 // Define the 9 psychological themes with their custom properties
@@ -471,7 +472,7 @@ export default function TradingPreferencesModal({
   const [passwordError, setPasswordError] = useState("");
   const [showClearDataConfirm, setShowClearDataConfirm] = useState(false);
   const [isPasswordSet, setIsPasswordSet] = useState(() => {
-    return typeof window !== "undefined" && !!localStorage.getItem("privacyPasswordHash");
+    return hasPrivacyPassword();
   });
 
   // Compact password creation and updates states
@@ -536,12 +537,13 @@ export default function TradingPreferencesModal({
     return 100; // default (100%)
   });
 
-  const handleSavePassword = (pwd: string) => {
-    if (!pwd || pwd.length < 4) {
-      setPasswordError("Password must be at least 4 characters long.");
+  const handleSavePassword = async (pwd: string) => {
+    if (!pwd || pwd.length < 8) {
+      setPasswordError("Password must be at least 8 characters long.");
       return;
     }
-    localStorage.setItem("privacyPasswordHash", pwd);
+    try { await setPrivacyPassword(pwd); }
+    catch (error) { setPasswordError(error instanceof Error ? error.message : "Unable to save password"); return; }
     setIsPasswordSet(true);
     setNewPassword("");
     setPasswordError("");
@@ -561,12 +563,13 @@ export default function TradingPreferencesModal({
     setShowGeneratedPassword(false);
   };
 
-  const handleCompactSavePassword = () => {
-    if (!compactPasswordInput || compactPasswordInput.length < 4) {
-      setCompactPasswordError("Password must be at least 4 characters long.");
+  const handleCompactSavePassword = async () => {
+    if (!compactPasswordInput || compactPasswordInput.length < 8) {
+      setCompactPasswordError("Password must be at least 8 characters long.");
       return;
     }
-    localStorage.setItem("privacyPasswordHash", compactPasswordInput);
+    try { await setPrivacyPassword(compactPasswordInput); }
+    catch (error) { setCompactPasswordError(error instanceof Error ? error.message : "Unable to save password"); return; }
     if (pendingShieldMode && pendingShieldMode !== "STANDARD") {
       setShieldMode(pendingShieldMode);
       setSelectedShieldMode(pendingShieldMode);
@@ -600,9 +603,8 @@ export default function TradingPreferencesModal({
     setSelectedShieldMode(currentShieldMode);
   };
 
-  const handleCompactVerifyPassword = () => {
-    const savedPw = localStorage.getItem("privacyPasswordHash") || "";
-    if (compactPasswordInput === savedPw) {
+  const handleCompactVerifyPassword = async () => {
+    if (await verifyPrivacyPassword(compactPasswordInput).catch(() => false)) {
       if (pendingShieldMode) {
         setSelectedShieldMode(pendingShieldMode);
         setShieldMode(pendingShieldMode);
@@ -628,12 +630,13 @@ export default function TradingPreferencesModal({
     }
   };
 
-  const handleUpdatePassword = () => {
-    if (!newPassword || newPassword.length < 4) {
-      setPasswordError("Password must be at least 4 characters long.");
+  const handleUpdatePassword = async () => {
+    if (!newPassword || newPassword.length < 8) {
+      setPasswordError("Password must be at least 8 characters long.");
       return;
     }
-    localStorage.setItem("privacyPasswordHash", newPassword);
+    try { await setPrivacyPassword(newPassword); }
+    catch (error) { setPasswordError(error instanceof Error ? error.message : "Unable to save password"); return; }
     setIsPasswordSet(true);
     setNewPassword("");
     setPasswordError("");
@@ -655,7 +658,7 @@ export default function TradingPreferencesModal({
 
   const handleApplyPrivacyMode = () => {
     if (selectedShieldMode === currentShieldMode) return;
-    const hasPassword = !!localStorage.getItem("privacyPasswordHash");
+    const hasPassword = hasPrivacyPassword();
     const downgrade = (currentShieldMode === "ANONYMOUS" && selectedShieldMode !== "ANONYMOUS")
       || (currentShieldMode === "PRIVATE" && selectedShieldMode === "STANDARD");
     setPendingShieldMode(selectedShieldMode);
@@ -1112,7 +1115,7 @@ export default function TradingPreferencesModal({
                     {showChangePasswordForm ? (
                       <form onSubmit={event => {event.preventDefault();handleUpdatePassword();}} className="space-y-2">
                         <input type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)}
-                          placeholder="New password (minimum 4 characters)"
+                          placeholder="New password (minimum 8 characters)"
                           className="w-full p-2 rounded-lg border border-brand-border bg-brand-card text-brand-text text-xs" />
                         {passwordError && <p className="text-rose-400 text-xs">{passwordError}</p>}
                         <div className="flex gap-2">
@@ -1537,7 +1540,7 @@ export default function TradingPreferencesModal({
                     setCompactPasswordInput(e.target.value);
                     setCompactPasswordError("");
                   }}
-                  placeholder="Min 4 characters password"
+                  placeholder="Min 8 characters password"
                   className="w-full bg-brand-surface border border-brand-border focus:border-accent p-2.5 rounded-xl text-[11px] text-brand-text focus:outline-none placeholder:text-brand-muted text-center"
                   autoFocus
                 />

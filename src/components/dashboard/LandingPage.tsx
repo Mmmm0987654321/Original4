@@ -96,13 +96,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   setSubLegalTab,
   onSelectToken
 }) => {
-  // Waitlist State with localStorage persistence
-  const [waitlistEmail, setWaitlistEmail] = useState("");
-  const [waitlistWallet, setWaitlistWallet] = useState("");
-  const [waitlistSubmitted, setWaitlistSubmitted] = useState(false);
-  const [waitlistPosition, setWaitlistPosition] = useState<number | null>(null);
-  const [waitlistError, setWaitlistError] = useState("");
-  const [copiedLink, setCopiedLink] = useState(false);
+  // Early Access enrollment is handled by verified Supabase RPC only.
   const [activeFaq, setActiveFaq] = useState<number | null>(0);
   const [simulatedOrderType, setSimulatedOrderType] = useState<"buy" | "sell">("buy");
   const [simulatedLeverage, setSimulatedLeverage] = useState<number>(20);
@@ -293,92 +287,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     }
   };
 
-  // Dynamic waitlist counter
-  const [totalWaitlistCount, setTotalWaitlistCount] = useState(18492);
-
-  // Initialize waitlist from localStorage
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("hidedex_early_access_waitlist");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed && parsed.position) {
-          setWaitlistSubmitted(true);
-          setWaitlistPosition(parsed.position);
-          setWaitlistEmail(parsed.email || "");
-          setWaitlistWallet(parsed.wallet || "");
-        }
-      }
-    } catch {
-      // Ignore parse errors
-    }
-  }, []);
-
-  // Soft increment waitlist counter for living atmosphere
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTotalWaitlistCount(prev => prev + Math.floor(Math.random() * 2));
-    }, 15000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const handleJoinWaitlist = (e: React.FormEvent) => {
-    e.preventDefault();
-    setWaitlistError("");
-
-    const emailTrimmed = waitlistEmail.trim();
-    const walletTrimmed = waitlistWallet.trim();
-
-    if (!emailTrimmed && !walletTrimmed) {
-      setWaitlistError("Please enter your email address or EVM wallet address.");
-      return;
-    }
-
-    if (emailTrimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
-      setWaitlistError("Please provide a valid email address.");
-      return;
-    }
-
-    if (walletTrimmed && !/^0x[a-fA-F0-9]{40}$/.test(walletTrimmed) && walletTrimmed.length < 20) {
-      setWaitlistError("Please provide a valid Web3 wallet address.");
-      return;
-    }
-
-    const assignedPosition = 1200 + Math.floor(Math.random() * 450);
-    setWaitlistPosition(assignedPosition);
-    setWaitlistSubmitted(true);
-
-    try {
-      localStorage.setItem("hidedex_early_access_waitlist", JSON.stringify({
-        email: emailTrimmed,
-        wallet: walletTrimmed || walletAddress,
-        position: assignedPosition,
-        timestamp: Date.now()
-      }));
-    } catch {
-      // Storage error fallback
-    }
-  };
-
-  const handleCopyReferral = () => {
-    const link = `https://hidedex.com/?ref=HD-${waitlistPosition || 8429}`;
-    navigator.clipboard.writeText(link).then(() => {
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2500);
-    });
-  };
-
-  const handleShareTwitter = () => {
-    const text = `Just secured priority access to @HideDex — the institutional non-custodial DEX with 0 gas fees and 50x leverage on Hyperliquid L1! 🔥%0A%0AJoin the VIP waitlist on hidedex.com:`;
-    const url = `https://hidedex.com/?ref=HD-${waitlistPosition || 8429}`;
-    window.open(`https://twitter.com/intent/tweet?text=${text}&url=${encodeURIComponent(url)}`, "_blank");
-  };
-
-  const handleShareTelegram = () => {
-    const text = `Join me on HideDex (hidedex.com) — zero-gas perpetual and spot DEX with up to 50x leverage!`;
-    const url = `https://hidedex.com/?ref=HD-${waitlistPosition || 8429}`;
-    window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`, "_blank");
-  };
+  // Removed obsolete localStorage waitlist, random queue counter, and fake referral links.
+  // Backend-issued queue positions are still shown from get_early_access_status.
 
   const handleTradeAsset = (symbol: string) => {
     if (onSelectToken) {

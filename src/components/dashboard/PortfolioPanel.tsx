@@ -49,6 +49,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { TokenMetadata, Position, OpenOrder } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
+import { hasPrivacyPassword, verifyPrivacyPassword, clearPrivacyPassword } from "../../lib/privacyPassword";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { 
   type PnlTimeseries,
@@ -299,7 +300,7 @@ export default function PortfolioPanel({
     return false;
   });
 
-  const hasPassword = typeof window !== "undefined" && !!localStorage.getItem("privacyPasswordHash");
+  const hasPassword = hasPrivacyPassword();
   const isLocked = (trustShieldMode === "PRIVATE" || trustShieldMode === "ANONYMOUS") && hasPassword && !fundsUnlocked;
 
   const [showFundsUnlockPopup, setShowFundsUnlockPopup] = useState(isLocked);
@@ -320,7 +321,7 @@ export default function PortfolioPanel({
 
   const handleResetPassword = () => {
     // 1. Clear privacy password and unlock status
-    localStorage.removeItem("privacyPasswordHash");
+    clearPrivacyPassword();
     localStorage.removeItem("privacy_unlocked");
     sessionStorage.removeItem("funds_unlocked");
     setFundsUnlocked(false);
@@ -356,17 +357,18 @@ export default function PortfolioPanel({
     }
   }, [trustShieldMode]);
 
-  const handleUnlock = () => {
-    const savedPw = localStorage.getItem("privacyPasswordHash") || "";
-    if (passwordAttempt === savedPw) {
-      localStorage.setItem("privacy_unlocked", "true");
-      sessionStorage.setItem("funds_unlocked", "true");
-      setFundsUnlocked(true);
-      setPwError("");
-      setPasswordAttempt("");
-    } else {
+  const handleUnlock = async () => {
+    const authorized = await verifyPrivacyPassword(passwordAttempt).catch(() => false);
+    if (!authorized) {
       setPwError("Incorrect password. Please try again.");
+      return;
     }
+    localStorage.setItem("privacy_unlocked", "true");
+    sessionStorage.setItem("funds_unlocked", "true");
+    setFundsUnlocked(true);
+    setShowFundsUnlockPopup(false);
+    setPwError("");
+    setPasswordAttempt("");
   };
 
   // Modal active states
@@ -1570,7 +1572,7 @@ export default function PortfolioPanel({
                   Unlock Funds Portal
                 </h3>
                 <p className="text-[11px] text-brand-muted leading-relaxed">
-                  Enter your local security password to decrypt balances and authorize trading.
+                  Enter your local display privacy password to reveal balances in this browser.
                 </p>
               </div>
 
@@ -1620,17 +1622,7 @@ export default function PortfolioPanel({
                         }}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
-                            const savedPw = localStorage.getItem("privacyPasswordHash") || "";
-                            if (passwordAttempt === savedPw) {
-                              localStorage.setItem("privacy_unlocked", "true");
-                              sessionStorage.setItem("funds_unlocked", "true");
-                              setFundsUnlocked(true);
-                              setShowFundsUnlockPopup(false);
-                              setPasswordAttempt("");
-                              setPwError("");
-                            } else {
-                              setPwError("Incorrect password. Please try again.");
-                            }
+                            void handleUnlock();
                           }
                         }}
                         placeholder="••••••••••••"
@@ -1656,17 +1648,7 @@ export default function PortfolioPanel({
                   <button
                     type="button"
                     onClick={() => {
-                      const savedPw = localStorage.getItem("privacyPasswordHash") || "";
-                      if (passwordAttempt === savedPw) {
-                        localStorage.setItem("privacy_unlocked", "true");
-                        sessionStorage.setItem("funds_unlocked", "true");
-                        setFundsUnlocked(true);
-                        setShowFundsUnlockPopup(false);
-                        setPasswordAttempt("");
-                        setPwError("");
-                      } else {
-                        setPwError("Incorrect password. Please try again.");
-                      }
+                      void handleUnlock();
                     }}
                     className="w-full py-2 bg-rose-500 hover:bg-rose-400 active:scale-[0.98] text-black font-black text-[10px] uppercase tracking-wider rounded-lg transition-all shadow-md flex items-center justify-center gap-1 cursor-pointer"
                   >

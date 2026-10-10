@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useTrustShield, TrustShieldMode } from "../../lib/TrustShieldManager";
+import { hasPrivacyPassword, setPrivacyPassword, verifyPrivacyPassword } from "../../lib/privacyPassword";
 import { Shield, Lock, Eye, EyeOff, Check, X, KeyRound, Sparkles, AlertTriangle, ArrowRight } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -27,7 +28,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
 
   useEffect(() => {
     if (isOpen) {
-      const hasPassword = localStorage.getItem("privacyPasswordHash");
+      const hasPassword = hasPrivacyPassword();
       const savedMode = (localStorage.getItem("trust_shield_mode") || currentTrustShieldMode || "STANDARD") as TrustShieldMode;
       
       setSelectedMode(savedMode);
@@ -61,7 +62,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
       (currentTrustShieldMode === "ANONYMOUS" && (selectedMode === "PRIVATE" || selectedMode === "STANDARD")) ||
       (currentTrustShieldMode === "PRIVATE" && selectedMode === "STANDARD");
 
-    const hasPassword = localStorage.getItem("privacyPasswordHash");
+    const hasPassword = hasPrivacyPassword();
 
     // Save selected trading session active duration
     localStorage.setItem("trading_session_duration", selectedDuration.toString());
@@ -97,13 +98,18 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
     }
   };
 
-  const handleSaveAnonymousPassword = () => {
-    if (!passwordInput || passwordInput.length < 4) {
-      setPwError("Password must be at least 4 characters long.");
+  const handleSaveAnonymousPassword = async () => {
+    if (!passwordInput || passwordInput.length < 8) {
+      setPwError("Password must be at least 8 characters long.");
       return;
     }
     // Save to local storage only, never send to any API or backend
-    localStorage.setItem("privacyPasswordHash", passwordInput);
+    try {
+      await setPrivacyPassword(passwordInput);
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : "Unable to secure password.");
+      return;
+    }
     
     // Save selected trading session active duration
     localStorage.setItem("trading_session_duration", selectedDuration.toString());
@@ -125,9 +131,9 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
     onClose();
   };
 
-  const handleVerifyPassword = () => {
-    const savedPw = localStorage.getItem("privacyPasswordHash") || "";
-    if (passwordInput === savedPw) {
+  const handleVerifyPassword = async () => {
+    const authorized = await verifyPrivacyPassword(passwordInput).catch(() => false);
+    if (authorized) {
       setMode(selectedMode!);
       localStorage.setItem("trustShieldMode", selectedMode!.toLowerCase());
       localStorage.setItem("trust_shield_mode", selectedMode!);
@@ -149,11 +155,9 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
   };
 
   const handleGeneratePassword = () => {
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
-    let generated = "";
-    for (let i = 0; i < 12; i++) {
-      generated += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%";
+    const values = window.crypto.getRandomValues(new Uint8Array(18));
+    const generated = Array.from(values, value => chars[value % chars.length]).join("");
     setPasswordInput(generated);
     setShowPassword(true);
     setPwError("");
@@ -387,7 +391,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                     <div className="space-y-0.5">
                       <span className="text-[10px] font-extrabold text-accent uppercase tracking-wider font-mono">Create Privacy Password</span>
                       <p className="text-[9px] text-gray-400 leading-relaxed font-normal">
-                        Your password is encrypted and stored strictly inside this browser's localStorage. It is never transmitted across any server, backend, API, or socket channel.
+                        Your password is verified using a salted, one-way local hash. Never use a wallet recovery phrase here.
                       </p>
                     </div>
                   </div>
@@ -420,7 +424,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                             handleSaveAnonymousPassword();
                           }
                         }}
-                        placeholder="Type password (minimum 4 chars)"
+                        placeholder="Type password (minimum 8 chars)"
                         className="w-full bg-black/40 border border-brand-border hover:border-brand-text/30 rounded-xl pl-3 py-2 text-xs font-mono text-brand-text focus:outline-none focus:ring-1 focus:ring-accent/50 focus:border-accent/50 transition-all"
                         autoFocus
                       />
@@ -456,10 +460,10 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                     </button>
                     <button
                       type="button"
-                      disabled={!passwordInput || passwordInput.length < 4}
+                      disabled={!passwordInput || passwordInput.length < 8}
                       onClick={handleSaveAnonymousPassword}
                       className={`flex-1 py-2 font-black text-[11px] uppercase tracking-wider rounded-xl transition-all text-center flex items-center justify-center gap-1 cursor-pointer ${
-                        passwordInput && passwordInput.length >= 4
+                        passwordInput && passwordInput.length >= 8
                           ? "bg-accent hover:opacity-90 text-brand-bg shadow-md shadow-accent/10"
                           : "bg-brand-overlay-normal text-gray-500 border border-brand-border/40 cursor-not-allowed"
                       }`}
