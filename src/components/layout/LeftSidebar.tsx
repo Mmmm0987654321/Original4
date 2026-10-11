@@ -21,8 +21,7 @@ import {
   User,
   Info,
   Star,
-  Trophy,
-  BarChart3
+  Trophy
 } from "lucide-react";
 import { ActiveTab } from "../../types";
 import { useLanguage } from "../../lib/LanguageContext";
@@ -67,7 +66,6 @@ export default function LeftSidebar({
   const menuItems = [
     { id: ActiveTab.Profile, label: "Account", icon: User, desc: "Manage profile & alerts" },
     { id: ActiveTab.Portfolio, label: "Fund", icon: Briefcase, desc: "Wallet & portfolio balance" },
-    { id: ActiveTab.Analytics, label: "Analytics", icon: BarChart3, desc: "Real volume, trading fills and fee history" },
     { id: ActiveTab.Points, label: "Points", badge: "Upcoming", icon: Trophy, desc: "Rewards program upcoming" },
     { id: ActiveTab.Markets, label: "Market", icon: Compass, desc: "Global asset screener" },
     { id: ActiveTab.Perp, label: "Trade", icon: Activity, desc: "Leverage trading desk" },

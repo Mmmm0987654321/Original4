@@ -35,7 +35,6 @@ import SupportPanel from "./components/dashboard/SupportPanel";
 import LegalPanel from "./components/dashboard/LegalPanel";
 import LandingPage from "./components/dashboard/LandingPage";
 import AccountSettingsPanel from "./components/dashboard/AccountSettingsPanel";
-import AnalyticsPanel from "./components/dashboard/AnalyticsPanel";
 import { applyPreferencesToDOM } from "./components/trading/TradingPreferencesModal";
 import { WalletConnectModal } from "./components/common/WalletConnectModal";
 
@@ -536,7 +535,7 @@ export default function App() {
       const previousTab = localStorage.getItem("hidedex_last_trading_tab_" + wallet);
       if (previousTab && previousTab !== ActiveTab.Landing &&
           Object.values(ActiveTab).includes(previousTab as ActiveTab)) {
-        preferredTab = previousTab as ActiveTab;
+        preferredTab = previousTab === ActiveTab.Analytics ? ActiveTab.Portfolio : previousTab as ActiveTab;
       }
     } catch { /* storage may be blocked */ }
     setLaunchVerifiedWallet(wallet);
@@ -982,7 +981,7 @@ export default function App() {
       } else if (target.includes("leaderboard")) {
         setActiveTab(ActiveTab.Leaderboard);
       } else if (target.includes("analytics")) {
-        setActiveTab(ActiveTab.Analytics);
+        setActiveTab(ActiveTab.Portfolio);
       } else if (target.includes("referral")) {
         setActiveTab(ActiveTab.Referral);
       } else if (target.includes("order-history") || target.includes("order_history")) {
@@ -4133,6 +4132,9 @@ export default function App() {
                 openOrders={openOrders}
                 lockedOrderMarginUsd={lockedOrderMarginUsd}
                 pnlTimeseries={pnlTimeseries}
+                userFills={Array.isArray(userFillsData) ? userFillsData : []}
+                userFillsLoading={userFillsLoading}
+                userFillsError={userFillsError}
                 hlLedger={hlLedger}
               />
             ) : (
@@ -4207,21 +4209,6 @@ export default function App() {
               </div>
             ) : (
               <ConnectionRequired tabName="Trade History" onConnect={() => setShowWalletModal(true)} />
-            )
-          )}
-
-          {/* ANALYTICS PANEL */}
-          {activeTab === ActiveTab.Analytics && (
-            mode !== "STANDARD" ? (
-              <PrivateModeBlockedMessage />
-            ) : (
-              <AnalyticsPanel
-                walletConnected={walletConnected}
-                walletAddress={walletAddress}
-                fills={Array.isArray(userFillsData) ? userFillsData : []}
-                loading={userFillsLoading}
-                failed={userFillsError}
-              />
             )
           )}
 

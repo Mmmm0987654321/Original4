@@ -49,6 +49,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { TokenMetadata, Position, OpenOrder } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
+import AnalyticsPanel from "./AnalyticsPanel";
 import { hasPrivacyPassword, verifyPrivacyPassword, clearPrivacyPassword } from "../../lib/privacyPassword";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { useLanguage } from "../../lib/LanguageContext";
@@ -128,6 +129,9 @@ interface PortfolioPanelProps {
   onCancelOrder?: (id: string) => void;
   hlLedger?: any[];
   pnlTimeseries?: PnlTimeseries | null;
+  userFills?: readonly unknown[];
+  userFillsLoading?: boolean;
+  userFillsError?: boolean;
   lockedOrderMarginUsd?: number;
 }
 
@@ -233,6 +237,9 @@ export default function PortfolioPanel({
   onCancelOrder,
   hlLedger = [],
   pnlTimeseries = null,
+  userFills = [],
+  userFillsLoading = false,
+  userFillsError = false,
   lockedOrderMarginUsd = 0,
 }: PortfolioPanelProps) {
   
@@ -1476,6 +1483,18 @@ export default function PortfolioPanel({
                 )}
               </div>
             </div>
+
+            {/* Real analytics are inside Funds and use its portfolio period/volume. */}
+            <AnalyticsPanel
+              walletConnected={walletConnected}
+              walletAddress={walletAddress}
+              fills={userFills}
+              loading={userFillsLoading}
+              failed={userFillsError}
+              pnlTimeseries={pnlTimeseries}
+              period={performancePeriod}
+              sensitiveHidden={shouldHideBalances}
+            />
 
             {/* 5. HOLDINGS CARD (Compact rows, non-zero assets) */}
             <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="holdings-section">

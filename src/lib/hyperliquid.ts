@@ -3936,13 +3936,15 @@ export async function getHistoricalPnlTimeseries(userAddress: Hex): Promise<PnlT
 
   if (Array.isArray(data)) {
     for (const [period, entry] of data) {
-      if (period === 'day' || period === 'perpDay') {
+      // These are combined portfolio periods. The separate perp* entries
+      // represent a different scope; do not overwrite account-wide volume.
+      if (period === 'day') {
         result.day = entry as PnlTimeseriesEntry;
-      } else if (period === 'week' || period === 'perpWeek') {
+      } else if (period === 'week') {
         result.week = entry as PnlTimeseriesEntry;
-      } else if (period === 'month' || period === 'perpMonth') {
+      } else if (period === 'month') {
         result.month = entry as PnlTimeseriesEntry;
-      } else if (period === 'allTime' || period === 'perpAllTime') {
+      } else if (period === 'allTime') {
         result.allTime = entry as PnlTimeseriesEntry;
       }
     }

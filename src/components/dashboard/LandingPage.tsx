@@ -39,7 +39,7 @@ import {
 } from "lucide-react";
 import { ActiveTab, TokenMetadata } from "../../types";
 import { HideDexLogo } from "../common/HideDexLogo";
-import { getUserLifetimeVolumeUsd } from "../../lib/hyperliquid";
+import { getHistoricalPnlTimeseries } from "../../lib/hyperliquid";
 import { getLighterLifetimeVolumeUsd } from "../../lib/lighter";
 import HideDexLandingPage from "./HideDexLandingPage";
 import { useLanguage } from "../../lib/LanguageContext";
@@ -296,18 +296,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     setWalletVolume((prev) => ({ ...prev, loading: true, error: null }));
     try {
       const [hlVol, lighterVol] = await Promise.all([
-        getUserLifetimeVolumeUsd(targetWallet as `0x${string}`).catch(() => null),
+        getHistoricalPnlTimeseries(targetWallet as `0x${string}`)
+          .then((history) => {
+            // The same full portfolio allTime.vlm used in Funds, NOT referral contributions.
+            const raw = history.allTime?.vlm;
+            if (raw === undefined || raw === null || raw === "") return null;
+            const value = Number(raw);
+            return Number.isFinite(value) && value >= 0 ? value : null;
+          }).catch(() => null),
         getLighterLifetimeVolumeUsd(targetWallet).catch(() => null),
       ]);
 
-      let totalVol: number | null = null;
-      if (hlVol !== null && lighterVol !== null) {
-        totalVol = hlVol + lighterVol;
-      } else if (hlVol !== null) {
-        totalVol = hlVol;
-      } else if (lighterVol !== null) {
-        totalVol = lighterVol;
-      }
+      // Only show a confirmed total when BOTH exchange reads succeeded.
+      const totalVol: number | null =
+        hlVol !== null && lighterVol !== null ? hlVol + lighterVol : null;
 
       setWalletVolume({
         hyperliquid: hlVol,
@@ -592,6 +594,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   )}
                 </div>
 
+                {walletConnected && !walletVolume.loading &&
+                  (walletVolume.hyperliquid === null || walletVolume.lighter === null) && (
+                    <p className="mt-2 text-[10px] text-gray-400">
+                      Combined volume unavailable until both exchange APIs respond. Please retry later.
+                    </p>
+                  )}
+
                 {/* Always show the FREE POINTS section, but never expose any
                     numeric award before a successful wallet-signed signup.
                     Reconnect shows ONLY the points saved by the server. */}
@@ -614,7 +623,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <p className="mt-1 text-[11px] leading-relaxed text-[#b6c4d7]">
                     {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted")
                       ? savedRegistrationVolume !== null
-                        ? `Saved trading volume: ${formatVolumeDisplay(savedRegistrationVolume)} · Hyperliquid + Lighter`
+                        ? `Volume at verification: ${formatVolumeDisplay(savedRegistrationVolume)} · Hyperliquid + Lighter`
                         : "Your account is saved. Waiting for verified exchange volume."
                       : "Your volume is checked when you connect. Free Points are awarded once after you submit X + Gmail."}
                   </p>
