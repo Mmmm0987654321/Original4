@@ -461,6 +461,18 @@ export default function App() {
     try { return localStorage.getItem("hidedex_last_trading_wallet")?.toLowerCase() ?? ""; }
     catch { return ""; }
   });
+  // Reown reconnects asynchronously after page load. Reserve a short quiet
+  // grace period for previously launched wallets so Landing doesn't flash.
+  const [restoreGraceElapsed, setRestoreGraceElapsed] = useState(false);
+  useEffect(() => {
+    if (!lastTradingWallet) {
+      setRestoreGraceElapsed(true);
+      return;
+    }
+    setRestoreGraceElapsed(false);
+    const timer = window.setTimeout(() => setRestoreGraceElapsed(true), 3500);
+    return () => window.clearTimeout(timer);
+  }, [lastTradingWallet]);
   const hasTradingAccess = walletConnected
     && !!walletAddress
     && launchVerifiedWallet === walletAddress.trim().toLowerCase();
@@ -543,10 +555,14 @@ export default function App() {
 
   const resumingTradingSession =
     !hasTradingAccess && !!lastTradingWallet &&
-    ((walletConnected && walletAddress.trim().toLowerCase() === lastTradingWallet &&
-      (accessLookupState === "idle" || accessLookupState === "checking")) ||
-     (!walletConnected && appKitConnected &&
-      appKitAddress?.toLowerCase() === lastTradingWallet));
+    // Hold the landing page while Reown initializes in the browser.
+    ((!walletConnected && !restoreGraceElapsed) ||
+     // Reown may connect before the provider account has been verified.
+     (!walletConnected && !restoreGraceElapsed && appKitConnected &&
+       appKitAddress?.toLowerCase() === lastTradingWallet) ||
+     // Once connected, only a matching wallet may wait for the server answer.
+     (walletConnected && walletAddress.trim().toLowerCase() === lastTradingWallet &&
+       (accessLookupState === "idle" || accessLookupState === "checking")));
 
   const readOnlyHlAddress =
     hasTradingAccess && walletConnected &&
@@ -3855,10 +3871,10 @@ export default function App() {
           
           {/* LANDING / HOME DASHBOARD PAGE */}
           {activeTab === ActiveTab.Landing && resumingTradingSession && (
-            <div className="min-h-[65dvh] flex flex-col items-center justify-center gap-3 text-brand-text" role="status" aria-live="polite">
-              <div className="w-9 h-9 rounded-full border-[3px] border-brand-border border-t-brand-primary animate-spin" aria-hidden="true" />
-              <p className="text-sm font-semibold">Restoring your trading session…</p>
-              <p className="text-xs text-brand-muted">Confirming Early Access for your wallet</p>
+            <div className="min-h-[85dvh] w-full bg-brand-bg" role="status" aria-label="Checking saved wallet session">
+              <div className="h-[2px] w-full bg-brand-border/30 overflow-hidden">
+                <div className="h-full w-1/3 bg-brand-primary animate-pulse" />
+              </div>
             </div>
           )}
           {activeTab === ActiveTab.Landing && !resumingTradingSession && (

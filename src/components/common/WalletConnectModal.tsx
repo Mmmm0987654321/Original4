@@ -81,14 +81,16 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
       onClick={onClose}
     >
       <div 
-        className="relative w-full max-w-[460px] bg-[#0c1424] border border-[#1d2d4d] p-6 sm:p-6 rounded-3xl text-slate-100 shadow-[0_25px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(23,68,148,0.15)] z-[201] space-y-6"
+        className="relative isolate w-full max-w-[460px] bg-[#0c1424] border border-[#1d2d4d] p-6 sm:p-6 rounded-3xl text-slate-100 shadow-[0_25px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(23,68,148,0.15)] z-[201] space-y-6"
+        style={{ backgroundColor: "#0c1424", color: "#f8fafc", borderColor: "#1d2d4d" }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top-Right Circular Close Button */}
         <button
           onClick={onClose}
           aria-label="Close"
-          className="absolute top-4 right-4 sm:top-5 sm:right-5 w-8 h-8 rounded-full bg-[#162238] border border-[#233554] text-slate-400 hover:text-white hover:bg-[#1f2f4c] hover:border-blue-400/40 transition-all flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
+          className="absolute top-4 right-4 sm:top-5 sm:right-5 w-8 h-8 rounded-full bg-[#162238] border border-[#233554] hover:bg-[#1f2f4c] hover:border-blue-400/40 transition-all flex items-center justify-center cursor-pointer shadow-sm active:scale-95"
+          style={{ color: "#e2e8f0" }}
         >
           <X className="w-4 h-4 stroke-[2.5]" />
         </button>
@@ -118,7 +120,8 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
               <span className="text-white">Connect </span>
               <span className="text-[#f5a623]">Wallet</span>
             </h3>
-            <p className="text-[10px] sm:text-[11px] font-semibold tracking-wider text-slate-400 uppercase leading-snug whitespace-pre-line">
+            <p className="text-[11px] sm:text-xs font-semibold tracking-wider uppercase leading-relaxed whitespace-pre-line"
+              style={{ color: "#cbd5e1" }}>
               CONNECT YOUR WALLET TO{"\n"}TRADE, SWAP AND EXPLORE
             </p>
           </div>
@@ -165,7 +168,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
               type="button"
               onClick={handleOpenAppKit}
               disabled={isBusy}
-              className="w-full p-4 sm:p-5 bg-gradient-to-r from-[#111e38] to-[#0e1930] hover:from-[#142444] hover:to-[#111d38] border border-[#1f355e] hover:border-blue-500/40 rounded-2xl transition-all duration-200 cursor-pointer shadow-lg shadow-black/40 flex items-center justify-between gap-3 text-left group active:scale-[0.99] disabled:opacity-60"
+              className="w-full p-4 sm:p-5 bg-gradient-to-r from-[#111e38] to-[#0e1930] hover:from-[#142444] hover:to-[#111d38] border border-[#1f355e] hover:border-blue-500/40 rounded-2xl transition-all duration-200 cursor-pointer shadow-lg shadow-black/40 flex items-center justify-between gap-3 text-left group active:scale-[0.99] disabled:cursor-wait"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-b from-[#2563eb] to-[#1d4ed8] border border-blue-400/30 flex items-center justify-center shrink-0 shadow-md text-white">
@@ -176,10 +179,12 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-white font-bold text-sm sm:text-base tracking-tight group-hover:text-blue-200 transition-colors">
+                  <div className="font-bold text-sm sm:text-base tracking-tight transition-colors"
+                    style={{ color: "#ffffff" }}>
                     {connecting ? "Connecting Wallet..." : "Connect External Wallet"}
                   </div>
-                  <div className="text-slate-400 text-[11px] sm:text-xs leading-snug mt-0.5">
+                  <div className="text-[12px] sm:text-[13px] leading-relaxed mt-1"
+                    style={{ color: "#cbd5e1" }}>
                     Trust Wallet, MetaMask, OKX,{"\n"}WalletConnect & more
                   </div>
                 </div>
