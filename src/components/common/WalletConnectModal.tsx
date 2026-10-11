@@ -81,7 +81,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
       onClick={onClose}
     >
       <div 
-        className="relative w-full max-w-[420px] bg-[#0c1424] border border-[#1d2d4d] p-5 sm:p-6 rounded-3xl text-slate-100 shadow-[0_25px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(23,68,148,0.15)] z-[201] space-y-6"
+        className="relative w-full max-w-[460px] bg-[#0c1424] border border-[#1d2d4d] p-6 sm:p-6 rounded-3xl text-slate-100 shadow-[0_25px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(23,68,148,0.15)] z-[201] space-y-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top-Right Circular Close Button */}
@@ -165,7 +165,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
               type="button"
               onClick={handleOpenAppKit}
               disabled={isBusy}
-              className="w-full p-3.5 sm:p-4 bg-gradient-to-r from-[#111e38] to-[#0e1930] hover:from-[#142444] hover:to-[#111d38] border border-[#1f355e] hover:border-blue-500/40 rounded-2xl transition-all duration-200 cursor-pointer shadow-lg shadow-black/40 flex items-center justify-between gap-3 text-left group active:scale-[0.99] disabled:opacity-60"
+              className="w-full p-4 sm:p-5 bg-gradient-to-r from-[#111e38] to-[#0e1930] hover:from-[#142444] hover:to-[#111d38] border border-[#1f355e] hover:border-blue-500/40 rounded-2xl transition-all duration-200 cursor-pointer shadow-lg shadow-black/40 flex items-center justify-between gap-3 text-left group active:scale-[0.99] disabled:opacity-60"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-b from-[#2563eb] to-[#1d4ed8] border border-blue-400/30 flex items-center justify-center shrink-0 shadow-md text-white">
