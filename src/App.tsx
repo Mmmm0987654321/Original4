@@ -785,10 +785,10 @@ export default function App() {
   const isPublicLanding = activeTab === ActiveTab.Landing;
 
   useEffect(() => {
-    if (!walletConnected || !walletAddress) {
-      setLaunchVerifiedWallet(null);
-      setActiveTab(ActiveTab.Landing);
-    }
+    // Even when switching between two still-connected accounts, discard the
+    // old wallet's proof and require a fresh server-signed launch approval.
+    setLaunchVerifiedWallet(null);
+    setActiveTab(ActiveTab.Landing);
   }, [walletConnected, walletAddress]);
 
   useEffect(() => {
