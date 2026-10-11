@@ -4404,20 +4404,20 @@ export default function RedesignedTerminal({
       
       {/* NON-BLOCKING TOP NOTIFICATION TOAST */}
       {placeStatus.type && (
-        <div className="fixed top-4 left-4 right-4 sm:left-auto sm:right-4 z-50 pointer-events-auto max-w-sm w-auto shadow-2xl animate-in fade-in slide-in-from-top-4 duration-200" id="terminal-order-toast">
-          <div className={`p-3 rounded-xl border flex items-start gap-2.5 backdrop-blur-md shadow-lg ${
-            placeStatus.type === "success"
-              ? "bg-white border-slate-200 text-slate-900 shadow-slate-200/50 dark:bg-[#08131d] dark:border-white/10 dark:text-white dark:shadow-emerald-950/40"
-              : "bg-white border-slate-200 text-slate-900 shadow-slate-200/50 dark:bg-[#1c0e11] dark:border-white/10 dark:text-white dark:shadow-rose-950/40"
-          }`}>
-            <AlertCircle className={`w-4 h-4 shrink-0 mt-0.5 ${placeStatus.type === "success" ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500 dark:text-rose-400"}`} />
+        <div className="fixed top-4 left-3 right-3 sm:left-auto sm:right-4 z-[180] pointer-events-auto w-auto sm:w-[380px] max-w-[calc(100vw-24px)] shadow-2xl animate-in fade-in slide-in-from-top-4 duration-200" id="terminal-order-toast" role="status" aria-live="polite">
+          <div className="p-3.5 sm:p-4 rounded-2xl border border-brand-border bg-brand-card text-brand-text flex items-start gap-3 shadow-[0_12px_32px_rgba(0,0,0,0.24)]">
+            <span className={`mt-0.5 p-1.5 shrink-0 rounded-full ${
+              placeStatus.type === "success" ? "bg-brand-profit/10 text-brand-profit" : "bg-brand-loss/10 text-brand-loss"
+            }`}>
+              <AlertCircle className="w-[18px] h-[18px]" />
+            </span>
             <div className="flex-1 min-w-0 pr-1">
               {placeStatus.title && (
-                <div className="text-xs font-bold text-slate-900 dark:text-white mb-0.5 leading-snug">
+                <div className="text-[13px] sm:text-sm font-bold text-brand-text mb-1 leading-snug break-words">
                   {placeStatus.title}
                 </div>
               )}
-              <div className="text-xs text-slate-600 dark:text-white/60 break-words leading-snug">
+              <div className="text-[12px] sm:text-[13px] text-brand-sub break-words leading-relaxed">
                 {placeStatus.message}
               </div>
             </div>
@@ -4430,7 +4430,7 @@ export default function RedesignedTerminal({
                 }
                 setPlaceStatus({ type: null, title: "", message: "" });
               }}
-              className="p-1 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:text-white/40 dark:hover:text-white/80 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+              className="p-1.5 rounded-lg text-brand-muted hover:text-brand-text hover:bg-brand-overlay-normal transition-colors shrink-0 cursor-pointer"
               title="Close"
               id="terminal-toast-close-btn"
             >
