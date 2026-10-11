@@ -527,11 +527,11 @@ export default function BuilderFeePopup({
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: "100%", opacity: 0 }}
           transition={{ type: "spring", damping: 28, stiffness: 320 }}
-          className="relative w-full sm:max-w-md bg-brand-surface p-5 sm:p-6 rounded-t-[28px] rounded-b-none sm:rounded-2xl sm:rounded-b-2xl border-t sm:border border-brand-border text-gray-200 shadow-2xl z-50 max-h-[92vh] flex flex-col overflow-y-auto"
+          className="relative w-full sm:max-w-md bg-brand-surface p-5 sm:p-6 rounded-t-[28px] rounded-b-none sm:rounded-2xl sm:rounded-b-2xl border-t sm:border border-brand-border text-brand-text shadow-2xl z-50 max-h-[92vh] flex flex-col overflow-y-auto"
           id="confirm-signature-modal"
         >
           {/* Top visual gradient accent */}
-          <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-violet-600 via-indigo-600 to-cyan-500 rounded-t-[28px] sm:rounded-t-2xl" />
+          <div className="absolute top-0 left-0 right-0 h-[3px] bg-brand-primary rounded-t-[28px] sm:rounded-t-2xl" />
 
           {/* Drag Handle Bar (Mobile Only) */}
           <div className="sm:hidden flex justify-center pb-2 pt-0.5">
@@ -577,7 +577,7 @@ export default function BuilderFeePopup({
             {/* Description & Details for Agent */}
             {activeStep === "agent" && (
               <div className="my-2">
-                <p className="text-gray-300 text-xs sm:text-sm leading-relaxed">
+                <p className="text-brand-sub text-xs sm:text-sm leading-relaxed">
                   Confirm once in your wallet to enable trading on HideDex. Your wallet private key is never shared with HideDex.
                 </p>
                 <p className="text-gray-500 text-xs mt-1.5 leading-relaxed">
@@ -589,7 +589,7 @@ export default function BuilderFeePopup({
             {/* Description & Details for Builder Fee */}
             {activeStep === "builderFee" && (
               <div className="my-2">
-                <p className="text-gray-300 text-xs sm:text-sm leading-relaxed">
+                <p className="text-brand-sub text-xs sm:text-sm leading-relaxed">
                   One-time wallet approval for the existing HideDex trading fee. The current Hyperliquid fee cap remains unchanged.
                 </p>
                 <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-overlay-normal border border-brand-border text-xs text-gray-400 font-mono">
@@ -602,7 +602,7 @@ export default function BuilderFeePopup({
             {/* Description & Details for Unified Trading */}
             {activeStep === "accountMode" && (
               <div className="my-2">
-                <p className="text-gray-300 text-xs sm:text-sm leading-relaxed">
+                <p className="text-brand-sub text-xs sm:text-sm leading-relaxed">
                   One final wallet confirmation is required to enable the existing Hyperliquid account mode used by HideDex.
                 </p>
               </div>
@@ -638,7 +638,7 @@ export default function BuilderFeePopup({
             <div className="w-full flex gap-3 mt-4 pt-1 pb-1 sm:pb-0">
               <button
                 onClick={handleClose}
-                className="flex-1 bg-brand-overlay-normal hover:bg-brand-overlay-active text-gray-400 hover:text-brand-text font-medium py-3 sm:py-2.5 rounded-xl transition-all text-xs cursor-pointer"
+                className="flex-1 bg-brand-overlay-normal hover:bg-brand-overlay-active text-brand-sub hover:text-brand-text font-medium py-3 sm:py-2.5 rounded-xl border border-brand-border transition-all text-xs cursor-pointer"
                 id="cancel-sig-btn"
               >
                 Cancel
@@ -646,7 +646,8 @@ export default function BuilderFeePopup({
               <button
                 onClick={handleRun}
                 disabled={running || inspecting || ownerMismatch || awaitingConfirm || allDone}
-                className="flex-[2] bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-brand-text font-semibold py-3 sm:py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-500/10 active:scale-98 cursor-pointer text-xs uppercase tracking-wider font-mono"
+                className="flex-[2] border border-brand-primary hover:brightness-110 disabled:opacity-70 disabled:cursor-not-allowed font-extrabold py-3 sm:py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-lg active:scale-[0.98] cursor-pointer text-xs uppercase tracking-wider font-mono"
+                style={{backgroundColor: "var(--accent-primary)", color: "var(--bg-main)"}}
                 id="sign-sig-btn"
               >
                 {showButtonLoader ? (

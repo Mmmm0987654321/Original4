@@ -456,6 +456,11 @@ export default function App() {
   // localStorage, query strings or a public status GET to unlock the app.
   const [requestedTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
   const [launchVerifiedWallet, setLaunchVerifiedWallet] = useState<string | null>(null);
+  // Local storage remembers previously opened UX, never access authorization.
+  const [lastTradingWallet, setLastTradingWallet] = useState<string>(() => {
+    try { return localStorage.getItem("hidedex_last_trading_wallet")?.toLowerCase() ?? ""; }
+    catch { return ""; }
+  });
   const hasTradingAccess = walletConnected
     && !!walletAddress
     && launchVerifiedWallet === walletAddress.trim().toLowerCase();
@@ -470,14 +475,18 @@ export default function App() {
   const [connectedAccess, setConnectedAccess] = useState<{
     wallet: string; status: "none" | "pending" | "granted"; checkedAt: number;
   } | null>(null);
+  const [accessLookupState, setAccessLookupState] =
+    useState<"idle" | "checking" | "ready" | "error">("idle");
   useEffect(() => {
     const wallet = walletAddress.trim().toLowerCase();
     if (!walletConnected || !/^0x[0-9a-f]{40}$/.test(wallet)) {
       setConnectedAccess(null);
+      setAccessLookupState("idle");
       return;
     }
     let cancelled = false;
     setConnectedAccess(null);
+    setAccessLookupState("checking");
     void (async () => {
       try {
         const response = await fetch(HIDEDEX_EARLY_ACCESS_API, {
@@ -487,14 +496,57 @@ export default function App() {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || data.wallet !== wallet ||
-            !["none", "pending", "granted"].includes(data.access_status)) return;
-        if (!cancelled) setConnectedAccess({
-          wallet, status: data.access_status, checkedAt: Date.now()
-        });
-      } catch { /* A failed request never authorizes a wallet. */ }
+            !["none", "pending", "granted"].includes(data.access_status)) {
+          if (!cancelled) setAccessLookupState("error");
+          return;
+        }
+        if (!cancelled) {
+          setConnectedAccess({wallet, status: data.access_status, checkedAt: Date.now()});
+          setAccessLookupState("ready");
+        }
+      } catch {
+        if (!cancelled) setAccessLookupState("error");
+      }
     })();
     return () => { cancelled = true; };
   }, [walletConnected, walletAddress]);
+
+  // Resume only a previously opened trading workspace with a wallet that is
+  // BOTH actually reconnected AND currently approved by the server.
+  useEffect(() => {
+    if (!walletConnected || !walletAddress || !lastTradingWallet) return;
+    const wallet = walletAddress.trim().toLowerCase();
+    if (wallet !== lastTradingWallet || connectedAccess?.wallet !== wallet ||
+        connectedAccess.status !== "granted" || launchVerifiedWallet === wallet) return;
+    let preferredTab: ActiveTab = ActiveTab.Markets;
+    try {
+      const previousTab = localStorage.getItem("hidedex_last_trading_tab_" + wallet);
+      if (previousTab && previousTab !== ActiveTab.Landing &&
+          Object.values(ActiveTab).includes(previousTab as ActiveTab)) {
+        preferredTab = previousTab as ActiveTab;
+      }
+    } catch { /* storage may be blocked */ }
+    setLaunchVerifiedWallet(wallet);
+    setActiveTab(preferredTab);
+    // Refresh does not request trading signatures or reopen Trust Shield.
+  }, [walletConnected, walletAddress, lastTradingWallet, connectedAccess, launchVerifiedWallet]);
+
+  // Remember the current screen while the user is in the verified app.
+  useEffect(() => {
+    if (!hasTradingAccess || requestedTab === ActiveTab.Landing) return;
+    const wallet = walletAddress.trim().toLowerCase();
+    try {
+      localStorage.setItem("hidedex_last_trading_wallet", wallet);
+      localStorage.setItem("hidedex_last_trading_tab_" + wallet, requestedTab);
+    } catch { /* nonessential UX cache */ }
+  }, [hasTradingAccess, requestedTab, walletAddress]);
+
+  const resumingTradingSession =
+    !hasTradingAccess && !!lastTradingWallet &&
+    ((walletConnected && walletAddress.trim().toLowerCase() === lastTradingWallet &&
+      (accessLookupState === "idle" || accessLookupState === "checking")) ||
+     (!walletConnected && appKitConnected &&
+      appKitAddress?.toLowerCase() === lastTradingWallet));
 
   const readOnlyHlAddress =
     hasTradingAccess && walletConnected &&
@@ -3802,7 +3854,14 @@ export default function App() {
         <main className={`flex-grow w-full overflow-y-auto ${isPublicLanding ? "p-0 pb-0" : "p-1.5 pb-16"} bg-brand-bg`}>
           
           {/* LANDING / HOME DASHBOARD PAGE */}
-          {activeTab === ActiveTab.Landing && (
+          {activeTab === ActiveTab.Landing && resumingTradingSession && (
+            <div className="min-h-[65dvh] flex flex-col items-center justify-center gap-3 text-brand-text" role="status" aria-live="polite">
+              <div className="w-9 h-9 rounded-full border-[3px] border-brand-border border-t-brand-primary animate-spin" aria-hidden="true" />
+              <p className="text-sm font-semibold">Restoring your trading session…</p>
+              <p className="text-xs text-brand-muted">Confirming Early Access for your wallet</p>
+            </div>
+          )}
+          {activeTab === ActiveTab.Landing && !resumingTradingSession && (
             <LandingPage
               tokens={tokens}
               setActiveTab={setActiveTab}
@@ -3855,8 +3914,10 @@ export default function App() {
                 // requires the live server-granted status above.
                 try {
                   localStorage.setItem("hidedex_last_trading_wallet", activeWalletAddress);
+                  localStorage.setItem("hidedex_last_trading_tab_" + activeWalletAddress, ActiveTab.Markets);
                   localStorage.setItem("hidedex_last_access_checked_at", String(Date.now()));
                 } catch { /* Storage may be unavailable. */ }
+                setLastTradingWallet(activeWalletAddress);
                 setLaunchVerifiedWallet(activeWalletAddress);
                 setActiveTab(ActiveTab.Markets);
                 // Trust Shield config is a TRADING preference: show only after
