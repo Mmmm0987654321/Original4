@@ -1131,29 +1131,6 @@ export default function App() {
   // System Notifications
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [showNotificationsDropdown, setShowNotificationsDropdown] = useState(false);
-  const [browserPermission, setBrowserPermission] = useState<string>(() =>
-    typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported"
-  );
-  const [browserPermissionMessage, setBrowserPermissionMessage] = useState("");
-  // Opt in on a direct user gesture; does not sign, connect wallets or alter order execution.
-  const enableBrowserAlerts = async () => {
-    if (!("Notification" in window) || !("serviceWorker" in navigator)) {
-      setBrowserPermissionMessage("Native browser alerts are unavailable on this device.");
-      return;
-    }
-    try {
-      const permission = await Notification.requestPermission();
-      setBrowserPermission(permission);
-      if (permission !== "granted") {
-        setBrowserPermissionMessage("Permission not granted. Check this site's browser settings.");
-        return;
-      }
-      await navigator.serviceWorker.register("/hidedex-alerts-sw.js", {scope:"/"});
-      setBrowserPermissionMessage("Enabled for activity while HideDex stays open in a browser tab.");
-    } catch {
-      setBrowserPermissionMessage("Could not enable notifications in this browser.");
-    }
-  };
 
   // Token Market Stats
   const [tokens, setTokens] = useState<TokenMetadata[]>([]);
@@ -2705,23 +2682,6 @@ export default function App() {
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
     setNotifications((prev) => [newNotif, ...prev]);
-    // Native background-tab alerts only for actual recorded app actions.
-    // No claim of closed-browser remote push without server subscriptions.
-    if (
-      type !== "info" && typeof document !== "undefined" &&
-      document.visibilityState === "hidden" &&
-      "Notification" in window && Notification.permission === "granted" &&
-      "serviceWorker" in navigator
-    ) {
-      void navigator.serviceWorker.getRegistration("/").then(reg => {
-        if (!reg) return;
-        return reg.showNotification(title, {
-          body: description,
-          icon: "/hidedex-logo.webp",
-          tag: "hidedex-action-" + newNotif.id
-        });
-      }).catch(() => { /* OS/browser delivery is best effort */ });
-    }
   };
 
   // Real Open-Order Cancel Handler
@@ -3808,17 +3768,6 @@ export default function App() {
               </button>
             </div>
             
-            <div className="mb-3 border-b border-brand-border pb-3">
-              <button type="button" disabled={browserPermission === "granted"}
-                onClick={() => void enableBrowserAlerts()}
-                className="w-full text-left rounded-lg border border-brand-border bg-brand-surface px-3 py-2 text-[11px] text-brand-text disabled:opacity-70">
-                {browserPermission === "granted" ? "Browser alerts enabled" : "Enable browser alerts"}
-              </button>
-              <p className="mt-1 text-[10px] text-brand-muted">
-                Alerts when you switch tabs while HideDex remains open. Full closed-tab push is not yet available.
-              </p>
-              {browserPermissionMessage && <p className="mt-1 text-[10px] text-brand-sub">{browserPermissionMessage}</p>}
-            </div>
             {notifications.length === 0 ? (
               <p className="text-[11px] text-gray-500 py-6 text-center">No active notifications</p>
             ) : (
