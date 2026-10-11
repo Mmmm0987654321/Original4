@@ -553,7 +553,7 @@ export default function MarketsPanel({
                   {currentToken?.symbol || "--"} Market Metrics
                 </span>
                 <span className="text-[9px] font-mono font-bold text-emerald-400 uppercase">
-                  Anonymous Liquid L1 Live
+                  HideDex Live Markets
                 </span>
               </div>
 
