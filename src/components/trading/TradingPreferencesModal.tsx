@@ -401,7 +401,7 @@ export const applyPreferencesToDOM = (
   doc.style.setProperty("--font-mono", `"${numbersFont}", ui-monospace, SFMono-Regular, monospace`);
 
   // 3. Theme CSS Properties
-  const selectedTheme = THEME_PROFILES.find((t) => t.id === themeId) || THEME_PROFILES[0];
+  const selectedTheme = THEME_PROFILES.find((t) => t.id === themeId) || THEME_PROFILES.find((t) => t.id === "light")!;
   Object.entries(selectedTheme.variables).forEach(([key, value]) => {
     doc.style.setProperty(key, value);
   });

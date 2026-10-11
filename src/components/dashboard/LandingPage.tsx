@@ -91,6 +91,11 @@ const HIDEDEX_EARLY_ACCESS_STYLES = `
   border:1px solid #405775!important;
 }
 #hidedex-early-access .hidedex-ea-total { color:#76e8bd!important; }
+#hidedex-early-access button { -webkit-tap-highlight-color:transparent; }
+#hidedex-early-access button:focus:not(:focus-visible) { outline:none; box-shadow:none; }
+@media (hover:hover) and (pointer:fine) {
+  #hidedex-early-access button:focus-visible { outline:2px solid #75aaff;outline-offset:3px; }
+}
 #hidedex-early-access { position:fixed!important; inset:0!important; height:100dvh!important; overflow:hidden!important; overscroll-behavior:none!important; }
 #hidedex-early-access .hidedex-ea-panel { overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
 #hidedex-early-access .hidedex-ea-points { background:#0c1018!important; border-color:#354356!important; }
@@ -681,17 +686,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </div>
                     )}
 
-                    {/* Pending state: Waitlist queue position */}
+                    {/* Privacy-first waitlist status: the queue number is not shown. */}
                     {earlyAccessState === "pending" && (
-                      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-left space-y-1">
-                        <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                          {t("pending_early_access")}
+                      <div
+                        className="hidedex-ea-pending rounded-xl border p-4 text-left space-y-2"
+                        style={{ background: "#111720", borderColor: "#33465e" }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span aria-hidden="true" className="inline-block w-2 h-2 shrink-0 rounded-full bg-[#61a9ff]" />
+                          <span className="text-[13px] sm:text-sm font-bold tracking-[.02em]" style={{ color: "#e5efff" }}>
+                            You're on the waitlist
+                          </span>
                         </div>
-                        <p className="text-xs font-bold text-gray-200 dark:text-gray-200">
-                          Waitlist #{earlyAccessQueuePosition ?? "—"}
+                        <p className="text-sm font-medium leading-relaxed" style={{ color: "#cbd7e7" }}>
+                          Your application has been received. We'll let you know when access is granted.
                         </p>
-                        <p className="text-xs text-gray-600 dark:text-gray-400 pt-0.5">
-                          Application already submitted.
+                        <p className="text-xs leading-relaxed" style={{ color: "#a7bad0" }}>
+                          Your position in the waitlist is hidden.
                         </p>
                       </div>
                     )}
