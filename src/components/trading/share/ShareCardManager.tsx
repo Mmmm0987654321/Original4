@@ -143,7 +143,7 @@ export default function ShareCardPopup({
           <div className="w-full flex items-center justify-between mb-3 sm:mb-4 pb-2 border-b border-brand-border/30">
             <div className="flex flex-col">
               <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-brand-text flex items-center gap-1.5">
-                <Share2 className="w-4 h-4 text-violet-500" />
+                <Share2 className="w-4 h-4 text-accent" />
                 Share Position Card
               </h2>
               <span className="text-[9px] text-brand-muted font-mono uppercase mt-0.5">
@@ -157,7 +157,7 @@ export default function ShareCardPopup({
                 id="toggle-share-settings-btn"
                 className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-brand-border/60 hover:border-brand-border bg-brand-surface/80 hover:bg-brand-surface text-gray-300 transition-all duration-150 cursor-pointer active:scale-95 text-[10px] sm:text-xs font-mono font-bold"
               >
-                <Sliders className="w-3.5 h-3.5 text-violet-400" />
+                <Sliders className="w-3.5 h-3.5 text-accent" />
                 Customize Card
               </button>
               
@@ -193,7 +193,7 @@ export default function ShareCardPopup({
               onClick={handleDownload}
               disabled={isExporting}
               id="download-share-card-btn"
-              className="w-full py-2.5 sm:py-3 px-4 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-extrabold uppercase tracking-widest text-xs flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer shadow-lg shadow-violet-600/15 active:scale-[0.98] disabled:opacity-50"
+              className="w-full py-2.5 sm:py-3 px-4 rounded-xl bg-brand-text hover:opacity-90 text-brand-bg font-extrabold uppercase tracking-widest text-xs flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer shadow-lg shadow-brand-border/30 active:scale-[0.98] disabled:opacity-50"
             >
               <Download className="w-4 h-4" />
               {isExporting ? "Rendering Image..." : "Download High-Res PNG"}
@@ -216,7 +216,7 @@ export default function ShareCardPopup({
             {/* Header */}
             <div className="flex items-center justify-between p-4 border-b border-brand-border/60 bg-brand-surface/40">
               <div className="flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-violet-400" />
+                <Sliders className="w-4 h-4 text-accent" />
                 <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-widest text-brand-text">
                   Card Customizer Settings
                 </h3>
@@ -239,14 +239,14 @@ export default function ShareCardPopup({
             <div className="p-4 border-t border-brand-border/60 bg-brand-surface/40 flex items-center justify-end gap-3">
               <button
                 onClick={handleCancelSettings}
-                className="px-4 py-2 rounded-xl border border-brand-border/60 hover:bg-brand-surface text-brand-muted hover:text-brand-text text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-brand-border/60 hover:bg-brand-surface text-brand-text text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               
               <button
                 onClick={handleApplySettings}
-                className="px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-violet-600/15 transition-all duration-150 cursor-pointer active:scale-95"
+                className="px-5 py-2 rounded-xl bg-brand-text hover:opacity-90 text-brand-bg text-xs font-black uppercase tracking-wider shadow-lg shadow-brand-border/30 transition-all duration-150 cursor-pointer active:scale-95"
               >
                 Apply Changes
               </button>

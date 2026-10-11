@@ -37,7 +37,7 @@ export default function ShareCardSettings({ config, onChange }: ShareCardSetting
   ];
 
   return (
-    <div className="flex flex-col gap-5 text-xs font-mono text-gray-300 bg-brand-surface/40 p-4 rounded-xl border border-brand-border/60 max-h-[550px] overflow-y-auto scrollbar-thin">
+    <div className="flex flex-col gap-5 text-xs font-mono text-brand-text bg-brand-surface/40 p-4 rounded-xl border border-brand-border/60 max-h-[550px] overflow-y-auto scrollbar-thin">
       
       {/* SECTION 1: EXPORT FORMAT */}
       <div className="flex flex-col gap-2">
@@ -61,8 +61,8 @@ export default function ShareCardSettings({ config, onChange }: ShareCardSetting
               onClick={() => updateConfig("exportFormat", fmt.value)}
               className={`py-2 px-1 rounded-lg text-center transition-all duration-150 cursor-pointer text-[9px] sm:text-[10px] uppercase font-bold border ${
                 config.exportFormat === fmt.value
-                  ? "bg-violet-600/10 border-violet-500 text-white"
-                  : "bg-brand-card hover:bg-brand-surface border-brand-border/40 text-gray-400"
+                  ? "bg-accent/10 border-accent text-brand-text"
+                  : "bg-brand-card hover:bg-brand-surface border-brand-border/40 text-brand-muted"
               }`}
             >
               {fmt.label}
@@ -84,8 +84,8 @@ export default function ShareCardSettings({ config, onChange }: ShareCardSetting
               onClick={() => handlePresetSelect(preset.id)}
               className={`p-2 rounded-lg border text-left flex flex-col gap-1 transition-all duration-150 cursor-pointer ${
                 config.presetId === preset.id
-                  ? "bg-violet-600/10 border-violet-500 text-white font-black"
-                  : "bg-brand-card hover:bg-brand-surface border-brand-border/40 hover:border-brand-border text-gray-400"
+                  ? "bg-accent/10 border-accent text-brand-text font-black"
+                  : "bg-brand-card hover:bg-brand-surface border-brand-border/40 hover:border-brand-border text-brand-muted"
               }`}
             >
               <span className="text-[11px]">{preset.name}</span>
@@ -126,9 +126,9 @@ export default function ShareCardSettings({ config, onChange }: ShareCardSetting
               onClick={() => toggleField(field.key)}
               className="flex items-center justify-between py-1 px-1.5 hover:bg-white/5 rounded transition-colors text-left"
             >
-              <span className="text-gray-300">{field.label}</span>
+              <span className="text-brand-text">{field.label}</span>
               {config[field.key] ? (
-                <ToggleRight className="w-6 h-6 text-emerald-400 cursor-pointer" />
+                <ToggleRight className="w-6 h-6 text-accent cursor-pointer" />
               ) : (
                 <ToggleLeft className="w-6 h-6 text-gray-600 cursor-pointer" />
               )}
@@ -146,7 +146,7 @@ export default function ShareCardSettings({ config, onChange }: ShareCardSetting
 
         {/* Logo Position */}
         <div className="flex flex-col gap-1.5">
-          <span className="text-gray-400 text-[11px]">Logo Position</span>
+          <span className="text-brand-muted text-[11px]">Logo Position</span>
           <div className="grid grid-cols-2 gap-1.5">
             {logoPositions.map((pos) => (
               <button
@@ -155,7 +155,7 @@ export default function ShareCardSettings({ config, onChange }: ShareCardSetting
                 className={`py-1.5 px-2 rounded-md border text-center transition-all duration-150 cursor-pointer text-[10px] ${
                   config.logoPosition === pos.value
                     ? "bg-violet-600/10 border-violet-500 text-white font-bold"
-                    : "bg-brand-card hover:bg-brand-surface border-brand-border/40 text-gray-400"
+                    : "bg-brand-card hover:bg-brand-surface border-brand-border/40 text-brand-muted"
                 }`}
               >
                 {pos.label}
@@ -169,7 +169,7 @@ export default function ShareCardSettings({ config, onChange }: ShareCardSetting
           {/* Custom Background Color */}
           <div className="flex items-center justify-between gap-4">
             <div className="flex flex-col">
-              <span className="text-gray-300 text-[11px]">Custom Background</span>
+              <span className="text-brand-text text-[11px]">Custom Background</span>
               <span className="text-[9px] text-brand-muted">Override gradient</span>
             </div>
             <div className="flex items-center gap-2">
@@ -194,7 +194,7 @@ export default function ShareCardSettings({ config, onChange }: ShareCardSetting
           {/* Custom Accent Color */}
           <div className="flex items-center justify-between gap-4">
             <div className="flex flex-col">
-              <span className="text-gray-300 text-[11px]">Custom Accent</span>
+              <span className="text-brand-text text-[11px]">Custom Accent</span>
               <span className="text-[9px] text-brand-muted">Glows & Highlights</span>
             </div>
             <div className="flex items-center gap-2">
@@ -219,7 +219,7 @@ export default function ShareCardSettings({ config, onChange }: ShareCardSetting
           {/* Custom Border Radius */}
           <div className="flex flex-col gap-1.5">
             <div className="flex justify-between text-[11px]">
-              <span className="text-gray-300">Border Corner Radius</span>
+              <span className="text-brand-text">Border Corner Radius</span>
               <span className="text-brand-muted font-bold">
                 {config.customBorderRadius || "Theme Default"}
               </span>

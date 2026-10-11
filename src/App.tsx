@@ -1010,7 +1010,7 @@ export default function App() {
   });
 
   const [userSettings, setUserSettings] = useState<UserSettings>(() => {
-    let savedTheme: "dark" | "light" = "dark";
+    let savedTheme: "dark" | "light" = "light";
     if (typeof window !== "undefined") {
       // The full theme ID is authoritative; a monochrome profile must not
       // be collapsed back into Classic Light by stale anon_theme state.
@@ -2317,7 +2317,7 @@ export default function App() {
 
   // Load saved visual preferences on startup
   useEffect(() => {
-    const savedTheme = localStorage.getItem("pref_theme_id") || "cosmic-slate";
+    const savedTheme = localStorage.getItem("pref_theme_id") || "light";
     const savedSizeStr = localStorage.getItem("pref_font_size_percent");
     let savedSizeNum = 100;
     if (savedSizeStr) {
@@ -2346,13 +2346,13 @@ export default function App() {
   // Sync theme changes with the DOM and localStorage
   useEffect(() => {
     const isLight = userSettings.theme === "light";
-    const existingThemeId = localStorage.getItem("pref_theme_id") || "cosmic-slate";
+    const existingThemeId = localStorage.getItem("pref_theme_id") || "light";
     const existingIsLight = existingThemeId === "light" || existingThemeId === "mono-light";
     // Preserve the chosen exact profile when it belongs to the requested mode.
     // Only the navbar's explicit light/dark toggle changes the theme family.
     const targetThemeId = (isLight === existingIsLight)
       ? existingThemeId
-      : (isLight ? "light" : "cosmic-slate");
+      : (isLight ? "light" : "mono-dark");
 
     // Save actual values to localStorage
     localStorage.setItem("anon_theme", userSettings.theme);
@@ -2380,7 +2380,7 @@ export default function App() {
   // Keep the navbar light/dark state in sync without overwriting mono themes.
   useEffect(() => {
     const syncProfile = () => {
-      const themeId = localStorage.getItem("pref_theme_id") || "cosmic-slate";
+      const themeId = localStorage.getItem("pref_theme_id") || "light";
       const next = (themeId === "light" || themeId === "mono-light") ? "light" : "dark";
       setUserSettings(prev => prev.theme === next ? prev : { ...prev, theme: next });
     };
@@ -4089,6 +4089,7 @@ export default function App() {
                 onWithdraw={handlePortfolioWithdraw}
                 onTransferUsdBetweenSpotAndPerp={handlePortfolioSpotPerpTransfer}
                 withdrawableUsd={portfolioWithdrawableUsd}
+                perpAccountValueUsd={portfolioTradingStateReady ? hyperliquidTradingState?.perpAccountValueUsd : undefined}
                 spotAvailableUsdc={portfolioSpotAvailableUsdc}
                 mainPerpTransferAvailableUsd={portfolioMainPerpTransferAvailableUsd}
                 isPooledAccount={portfolioIsPooledAccount}

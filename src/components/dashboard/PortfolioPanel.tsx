@@ -112,6 +112,7 @@ interface PortfolioPanelProps {
   }) => Promise<void> | void;
   withdrawableUsd?: number;
   spotAvailableUsdc?: number;
+  perpAccountValueUsd?: number;
   mainPerpTransferAvailableUsd?: number;
   isPooledAccount?: boolean;
   accountModeKnown?: boolean;
@@ -216,6 +217,7 @@ export default function PortfolioPanel({
   onTransferUsdBetweenSpotAndPerp,
   withdrawableUsd = 0,
   spotAvailableUsdc = 0,
+  perpAccountValueUsd,
   mainPerpTransferAvailableUsd = 0,
   isPooledAccount = false,
   accountModeKnown = false,
@@ -512,32 +514,16 @@ export default function PortfolioPanel({
   }, [spotHoldingsList]);
 
   const totalSpotBalance = spotUSDC + spotAltcoinsUSDValue;
-  const perpCashBalance = balanceUSDC;
-
-  const perpUnrealizedPnL = useMemo(() => {
-    return (positions || []).reduce((sum, pos) => {
-      const token = tokens.find(t => t.symbol === pos.symbol);
-      const markPrice =
-        typeof token?.price === "number" && Number.isFinite(token.price)
-          ? token.price
-          : null;
-      if (markPrice === null) return sum;
-      const isLong = pos.type === "LONG";
-      const priceDiff = isLong ? markPrice - pos.entryPrice : pos.entryPrice - markPrice;
-      return sum + (priceDiff * pos.size);
-    }, 0);
-  }, [tokens, positions]);
-
-  const perpAccountValue =
-    balanceUSDC + perpUnrealizedPnL;
-
-  const baseUsdcPortfolioValue =
-    balanceUSDC + perpUnrealizedPnL;
-
-  const totalPortfolioValue =
-    baseUsdcPortfolioValue +
-    spotAltcoinsUSDValue;
-  const availablePerpBalance = balanceUSDC;
+  // Official Hyperliquid equity and available-to-trade are different values.
+  // Do not build an account value by recomputing unrealized PnL from token prices.
+  const realPerpEquity =
+    typeof perpAccountValueUsd === "number" && Number.isFinite(perpAccountValueUsd)
+      ? perpAccountValueUsd
+      : null;
+  const totalPortfolioValue = isPooledAccount
+    ? totalSpotBalance
+    : totalSpotBalance + (realPerpEquity ?? 0);
+  const availablePerpBalance = Math.max(0, Number(withdrawableUsd) || 0);
 
   const lockedPositionMargin = useMemo(() => {
     return (positions || []).reduce((sum, pos) => sum + pos.margin, 0);
@@ -1146,15 +1132,15 @@ export default function PortfolioPanel({
                     <Wallet className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </div>
                   <span className="min-w-0 text-[9px] sm:text-[11px] font-bold uppercase tracking-normal sm:tracking-wide text-brand-muted leading-tight whitespace-normal break-words">
-                    {t("spot_balance")}
+                    Spot Available
                   </span>
                 </div>
                 <div>
                   <div className="text-base sm:text-xl font-black font-mono text-brand-text truncate">
-                    {formatAmount(totalSpotBalance)}
+                    {spotBalancesHydrated ? formatAmount(Math.max(0, spotAvailableUsdc)) : (shouldHideBalances ? "••••••" : "--")}
                   </div>
                   <div className="text-[9px] sm:text-[11px] font-mono text-brand-muted mt-0.5 leading-tight line-clamp-2">
-                    Spot Collateral + Altcoins
+                    Total Spot (incl. holds + altcoins): {spotBalancesHydrated ? formatAmount(totalSpotBalance) : (shouldHideBalances ? "••••••" : "--")}
                   </div>
                 </div>
               </div>
@@ -1171,16 +1157,10 @@ export default function PortfolioPanel({
                 </div>
                 <div>
                   <div className="text-base sm:text-xl font-black font-mono text-brand-text truncate">
-                    {formatAmount(perpAccountValue)}
+                    {tradingStateReady && realPerpEquity !== null ? formatAmount(realPerpEquity) : (shouldHideBalances ? "••••••" : "--")}
                   </div>
                   <div className="text-[9px] sm:text-[11px] font-mono text-brand-muted mt-0.5 leading-tight flex flex-wrap items-center gap-x-1">
-                    <span>Margin: {formatAmount(perpCashBalance)}</span>
-                    {perpUnrealizedPnL !== 0 && (
-                      <span className={`font-bold ${perpUnrealizedPnL >= 0 ? "text-success" : "text-brand-loss"}`}>
-                        {perpUnrealizedPnL >= 0 ? "+" : ""}{formatAmount(perpUnrealizedPnL)}
-                        {perpCashBalance > 0 ? ` (${((perpUnrealizedPnL / perpCashBalance) * 100).toFixed(1)}%)` : ""}
-                      </span>
-                    )}
+                    <span>Perp equity (HL); available: {tradingStateReady ? formatAmount(availablePerpBalance) : (shouldHideBalances ? "••••••" : "--")}</span>
                   </div>
                 </div>
               </div>
@@ -1197,10 +1177,10 @@ export default function PortfolioPanel({
                 </div>
                 <div>
                   <div className="text-base sm:text-xl font-black font-mono text-brand-text truncate">
-                    {formatAmount(availablePerpBalance)}
+                    {tradingStateReady ? formatAmount(availablePerpBalance) : (shouldHideBalances ? "••••••" : "--")}
                   </div>
                   <div className="text-[9px] sm:text-[11px] font-mono text-brand-muted mt-0.5 leading-tight line-clamp-2">
-                    Free margin for new positions
+                    Main Perp available; HIP-3 market limits may differ
                   </div>
                 </div>
               </div>
@@ -1225,6 +1205,10 @@ export default function PortfolioPanel({
                 </div>
               </div>
             </div>
+            <p className="text-[10px] leading-relaxed text-brand-muted px-1">
+              Available = spendable USDC after exchange holds/margin. Total Spot includes held funds and assets;
+              Perpetual Equity includes open-position PnL. These amounts are not supposed to be equal.
+            </p>
 
             {/* 4. ASSET ALLOCATION CARD (Compact side-by-side on mobile, no fake chevron, no PnL) */}
             <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="asset-allocation-section">
