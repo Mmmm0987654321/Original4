@@ -396,9 +396,8 @@ export default function App() {
           pendingUserConnectRef.current = false;
           setWalletConnectPending(false);
           appKitModalSeenRef.current = false;
-          if (!popupSeen) {
-            setShowTrustShieldPopup(true);
-          }
+          // Connecting a wallet on Early Access must never open Trust Shield.
+          // The user's first approved Start Trading entry handles this prompt.
         }
       } catch (err: any) {
         if (!isSubscribed) return;
@@ -3812,6 +3811,9 @@ export default function App() {
                 } catch { /* Storage may be unavailable. */ }
                 setLaunchVerifiedWallet(activeWalletAddress);
                 setActiveTab(ActiveTab.Markets);
+                // Trust Shield config is a TRADING preference: show only after
+                // this server-granted transition, never during wallet signup.
+                if (!popupSeen) setShowTrustShieldPopup(true);
               }}
               accountValueUsd={realAccountValueUsd}
               withdrawableUsd={realWithdrawableUsd}
@@ -4237,7 +4239,7 @@ export default function App() {
       />
 
       <TrustShieldPopup
-        isOpen={showTrustShieldPopup}
+        isOpen={hasTradingAccess && showTrustShieldPopup}
         onClose={() => setShowTrustShieldPopup(false)}
       />
 
