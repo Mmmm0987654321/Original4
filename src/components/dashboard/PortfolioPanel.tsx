@@ -49,7 +49,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { TokenMetadata, Position, OpenOrder } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
-import CompactPerformanceStats from "./CompactPerformanceStats";
+import AnalyticsPanel from "./AnalyticsPanel";
 import { hasPrivacyPassword, verifyPrivacyPassword, clearPrivacyPassword } from "../../lib/privacyPassword";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { useLanguage } from "../../lib/LanguageContext";
@@ -1291,14 +1291,6 @@ export default function PortfolioPanel({
                 Analytics &amp; Fees
               </h2>
             </div>
-            <style>{`
-              #performance-section .funds-performance-chart,
-              #performance-section .funds-performance-chart * { -webkit-tap-highlight-color: transparent; }
-              #performance-section .funds-performance-chart :focus:not(:focus-visible) {
-                outline: none !important;
-                box-shadow: none !important;
-              }
-            `}</style>
             {/* PERFORMANCE CARD */}
             <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="performance-section">
               {/* Header: Title + Period Selector */}
@@ -1336,16 +1328,17 @@ export default function PortfolioPanel({
                 </div>
               </div>
 
-              {/* Compact period-based metrics. Portfolio combined volume/PnL stay exact.
-                  Orders and fees are source-bounded, not invented lifetime totals. */}
-              <CompactPerformanceStats
-                period={performancePeriod}
-                combinedVolume={selectedPerformanceVolume}
-                combinedPnl={selectedNetPnl}
+              {/* One compact performance/fees summary. Existing equity chart untouched. */}
+              <AnalyticsPanel
+                walletConnected={walletConnected}
+                walletAddress={walletAddress}
                 fills={userFills}
                 loading={userFillsLoading}
                 failed={userFillsError}
-                hidden={shouldHideBalances}
+                pnlTimeseries={pnlTimeseries}
+                portfolioPnl={selectedNetPnl}
+                period={performancePeriod}
+                sensitiveHidden={shouldHideBalances}
               />
 
               {/* Equity History Chart */}
@@ -1365,7 +1358,7 @@ export default function PortfolioPanel({
                     </span>
                   </div>
                 ) : (
-                  <div className="h-[180px] sm:h-[220px] w-full select-none funds-performance-chart" style={{ WebkitTapHighlightColor: "transparent" }}>
+                  <div className="h-[180px] sm:h-[220px] w-full select-none">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart
                         accessibilityLayer={false}
