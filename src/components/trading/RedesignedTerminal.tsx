@@ -1705,32 +1705,20 @@ export default function RedesignedTerminal({
 
   const perpCurrentPrice =
     useMemo(() => {
-      // Prefer subscribed live Hyperliquid mark / midpoint.
-      // On illiquid HIP-3 books use the last real mark from the
-      // exchange metaAndAssetCtxs registry; never synthesize a price.
-      const raw =
-        liveAssetCtxs?.[
-          perpOrderBookCoin
-        ]?.markPx ??
-        getFreshLivePrice(
-          perpOrderBookCoin
-        ) ??
-        currentToken?.price ??
-        "";
-
-      const value =
-        parseFloat(
-          String(raw)
-        );
-
-      return (
-        Number.isFinite(
-          value
-        ) &&
-        value > 0
-      )
-        ? value
-        : null;
+      // Pick the first positive real market price. A HIP-3 subscription
+      // may return an empty/zero mark for illiquid, halted or inactive books;
+      // that must not suppress a valid Hyperliquid registry snapshot.
+      const candidates = [
+        liveAssetCtxs?.[perpOrderBookCoin]?.markPx,
+        getFreshLivePrice(perpOrderBookCoin),
+        currentToken?.price,
+      ];
+      for (const raw of candidates) {
+        if (raw === null || raw === undefined || raw === "") continue;
+        const value = Number(raw);
+        if (Number.isFinite(value) && value > 0) return value;
+      }
+      return null;
     }, [
       liveAssetCtxs,
       perpOrderBookCoin,
