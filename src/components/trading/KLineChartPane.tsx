@@ -1799,6 +1799,63 @@ export default function KLineChartPane({
     chartRef.current =
       chart;
 
+    // Mobile-only: choose the initial Y-axis scale from ACTUAL visible OHLC
+    // instead of letting a distant long-period overlay (such as MA200)
+    // squash the candles. This matches a gentle price-axis zoom gesture;
+    // the horizontal viewport, live stream and drawing/indicator logic stay
+    // exactly as in the original chart.
+    chart.overrideYAxis({
+      paneId: 'candle_pane',
+      scrollZoomEnabled: true,
+      createRange: ({ chart: currentChart, defaultRange }) => {
+        if (typeof window === 'undefined' || window.innerWidth >= 640) {
+          return defaultRange;
+        }
+        const data = currentChart.getDataList();
+        const visible = currentChart.getVisibleRange();
+        if (!data || data.length < 2) return defaultRange;
+
+        const start = Math.max(0, Math.floor(visible.from));
+        const end = Math.min(data.length - 1, Math.ceil(visible.to));
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end - start < 1) {
+          return defaultRange;
+        }
+
+        let low = Number.POSITIVE_INFINITY;
+        let high = Number.NEGATIVE_INFINITY;
+        for (let i = start; i <= end; i++) {
+          const bar = data[i];
+          const barLow = Number(bar?.low);
+          const barHigh = Number(bar?.high);
+          if (Number.isFinite(barLow) && Number.isFinite(barHigh) &&
+              barLow > 0 && barHigh >= barLow) {
+            low = Math.min(low, barLow);
+            high = Math.max(high, barHigh);
+          }
+        }
+        if (!Number.isFinite(low) || !Number.isFinite(high) || high <= 0) {
+          return defaultRange;
+        }
+
+        // When nearby moving averages already fit, keep native auto-scaling.
+        // Otherwise focus on real visible candle highs/lows; the chart's
+        // existing top/bottom margins supply breathing room naturally.
+        const candleSpan = Math.max(high - low, high * 0.0003);
+        if (!Number.isFinite(defaultRange.realRange) ||
+            defaultRange.realRange <= candleSpan * 1.4) {
+          return defaultRange;
+        }
+        const middle = (high + low) / 2;
+        const from = middle - candleSpan / 2;
+        const to = middle + candleSpan / 2;
+        return {
+          from, to, range: to - from,
+          realFrom: from, realTo: to, realRange: to - from,
+          displayFrom: from, displayTo: to, displayRange: to - from,
+        };
+      },
+    });
+
     chart.setSymbol({
       ticker:
         symbol ||
