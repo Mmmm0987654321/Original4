@@ -49,7 +49,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { TokenMetadata, Position, OpenOrder } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
-import AnalyticsPanel from "./AnalyticsPanel";
+import CompactPerformanceStats from "./CompactPerformanceStats";
 import { hasPrivacyPassword, verifyPrivacyPassword, clearPrivacyPassword } from "../../lib/privacyPassword";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { useLanguage } from "../../lib/LanguageContext";
@@ -1286,6 +1286,19 @@ export default function PortfolioPanel({
               </div>
             </div>
 
+            <div className="px-1">
+              <h2 className="text-brand-text text-xs sm:text-sm font-bold uppercase tracking-wider">
+                Analytics &amp; Fees
+              </h2>
+            </div>
+            <style>{`
+              #performance-section .funds-performance-chart,
+              #performance-section .funds-performance-chart * { -webkit-tap-highlight-color: transparent; }
+              #performance-section .funds-performance-chart :focus:not(:focus-visible) {
+                outline: none !important;
+                box-shadow: none !important;
+              }
+            `}</style>
             {/* PERFORMANCE CARD */}
             <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="performance-section">
               {/* Header: Title + Period Selector */}
@@ -1323,54 +1336,17 @@ export default function PortfolioPanel({
                 </div>
               </div>
 
-              {/* Summary Row: Net PnL + Total Volume */}
-              <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                {/* Net PnL Card */}
-                <div className="bg-brand-overlay-subtle border border-brand-border/50 rounded-xl p-2.5 sm:p-3 min-w-0">
-                  <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-brand-muted block truncate">
-                    {t("net_pnl")}
-                  </span>
-                  <span
-                    className={`text-sm sm:text-lg font-mono font-black block mt-0.5 truncate ${
-                      shouldHideBalances
-                        ? "text-brand-text"
-                        : selectedNetPnl === null || !Number.isFinite(selectedNetPnl) || selectedNetPnl === 0
-                        ? "text-brand-text"
-                        : selectedNetPnl > 0
-                        ? "text-success"
-                        : "text-brand-loss"
-                    }`}
-                  >
-                    {shouldHideBalances
-                      ? "••••••"
-                      : selectedNetPnl === null || !Number.isFinite(selectedNetPnl)
-                      ? "--"
-                      : selectedNetPnl === 0
-                      ? "$0.00"
-                      : `${selectedNetPnl > 0 ? "+" : "-"}$${Math.abs(selectedNetPnl).toLocaleString(undefined, {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}`}
-                  </span>
-                </div>
-
-                {/* Total Volume Card */}
-                <div className="bg-brand-overlay-subtle border border-brand-border/50 rounded-xl p-2.5 sm:p-3 min-w-0">
-                  <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-brand-muted block truncate">
-                    {t("total_volume")}
-                  </span>
-                  <span className="text-sm sm:text-lg font-mono font-black text-brand-text block mt-0.5 truncate">
-                    {shouldHideBalances
-                      ? "••••••"
-                      : selectedPerformanceVolume === null || !Number.isFinite(selectedPerformanceVolume)
-                      ? "--"
-                      : `$${selectedPerformanceVolume.toLocaleString(undefined, {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}`}
-                  </span>
-                </div>
-              </div>
+              {/* Compact period-based metrics. Portfolio combined volume/PnL stay exact.
+                  Orders and fees are source-bounded, not invented lifetime totals. */}
+              <CompactPerformanceStats
+                period={performancePeriod}
+                combinedVolume={selectedPerformanceVolume}
+                combinedPnl={selectedNetPnl}
+                fills={userFills}
+                loading={userFillsLoading}
+                failed={userFillsError}
+                hidden={shouldHideBalances}
+              />
 
               {/* Equity History Chart */}
               <div className="mt-3 w-full">
@@ -1389,9 +1365,10 @@ export default function PortfolioPanel({
                     </span>
                   </div>
                 ) : (
-                  <div className="h-[180px] sm:h-[220px] w-full select-none">
+                  <div className="h-[180px] sm:h-[220px] w-full select-none funds-performance-chart" style={{ WebkitTapHighlightColor: "transparent" }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart
+                        accessibilityLayer={false}
                         data={equityChartData}
                         margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
                       >
@@ -1483,18 +1460,6 @@ export default function PortfolioPanel({
                 )}
               </div>
             </div>
-
-            {/* Real analytics are inside Funds and use its portfolio period/volume. */}
-            <AnalyticsPanel
-              walletConnected={walletConnected}
-              walletAddress={walletAddress}
-              fills={userFills}
-              loading={userFillsLoading}
-              failed={userFillsError}
-              pnlTimeseries={pnlTimeseries}
-              period={performancePeriod}
-              sensitiveHidden={shouldHideBalances}
-            />
 
             {/* 5. HOLDINGS CARD (Compact rows, non-zero assets) */}
             <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="holdings-section">
