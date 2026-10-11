@@ -1489,22 +1489,20 @@ export default function RedesignedTerminal({
     refetchInterval: 30_000,
   });
 
+  // Hyperliquid subscriptions require the real market identifier.
+  // HIP-3 markets are dex-prefixed (e.g. xyz:SYMBOL); displayBaseAsset is UI-only.
+  // Orders already route via sourceCoin; keep data subscriptions on the same ID.
   const perpOrderBookCoin =
     useMemo(
-      () =>
-        String(
-          currentToken
-            .displayBaseAsset ||
-          currentToken
-            .sourceCoin ||
-          symbol ||
-          ""
-        ),
+      () => String(
+        currentToken?.sourceCoin ||
+        currentToken?.displayBaseAsset ||
+        symbol ||
+        ""
+      ).trim(),
       [
-        currentToken
-          .displayBaseAsset,
-        currentToken
-          .sourceCoin,
+        currentToken?.sourceCoin,
+        currentToken?.displayBaseAsset,
         symbol,
       ],
     );
@@ -1707,6 +1705,9 @@ export default function RedesignedTerminal({
 
   const perpCurrentPrice =
     useMemo(() => {
+      // Prefer subscribed live Hyperliquid mark / midpoint.
+      // On illiquid HIP-3 books use the last real mark from the
+      // exchange metaAndAssetCtxs registry; never synthesize a price.
       const raw =
         liveAssetCtxs?.[
           perpOrderBookCoin
@@ -1714,6 +1715,7 @@ export default function RedesignedTerminal({
         getFreshLivePrice(
           perpOrderBookCoin
         ) ??
+        currentToken?.price ??
         "";
 
       const value =
@@ -1733,6 +1735,7 @@ export default function RedesignedTerminal({
       liveAssetCtxs,
       perpOrderBookCoin,
       getFreshLivePrice,
+      currentToken?.price,
     ]);
 
   const realCurrentPrice =

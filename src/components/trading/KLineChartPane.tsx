@@ -956,12 +956,17 @@ function applyResponsiveIndicatorPaneLayout(
 function applyDefaultViewport(
   chart: Chart,
 ) {
+  // A narrow screen previously loaded with very thin candles and a large
+  // right gutter, requiring manual pinching to read the latest prices.
+  // Apply a readable mobile-only startup viewport; normal chart gestures
+  // and user adjustments remain available after initial load.
+  const mobile = typeof window !== 'undefined' && window.innerWidth < 640;
   chart.setBarSpace(
-    DEFAULT_BAR_SPACE,
+    mobile ? 13 : DEFAULT_BAR_SPACE,
   );
 
   chart.setOffsetRightDistance(
-    RIGHT_OFFSET_PX,
+    mobile ? 36 : RIGHT_OFFSET_PX,
   );
 
   chart.scrollToRealTime(

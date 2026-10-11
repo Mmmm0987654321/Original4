@@ -1012,8 +1012,13 @@ export default function App() {
   const [userSettings, setUserSettings] = useState<UserSettings>(() => {
     let savedTheme: "dark" | "light" = "dark";
     if (typeof window !== "undefined") {
+      // The full theme ID is authoritative; a monochrome profile must not
+      // be collapsed back into Classic Light by stale anon_theme state.
+      const fullThemeId = localStorage.getItem("pref_theme_id");
       const stored = localStorage.getItem("anon_theme");
-      if (stored === "dark" || stored === "light") {
+      if (fullThemeId) {
+        savedTheme = (fullThemeId === "light" || fullThemeId === "mono-light") ? "light" : "dark";
+      } else if (stored === "dark" || stored === "light") {
         savedTheme = stored;
       }
     }
@@ -2332,7 +2337,7 @@ export default function App() {
     }
 
     // Set the state theme initially to match the stored theme
-    const stateTheme = savedTheme === "light" ? "light" : "dark";
+    const stateTheme = (savedTheme === "light" || savedTheme === "mono-light") ? "light" : "dark";
     setUserSettings(prev => ({ ...prev, theme: stateTheme }));
 
     applyPreferencesToDOM(savedTheme, savedSizeNum, savedHeadersFont, savedNumbersFont);
@@ -2341,7 +2346,13 @@ export default function App() {
   // Sync theme changes with the DOM and localStorage
   useEffect(() => {
     const isLight = userSettings.theme === "light";
-    const targetThemeId = isLight ? "light" : (localStorage.getItem("pref_theme_id") !== "light" ? localStorage.getItem("pref_theme_id") || "cosmic-slate" : "cosmic-slate");
+    const existingThemeId = localStorage.getItem("pref_theme_id") || "cosmic-slate";
+    const existingIsLight = existingThemeId === "light" || existingThemeId === "mono-light";
+    // Preserve the chosen exact profile when it belongs to the requested mode.
+    // Only the navbar's explicit light/dark toggle changes the theme family.
+    const targetThemeId = (isLight === existingIsLight)
+      ? existingThemeId
+      : (isLight ? "light" : "cosmic-slate");
 
     // Save actual values to localStorage
     localStorage.setItem("anon_theme", userSettings.theme);
@@ -2364,6 +2375,18 @@ export default function App() {
 
     applyPreferencesToDOM(targetThemeId, savedSizeNum, savedHeadersFont, savedNumbersFont);
   }, [userSettings.theme]);
+
+  // Settings theme cards emit this after saving their full profile ID.
+  // Keep the navbar light/dark state in sync without overwriting mono themes.
+  useEffect(() => {
+    const syncProfile = () => {
+      const themeId = localStorage.getItem("pref_theme_id") || "cosmic-slate";
+      const next = (themeId === "light" || themeId === "mono-light") ? "light" : "dark";
+      setUserSettings(prev => prev.theme === next ? prev : { ...prev, theme: next });
+    };
+    window.addEventListener("preferences-updated", syncProfile);
+    return () => window.removeEventListener("preferences-updated", syncProfile);
+  }, []);
 
   // Listen for custom notifications from modular components (e.g., ClosePositionModal)
   useEffect(() => {

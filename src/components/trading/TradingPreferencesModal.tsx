@@ -573,6 +573,18 @@ export default function TradingPreferencesModal({
     return localStorage.getItem("pref_theme_id") || "cosmic-slate";
   });
 
+  const handleSelectTheme = (themeId: string) => {
+    // Theme cards are immediately interactive, including Mono Black / White.
+    // Persist the complete theme ID (not only light/dark), and sync other
+    // consumers such as the navbar without waiting for the bottom Apply button.
+    setSelectedThemeId(themeId);
+    localStorage.setItem("pref_theme_id", themeId);
+    const variant = (themeId === "light" || themeId === "mono-light") ? "light" : "dark";
+    localStorage.setItem("anon_theme", variant);
+    applyPreferencesToDOM(themeId, fontSizePercent, headersFont, numbersFont);
+    window.dispatchEvent(new Event("preferences-updated"));
+  };
+
   // 4. Custom font dropdowns (Screenshot 1 Premium Font Style Customizer)
   const [headersFont, setHeadersFont] = useState<string>(() => {
     return localStorage.getItem("pref_headers_font") || "Inter";
@@ -1283,7 +1295,7 @@ export default function TradingPreferencesModal({
                         name={theme.name}
                         tagline={theme.tagline}
                         isSelected={isSelected}
-                        onClick={() => setSelectedThemeId(theme.id)}
+                        onClick={() => handleSelectTheme(theme.id)}
                       />
                     );
                   })}
