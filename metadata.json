@@ -1,6 +1,6 @@
 {
   "name": "HideDex",
-  "description": "HideDex - Next-Gen Non-Custodial Decentralized Spot and Perpetual Leverage Exchange on hidedex.com",
+  "description": "HideDex (hidedex.com) — wallet-connected spot and perpetual trading interface",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

@@ -36,7 +36,7 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
   const faqItems = [
     {
       q: "HideDex kya hai aur yeh kaise kaam karta hai?",
-      a: "HideDex ek state-of-the-art non-custodial decentralized spot aur perpetual exchange hai jo high-performance protocol ko apna primary execution infrastructure banata hai. Saari liquidity aur order settlement real decentralized network par hoti hai jabki aapko custom luxury branding aur ultra-low latency terminal support milta hai.",
+      a: "HideDex (hidedex.com) spot aur perpetual trading ke liye ek wallet-connected interface hai. Saari liquidity aur order settlement real decentralized network par hoti hai jabki aapko custom luxury branding aur ultra-low latency terminal support milta hai.",
     },
     {
       q: "Kya trading shuru karne ke liye gas fees ki zaroorat hai?",
