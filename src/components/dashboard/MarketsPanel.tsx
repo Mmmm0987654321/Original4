@@ -470,6 +470,7 @@ export default function MarketsPanel({
                     currentToken.symbol,
                     currentToken.displayBaseAsset,
                     currentToken.sourceCoin,
+                    true, // Top market header logo should load immediately.
                   )}
                 </div>
               )}

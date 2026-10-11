@@ -475,12 +475,14 @@ function OfficialAssetLogo({
   base,
   srcCandidates,
   fallback,
+  eager = false,
 }: {
   base: string;
   srcCandidates:
     readonly string[];
   fallback:
     React.ReactNode;
+  eager?: boolean;
 }) {
   const [
     sourceIndex,
@@ -520,8 +522,13 @@ function OfficialAssetLogo({
       className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white border border-black/10 shadow-sm flex items-center justify-center shrink-0 overflow-hidden"
       title={base}
     >
-      {/* Neutral white badge until the requested icon finishes loading.
-          Do not display an unrelated token logo in the interim. */}
+      {/* Always show the correct ticker fallback until the official asset
+          image finishes loading. Never leave an empty white tile. */}
+      {loadedSrc !== src && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          {fallback}
+        </div>
+      )}
       <img
         key={src}
         src={src}
@@ -529,7 +536,7 @@ function OfficialAssetLogo({
         className={`absolute inset-0 w-full h-full object-contain p-1 transition-none ${loadedSrc === src ? "opacity-100" : "opacity-0"}`}
         draggable={false}
         decoding="async"
-        loading="lazy"
+        loading={eager ? "eager" : "lazy"}
         onLoad={() => setLoadedSrc(src)}
         onError={() => {
           setLoadedSrc(null);
@@ -545,6 +552,7 @@ export function renderAssetLogo(
   sym: string,
   displayBase?: string,
   sourceCoin?: string,
+  eager = false,
 ) {
   const raw =
     String(
@@ -588,6 +596,7 @@ export function renderAssetLogo(
       base={base}
       srcCandidates={officialLogoUrls}
       fallback={fallback}
+      eager={eager}
     />
   );
 }
@@ -608,6 +617,19 @@ export default function MarketSelector({
     initialCategory ?? "perps"
   );
   const [activeSubcategory, setActiveSubcategory] = useState<PerpSubcategory>("all");
+  // Perpetuals and Spot have independent list scroll positions.
+  // Reusing one scroll container made Spot jump to the Perps offset.
+  const categoryScrollTop = useRef<Record<MainCategory, number>>({
+    perps: 0,
+    spot: 0,
+  });
+  const marketListRef = useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    if (marketListRef.current) {
+      marketListRef.current.scrollTop = categoryScrollTop.current[activeCategory];
+    }
+  }, [activeCategory]);
+
 
   // Default sort is 24H Volume High -> Low as required by PART 5
   const [sortField, setSortField] = useState<SortField>("volume");
@@ -1123,8 +1145,15 @@ export default function MarketSelector({
           </button>
         </div>
 
-        {/* Filtered Token List: internal scrolling only, flex-1 min-h-0 */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-5 py-1 space-y-1 scrollbar-thin">
+        {/* Independent Perp/Spot scroll positions, never a shared offset. */}
+        <div
+          key={activeCategory}
+          ref={marketListRef}
+          onScroll={(event) => {
+            categoryScrollTop.current[activeCategory] = event.currentTarget.scrollTop;
+          }}
+          className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-5 py-1 space-y-1 scrollbar-thin"
+        >
           {filteredTokens.length === 0 ? (
             <div className="py-16 text-center text-brand-muted text-xs font-mono">
               {t("no_live_markets")}
