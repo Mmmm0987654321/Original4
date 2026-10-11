@@ -198,7 +198,7 @@ html, body {
   color: var(--text-primary);
   font-family: var(--font-sans);
   overflow-x: hidden;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: none;
 }
 
 /* Custom modern scrollbars */
@@ -307,4 +307,14 @@ html, body {
 .scrollbar-none {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
+}
+
+/* Theme updates must paint as a single complete palette, never animate
+   text, backgrounds and selected controls through mismatched colors. */
+html.hidedex-theme-commit,
+html.hidedex-theme-commit *,
+html.hidedex-theme-commit *::before,
+html.hidedex-theme-commit *::after {
+  transition: none !important;
+  animation: none !important;
 }
