@@ -43,12 +43,21 @@ if (typeof window !== 'undefined') {
   let numbersFont = 'JetBrains Mono';
   try {
     const saved = localStorage.getItem('pref_theme_id');
-    if (saved && THEME_PROFILES.some(profile => profile.id === saved)) {
+    // Old installations persisted Cosmic Slate as their default dark theme.
+    // Migrate it ONCE to Classic Light; intentional future theme selections
+    // remain untouched, including a manually selected Cosmic Slate profile.
+    const migrationKey = 'hidedex_legacy_green_theme_migrated_v1';
+    const needsMigration = localStorage.getItem(migrationKey) !== '1';
+    if (needsMigration && saved === 'cosmic-slate') {
+      themeId = 'light';
+      localStorage.setItem('pref_theme_id', themeId);
+    } else if (saved && THEME_PROFILES.some(profile => profile.id === saved)) {
       themeId = saved;
     } else {
-      // Missing/obsolete IDs must not silently fall back to Cosmic Slate.
+      // Unknown legacy IDs must not fall back to the old green default.
       localStorage.setItem('pref_theme_id', themeId);
     }
+    localStorage.setItem(migrationKey, '1');
     localStorage.setItem('anon_theme',
       themeId === 'light' || themeId === 'mono-light' ? 'light' : 'dark');
 

@@ -3786,36 +3786,25 @@ export default function App() {
               onDisconnectWallet={handleDisconnectWallet}
               walletAddress={walletAddress}
               onVerifyLaunchApp={async (wallet: string): Promise<void> => {
-                // Proof is checked by Supabase against the actual registered
-                // `granted` row and the signing wallet, not a client flag.
-                if (!walletConnected || !walletAddress ||
-                    walletAddress.toLowerCase() !== wallet.toLowerCase()) {
+                // Reown has already verified the connected wallet's address.
+                // Consult the *current* Supabase waitlist approval, not a local
+                // cache. No second wallet signature is requested at launch.
+                const activeWalletAddress = walletAddress.trim().toLowerCase();
+                if (!walletConnected || !/^0x[0-9a-f]{40}$/.test(activeWalletAddress) ||
+                    activeWalletAddress !== wallet.trim().toLowerCase()) {
                   throw new Error("Connect the approved wallet to continue.");
                 }
-                const request = async (action: string, extras: Record<string, unknown> = {}) => {
-                  const response = await fetch(HIDEDEX_EARLY_ACCESS_API, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ action, wallet, ...extras }),
-                  });
-                  const data = await response.json().catch(() => ({}));
-                  if (!response.ok) throw new Error(data.error || "Early Access verification failed.");
-                  return data;
-                };
-                const challenge = await request("launch_challenge");
-                const activeProvider = await getTradingSetupProvider();
-                const provider = new BrowserProvider(activeProvider as any);
-                const signer = await provider.getSigner();
-                if (getAddress(await signer.getAddress()) !== getAddress(walletAddress)) {
-                  throw new Error("Connected signing wallet does not match.");
+                const response = await fetch(HIDEDEX_EARLY_ACCESS_API, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ action: "status", wallet: activeWalletAddress }),
+                });
+                const status = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(status.error || "Unable to check Early Access approval.");
+                if (status.access_status !== "granted") {
+                  throw new Error("This wallet is still on the waitlist.");
                 }
-                const signature = await signer.signMessage(challenge.message);
-                const approved = await request("verify_launch", { signature });
-                if (approved.access_status !== "granted" ||
-                    approved.wallet !== walletAddress.toLowerCase()) {
-                  throw new Error("Wallet has not been approved to launch HideDex.");
-                }
-                setLaunchVerifiedWallet(walletAddress.toLowerCase());
+                setLaunchVerifiedWallet(activeWalletAddress);
                 setActiveTab(ActiveTab.Markets);
               }}
               accountValueUsd={realAccountValueUsd}
