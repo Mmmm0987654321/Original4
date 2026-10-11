@@ -3788,7 +3788,22 @@ export default function App() {
           showWalletModal={showWalletModal}
           setShowWalletModal={setShowWalletModal}
           userSettings={userSettings}
-          onUpdateSettings={(s) => setUserSettings((prev) => ({ ...prev, ...s }))}
+          onUpdateSettings={(next) => {
+             // Apply palette synchronously with the navbar click, before React paints.
+             // The follow-up effect sees the same theme ID and does not flash intermediate colors.
+             if (next.theme && next.theme !== userSettings.theme) {
+               const themeId = next.theme === "light" ? "light" : "mono-dark";
+               localStorage.setItem("pref_theme_id", themeId);
+               localStorage.setItem("anon_theme", next.theme);
+               applyPreferencesToDOM(
+                 themeId,
+                 Number(localStorage.getItem("pref_font_size_percent") || 100),
+                 localStorage.getItem("pref_headers_font") || "Inter",
+                 localStorage.getItem("pref_numbers_font") || "JetBrains Mono"
+               );
+             }
+             setUserSettings(prev => ({ ...prev, ...next }));
+           }
         />
       )}
 

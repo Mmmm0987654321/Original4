@@ -377,6 +377,16 @@ export const applyPreferencesToDOM = (
   numbersFont: string = "JetBrains Mono"
 ) => {
   const doc = document.documentElement;
+  // Freeze palette-sensitive animations during the atomic theme commit.
+  // They otherwise repaint old foreground/new background in separate frames.
+  doc.classList.add("hidedex-theme-commit");
+  const commitSequence = (Number(doc.dataset.hdxThemeCommit || "0") + 1);
+  doc.dataset.hdxThemeCommit = String(commitSequence);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (doc.dataset.hdxThemeCommit === String(commitSequence)) {
+      doc.classList.remove("hidedex-theme-commit");
+    }
+  }));
 
   // 1. Base Font Size (scales rem sizing instantly based on user input percentage!)
   doc.style.fontSize = `${fontSizePercent}%`;
