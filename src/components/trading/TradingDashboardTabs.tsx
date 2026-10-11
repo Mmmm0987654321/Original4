@@ -103,7 +103,7 @@ export default function TradingDashboardTabs({
 
   // Bottom Tabs
   const [activeBottomTab, setActiveBottomTab] = useState<
-    "BALANCES" | "POSITIONS" | "OPEN_ORDERS" | "TRADE_HISTORY" | "FUNDING_HISTORY" | "TWAP_HISTORY"
+    "BALANCES" | "POSITIONS" | "OPEN_ORDERS" | "TRADE_HISTORY" | "FUNDING_HISTORY"
   >(() => {
     const isSpot = symbol.endsWith("-SPOT") || currentToken?.category === "spot";
     return isSpot ? "BALANCES" : "POSITIONS";
@@ -122,8 +122,7 @@ export default function TradingDashboardTabs({
     if (trustShieldMode === "PRIVATE" || trustShieldMode === "ANONYMOUS") {
       if (
         activeBottomTab === "TRADE_HISTORY" ||
-        activeBottomTab === "FUNDING_HISTORY" ||
-        activeBottomTab === "TWAP_HISTORY"
+        activeBottomTab === "FUNDING_HISTORY"
       ) {
         setActiveBottomTab("POSITIONS");
       }
@@ -133,9 +132,7 @@ export default function TradingDashboardTabs({
   useEffect(() => {
     if (
       activeBottomTab ===
-        "FUNDING_HISTORY" ||
-      activeBottomTab ===
-        "TWAP_HISTORY"
+        "FUNDING_HISTORY"
     ) {
       const isSpot =
         symbol.endsWith(
@@ -433,49 +430,6 @@ export default function TradingDashboardTabs({
           a!.timestampMs,
       );
   }, [walletConnected, fundingHistory]);
-
-  // TWAP History data derived strictly from active/past TWAP orders
-  const twapHistoryData = useMemo(() => {
-    if (!walletConnected) {
-      return [];
-    }
-
-    return openOrders
-      .filter(
-        (o) =>
-          o.type === "TWAP" &&
-          typeof o.filled === 'number'
-      )
-      .map((o) => {
-        const filledVal =
-          o.filled as number;
-
-        return {
-          id: o.id,
-          symbol: o.symbol,
-          side: o.side,
-          progress:
-            `${filledVal.toFixed(1)}%`,
-          progressPct:
-            filledVal,
-          duration: "--",
-          remainingTime: "--",
-          filledAmt:
-            o.size *
-            (filledVal / 100),
-          size:
-            o.size,
-          avgPrice:
-            o.price,
-          status:
-            o.status === "FILLED"
-              ? "FINISHED"
-              : "RUNNING",
-          time:
-            o.timestamp,
-        };
-      });
-  }, [walletConnected, openOrders]);
 
   return (
     <div className="bg-brand-bg border border-brand-border rounded-xl overflow-hidden shadow-xl" id="terminal-dashboard-panel-unified">
@@ -1551,120 +1505,6 @@ export default function TradingDashboardTabs({
           )
         )}
 
-        {/* TAB 7: TWAP_HISTORY */}
-        {activeBottomTab === "TWAP_HISTORY" && !isFieldHidden("twapHistory") && (
-          twapHistoryData.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 text-brand-muted text-center">
-              <Layers className="w-6 h-6 text-brand-text/5 mb-2" />
-              <p className="text-xs font-mono font-medium text-brand-sub">No TWAP orders</p>
-            </div>
-          ) : (
-            <>
-              {/* Mobile Card View */}
-              <div className="block md:hidden flex flex-col gap-3 w-full max-h-[360px] overflow-y-auto pr-1">
-                {twapHistoryData.map((o) => {
-                  const isBuy = o.side === "BUY";
-                  const isFinished = o.status === "FINISHED";
-                  return (
-                    <div key={o.id} className="bg-brand-card hover:bg-brand-surface border border-brand-border/60 hover:border-brand-primary/30 rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-150 shadow-md text-brand-sub">
-                      <div className="flex items-center justify-between border-b border-brand-divider/30 pb-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-[12px] text-brand-text">{o.symbol}-PERP</span>
-                          <span className={`px-1.5 py-0.2 rounded text-[8px] font-black tracking-wider ${
-                            isBuy ? "bg-brand-profit/10 text-brand-profit border border-brand-profit/20" : "bg-brand-loss/10 text-brand-loss border border-brand-loss/20"
-                          }`}>
-                            {o.side}
-                          </span>
-                        </div>
-                        <span className={`px-1.5 py-0.2 rounded text-[8px] font-bold ${
-                          isFinished ? "bg-brand-overlay-normal text-brand-muted border border-brand-border" : "bg-brand-profit/10 text-brand-profit border border-brand-profit/20"
-                        }`}>
-                          {o.status}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 text-[10px] text-brand-sub font-mono">
-                        <div>
-                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Progress</span>
-                          <span className="font-bold text-brand-text flex items-center gap-1.5">
-                            {o.progress}
-                            <span className="text-brand-muted text-[8.5px]">({o.duration})</span>
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Filled Amount</span>
-                          <span className="font-semibold text-brand-text">
-                            {o.filledAmt !== null ? o.filledAmt.toFixed(4) : "--"} / {o.size.toFixed(4)} {o.symbol}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Avg Price</span>
-                          <span className="font-semibold text-brand-text">${o.avgPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
-                        </div>
-                        <div>
-                          <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Time</span>
-                          <span className="font-semibold text-brand-muted">{o.time}</span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Desktop Table View */}
-              <div className="hidden md:block max-h-[360px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-brand-border/60 scrollbar-track-transparent">
-                <table className="w-full text-left border-collapse text-xs font-mono">
-                  <thead>
-                    <tr className="text-[10px] font-mono text-brand-muted uppercase border-b border-brand-border pb-2">
-                      <th className="py-2.5">Symbol</th>
-                      <th className="py-2.5">Side</th>
-                      <th className="py-2.5">Progress</th>
-                      <th className="py-2.5">Duration</th>
-                      <th className="py-2.5">Remaining Time</th>
-                      <th className="py-2.5">Filled Amount</th>
-                      <th className="py-2.5">Avg Price</th>
-                      <th className="py-2.5 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-brand-divider/30 text-brand-sub">
-                    {twapHistoryData.map((o) => {
-                      const isBuy = o.side === "BUY";
-                      const isFinished = o.status === "FINISHED";
-                      return (
-                        <tr key={o.id} className="hover:bg-brand-overlay-subtle transition-colors">
-                          <td className="py-2.5 font-bold text-brand-text">{o.symbol}-PERP</td>
-                          <td className="py-2.5">
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isBuy ? "bg-brand-profit/10 text-brand-profit border border-brand-profit/20" : "bg-brand-loss/10 text-brand-loss border border-brand-loss/20"}`}>
-                              {o.side}
-                            </span>
-                          </td>
-                          <td className="py-2.5">
-                            <div className="flex items-center gap-2">
-                              <span className="text-brand-text">{o.progress}</span>
-                              <div className="w-12 h-1 bg-brand-overlay-normal rounded-full overflow-hidden">
-                                <div className="h-full bg-brand-primary" style={{ width: `${o.progressPct}%` }} />
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-2.5 text-brand-text">{o.duration}</td>
-                          <td className="py-2.5 text-brand-sub">{o.remainingTime}</td>
-                          <td className="py-2.5 font-semibold text-brand-text">{o.filledAmt !== null ? o.filledAmt.toFixed(4) : "--"} / {o.size.toFixed(4)} {o.symbol}</td>
-                          <td className="py-2.5 font-semibold text-brand-text">${o.avgPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</td>
-                          <td className="py-2.5 text-right">
-                            <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase ${
-                              isFinished ? "bg-brand-overlay-normal text-brand-muted border border-brand-border" : "bg-brand-profit/10 text-brand-profit border border-brand-profit/20"
-                            }`}>
-                              {o.status}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )
-        )}
       </div>
 
       {/* TAKE PROFIT / STOP LOSS MODAL */}

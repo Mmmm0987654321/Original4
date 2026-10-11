@@ -15,7 +15,6 @@ import {
   LeaderboardTrader,
   UserProfile,
   UserSettings,
-  PriceAlert
 } from "./types";
 
 // Import custom components
@@ -1055,11 +1054,6 @@ export default function App() {
       priceAlerts: true,
     };
   });
-
-  const [priceAlerts, setPriceAlerts] = useState<PriceAlert[]>([
-    { id: "al-1", symbol: "BTC", targetPrice: 95000.00, type: "ABOVE", isActive: true, timestamp: "2026-07-04" },
-    { id: "al-2", symbol: "ETH", targetPrice: 3200.00, type: "BELOW", isActive: true, timestamp: "2026-07-04" },
-  ]);
 
   const favoritesOwner =
     walletAddress
@@ -3388,58 +3382,6 @@ export default function App() {
     },
     [rawOpenOrders, refetchOpenOrders]
   );
-
-  // Gasless Price Target Alerts Monitor (Phase 3 User requirement)
-  useEffect(() => {
-    if (!userSettings.priceAlerts || priceAlerts.length === 0) return;
-
-    priceAlerts.forEach((alert) => {
-      if (!alert.isActive) return;
-      const tok = tokens.find((t) => t.symbol === alert.symbol);
-      if (!tok) return;
-      if (
-        typeof tok.price !== "number" ||
-        !Number.isFinite(tok.price)
-      ) {
-        return;
-      }
-
-      const reachedAbove = alert.type === "ABOVE" && tok.price >= alert.targetPrice;
-      const reachedBelow = alert.type === "BELOW" && tok.price <= alert.targetPrice;
-
-      if (reachedAbove || reachedBelow) {
-        // Trigger alert!
-        // 1. Play premium audio pitch
-        if (userSettings.soundEnabled) {
-          try {
-            const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.connect(gain);
-            gain.connect(audioCtx.destination);
-            osc.type = "sine";
-            osc.frequency.setValueAtTime(880, audioCtx.currentTime); // High pitch notification
-            gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
-            osc.start();
-            osc.stop(audioCtx.currentTime + 0.4);
-          } catch (e) {
-            // Audio context blocked
-          }
-        }
-
-        // 2. Add visual log notification
-        addNotification(
-          `Price Alert Crossed: ${alert.symbol}`,
-          `${alert.symbol} went ${alert.type === "ABOVE" ? "above" : "below"} target of $${alert.targetPrice.toLocaleString()} (Current: $${tok.price.toLocaleString()}).`,
-          "warning"
-        );
-
-        // 3. Mark alert as triggered/inactive so it doesn't fire continuously
-        setPriceAlerts((prev) => prev.map((a) => a.id === alert.id ? { ...a, isActive: false } : a));
-      }
-    });
-  }, [tokens, priceAlerts, userSettings.priceAlerts, userSettings.soundEnabled]);
 
   const portfolioTradingStateReady =
     !readOnlyHlAddress
