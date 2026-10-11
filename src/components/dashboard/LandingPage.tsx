@@ -91,6 +91,17 @@ const HIDEDEX_EARLY_ACCESS_STYLES = `
   border:1px solid #405775!important;
 }
 #hidedex-early-access .hidedex-ea-total { color:#76e8bd!important; }
+#hidedex-early-access { position:fixed!important; inset:0!important; height:100dvh!important; overflow:hidden!important; overscroll-behavior:none!important; }
+#hidedex-early-access .hidedex-ea-panel { overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+#hidedex-early-access .hidedex-ea-points { background:#0c1018!important; border-color:#354356!important; }
+#hidedex-early-access .hidedex-ea-stat-title {
+  font-size:9px!important; letter-spacing:-.045em!important;
+  white-space:nowrap!important; overflow:hidden!important;
+  text-overflow:clip!important; overflow-wrap:normal!important; min-height:18px!important;
+}
+@media (max-width:380px) {
+  #hidedex-early-access .hidedex-ea-stat-title { font-size:8px!important; }
+}
 @media (max-width:767px) {
   #hidedex-early-access .hidedex-ea-panel { border:none!important; }
 }
@@ -160,6 +171,45 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [terminalTab, setTerminalTab] = useState<"book" | "chart" | "trades">("book");
 
   const [isEarlyAccessOpen, setIsEarlyAccessOpen] = useState(false);
+  // Freeze the document behind the fullscreen enrollment modal (Android too).
+  // The form itself may scroll on small screens; the landing page never may.
+  useEffect(() => {
+    if (!isEarlyAccessOpen) return;
+    const html = document.documentElement;
+    const body = document.body;
+    const y = window.scrollY;
+    const previous = {
+      htmlOverflow: html.style.overflow,
+      bodyOverflow: body.style.overflow,
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width
+    };
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.style.position = "fixed";
+    body.style.top = `-${y}px`;
+    body.style.left = "0";
+    body.style.right = "0";
+    body.style.width = "100%";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsEarlyAccessOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      html.style.overflow = previous.htmlOverflow;
+      body.style.overflow = previous.bodyOverflow;
+      body.style.position = previous.position;
+      body.style.top = previous.top;
+      body.style.left = previous.left;
+      body.style.right = previous.right;
+      body.style.width = previous.width;
+      window.scrollTo(0, y);
+    };
+  }, [isEarlyAccessOpen]);
   const [earlyAccessX, setEarlyAccessX] = useState("");
   const [earlyAccessEmail, setEarlyAccessEmail] = useState("");
   const [earlyAccessError, setEarlyAccessError] = useState("");
@@ -169,6 +219,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     useState<number | null>(null);
   const [earlyAccessBusy, setEarlyAccessBusy] = useState(false);
   const [earlyAccessPoints, setEarlyAccessPoints] = useState<number | null>(null);
+  const [savedRegistrationVolume, setSavedRegistrationVolume] = useState<number | null>(null);
   const [earlyAccessPointsStatus, setEarlyAccessPointsStatus] = useState<"pending_verification" | "verified" | null>(null);
 
   const [walletVolume, setWalletVolume] = useState<WalletVolumeState>({
@@ -198,12 +249,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     if (status === "granted" || status === "pending") {
       setEarlyAccessState(status);
       setEarlyAccessQueuePosition(Number.isFinite(Number(record.queue_position)) ? Number(record.queue_position) : null);
-      setEarlyAccessPoints(typeof record.points === "number" ? record.points : null);
+      const savedPoints = record.points === null || record.points === undefined ? null : Number(record.points);
+      setEarlyAccessPoints(savedPoints !== null && Number.isFinite(savedPoints) ? savedPoints : null);
+      const savedVolume = record.volume_total_usd === null || record.volume_total_usd === undefined ? null : Number(record.volume_total_usd);
+      setSavedRegistrationVolume(savedVolume !== null && Number.isFinite(savedVolume) ? savedVolume : null);
       setEarlyAccessPointsStatus(record.points_status === "verified" ? "verified" : "pending_verification");
     } else {
       setEarlyAccessState("none");
       setEarlyAccessQueuePosition(null);
       setEarlyAccessPoints(null);
+      setSavedRegistrationVolume(null);
       setEarlyAccessPointsStatus(null);
     }
   };
@@ -213,6 +268,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     setEarlyAccessState("checking");
     setEarlyAccessError("");
     setEarlyAccessPoints(null);
+    setSavedRegistrationVolume(null);
     setEarlyAccessPointsStatus(null);
     try {
       const record = await callEarlyAccess({action:"status",wallet:targetWallet.toLowerCase()});
@@ -263,6 +319,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         setEarlyAccessState("idle");
         setEarlyAccessQueuePosition(null);
         setEarlyAccessPoints(null);
+        setSavedRegistrationVolume(null);
         setEarlyAccessPointsStatus(null);
         setWalletVolume({
           hyperliquid: null,
@@ -405,12 +462,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* EARLY ACCESS FULLSCREEN (MOBILE) / MODAL (DESKTOP) */}
       {isEarlyAccessOpen && (
         <div
-          id="hidedex-early-access" className="fixed inset-0 z-[100] bg-[#090B0F] dark:bg-[#090B0F] md:bg-black/80 md:flex md:items-center md:justify-center"
+          id="hidedex-early-access" className="fixed inset-0 z-[100] h-[100dvh] overflow-hidden overscroll-none bg-[#090B0F] dark:bg-[#090B0F] md:bg-black/80 md:flex md:items-center md:justify-center"
           onClick={() => setIsEarlyAccessOpen(false)}
         >
           <style>{HIDEDEX_EARLY_ACCESS_STYLES}</style>
           <div
-            className="hidedex-ea-panel relative w-screen h-[100dvh] max-w-none max-h-none rounded-none overflow-y-auto bg-[#0B0D10] p-6 text-white dark:bg-[#090B0F] dark:text-white md:w-full md:max-w-[380px] md:h-auto md:max-h-[85dvh] md:rounded-[20px] md:p-5 md:dark:bg-[#0B0D10] md:shadow-2xl"
+            className="hidedex-ea-panel relative w-screen h-[100dvh] max-w-none max-h-none rounded-none overflow-y-auto overscroll-contain bg-[#0B0D10] p-6 text-white dark:bg-[#090B0F] dark:text-white md:w-full md:max-w-[380px] md:h-auto md:max-h-[85dvh] md:rounded-[20px] md:p-5 md:dark:bg-[#0B0D10] md:shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Inner Content Container */}
@@ -508,21 +565,33 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   )}
                 </div>
 
-                {/* Points are revealed only AFTER an accepted enrollment.
-                     Unknown upstream volume means pending verification, never invented points. */}
-                {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted") && (
-                  <div className="rounded-xl border border-[#3b4e66] bg-[#101824] p-3.5">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-gray-200">Early Access Points</div>
-                    <div className="mt-1 text-2xl font-mono font-black text-white">
-                      {earlyAccessPointsStatus === "verified" && earlyAccessPoints !== null
-                        ? earlyAccessPoints.toFixed(2)
-                        : "Pending verification"}
-                    </div>
-                    <p className="mt-1 text-[11px] text-gray-300">
-                      One-time server-verified points based on Hyperliquid + Lighter lifetime volume.
-                    </p>
+                {/* Always show the FREE POINTS section, but never expose any
+                    numeric award before a successful wallet-signed signup.
+                    Reconnect shows ONLY the points saved by the server. */}
+                <div className="hidedex-ea-points rounded-xl border border-[#344257] bg-[#0c1018] p-3.5" aria-live="polite">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold tracking-wider text-[#e5edf9] uppercase">Free Points</span>
+                    <span className="rounded-md border border-[#344257] px-2 py-0.5 text-[10px] font-medium text-[#b6c4d7]">
+                      One-time reward
+                    </span>
                   </div>
-                )}
+                  <div className="mt-2 text-xl font-mono font-black text-white">
+                    {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted")
+                      ? earlyAccessPointsStatus === "verified" && earlyAccessPoints !== null
+                        ? `${earlyAccessPoints.toFixed(1)} Points`
+                        : "Pending verification"
+                      : earlyAccessState === "checking" && walletConnected
+                      ? "Checking enrollment…"
+                      : "Submit to unlock"}
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-[#b6c4d7]">
+                    {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted")
+                      ? savedRegistrationVolume !== null
+                        ? `Saved trading volume: ${formatVolumeDisplay(savedRegistrationVolume)} · Hyperliquid + Lighter`
+                        : "Your account is saved. Waiting for verified exchange volume."
+                      : "Your volume is checked when you connect. Free Points are awarded once after you submit X + Gmail."}
+                  </p>
+                </div>
 
                 {/* Step 1: Wallet Address */}
                 <div>
