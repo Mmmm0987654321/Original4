@@ -333,7 +333,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
   {
     id: 'ATR',
     internalName: 'AL_ATR',
-    label: 'Average True Range',
+    label: 'Average True Range (ATR)',
     alias: 'ATR Volatility',
     defaultParams: [14],
     overlay: false,
@@ -413,7 +413,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
   {
     id: 'HMA',
     internalName: 'AL_HMA',
-    label: 'Hull Moving Average',
+    label: 'Hull Moving Average (HMA)',
     alias: 'HMA',
     defaultParams: [9],
     overlay: true,
@@ -443,7 +443,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
   {
     id: 'STOCH',
     internalName: 'AL_STOCH',
-    label: 'Stochastic',
+    label: 'Stochastic Oscillator',
     alias: 'Stochastic Oscillator',
     defaultParams: [14, 3, 3],
     overlay: false,
@@ -473,7 +473,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
   {
     id: 'VWMA',
     internalName: 'AL_VWMA',
-    label: 'VWMA',
+    label: 'Volume Weighted Moving Average (VWMA)',
     alias: 'Volume Weighted Moving Average',
     defaultParams: [20],
     overlay: true,
@@ -796,7 +796,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
   {
     id: 'ADL',
     internalName: 'AL_ADL',
-    label: 'Accumulation / Distribution',
+    label: 'Accumulation/Distribution Line (ADL)',
     alias: 'ADL Accumulation Distribution',
     defaultParams: [],
     overlay: false,
@@ -1016,7 +1016,7 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
   {
     id: 'RELATIVE_VOLATILITY',
     internalName: 'AL_RELATIVE_VOLATILITY',
-    label: 'Relative Volatility Index',
+    label: 'Relative Volatility Index (RVI)',
     alias: 'RVI Volatility Dorsey',
     defaultParams: [10, 14],
     overlay: false,
@@ -1082,6 +1082,17 @@ export const CUSTOM_INDICATOR_SPECS: CustomIndicatorSpec[] = [
     overlay: false,
     lookback: 10,
     colors: ['#F92855'],
+  },
+  {
+    id: 'PIVOT_DAILY_TRADITIONAL',
+    internalName: 'AL_PIVOT_DAILY_TRADITIONAL',
+    label: 'Daily Pivot Points (Traditional, UTC)',
+    alias: 'Pivot Points Standard Daily Traditional Support Resistance P R1 R2 R3 S1 S2 S3',
+    defaultParams: [],
+    overlay: true,
+    lookback: 350,
+    colors: ['#F59E0B', '#EF4444', '#F87171', '#FB7185', '#2DC08E', '#34D399', '#6EE7B7'],
+    colorLabels: ['Pivot P', 'Resistance R1', 'Resistance R2', 'Resistance R3', 'Support S1', 'Support S2', 'Support S3'],
   },
   {
     id: 'WILLIAMS_FRACTAL',

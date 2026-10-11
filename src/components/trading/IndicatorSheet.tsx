@@ -40,25 +40,25 @@ type LibraryItem = {
 };
 
 const LIBRARY_BASE_9: LibraryItem[] = [
-  { id: 'MA', name: 'MA', alias: 'Moving Average', isOverlay: true },
-  { id: 'EMA', name: 'EMA', alias: 'Exponential Moving Average Moving Average Exponential', isOverlay: true },
-  { id: 'BOLL', name: 'BOLL', alias: 'Bollinger Bands', isOverlay: true },
+  { id: 'MA', name: 'Moving Average (MA)', alias: 'MA Simple Moving Average', isOverlay: true },
+  { id: 'EMA', name: 'Exponential Moving Average (EMA)', alias: 'EMA Exponential Moving Average', isOverlay: true },
+  { id: 'BOLL', name: 'Bollinger Bands (BB)', alias: 'BOLL BB', isOverlay: true },
   { id: 'VWAP', name: 'VWAP', alias: 'Volume Weighted Average Price', isOverlay: true },
   { id: 'Supertrend', name: 'Supertrend', alias: 'SuperTrend', isOverlay: true },
-  { id: 'VOL', name: 'VOL', alias: 'Volume', isOverlay: false },
+  { id: 'VOL', name: 'Volume (VOL)', alias: 'Volume Histogram', isOverlay: false },
   { id: 'MACD', name: 'MACD', alias: 'Moving Average Convergence Divergence', isOverlay: false },
-  { id: 'RSI', name: 'RSI', alias: 'Relative Strength Index', isOverlay: false },
+  { id: 'RSI', name: 'Relative Strength Index (RSI)', alias: 'RSI', isOverlay: false },
   { id: 'CCI', name: 'CCI', alias: 'Commodity Channel Index', isOverlay: false },
 ];
 
 // Search aliases resolve to existing implemented indicators, never fake studies.
 const EXTRA_ALIASES: Record<string, string> = {
   SMA: 'Simple Moving Average SMA 20 50',
-  DMI: 'Average Directional Index ADX Directional Movement',
+  DMI: 'Average Directional Index (ADX) / Directional Movement Index DMI Plus DI Minus DI',
   MTM: 'Momentum',
-  WR: 'Williams %R',
+  WR: 'Williams Percent Range Williams %R',
   AO: 'Awesome Oscillator',
-  OBV: 'On Balance Volume',
+  OBV: 'On-Balance Volume (OBV)',
   SAR: 'Parabolic SAR Stop And Reverse',
   PVT: 'Price Volume Trend PVT',
   ROC: 'Rate Of Change Rate of Change ROC',
@@ -68,7 +68,7 @@ export const ALL_INDICATORS: LibraryItem[] = [
   ...LIBRARY_BASE_9,
   ...EXTRA_INDICATOR_SPECS.map((spec) => ({
     id: spec.name,
-    name: spec.name,
+    name: spec.name === 'DMI' ? 'Directional Movement Index (DMI / ADX)' : (spec.label || spec.name),
     alias: EXTRA_ALIASES[spec.name],
     isOverlay: spec.overlay,
   })),

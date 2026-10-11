@@ -2377,6 +2377,78 @@ function calcWilliamsFractal(dataList: KLineData[], indicator: { calcParams: unk
   return result;
 }
 
+/**
+ * Real Traditional UTC-daily pivot levels. Only completed OHLC sessions
+ * qualify; partial history, missing bars and unsupported multi-day candle
+ * intervals deliberately return no level instead of fabricated pivots.
+ * Uses TradingView's published Traditional P/R1-3/S1-3 formulas.
+ */
+function calcTraditionalUtcDailyPivots(dataList: KLineData[]): Array<Record<string, number>> {
+  const dayMs = 86_400_000;
+  const ms = (b: KLineData) => {
+    const t = Number(b.timestamp ?? b.time);
+    return Number.isFinite(t) ? (t < 1e12 ? t * 1000 : t) : NaN;
+  };
+  let cadence = dayMs + 1;
+  for (let i = 1; i < dataList.length; i++) {
+    const delta = ms(dataList[i]) - ms(dataList[i - 1]);
+    if (delta > 0 && delta < cadence) cadence = delta;
+  }
+  if (cadence > dayMs || dataList.length < 2) return dataList.map(() => ({}));
+  const expectedBars = Math.round(dayMs / cadence);
+  let currentDay = NaN;
+  let high = 0, low = 0, close = 0, firstMs = 0, lastMs = 0, count = 0;
+  let levels: Record<string, number> | null = null;
+  const result: Array<Record<string, number>> = [];
+  for (const bar of dataList) {
+    const t = ms(bar);
+    if (!Number.isFinite(t) || !Number.isFinite(bar.high) ||
+      !Number.isFinite(bar.low) || !Number.isFinite(bar.close)) {
+      result.push({});
+      continue;
+    }
+    const day = Math.floor(t / dayMs);
+    if (day !== currentDay) {
+      if (Number.isFinite(currentDay)) {
+        const start = currentDay * dayMs;
+        const complete = day === currentDay + 1 &&
+          firstMs < start + cadence &&
+          lastMs >= start + dayMs - cadence &&
+          count >= Math.max(1, expectedBars - 1) &&
+          Number.isFinite(high) && Number.isFinite(low) &&
+          Number.isFinite(close) && high >= low;
+        if (complete) {
+          const p = (high + low + close) / 3;
+          levels = {
+            p,
+            r1: 2 * p - low,
+            r2: p + high - low,
+            r3: 2 * p + high - 2 * low,
+            s1: 2 * p - high,
+            s2: p - high + low,
+            s3: 2 * p - 2 * high + low,
+          };
+        } else levels = null;
+      }
+      currentDay = day;
+      high = bar.high;
+      low = bar.low;
+      close = bar.close;
+      firstMs = t;
+      lastMs = t;
+      count = 1;
+    } else {
+      high = Math.max(high, bar.high);
+      low = Math.min(low, bar.low);
+      close = bar.close;
+      lastMs = t;
+      count++;
+    }
+    result.push(levels ? { ...levels } : {});
+  }
+  return result;
+}
+
 let registered = false;
 
 export function ensureKlineAverages() {
@@ -3163,6 +3235,22 @@ export function ensureKlineAverages() {
     calc: (dataList, indicator) => calcVolOhlc(dataList, indicator),
   });
 
+  registerIndicator({
+    name: 'AL_PIVOT_DAILY_TRADITIONAL',
+    shortName: 'DailyPivots',
+    series: 'price',
+    calcParams: [],
+    figures: [
+      { key: 'p', title: 'P: ', type: 'line' },
+      { key: 'r1', title: 'R1: ', type: 'line' },
+      { key: 'r2', title: 'R2: ', type: 'line' },
+      { key: 'r3', title: 'R3: ', type: 'line' },
+      { key: 's1', title: 'S1: ', type: 'line' },
+      { key: 's2', title: 'S2: ', type: 'line' },
+      { key: 's3', title: 'S3: ', type: 'line' },
+    ],
+    calc: (dataList) => calcTraditionalUtcDailyPivots(dataList),
+  });
   registerIndicator({
     name: 'AL_WILLIAMS_FRACTAL',
     shortName: 'Fractals',
