@@ -953,52 +953,41 @@ function applyResponsiveIndicatorPaneLayout(
   }
 }
 
-// A user-defined chart view belongs to a real market + timeframe.
-const VIEWPORT_STORAGE_PREFIX = 'hidedex_chart_viewport_v1:';
-type SavedViewport = { barSpace: number; rightOffset: number };
+function applyDefaultViewport(
+  chart: Chart,
+) {
+  chart.setBarSpace(
+    DEFAULT_BAR_SPACE,
+  );
 
-function loadChartViewport(key: string): SavedViewport | null {
-  try {
-    const raw = window.localStorage.getItem(VIEWPORT_STORAGE_PREFIX + key);
-    if (!raw) return null;
-    const value = JSON.parse(raw);
-    const barSpace = Number(value.barSpace), rightOffset = Number(value.rightOffset);
-    return Number.isFinite(barSpace) && barSpace >= 2 && barSpace <= 50 &&
-      Number.isFinite(rightOffset) && rightOffset >= -200000 && rightOffset <= 1000
-      ? { barSpace, rightOffset } : null;
-  } catch { return null; }
+  chart.setOffsetRightDistance(
+    RIGHT_OFFSET_PX,
+  );
+
+  chart.scrollToRealTime(
+    0,
+  );
 }
 
-function saveChartViewport(chart: Chart, key: string): void {
-  try {
-    const raw = chart.getBarSpace() as unknown as
-      number | { total?: number; bar?: number; gap?: number };
-    const barSpace = typeof raw === 'number'
-      ? raw : Number(raw.total ?? (Number(raw.bar ?? 0) + Number(raw.gap ?? 0)));
-    const rightOffset = Number(chart.getOffsetRightDistance());
-    if (barSpace < 2 || barSpace > 50 || !Number.isFinite(barSpace) ||
-      !Number.isFinite(rightOffset) || rightOffset < -200000 || rightOffset > 1000) return;
-    window.localStorage.setItem(VIEWPORT_STORAGE_PREFIX + key,
-      JSON.stringify({ barSpace, rightOffset }));
-  } catch { /* private storage, quota or chart disposal must never block rendering */ }
-}
-
-function applyDefaultViewport(chart: Chart, viewportKey: string) {
-  const saved = loadChartViewport(viewportKey);
-  const mobile = typeof window !== 'undefined' && window.innerWidth < 640;
-  // On mobile load fewer bars like the user's second screenshot.
-  // Auto y-axis scaling follows real highs/lows; never force $30-$40 on all assets.
-  chart.setBarSpace(saved?.barSpace ?? (mobile ? 19 : DEFAULT_BAR_SPACE));
-  chart.setOffsetRightDistance(saved?.rightOffset ?? (mobile ? 24 : RIGHT_OFFSET_PX));
-  if (!saved) chart.scrollToRealTime(0);
-}
-
-function resetAndScrollToLatest(chart: Chart, viewportKey: string) {
+function resetAndScrollToLatest(
+  chart: Chart,
+) {
   chart.resetData();
-  window.requestAnimationFrame(() => {
-    applyDefaultViewport(chart, viewportKey);
-    window.requestAnimationFrame(() => applyDefaultViewport(chart, viewportKey));
-  });
+
+  window.requestAnimationFrame(
+    () => {
+      applyDefaultViewport(
+        chart
+      );
+
+      window.requestAnimationFrame(
+        () =>
+          applyDefaultViewport(
+            chart
+          )
+      );
+    }
+  );
 }
 
 function buildMeasureTexts(points: any[]): string[] {
@@ -1163,11 +1152,6 @@ export default function KLineChartPane({
 
   const currentDrawingStorageKeyRef =
     useRef(normalizedStorageKey);
-
-  const viewportKey = normalizedStorageKey + ':' + interval;
-  const viewportKeyRef = useRef(viewportKey);
-  const hadManualViewportRef = useRef(false);
-  const restoringViewportRef = useRef(true);
 
   const hostRef =
     useRef<HTMLDivElement>(
@@ -1963,52 +1947,26 @@ export default function KLineChartPane({
       getIsLightMode(),
     );
 
-    restoringViewportRef.current = true;
-    window.requestAnimationFrame(() => {
-      applyDefaultViewport(chart, viewportKeyRef.current);
-      restoreSavedDrawings(chart, normalizedStorageKey, getIsLightMode());
-      window.requestAnimationFrame(() => {
-        applyDefaultViewport(chart, viewportKeyRef.current);
-        restoringViewportRef.current = false;
-      });
-    });
+    window.requestAnimationFrame(
+      () => {
+        applyDefaultViewport(
+          chart
+        );
 
-    // Persist real drag/pinch/wheel edits, not programmatic data hydration.
-    let pointerDown = false;
-    let changedDuringGesture = false;
-    let lastGestureAt = 0;
-    let lastSaveAt = 0;
-    const startGesture = () => {
-      pointerDown = true;
-      changedDuringGesture = false;
-      lastGestureAt = Date.now();
-    };
-    const moveGesture = () => { if (pointerDown) lastGestureAt = Date.now(); };
-    const wheelGesture = () => { lastGestureAt = Date.now(); };
-    const storeViewport = () => {
-      if (restoringViewportRef.current || Date.now() - lastGestureAt > 1500) return;
-      changedDuringGesture = true;
-      hadManualViewportRef.current = true;
-      if (Date.now() - lastSaveAt > 90) {
-        saveChartViewport(chart, viewportKeyRef.current);
-        lastSaveAt = Date.now();
+        restoreSavedDrawings(
+          chart,
+          normalizedStorageKey,
+          getIsLightMode()
+        );
+
+        window.requestAnimationFrame(
+          () =>
+            applyDefaultViewport(
+              chart
+            )
+        );
       }
-    };
-    const endGesture = () => {
-      if (pointerDown && changedDuringGesture && !restoringViewportRef.current) {
-        hadManualViewportRef.current = true;
-        saveChartViewport(chart, viewportKeyRef.current);
-      }
-      pointerDown = false;
-      changedDuringGesture = false;
-    };
-    host.addEventListener('pointerdown', startGesture);
-    host.addEventListener('pointermove', moveGesture);
-    host.addEventListener('pointerup', endGesture);
-    host.addEventListener('pointercancel', endGesture);
-    host.addEventListener('wheel', wheelGesture, { passive: true });
-    chart.subscribeAction('onZoom', storeViewport);
-    chart.subscribeAction('onScroll', storeViewport);
+    );
 
     let lastWidth =
       host.clientWidth;
@@ -2168,16 +2126,6 @@ export default function KLineChartPane({
     }
 
     return () => {
-      if (hadManualViewportRef.current) {
-        saveChartViewport(chart, viewportKeyRef.current);
-      }
-      host.removeEventListener('pointerdown', startGesture);
-      host.removeEventListener('pointermove', moveGesture);
-      host.removeEventListener('pointerup', endGesture);
-      host.removeEventListener('pointercancel', endGesture);
-      host.removeEventListener('wheel', wheelGesture);
-      chart.unsubscribeAction('onZoom', storeViewport);
-      chart.unsubscribeAction('onScroll', storeViewport);
       try {
         chart.unsubscribeAction(
           'onPaneDrag',
@@ -2276,14 +2224,6 @@ export default function KLineChartPane({
       return;
     }
 
-    if (viewportKeyRef.current !== viewportKey) {
-      if (hadManualViewportRef.current) {
-        saveChartViewport(chart, viewportKeyRef.current);
-      }
-      viewportKeyRef.current = viewportKey;
-      hadManualViewportRef.current = false;
-    }
-
     chart.setSymbol({
       ticker:
         symbol ||
@@ -2315,16 +2255,13 @@ export default function KLineChartPane({
       candlesRef.current
         .length >= 2
     ) {
-      restoringViewportRef.current = true;
-      resetAndScrollToLatest(chart, viewportKey);
-      window.requestAnimationFrame(() =>
-        window.requestAnimationFrame(() => { restoringViewportRef.current = false; })
+      resetAndScrollToLatest(
+        chart
       );
     }
   }, [
     symbol,
     interval,
-    viewportKey,
   ]);
 
   /*
@@ -2391,10 +2328,8 @@ export default function KLineChartPane({
       lastPushRef.current =
         last;
 
-      restoringViewportRef.current = true;
-      resetAndScrollToLatest(chart, viewportKeyRef.current);
-      window.requestAnimationFrame(() =>
-        window.requestAnimationFrame(() => { restoringViewportRef.current = false; })
+      resetAndScrollToLatest(
+        chart
       );
 
       return;
