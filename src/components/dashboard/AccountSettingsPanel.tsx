@@ -52,7 +52,7 @@ export default function AccountSettingsPanel({
 
   return (
     <div
-      className="w-full max-w-5xl mx-auto space-y-2"
+      className="w-full max-w-5xl mx-auto space-y-3"
       id="account-settings-page"
     >
       <div className="glass-panel rounded-2xl border border-brand-border overflow-hidden">
@@ -64,7 +64,7 @@ export default function AccountSettingsPanel({
                 "SETTINGS"
               )
             }
-            className={`flex-1 min-h-[44px] px-3 flex items-center justify-center gap-2 text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer border-b-2 ${
+            className={`flex-1 min-h-[48px] px-3 flex items-center justify-center gap-2 text-sm font-semibold tracking-normal transition-all cursor-pointer border-b-2 ${
               section ===
               "SETTINGS"
                 ? "text-accent border-accent bg-accent/5"
@@ -83,7 +83,7 @@ export default function AccountSettingsPanel({
                 "SUPPORT"
               )
             }
-            className={`flex-1 min-h-[44px] px-3 flex items-center justify-center gap-2 text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer border-b-2 ${
+            className={`flex-1 min-h-[48px] px-3 flex items-center justify-center gap-2 text-sm font-semibold tracking-normal transition-all cursor-pointer border-b-2 ${
               section ===
               "SUPPORT"
                 ? "text-accent border-accent bg-accent/5"
@@ -96,7 +96,7 @@ export default function AccountSettingsPanel({
           </button>
         </div>
 
-        <div className="px-2 pb-2 pt-1 sm:px-3 sm:pb-3 sm:pt-1">
+        <div className="px-3 pb-3 pt-2 sm:px-4 sm:pb-4 sm:pt-2">
           {section ===
           "SETTINGS" ? (
             <TradingPreferencesModal
@@ -123,7 +123,7 @@ export default function AccountSettingsPanel({
           onClick={
             onDisconnectWallet
           }
-          className="w-full min-h-[46px] rounded-xl border border-brand-loss/25 bg-brand-loss/5 hover:bg-brand-loss/10 text-brand-loss font-black text-[11px] sm:text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer"
+          className="w-full min-h-[46px] rounded-xl border border-brand-loss/25 bg-brand-loss/5 hover:bg-brand-loss/10 text-brand-loss font-semibold text-sm tracking-normal flex items-center justify-center gap-2 transition-all cursor-pointer"
         >
           <LogOut className="w-4 h-4" />
 
