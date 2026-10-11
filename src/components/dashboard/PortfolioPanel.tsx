@@ -841,6 +841,7 @@ export default function PortfolioPanel({
 
   // Real performance timeseries data for Performance card
   const [performancePeriod, setPerformancePeriod] = useState<"day" | "week" | "month" | "allTime">("day");
+  const [performanceMarket, setPerformanceMarket] = useState<"all" | "spot" | "perps">("all");
 
   const selectedPerformanceEntry = pnlTimeseries?.[performancePeriod] ?? null;
 
@@ -878,7 +879,7 @@ export default function PortfolioPanel({
   }, [selectedPerformanceEntry]);
 
   return (
-    <div className="space-y-3 sm:space-y-4 text-brand-text font-sans bg-brand-bg px-3 py-2 sm:p-4 pb-20 sm:pb-8 rounded-3xl max-w-4xl mx-auto w-full" id="funds-dashboard-master">
+    <div className="space-y-3 sm:space-y-4 text-brand-text font-sans bg-brand-bg px-3 pt-2 pb-2 sm:p-4 sm:pb-8 rounded-3xl max-w-4xl mx-auto w-full" id="funds-dashboard-master">
       
       <AnimatePresence mode="wait">
         {isLocked ? (
@@ -1286,16 +1287,14 @@ export default function PortfolioPanel({
               </div>
             </div>
 
-            <div className="px-1">
-              <h2 className="text-brand-text text-xs sm:text-sm font-bold uppercase tracking-wider">
-                Performance Analytics &amp; Fees
-              </h2>
-            </div>
             {/* PERFORMANCE CARD */}
             <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="performance-section">
-              {/* One heading above this card; only the period selector remains here. */}
-              <div className="flex items-center justify-end mb-3">
-                <div className="flex items-center gap-1 bg-brand-overlay-subtle p-0.5 sm:p-1 rounded-lg border border-brand-border/40">
+              <h2 className="text-brand-text text-xs sm:text-sm font-bold uppercase tracking-wider mb-2">
+                Performance Analytics &amp; Fees
+              </h2>
+              {/* Single compact row: 24H / 7D / 30D / All Time / Market selector. */}
+              <div className="flex items-center gap-1 mb-3 w-full min-w-0">
+                <div className="flex flex-1 min-w-0 items-center justify-between gap-0.5 bg-brand-overlay-subtle p-0.5 rounded-lg border border-brand-border/40">
                   {(
                     [
                       { id: "day", label: "24H" },
@@ -1310,7 +1309,7 @@ export default function PortfolioPanel({
                         key={p.id}
                         type="button"
                         onClick={() => setPerformancePeriod(p.id)}
-                        className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md text-[10px] sm:text-xs font-bold transition-all cursor-pointer ${
+                        className={`min-w-0 px-1 py-1 sm:px-2 sm:py-1 rounded-md text-[10px] sm:text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                           isActive
                             ? "bg-brand-surface text-brand-text shadow-xs border border-brand-border/60"
                             : "text-brand-muted hover:text-brand-text"
@@ -1321,6 +1320,16 @@ export default function PortfolioPanel({
                     );
                   })}
                 </div>
+                <select
+                  aria-label="Market type"
+                  value={performanceMarket}
+                  onChange={(event) => setPerformanceMarket(event.target.value as "all" | "spot" | "perps")}
+                  className="shrink-0 w-[108px] sm:w-[128px] min-w-0 py-1.5 px-1 sm:px-2 rounded-lg border border-brand-border/60 bg-brand-overlay-subtle text-brand-text text-[10px] sm:text-xs font-bold cursor-pointer"
+                >
+                  <option value="all">Spot + Perps</option>
+                  <option value="spot">Spot</option>
+                  <option value="perps">Perps</option>
+                </select>
               </div>
 
               {/* One compact performance/fees summary. Existing equity chart untouched. */}
@@ -1333,6 +1342,7 @@ export default function PortfolioPanel({
                 pnlTimeseries={pnlTimeseries}
                 portfolioPnl={selectedNetPnl}
                 period={performancePeriod}
+                market={performanceMarket}
                 sensitiveHidden={shouldHideBalances}
               />
 

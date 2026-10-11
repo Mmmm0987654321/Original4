@@ -470,7 +470,7 @@ export default function App() {
       return;
     }
     setRestoreGraceElapsed(false);
-    const timer = window.setTimeout(() => setRestoreGraceElapsed(true), 3500);
+    const timer = window.setTimeout(() => setRestoreGraceElapsed(true), 9000);
     return () => window.clearTimeout(timer);
   }, [lastTradingWallet]);
   const hasTradingAccess = walletConnected
@@ -553,16 +553,24 @@ export default function App() {
     } catch { /* nonessential UX cache */ }
   }, [hasTradingAccess, requestedTab, walletAddress]);
 
-  const resumingTradingSession =
-    !hasTradingAccess && !!lastTradingWallet &&
-    // Hold the landing page while Reown initializes in the browser.
-    ((!walletConnected && !restoreGraceElapsed) ||
-     // Reown may connect before the provider account has been verified.
-     (!walletConnected && !restoreGraceElapsed && appKitConnected &&
-       appKitAddress?.toLowerCase() === lastTradingWallet) ||
-     // Once connected, only a matching wallet may wait for the server answer.
+  // Treat saved wallet as a UI-only restore hint, never as access authorization.
+  // Keep the neutral boot shell visible throughout Reown/provider restoration and
+  // the granted wallet's server lookup, even if the initial grace time has elapsed.
+  // Only a valid hasTradingAccess session may show app screens.
+  const restoringSavedWallet =
+    !!lastTradingWallet && !hasTradingAccess &&
+    ((!walletConnected &&
+      (!restoreGraceElapsed ||
+       appKitStatus === "connecting" ||
+       appKitConnected ||
+       appKitAddress?.toLowerCase() === lastTradingWallet)) ||
      (walletConnected && walletAddress.trim().toLowerCase() === lastTradingWallet &&
-       (accessLookupState === "idle" || accessLookupState === "checking")));
+       (accessLookupState === "idle" ||
+        accessLookupState === "checking" ||
+        (accessLookupState === "ready" &&
+         connectedAccess?.wallet === lastTradingWallet &&
+         connectedAccess.status === "granted"))));
+  const resumingTradingSession = restoringSavedWallet;
 
   const readOnlyHlAddress =
     hasTradingAccess && walletConnected &&

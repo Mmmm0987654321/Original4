@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { Activity, ReceiptText, BarChart3, TrendingUp } from "lucide-react";
 import type { PnlTimeseries } from "../../lib/hyperliquid";
 
@@ -6,6 +6,7 @@ type Period = "day" | "week" | "month" | "allTime";
 type Market = "all" | "spot" | "perps";
 interface Props {
   period: Period;
+  market: Market;
   pnlTimeseries?: PnlTimeseries | null;
   portfolioPnl?: number | null;
   walletConnected: boolean;
@@ -21,10 +22,9 @@ const usd = (value: number) => "$" + Math.abs(value).toLocaleString(undefined, {
 const signedUsd = (value: number) => (value < 0 ? "-" : value > 0 ? "+" : "") + usd(value);
 
 export default function AnalyticsPanel({
-  period, pnlTimeseries = null, portfolioPnl = null,
+  period, market, pnlTimeseries = null, portfolioPnl = null,
   walletConnected, walletAddress, fills, loading, failed, sensitiveHidden = false
 }: Props) {
-  const [market, setMarket] = useState<Market>("all");
   const rawCombinedVolume = pnlTimeseries?.[period]?.vlm;
   const parsedCombinedVolume = rawCombinedVolume == null ? NaN : Number(rawCombinedVolume);
   const combinedVolume = Number.isFinite(parsedCombinedVolume) ? parsedCombinedVolume : null;
@@ -96,22 +96,6 @@ export default function AnalyticsPanel({
   ];
   return (
     <div className="space-y-2.5" id="analytics-panel-root">
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Trading market">
-        {([
-          { id: "all", label: "Spot + Perps" },
-          { id: "spot", label: "Spot" },
-          { id: "perps", label: "Perps" }
-        ] as const).map(item => (
-          <button type="button" key={item.id} onClick={() => setMarket(item.id)}
-            aria-pressed={market === item.id}
-            className={"rounded-lg border px-2.5 py-1.5 text-[10px] sm:text-xs font-semibold transition-colors " +
-              (market === item.id
-                ? "bg-brand-overlay-normal border-brand-border text-brand-text"
-                : "bg-brand-overlay-subtle border-brand-border/40 text-brand-muted hover:text-brand-text")}>
-            {item.label}
-          </button>
-        ))}
-      </div>
       {!walletConnected || !walletAddress ? (
         <p className="text-xs text-brand-muted">Connect your wallet to view analytics.</p>
       ) : <div className="grid grid-cols-2 gap-2 sm:gap-3">
