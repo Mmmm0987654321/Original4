@@ -1559,10 +1559,10 @@ export default function TradingPreferencesModal({
             
             <div className="space-y-2 text-center">
               <h3 className="text-brand-text font-extrabold text-sm uppercase tracking-wider">
-                Confirm Clear Anonymous Data?
+                Clear HideDex Browser Data?
               </h3>
               <p className="text-[10px] text-brand-sub leading-normal font-sans">
-                This will completely wipe Anonymous Liquid's local data. Your local settings, privacy modes, saved layouts, theme preferences, local password, and wallet connection sessions will be completely removed. This action is permanent and cannot be undone.
+                This clears HideDex (hidedex.com) data saved in this browser, including your local settings, privacy preferences, saved layouts, local password and wallet session settings. It does not delete your server-side Early Access application or on-chain assets.
               </p>
             </div>
 

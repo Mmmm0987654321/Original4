@@ -59,7 +59,7 @@ export default function PointsModal({ isOpen, onClose, walletAddress }: PointsMo
     },
     {
       id: "twitter",
-      title: "Follow Anonymous Liquid on X",
+      title: "Follow HideDex on X",
       points: 250,
       icon: Twitter,
       actionLabel: "Follow on X",

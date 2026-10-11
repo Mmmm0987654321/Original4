@@ -27,7 +27,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error("Uncaught exception captured inside Anonymous Liquid Error Boundary:", error, errorInfo);
+    console.error("Unhandled HideDex interface error:", error, errorInfo);
   }
 
   private handleRecover = () => {
@@ -55,14 +55,14 @@ export default class ErrorBoundary extends React.Component<Props, State> {
             </div>
 
             <div className="space-y-2">
-              <h1 className="text-xl font-bold tracking-tight text-brand-text">Exception Handler Intercepted</h1>
+              <h1 className="text-xl font-bold tracking-tight text-brand-text">Unable to display this page</h1>
               <p className="text-xs text-gray-400 leading-relaxed">
-                Anonymous Liquid has securely caught a runtime exception. No wallet connection secrets or personal session keys are compromised.
+                HideDex (hidedex.com) encountered a display error. Reload to try again. If this happens repeatedly, contact support.
               </p>
             </div>
 
             <div className="bg-brand-overlay-subtle border border-brand-border rounded-xl p-3.5 text-[11px] text-rose-300 text-left max-h-[120px] overflow-y-auto break-words leading-relaxed font-mono">
-              <span className="font-bold block text-red-400 mb-1">Error String:</span>
+              <span className="font-bold block text-red-400 mb-1">Error details:</span>
               {this.state.error?.toString() || "Unknown core engine fault."}
             </div>
 
@@ -71,7 +71,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
               className="w-full py-3 bg-rose-600 hover:bg-rose-500 text-white-absolute font-bold text-xs rounded-xl transition-all shadow-lg shadow-rose-500/15 flex items-center justify-center gap-2 cursor-pointer"
             >
               <RotateCw className="w-3.5 h-3.5 animate-spin" />
-              Perform Safe System Recovery
+              Reload HideDex
             </button>
           </div>
         </div>

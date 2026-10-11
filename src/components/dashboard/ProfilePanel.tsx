@@ -447,7 +447,7 @@ export default function ProfilePanel({
                 <Layers className="w-5 h-5 text-violet-400" />
                 Trigger Orders
               </h1>
-              <p className="text-xs text-gray-500">View and manage your active stops, limits, and take-profit thresholds routing via Anonymous Liquid Gateway.</p>
+              <p className="text-xs text-gray-500">Review your open orders, stop-loss and take-profit settings on HideDex.</p>
             </div>
             
             {walletConnected ? (
@@ -481,7 +481,7 @@ export default function ProfilePanel({
                 <History className="w-5 h-5 text-violet-400" />
                 Settled Audits
               </h1>
-              <p className="text-xs text-gray-500">Comprehensive cryptographic ledger of all filled, cancelled, or closed positions processed by Anonymous Liquid nodes.</p>
+              <p className="text-xs text-gray-500">Review your filled, cancelled and closed orders on HideDex.</p>
             </div>
 
             {walletConnected ? (
@@ -513,7 +513,7 @@ export default function ProfilePanel({
             <div>
               <h3 className="text-sm font-bold text-brand-text uppercase tracking-wider flex items-center gap-2">
                 <Settings className="w-4 h-4 text-violet-400" />
-                Anonymous Liquid Core Preferences & Profile
+                HideDex (hidedex.com) Settings & Profile
               </h3>
               <p className="text-xs text-gray-400 mt-1">Configure your personal visual settings, choose display names, and language locale.</p>
             </div>

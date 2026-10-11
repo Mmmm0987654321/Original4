@@ -1723,7 +1723,7 @@ export default function PortfolioPanel({
                     </h3>
                     <p className="text-xs sm:text-sm text-brand-sub mt-1">
                       {isDeposit
-                        ? "Add collateral to start trading on Anonymous Liquid."
+                        ? "Add funds to your HideDex trading account."
                         : "Withdraw your assets to your connected wallet."}
                     </p>
                   </div>

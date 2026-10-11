@@ -433,15 +433,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const faqs = [
     {
       q: "What is HideDex?",
-      a: "HideDex (hidedex.com) is a high-performance, non-custodial decentralized exchange for perpetual and spot trading. Built on the Hyperliquid L1 Tendermint consensus engine with smart contract clearing vaults on Arbitrum, HideDex gives you centralized exchange speeds with complete on-chain custody of your funds."
+      a: "HideDex (hidedex.com) provides a wallet-connected interface for spot and perpetual trading, with live market tools, charts, and order management. Trades are executed through the connected trading protocol, rather than by a custodial HideDex account."
     },
     {
       q: "Do I pay gas fees for placing and canceling orders?",
-      a: "No. HideDex uses gasless EIP-712 cryptographic signatures. Placing, modifying, and canceling orders has $0 blockchain gas cost. The only gas fee you will ever pay is the standard Arbitrum gas when depositing or withdrawing USDC from the bridge vault."
+      a: "Trading orders normally use wallet signatures rather than individual blockchain gas transactions. Deposits, withdrawals and other on-chain actions may require network fees. Trading fees can also apply; review the applicable rates before confirming."
     },
     {
       q: "How are my deposited funds secured?",
-      a: "Your funds are deposited directly into audited, non-custodial smart contract vaults on Arbitrum One. HideDex never has custody of your private keys or assets. Withdrawals are cryptographically verified and can be executed back to your wallet at any time."
+      a: "HideDex uses a wallet-connected trading model. Review the underlying protocol and bridge details before depositing, and confirm the network, withdrawal conditions and transaction fees in your wallet."
     },
     {
       q: "What leverage is available on Perpetual contracts?",

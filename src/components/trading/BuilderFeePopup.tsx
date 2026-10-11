@@ -569,11 +569,11 @@ export default function BuilderFeePopup({
             {/* Description & Details for Agent */}
             {activeStep === "agent" && (
               <div className="my-2">
-                <p className="text-brand-sub text-xs sm:text-sm leading-relaxed">
-                  Confirm the request in your wallet to enable trading on HideDex. Your private key stays in your wallet.
+                <p className="text-brand-sub text-sm sm:text-[15px] leading-relaxed">
+                  Confirm the one-time wallet authorization to activate trading on HideDex (hidedex.com).
                 </p>
-                <p className="text-gray-500 text-xs mt-1.5 leading-relaxed">
-                  This authorization lets HideDex submit trades through Hyperliquid on your behalf.
+                <p className="text-brand-sub text-xs sm:text-sm mt-2 leading-relaxed">
+                  This permission allows orders to be submitted from your account. Review the wallet request before confirming.
                 </p>
               </div>
             )}
@@ -581,8 +581,8 @@ export default function BuilderFeePopup({
             {/* Description & Details for Builder Fee */}
             {activeStep === "builderFee" && (
               <div className="my-2">
-                <p className="text-brand-sub text-xs sm:text-sm leading-relaxed">
-                  Review and approve HideDex trading access in your wallet. This step also authorizes the existing builder fee, subject to the maximum shown below.
+                <p className="text-brand-sub text-sm sm:text-[15px] leading-relaxed">
+                  Review the trading approval in your wallet. It also authorizes the trading service fee, up to the maximum shown below.
                 </p>
                 <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-overlay-normal border border-brand-border text-xs text-brand-sub font-mono">
                   <span>Maximum trading fee:</span>
@@ -594,8 +594,8 @@ export default function BuilderFeePopup({
             {/* Description & Details for Unified Trading */}
             {activeStep === "accountMode" && (
               <div className="my-2">
-                <p className="text-brand-sub text-xs sm:text-sm leading-relaxed">
-                  One final wallet confirmation is required to enable the existing Hyperliquid account mode used by HideDex.
+                <p className="text-brand-sub text-sm sm:text-[15px] leading-relaxed">
+                  Complete one final wallet confirmation to finish setting up trading on HideDex.
                 </p>
               </div>
             )}
@@ -622,7 +622,7 @@ export default function BuilderFeePopup({
             {awaitingConfirm && (
               <div className="flex items-center justify-center gap-2 py-2 px-3 my-2 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs">
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                <span>Verifying on Hyperliquid…</span>
+                <span>Checking trading approval…</span>
               </div>
             )}
 
