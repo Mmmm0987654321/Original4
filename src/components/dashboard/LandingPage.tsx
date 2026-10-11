@@ -44,6 +44,58 @@ import { getLighterLifetimeVolumeUsd } from "../../lib/lighter";
 import HideDexLandingPage from "./HideDexLandingPage";
 import { useLanguage } from "../../lib/LanguageContext";
 
+
+/* Self-contained Early Access dark palette. Never depend on the app's active
+   light/dark profile: this enrollment modal must always remain legible. */
+const HIDEDEX_EARLY_ACCESS_STYLES = `
+#hidedex-early-access { background:#080d16!important; color:#f1f6ff!important; color-scheme:dark; }
+#hidedex-early-access .hidedex-ea-panel {
+  background:linear-gradient(180deg,#121a29 0%,#0c1420 100%)!important;
+  color:#f1f6ff!important; border-color:#27374b!important;
+}
+#hidedex-early-access .hidedex-ea-subtitle,
+#hidedex-early-access .hidedex-ea-muted { color:#b5c5d8!important; }
+#hidedex-early-access .hidedex-ea-title,
+#hidedex-early-access .hidedex-ea-label { color:#f3f7ff!important; }
+#hidedex-early-access .hidedex-ea-close { color:#c2d0e1!important; }
+#hidedex-early-access .hidedex-ea-volume {
+  background:#141e2c!important; border-color:#334357!important;
+}
+#hidedex-early-access .hidedex-ea-stat {
+  background:#0d1623!important; border-color:#34465c!important; min-width:0;
+}
+#hidedex-early-access .hidedex-ea-stat-title {
+  color:#b8cadc!important; font-size:10px; white-space:normal!important;
+  overflow:visible!important; text-overflow:clip!important; line-height:1.35;
+  overflow-wrap:anywhere; min-height:27px; display:block;
+}
+#hidedex-early-access .hidedex-ea-input {
+  background:#101c2b!important; border:1px solid #42546d!important;
+  color:#f3f7ff!important; -webkit-text-fill-color:#f3f7ff!important;
+  min-width:0; opacity:1!important;
+}
+#hidedex-early-access .hidedex-ea-input::placeholder {
+  color:#9caec3!important; -webkit-text-fill-color:#9caec3!important;
+  opacity:1!important;
+}
+#hidedex-early-access .hidedex-ea-input:focus {
+  border-color:#6aa9ff!important; box-shadow:0 0 0 1px #6aa9ff50!important;
+}
+#hidedex-early-access .hidedex-ea-action {
+  background:#2367d8!important; color:#ffffff!important;
+  -webkit-text-fill-color:#ffffff!important; border:1px solid #4588f5!important;
+}
+#hidedex-early-access .hidedex-ea-action:hover { background:#1a58be!important; }
+#hidedex-early-access .hidedex-ea-secondary {
+  background:#1a2a40!important; color:#f1f6ff!important;
+  border:1px solid #405775!important;
+}
+#hidedex-early-access .hidedex-ea-total { color:#76e8bd!important; }
+@media (max-width:767px) {
+  #hidedex-early-access .hidedex-ea-panel { border:none!important; }
+}
+`;
+
 const SUPABASE_URL = "https://nqlzjregtvjspescfqcn.supabase.co";
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 
@@ -373,11 +425,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* EARLY ACCESS FULLSCREEN (MOBILE) / MODAL (DESKTOP) */}
       {isEarlyAccessOpen && (
         <div
-          className="fixed inset-0 z-[100] bg-[#090B0F] dark:bg-[#090B0F] md:bg-black/80 md:flex md:items-center md:justify-center"
+          id="hidedex-early-access" className="fixed inset-0 z-[100] bg-[#090B0F] dark:bg-[#090B0F] md:bg-black/80 md:flex md:items-center md:justify-center"
           onClick={() => setIsEarlyAccessOpen(false)}
         >
+          <style>{HIDEDEX_EARLY_ACCESS_STYLES}</style>
           <div
-            className="relative w-screen h-[100dvh] max-w-none max-h-none rounded-none overflow-y-auto bg-[#0B0D10] p-6 text-white dark:bg-[#090B0F] dark:text-white md:w-full md:max-w-[380px] md:h-auto md:max-h-[85dvh] md:rounded-[20px] md:p-5 md:dark:bg-[#0B0D10] md:shadow-2xl"
+            className="hidedex-ea-panel relative w-screen h-[100dvh] max-w-none max-h-none rounded-none overflow-y-auto bg-[#0B0D10] p-6 text-white dark:bg-[#090B0F] dark:text-white md:w-full md:max-w-[380px] md:h-auto md:max-h-[85dvh] md:rounded-[20px] md:p-5 md:dark:bg-[#0B0D10] md:shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Inner Content Container */}
@@ -386,7 +439,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => setIsEarlyAccessOpen(false)}
-                className="absolute right-4 top-4 rounded-full p-2 text-gray-500 hover:bg-gray-800 hover:text-white dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white transition-colors"
+                className="hidedex-ea-close absolute right-4 top-4 rounded-full p-2 text-gray-500 hover:bg-gray-800 hover:text-white dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white transition-colors"
                 aria-label="Close"
               >
                 <X className="w-5 h-5" />
@@ -394,10 +447,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               {/* Modal Title */}
               <div className="mb-4 pr-8 text-left">
-                <h2 className="text-xl font-black tracking-tight text-white dark:text-white">
+                <h2 className="hidedex-ea-title text-xl font-black tracking-tight text-white dark:text-white">
                   {t("early_access")}
                 </h2>
-                <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+                <p className="hidedex-ea-subtitle mt-1 text-xs text-gray-600 dark:text-gray-400">
                   {t("join_early_access")}
                 </p>
               </div>
@@ -405,7 +458,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {/* Modal Content - Complete Form & Volume Shell */}
               <div className="space-y-4 text-left">
                 {/* Volume Summary Cards - Always Shown */}
-                <div className="rounded-xl border border-gray-800 bg-[#12151B] p-3 dark:border-gray-800 dark:bg-[#12151B]">
+                <div className="hidedex-ea-volume rounded-xl border border-gray-800 bg-[#12151B] p-3 dark:border-gray-800 dark:bg-[#12151B]">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                       Wallet Volume
@@ -426,8 +479,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                   <div className="grid grid-cols-3 gap-2">
                     {/* Hyperliquid */}
-                    <div className="rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
-                      <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                    <div className="hidedex-ea-stat rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
+                      <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
                         HYPERLIQUID
                       </div>
                       <div className="mt-1 text-xs font-mono font-bold text-white dark:text-white truncate">
@@ -440,8 +493,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </div>
 
                     {/* Lighter */}
-                    <div className="rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
-                      <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                    <div className="hidedex-ea-stat rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
+                      <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
                         LIGHTER
                       </div>
                       <div className="mt-1 text-xs font-mono font-bold text-white dark:text-white truncate">
@@ -454,11 +507,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </div>
 
                     {/* Total Volume */}
-                    <div className="rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
-                      <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                    <div className="hidedex-ea-stat rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
+                      <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
                         TOTAL VOLUME
                       </div>
-                      <div className="mt-1 text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 truncate">
+                      <div className="hidedex-ea-total mt-1 text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 truncate">
                         {!walletConnected
                           ? "—"
                           : walletVolume.loading && walletVolume.total === null
@@ -469,7 +522,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
 
                   {!walletConnected && (
-                    <p className="mt-2 text-[10px] text-gray-500 dark:text-gray-400 text-left">
+                    <p className="hidedex-ea-muted mt-2 text-[10px] text-gray-500 dark:text-gray-400 text-left">
                       Connect your wallet to calculate your trading volume.
                     </p>
                   )}
@@ -477,7 +530,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                 {/* Step 1: Wallet Address */}
                 <div>
-                  <label className="block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1.5">
+                  <label className="hidedex-ea-label block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1.5">
                     Wallet Address <span className="text-emerald-500">*</span>
                   </label>
                   <div className="flex items-center gap-2">
@@ -490,7 +543,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           ? `${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}`
                           : ""
                       }
-                      className="flex-1 rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs font-mono text-gray-300 outline-none cursor-default placeholder:text-gray-400 dark:border-gray-800 dark:bg-[#12151B] dark:text-gray-300 dark:placeholder:text-gray-500"
+                      className="hidedex-ea-input flex-1 rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs font-mono text-gray-300 outline-none cursor-default placeholder:text-gray-400 dark:border-gray-800 dark:bg-[#12151B] dark:text-gray-300 dark:placeholder:text-gray-500"
                     />
                     {walletConnected && walletAddress ? (
                       <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -500,7 +553,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       <button
                         type="button"
                         onClick={onConnectWallet}
-                        className="shrink-0 rounded-xl bg-black px-3.5 py-2.5 text-xs font-bold text-white transition-opacity hover:opacity-90 dark:bg-[#0B0D10] dark:text-white cursor-pointer shadow-sm"
+                        className="hidedex-ea-action shrink-0 rounded-xl bg-black px-3.5 py-2.5 text-xs font-bold text-white transition-opacity hover:opacity-90 dark:bg-[#0B0D10] dark:text-white cursor-pointer shadow-sm"
                       >
                         {t("connect_wallet")}
                       </button>
@@ -531,7 +584,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         <button
                           type="button"
                           onClick={() => void checkEarlyAccessStatus(walletAddress)}
-                          className="rounded-lg bg-black px-3 py-1.5 text-xs font-bold text-white hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-colors cursor-pointer"
+                          className="hidedex-ea-secondary rounded-lg bg-black px-3 py-1.5 text-xs font-bold text-white hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-colors cursor-pointer"
                         >
                           Retry Status
                         </button>
@@ -568,7 +621,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                             setIsEarlyAccessOpen(false);
                             setActiveTab(ActiveTab.Markets);
                           }}
-                          className="w-full rounded-xl bg-black py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-all cursor-pointer"
+                          className="hidedex-ea-action w-full rounded-xl bg-black py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-all cursor-pointer"
                         >
                           {t("start_trading")}
                         </button>
@@ -592,7 +645,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   >
                     {/* Step 2: X / Twitter Username */}
                     <div>
-                      <label className="block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1">
+                      <label className="hidedex-ea-label block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1">
                         X / Twitter Username <span className="text-emerald-500">*</span>
                       </label>
                       <input
@@ -603,13 +656,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           setEarlyAccessX(e.target.value);
                           if (earlyAccessError) setEarlyAccessError("");
                         }}
-                        className="w-full rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
+                        className="hidedex-ea-input w-full rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
                       />
                     </div>
 
                     {/* Step 3: Gmail Address */}
                     <div>
-                      <label className="block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1">
+                      <label className="hidedex-ea-label block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1">
                         Gmail Address <span className="text-emerald-500">*</span>
                       </label>
                       <input
@@ -620,7 +673,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           setEarlyAccessEmail(e.target.value);
                           if (earlyAccessError) setEarlyAccessError("");
                         }}
-                        className="w-full rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
+                        className="hidedex-ea-input w-full rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
                       />
                     </div>
 
@@ -636,7 +689,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       type={walletConnected ? "submit" : "button"}
                       onClick={!walletConnected ? onConnectWallet : undefined}
                       disabled={walletConnected && earlyAccessBusy}
-                      className="w-full rounded-xl bg-black py-3 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.99] hover:bg-gray-900 disabled:opacity-60 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-800 cursor-pointer"
+                      className="hidedex-ea-action w-full rounded-xl bg-black py-3 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.99] hover:bg-gray-900 disabled:opacity-60 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-800 cursor-pointer"
                     >
                       {!walletConnected
                         ? t("connect_wallet")
