@@ -49,7 +49,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { TokenMetadata, Position, OpenOrder } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
-import AnalyticsPanel from "./AnalyticsPanel";
+import AnalyticsPanel, { DailyFillVolumeBars } from "./AnalyticsPanel";
 import { hasPrivacyPassword, verifyPrivacyPassword, clearPrivacyPassword } from "../../lib/privacyPassword";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { useLanguage } from "../../lib/LanguageContext";
@@ -1288,18 +1288,13 @@ export default function PortfolioPanel({
 
             <div className="px-1">
               <h2 className="text-brand-text text-xs sm:text-sm font-bold uppercase tracking-wider">
-                Analytics &amp; Fees
+                Performance Analytics &amp; Fees
               </h2>
             </div>
             {/* PERFORMANCE CARD */}
             <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="performance-section">
-              {/* Header: Title + Period Selector */}
-              <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
-                <h3 className="text-brand-text text-[11px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2">
-                  <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent" />
-                  <span>{t("performance")}</span>
-                </h3>
-
+              {/* One heading above this card; only the period selector remains here. */}
+              <div className="flex items-center justify-end mb-3">
                 <div className="flex items-center gap-1 bg-brand-overlay-subtle p-0.5 sm:p-1 rounded-lg border border-brand-border/40">
                   {(
                     [
@@ -1358,7 +1353,15 @@ export default function PortfolioPanel({
                     </span>
                   </div>
                 ) : (
-                  <div className="h-[180px] sm:h-[220px] w-full select-none">
+                  <div className="h-[180px] sm:h-[220px] w-full select-none funds-performance-chart" style={{ WebkitTapHighlightColor: "transparent" }}>
+                    <style>{`
+                      #performance-section .funds-performance-chart .recharts-wrapper:focus,
+                      #performance-section .funds-performance-chart .recharts-surface:focus,
+                      #performance-section .funds-performance-chart .recharts-wrapper *:focus {
+                        outline: none !important;
+                        -webkit-tap-highlight-color: transparent;
+                      }
+                    `}</style>
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart
                         accessibilityLayer={false}
@@ -1454,54 +1457,13 @@ export default function PortfolioPanel({
               </div>
             </div>
 
-            {/* 5. HOLDINGS CARD (Compact rows, non-zero assets) */}
-            <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="holdings-section">
-              <div className="flex items-center justify-between mb-2.5 sm:mb-3">
-                <h3 className="text-brand-text text-[11px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2">
-                  <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent" />
-                  <span>{t("holdings")}</span>
-                </h3>
-                <span className="text-[10px] font-mono font-bold text-brand-muted uppercase">
-                  {nonZeroHoldings.length} {nonZeroHoldings.length === 1 ? t("asset") : t("assets")}
-                </span>
-              </div>
-
-              <div className="space-y-1.5 sm:space-y-2 font-mono">
-                {nonZeroHoldings.map((holding) => (
-                  <div
-                    key={holding.symbol}
-                    className="flex items-center justify-between p-2 sm:p-2.5 rounded-xl bg-brand-overlay-subtle/50 hover:bg-brand-overlay-subtle border border-brand-border/40 transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                      <HoldingAssetLogo symbol={holding.symbol} sourceCoin={holding.sourceCoin} />
-                      <div className="min-w-0">
-                        <span className="text-xs sm:text-sm font-bold text-brand-text block truncate">
-                          {holding.symbol}
-                        </span>
-                        <span className="text-[9px] sm:text-[10px] text-brand-muted block truncate font-sans">
-                          {holding.name}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0 ml-2">
-                      <span className="text-xs sm:text-sm font-mono font-bold text-brand-text block">
-                        {shouldHideBalances
-                          ? "••••••"
-                          : holding.quantity.toLocaleString(undefined, {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: holding.isUsdc ? 2 : 4,
-                            })}
-                      </span>
-                      <span className="text-[9px] sm:text-[10px] font-mono text-brand-muted block">
-                        {shouldHideBalances
-                          ? "≈ ••••••"
-                          : formatApproxUSD(holding.valueUSD)}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            {/* Last Funds section: visual daily executed trading volume, replacing Holdings. */}
+            <DailyFillVolumeBars
+              fills={userFills}
+              period={performancePeriod}
+              walletConnected={walletConnected}
+              sensitiveHidden={shouldHideBalances}
+            />
 
           </motion.div>
         )}
