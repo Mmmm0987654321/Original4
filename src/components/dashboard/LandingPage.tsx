@@ -619,7 +619,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           }}
                           className="hidedex-ea-action w-full rounded-xl bg-black py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-all cursor-pointer"
                         >
-                          {t("start_trading")}
+                          {"Launch App"}
                         </button>
                       </div>
                     )}
