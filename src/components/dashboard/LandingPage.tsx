@@ -48,9 +48,9 @@ import { useLanguage } from "../../lib/LanguageContext";
 /* Self-contained Early Access dark palette. Never depend on the app's active
    light/dark profile: this enrollment modal must always remain legible. */
 const HIDEDEX_EARLY_ACCESS_STYLES = `
-#hidedex-early-access { background:#080d16!important; color:#f1f6ff!important; color-scheme:dark; }
+#hidedex-early-access { background:#050608!important; color:#f1f6ff!important; color-scheme:dark; }
 #hidedex-early-access .hidedex-ea-panel {
-  background:linear-gradient(180deg,#121a29 0%,#0c1420 100%)!important;
+  background:#090b0f!important;
   color:#f1f6ff!important; border-color:#27374b!important;
 }
 #hidedex-early-access .hidedex-ea-subtitle,
@@ -59,10 +59,10 @@ const HIDEDEX_EARLY_ACCESS_STYLES = `
 #hidedex-early-access .hidedex-ea-label { color:#f3f7ff!important; }
 #hidedex-early-access .hidedex-ea-close { color:#c2d0e1!important; }
 #hidedex-early-access .hidedex-ea-volume {
-  background:#141e2c!important; border-color:#334357!important;
+  background:#11141a!important; border-color:#334357!important;
 }
 #hidedex-early-access .hidedex-ea-stat {
-  background:#0d1623!important; border-color:#34465c!important; min-width:0;
+  background:#090c12!important; border-color:#34465c!important; min-width:0;
 }
 #hidedex-early-access .hidedex-ea-stat-title {
   color:#b8cadc!important; font-size:10px; white-space:normal!important;
@@ -70,7 +70,7 @@ const HIDEDEX_EARLY_ACCESS_STYLES = `
   overflow-wrap:anywhere; min-height:27px; display:block;
 }
 #hidedex-early-access .hidedex-ea-input {
-  background:#101c2b!important; border:1px solid #42546d!important;
+  background:#0e121a!important; border:1px solid #42546d!important;
   color:#f3f7ff!important; -webkit-text-fill-color:#f3f7ff!important;
   min-width:0; opacity:1!important;
 }
@@ -82,7 +82,7 @@ const HIDEDEX_EARLY_ACCESS_STYLES = `
   border-color:#6aa9ff!important; box-shadow:0 0 0 1px #6aa9ff50!important;
 }
 #hidedex-early-access .hidedex-ea-action {
-  background:#2367d8!important; color:#ffffff!important;
+  background:#1764cc!important; color:#ffffff!important;
   -webkit-text-fill-color:#ffffff!important; border:1px solid #4588f5!important;
 }
 #hidedex-early-access .hidedex-ea-action:hover { background:#1a58be!important; }
@@ -97,6 +97,7 @@ const HIDEDEX_EARLY_ACCESS_STYLES = `
 `;
 
 const SUPABASE_URL = "https://nqlzjregtvjspescfqcn.supabase.co";
+const EARLY_ACCESS_API = `${SUPABASE_URL}/functions/v1/hidedex-early-access`;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 
 type EarlyAccessAccessState =
@@ -131,6 +132,7 @@ interface LandingPageProps {
   setActiveTab: (tab: ActiveTab) => void;
   walletConnected: boolean;
   onConnectWallet: () => void;
+  onSignEarlyAccessMessage: (message: string) => Promise<string>;
   onDisconnectWallet?: () => void;
   walletAddress: string;
   accountValueUsd: number;
@@ -144,6 +146,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   setActiveTab,
   walletConnected,
   onConnectWallet,
+  onSignEarlyAccessMessage,
   walletAddress,
   accountValueUsd,
   setSubLegalTab,
@@ -165,6 +168,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [earlyAccessQueuePosition, setEarlyAccessQueuePosition] =
     useState<number | null>(null);
   const [earlyAccessBusy, setEarlyAccessBusy] = useState(false);
+  const [earlyAccessPoints, setEarlyAccessPoints] = useState<number | null>(null);
+  const [earlyAccessPointsStatus, setEarlyAccessPointsStatus] = useState<"pending_verification" | "verified" | null>(null);
 
   const [walletVolume, setWalletVolume] = useState<WalletVolumeState>({
     hyperliquid: null,
@@ -174,58 +179,44 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     error: null,
   });
 
-  const callEarlyAccessRpc = async (
-    functionName: string,
-    body: Record<string, unknown>
-  ) => {
-    if (!SUPABASE_ANON_KEY) {
-      throw new Error("Early Access service is not configured.");
+
+  // Real Supabase Edge endpoint: public status returns no Gmail/X data, signup
+  // requires an EVM wallet signature and awards points exclusively on the server.
+  const callEarlyAccess = async (body: Record<string, unknown>) => {
+    const response = await fetch(EARLY_ACCESS_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "Early Access request failed");
+    return result;
+  };
+
+  const applyEarlyAccessRecord = (record: any) => {
+    const status = record?.access_status;
+    if (status === "granted" || status === "pending") {
+      setEarlyAccessState(status);
+      setEarlyAccessQueuePosition(Number.isFinite(Number(record.queue_position)) ? Number(record.queue_position) : null);
+      setEarlyAccessPoints(typeof record.points === "number" ? record.points : null);
+      setEarlyAccessPointsStatus(record.points_status === "verified" ? "verified" : "pending_verification");
+    } else {
+      setEarlyAccessState("none");
+      setEarlyAccessQueuePosition(null);
+      setEarlyAccessPoints(null);
+      setEarlyAccessPointsStatus(null);
     }
-
-    const response = await fetch(
-      `${SUPABASE_URL}/rest/v1/rpc/${functionName}`,
-      {
-        method: "POST",
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error("Early Access request failed.");
-    }
-
-    return response.json();
   };
 
   const checkEarlyAccessStatus = useCallback(async (targetWallet: string) => {
     if (!targetWallet) return;
-    const normalized = targetWallet.trim().toLowerCase();
     setEarlyAccessState("checking");
     setEarlyAccessError("");
-
+    setEarlyAccessPoints(null);
+    setEarlyAccessPointsStatus(null);
     try {
-      const data = await callEarlyAccessRpc("get_early_access_status", {
-        p_wallet: normalized,
-      });
-      const record = Array.isArray(data) ? data[0] : data;
-      if (!record || !record.access_status) {
-        setEarlyAccessState("none");
-        setEarlyAccessQueuePosition(null);
-      } else if (record.access_status === "granted") {
-        setEarlyAccessState("granted");
-        setEarlyAccessQueuePosition(record.queue_position ?? null);
-      } else if (record.access_status === "pending") {
-        setEarlyAccessState("pending");
-        setEarlyAccessQueuePosition(record.queue_position ?? null);
-      } else {
-        setEarlyAccessState("none");
-        setEarlyAccessQueuePosition(null);
-      }
+      const record = await callEarlyAccess({action:"status",wallet:targetWallet.toLowerCase()});
+      applyEarlyAccessRecord(record);
     } catch {
       setEarlyAccessState("error");
     }
@@ -271,6 +262,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       if (!walletConnected) {
         setEarlyAccessState("idle");
         setEarlyAccessQueuePosition(null);
+        setEarlyAccessPoints(null);
+        setEarlyAccessPointsStatus(null);
         setWalletVolume({
           hyperliquid: null,
           lighter: null,
@@ -313,26 +306,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     setEarlyAccessBusy(true);
 
     try {
-      const data = await callEarlyAccessRpc("join_early_access", {
-        p_wallet: normalized,
-        p_x_username: xTrimmed,
-        p_gmail: emailTrimmed.toLowerCase(),
+      const challenge = await callEarlyAccess({action:"challenge",wallet:normalized});
+      const signature = await onSignEarlyAccessMessage(challenge.message);
+      const record = await callEarlyAccess({
+        action:"join",wallet:normalized,signature,
+        x_username:xTrimmed,gmail:emailTrimmed.toLowerCase(),
       });
-
-      const record = Array.isArray(data) ? data[0] : data;
-      if (record?.access_status === "granted") {
-        setEarlyAccessState("granted");
-        setEarlyAccessQueuePosition(record.queue_position ?? null);
-      } else if (record?.access_status === "pending") {
-        setEarlyAccessState("pending");
-        setEarlyAccessQueuePosition(record.queue_position ?? null);
-      } else {
-        setEarlyAccessState("pending");
-        if (record?.queue_position) {
-          setEarlyAccessQueuePosition(record.queue_position);
-        }
-      }
-      void fetchWalletVolumes(walletAddress);
+      applyEarlyAccessRecord(record);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Unable to submit Early Access right now.";
       setEarlyAccessError(msg);
@@ -527,6 +507,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </p>
                   )}
                 </div>
+
+                {/* Points are revealed only AFTER an accepted enrollment.
+                     Unknown upstream volume means pending verification, never invented points. */}
+                {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted") && (
+                  <div className="rounded-xl border border-[#3b4e66] bg-[#101824] p-3.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-gray-200">Early Access Points</div>
+                    <div className="mt-1 text-2xl font-mono font-black text-white">
+                      {earlyAccessPointsStatus === "verified" && earlyAccessPoints !== null
+                        ? earlyAccessPoints.toFixed(2)
+                        : "Pending verification"}
+                    </div>
+                    <p className="mt-1 text-[11px] text-gray-300">
+                      One-time server-verified points based on Hyperliquid + Lighter lifetime volume.
+                    </p>
+                  </div>
+                )}
 
                 {/* Step 1: Wallet Address */}
                 <div>
