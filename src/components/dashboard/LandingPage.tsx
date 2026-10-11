@@ -286,8 +286,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     try {
       const record = await callEarlyAccess({action:"status",wallet:targetWallet.toLowerCase()});
       applyEarlyAccessRecord(record);
+      return record?.access_status as EarlyAccessAccessState;
     } catch {
       setEarlyAccessState("error");
+      return "error" as EarlyAccessAccessState;
     }
   }, []);
 
@@ -347,8 +349,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       return;
     }
 
-    void checkEarlyAccessStatus(walletAddress);
-    void fetchWalletVolumes(walletAddress);
+    // Registration status comes FIRST. Never re-fetch/show live volume for saved applicants.
+    let active = true;
+    void checkEarlyAccessStatus(walletAddress).then(status => {
+      if (active && status === "none") void fetchWalletVolumes(walletAddress);
+    });
+    return () => { active = false; };
   }, [isEarlyAccessOpen, walletConnected, walletAddress, checkEarlyAccessStatus, fetchWalletVolumes]);
 
   const handleEarlyAccessSubmit = async (e: React.FormEvent) => {
@@ -523,7 +529,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               {/* Modal Content - Complete Form & Volume Shell */}
               <div className="space-y-4 text-left">
-                {/* Volume Summary Cards - Always Shown */}
+                {/* Live wallet volume is a pre-registration step ONLY. */}
+                {(earlyAccessState === "none" || (!walletConnected && earlyAccessState === "idle")) && (
                 <div className="hidedex-ea-volume rounded-xl border border-gray-800 bg-[#12151B] p-3 dark:border-gray-800 dark:bg-[#12151B]">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -593,8 +600,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </p>
                   )}
                 </div>
+                )}
 
-                {walletConnected && !walletVolume.loading &&
+                {earlyAccessState === "none" && walletConnected && !walletVolume.loading &&
                   (walletVolume.hyperliquid === null || walletVolume.lighter === null) && (
                     <p className="mt-2 text-[10px] text-gray-400">
                       Combined volume unavailable until both exchange APIs respond. Please retry later.
@@ -605,6 +613,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     numeric award before a successful wallet-signed signup.
                     Reconnect shows ONLY the points saved by the server. */}
                 <div className="hidedex-ea-points rounded-xl border border-[#344257] bg-[#0c1018] p-3.5" aria-live="polite">
+                  {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted") && (
+                    <div className="mb-3 pb-3 border-b border-[#344257]">
+                      <div className="text-[10px] uppercase font-semibold tracking-wider text-[#b6c4d7]">Volume at verification · Hyperliquid + Lighter</div>
+                      <div className="mt-1 text-xl font-mono font-black text-white">
+                        {savedRegistrationVolume === null ? "Pending verification" : formatVolumeDisplay(savedRegistrationVolume)}
+                      </div>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold tracking-wider text-[#e5edf9] uppercase">Free Points</span>
                     <span className="rounded-md border border-[#344257] px-2 py-0.5 text-[10px] font-medium text-[#b6c4d7]">
@@ -622,10 +638,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
                   <p className="mt-1 text-[11px] leading-relaxed text-[#b6c4d7]">
                     {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted")
-                      ? savedRegistrationVolume !== null
-                        ? `Volume at verification: ${formatVolumeDisplay(savedRegistrationVolume)} · Hyperliquid + Lighter`
-                        : "Your account is saved. Waiting for verified exchange volume."
-                      : "Your volume is checked when you connect. Free Points are awarded once after you submit X + Gmail."}
+                      ? "Volume and points are saved once after registration; they do not increase on reconnect."
+                      : "Your volume is checked before registration. Free Points are awarded once after you submit X + Gmail."}
                   </p>
                 </div>
 
