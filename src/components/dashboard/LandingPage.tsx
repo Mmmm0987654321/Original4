@@ -44,7 +44,71 @@ import { getLighterLifetimeVolumeUsd } from "../../lib/lighter";
 import HideDexLandingPage from "./HideDexLandingPage";
 import { useLanguage } from "../../lib/LanguageContext";
 
+
+/* Self-contained Early Access dark palette. Never depend on the app's active
+   light/dark profile: this enrollment modal must always remain legible. */
+const HIDEDEX_EARLY_ACCESS_STYLES = `
+#hidedex-early-access { background:#050608!important; color:#f1f6ff!important; color-scheme:dark; }
+#hidedex-early-access .hidedex-ea-panel {
+  background:#090b0f!important;
+  color:#f1f6ff!important; border-color:#27374b!important;
+}
+#hidedex-early-access .hidedex-ea-subtitle,
+#hidedex-early-access .hidedex-ea-muted { color:#b5c5d8!important; }
+#hidedex-early-access .hidedex-ea-title,
+#hidedex-early-access .hidedex-ea-label { color:#f3f7ff!important; }
+#hidedex-early-access .hidedex-ea-close { color:#c2d0e1!important; }
+#hidedex-early-access .hidedex-ea-volume {
+  background:#11141a!important; border-color:#334357!important;
+}
+#hidedex-early-access .hidedex-ea-stat {
+  background:#090c12!important; border-color:#34465c!important; min-width:0;
+}
+#hidedex-early-access .hidedex-ea-stat-title {
+  color:#b8cadc!important; font-size:10px; white-space:normal!important;
+  overflow:visible!important; text-overflow:clip!important; line-height:1.35;
+  overflow-wrap:anywhere; min-height:27px; display:block;
+}
+#hidedex-early-access .hidedex-ea-input {
+  background:#0e121a!important; border:1px solid #42546d!important;
+  color:#f3f7ff!important; -webkit-text-fill-color:#f3f7ff!important;
+  min-width:0; opacity:1!important;
+}
+#hidedex-early-access .hidedex-ea-input::placeholder {
+  color:#9caec3!important; -webkit-text-fill-color:#9caec3!important;
+  opacity:1!important;
+}
+#hidedex-early-access .hidedex-ea-input:focus {
+  border-color:#6aa9ff!important; box-shadow:0 0 0 1px #6aa9ff50!important;
+}
+#hidedex-early-access .hidedex-ea-action {
+  background:#1764cc!important; color:#ffffff!important;
+  -webkit-text-fill-color:#ffffff!important; border:1px solid #4588f5!important;
+}
+#hidedex-early-access .hidedex-ea-action:hover { background:#1a58be!important; }
+#hidedex-early-access .hidedex-ea-secondary {
+  background:#1a2a40!important; color:#f1f6ff!important;
+  border:1px solid #405775!important;
+}
+#hidedex-early-access .hidedex-ea-total { color:#76e8bd!important; }
+#hidedex-early-access { position:fixed!important; inset:0!important; height:100dvh!important; overflow:hidden!important; overscroll-behavior:none!important; }
+#hidedex-early-access .hidedex-ea-panel { overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+#hidedex-early-access .hidedex-ea-points { background:#0c1018!important; border-color:#354356!important; }
+#hidedex-early-access .hidedex-ea-stat-title {
+  font-size:9px!important; letter-spacing:-.045em!important;
+  white-space:nowrap!important; overflow:hidden!important;
+  text-overflow:clip!important; overflow-wrap:normal!important; min-height:18px!important;
+}
+@media (max-width:380px) {
+  #hidedex-early-access .hidedex-ea-stat-title { font-size:8px!important; }
+}
+@media (max-width:767px) {
+  #hidedex-early-access .hidedex-ea-panel { border:none!important; }
+}
+`;
+
 const SUPABASE_URL = "https://nqlzjregtvjspescfqcn.supabase.co";
+const EARLY_ACCESS_API = `${SUPABASE_URL}/functions/v1/hidedex-early-access`;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 
 type EarlyAccessAccessState =
@@ -79,6 +143,7 @@ interface LandingPageProps {
   setActiveTab: (tab: ActiveTab) => void;
   walletConnected: boolean;
   onConnectWallet: () => void;
+  onSignEarlyAccessMessage: (message: string) => Promise<string>;
   onDisconnectWallet?: () => void;
   walletAddress: string;
   accountValueUsd: number;
@@ -92,6 +157,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   setActiveTab,
   walletConnected,
   onConnectWallet,
+  onSignEarlyAccessMessage,
   walletAddress,
   accountValueUsd,
   setSubLegalTab,
@@ -105,6 +171,45 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [terminalTab, setTerminalTab] = useState<"book" | "chart" | "trades">("book");
 
   const [isEarlyAccessOpen, setIsEarlyAccessOpen] = useState(false);
+  // Freeze the document behind the fullscreen enrollment modal (Android too).
+  // The form itself may scroll on small screens; the landing page never may.
+  useEffect(() => {
+    if (!isEarlyAccessOpen) return;
+    const html = document.documentElement;
+    const body = document.body;
+    const y = window.scrollY;
+    const previous = {
+      htmlOverflow: html.style.overflow,
+      bodyOverflow: body.style.overflow,
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width
+    };
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.style.position = "fixed";
+    body.style.top = `-${y}px`;
+    body.style.left = "0";
+    body.style.right = "0";
+    body.style.width = "100%";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsEarlyAccessOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      html.style.overflow = previous.htmlOverflow;
+      body.style.overflow = previous.bodyOverflow;
+      body.style.position = previous.position;
+      body.style.top = previous.top;
+      body.style.left = previous.left;
+      body.style.right = previous.right;
+      body.style.width = previous.width;
+      window.scrollTo(0, y);
+    };
+  }, [isEarlyAccessOpen]);
   const [earlyAccessX, setEarlyAccessX] = useState("");
   const [earlyAccessEmail, setEarlyAccessEmail] = useState("");
   const [earlyAccessError, setEarlyAccessError] = useState("");
@@ -113,6 +218,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [earlyAccessQueuePosition, setEarlyAccessQueuePosition] =
     useState<number | null>(null);
   const [earlyAccessBusy, setEarlyAccessBusy] = useState(false);
+  const [earlyAccessPoints, setEarlyAccessPoints] = useState<number | null>(null);
+  const [savedRegistrationVolume, setSavedRegistrationVolume] = useState<number | null>(null);
+  const [earlyAccessPointsStatus, setEarlyAccessPointsStatus] = useState<"pending_verification" | "verified" | null>(null);
 
   const [walletVolume, setWalletVolume] = useState<WalletVolumeState>({
     hyperliquid: null,
@@ -122,58 +230,49 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     error: null,
   });
 
-  const callEarlyAccessRpc = async (
-    functionName: string,
-    body: Record<string, unknown>
-  ) => {
-    if (!SUPABASE_ANON_KEY) {
-      throw new Error("Early Access service is not configured.");
+
+  // Real Supabase Edge endpoint: public status returns no Gmail/X data, signup
+  // requires an EVM wallet signature and awards points exclusively on the server.
+  const callEarlyAccess = async (body: Record<string, unknown>) => {
+    const response = await fetch(EARLY_ACCESS_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "Early Access request failed");
+    return result;
+  };
+
+  const applyEarlyAccessRecord = (record: any) => {
+    const status = record?.access_status;
+    if (status === "granted" || status === "pending") {
+      setEarlyAccessState(status);
+      setEarlyAccessQueuePosition(Number.isFinite(Number(record.queue_position)) ? Number(record.queue_position) : null);
+      const savedPoints = record.points === null || record.points === undefined ? null : Number(record.points);
+      setEarlyAccessPoints(savedPoints !== null && Number.isFinite(savedPoints) ? savedPoints : null);
+      const savedVolume = record.volume_total_usd === null || record.volume_total_usd === undefined ? null : Number(record.volume_total_usd);
+      setSavedRegistrationVolume(savedVolume !== null && Number.isFinite(savedVolume) ? savedVolume : null);
+      setEarlyAccessPointsStatus(record.points_status === "verified" ? "verified" : "pending_verification");
+    } else {
+      setEarlyAccessState("none");
+      setEarlyAccessQueuePosition(null);
+      setEarlyAccessPoints(null);
+      setSavedRegistrationVolume(null);
+      setEarlyAccessPointsStatus(null);
     }
-
-    const response = await fetch(
-      `${SUPABASE_URL}/rest/v1/rpc/${functionName}`,
-      {
-        method: "POST",
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error("Early Access request failed.");
-    }
-
-    return response.json();
   };
 
   const checkEarlyAccessStatus = useCallback(async (targetWallet: string) => {
     if (!targetWallet) return;
-    const normalized = targetWallet.trim().toLowerCase();
     setEarlyAccessState("checking");
     setEarlyAccessError("");
-
+    setEarlyAccessPoints(null);
+    setSavedRegistrationVolume(null);
+    setEarlyAccessPointsStatus(null);
     try {
-      const data = await callEarlyAccessRpc("get_early_access_status", {
-        p_wallet: normalized,
-      });
-      const record = Array.isArray(data) ? data[0] : data;
-      if (!record || !record.access_status) {
-        setEarlyAccessState("none");
-        setEarlyAccessQueuePosition(null);
-      } else if (record.access_status === "granted") {
-        setEarlyAccessState("granted");
-        setEarlyAccessQueuePosition(record.queue_position ?? null);
-      } else if (record.access_status === "pending") {
-        setEarlyAccessState("pending");
-        setEarlyAccessQueuePosition(record.queue_position ?? null);
-      } else {
-        setEarlyAccessState("none");
-        setEarlyAccessQueuePosition(null);
-      }
+      const record = await callEarlyAccess({action:"status",wallet:targetWallet.toLowerCase()});
+      applyEarlyAccessRecord(record);
     } catch {
       setEarlyAccessState("error");
     }
@@ -219,6 +318,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       if (!walletConnected) {
         setEarlyAccessState("idle");
         setEarlyAccessQueuePosition(null);
+        setEarlyAccessPoints(null);
+        setSavedRegistrationVolume(null);
+        setEarlyAccessPointsStatus(null);
         setWalletVolume({
           hyperliquid: null,
           lighter: null,
@@ -261,26 +363,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     setEarlyAccessBusy(true);
 
     try {
-      const data = await callEarlyAccessRpc("join_early_access", {
-        p_wallet: normalized,
-        p_x_username: xTrimmed,
-        p_gmail: emailTrimmed.toLowerCase(),
+      const challenge = await callEarlyAccess({action:"challenge",wallet:normalized});
+      const signature = await onSignEarlyAccessMessage(challenge.message);
+      const record = await callEarlyAccess({
+        action:"join",wallet:normalized,signature,
+        x_username:xTrimmed,gmail:emailTrimmed.toLowerCase(),
       });
-
-      const record = Array.isArray(data) ? data[0] : data;
-      if (record?.access_status === "granted") {
-        setEarlyAccessState("granted");
-        setEarlyAccessQueuePosition(record.queue_position ?? null);
-      } else if (record?.access_status === "pending") {
-        setEarlyAccessState("pending");
-        setEarlyAccessQueuePosition(record.queue_position ?? null);
-      } else {
-        setEarlyAccessState("pending");
-        if (record?.queue_position) {
-          setEarlyAccessQueuePosition(record.queue_position);
-        }
-      }
-      void fetchWalletVolumes(walletAddress);
+      applyEarlyAccessRecord(record);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Unable to submit Early Access right now.";
       setEarlyAccessError(msg);
@@ -373,11 +462,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* EARLY ACCESS FULLSCREEN (MOBILE) / MODAL (DESKTOP) */}
       {isEarlyAccessOpen && (
         <div
-          className="fixed inset-0 z-[100] bg-[#090B0F] dark:bg-[#090B0F] md:bg-black/80 md:flex md:items-center md:justify-center"
+          id="hidedex-early-access" className="fixed inset-0 z-[100] h-[100dvh] overflow-hidden overscroll-none bg-[#090B0F] dark:bg-[#090B0F] md:bg-black/80 md:flex md:items-center md:justify-center"
           onClick={() => setIsEarlyAccessOpen(false)}
         >
+          <style>{HIDEDEX_EARLY_ACCESS_STYLES}</style>
           <div
-            className="relative w-screen h-[100dvh] max-w-none max-h-none rounded-none overflow-y-auto bg-[#0B0D10] p-6 text-white dark:bg-[#090B0F] dark:text-white md:w-full md:max-w-[380px] md:h-auto md:max-h-[85dvh] md:rounded-[20px] md:p-5 md:dark:bg-[#0B0D10] md:shadow-2xl"
+            className="hidedex-ea-panel relative w-screen h-[100dvh] max-w-none max-h-none rounded-none overflow-y-auto overscroll-contain bg-[#0B0D10] p-6 text-white dark:bg-[#090B0F] dark:text-white md:w-full md:max-w-[380px] md:h-auto md:max-h-[85dvh] md:rounded-[20px] md:p-5 md:dark:bg-[#0B0D10] md:shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Inner Content Container */}
@@ -386,7 +476,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => setIsEarlyAccessOpen(false)}
-                className="absolute right-4 top-4 rounded-full p-2 text-gray-500 hover:bg-gray-800 hover:text-white dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white transition-colors"
+                className="hidedex-ea-close absolute right-4 top-4 rounded-full p-2 text-gray-500 hover:bg-gray-800 hover:text-white dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white transition-colors"
                 aria-label="Close"
               >
                 <X className="w-5 h-5" />
@@ -394,10 +484,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               {/* Modal Title */}
               <div className="mb-4 pr-8 text-left">
-                <h2 className="text-xl font-black tracking-tight text-white dark:text-white">
+                <h2 className="hidedex-ea-title text-xl font-black tracking-tight text-white dark:text-white">
                   {t("early_access")}
                 </h2>
-                <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+                <p className="hidedex-ea-subtitle mt-1 text-xs text-gray-600 dark:text-gray-400">
                   {t("join_early_access")}
                 </p>
               </div>
@@ -405,7 +495,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {/* Modal Content - Complete Form & Volume Shell */}
               <div className="space-y-4 text-left">
                 {/* Volume Summary Cards - Always Shown */}
-                <div className="rounded-xl border border-gray-800 bg-[#12151B] p-3 dark:border-gray-800 dark:bg-[#12151B]">
+                <div className="hidedex-ea-volume rounded-xl border border-gray-800 bg-[#12151B] p-3 dark:border-gray-800 dark:bg-[#12151B]">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                       Wallet Volume
@@ -426,8 +516,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                   <div className="grid grid-cols-3 gap-2">
                     {/* Hyperliquid */}
-                    <div className="rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
-                      <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                    <div className="hidedex-ea-stat rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
+                      <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
                         HYPERLIQUID
                       </div>
                       <div className="mt-1 text-xs font-mono font-bold text-white dark:text-white truncate">
@@ -440,8 +530,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </div>
 
                     {/* Lighter */}
-                    <div className="rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
-                      <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                    <div className="hidedex-ea-stat rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
+                      <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
                         LIGHTER
                       </div>
                       <div className="mt-1 text-xs font-mono font-bold text-white dark:text-white truncate">
@@ -454,11 +544,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </div>
 
                     {/* Total Volume */}
-                    <div className="rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
-                      <div className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                    <div className="hidedex-ea-stat rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
+                      <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
                         TOTAL VOLUME
                       </div>
-                      <div className="mt-1 text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 truncate">
+                      <div className="hidedex-ea-total mt-1 text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 truncate">
                         {!walletConnected
                           ? "—"
                           : walletVolume.loading && walletVolume.total === null
@@ -469,15 +559,43 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
 
                   {!walletConnected && (
-                    <p className="mt-2 text-[10px] text-gray-500 dark:text-gray-400 text-left">
+                    <p className="hidedex-ea-muted mt-2 text-[10px] text-gray-500 dark:text-gray-400 text-left">
                       Connect your wallet to calculate your trading volume.
                     </p>
                   )}
                 </div>
 
+                {/* Always show the FREE POINTS section, but never expose any
+                    numeric award before a successful wallet-signed signup.
+                    Reconnect shows ONLY the points saved by the server. */}
+                <div className="hidedex-ea-points rounded-xl border border-[#344257] bg-[#0c1018] p-3.5" aria-live="polite">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold tracking-wider text-[#e5edf9] uppercase">Free Points</span>
+                    <span className="rounded-md border border-[#344257] px-2 py-0.5 text-[10px] font-medium text-[#b6c4d7]">
+                      One-time reward
+                    </span>
+                  </div>
+                  <div className="mt-2 text-xl font-mono font-black text-white">
+                    {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted")
+                      ? earlyAccessPointsStatus === "verified" && earlyAccessPoints !== null
+                        ? `${earlyAccessPoints.toFixed(1)} Points`
+                        : "Pending verification"
+                      : earlyAccessState === "checking" && walletConnected
+                      ? "Checking enrollment…"
+                      : "Submit to unlock"}
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-[#b6c4d7]">
+                    {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted")
+                      ? savedRegistrationVolume !== null
+                        ? `Saved trading volume: ${formatVolumeDisplay(savedRegistrationVolume)} · Hyperliquid + Lighter`
+                        : "Your account is saved. Waiting for verified exchange volume."
+                      : "Your volume is checked when you connect. Free Points are awarded once after you submit X + Gmail."}
+                  </p>
+                </div>
+
                 {/* Step 1: Wallet Address */}
                 <div>
-                  <label className="block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1.5">
+                  <label className="hidedex-ea-label block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1.5">
                     Wallet Address <span className="text-emerald-500">*</span>
                   </label>
                   <div className="flex items-center gap-2">
@@ -490,7 +608,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           ? `${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}`
                           : ""
                       }
-                      className="flex-1 rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs font-mono text-gray-300 outline-none cursor-default placeholder:text-gray-400 dark:border-gray-800 dark:bg-[#12151B] dark:text-gray-300 dark:placeholder:text-gray-500"
+                      className="hidedex-ea-input flex-1 rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs font-mono text-gray-300 outline-none cursor-default placeholder:text-gray-400 dark:border-gray-800 dark:bg-[#12151B] dark:text-gray-300 dark:placeholder:text-gray-500"
                     />
                     {walletConnected && walletAddress ? (
                       <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -500,7 +618,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       <button
                         type="button"
                         onClick={onConnectWallet}
-                        className="shrink-0 rounded-xl bg-black px-3.5 py-2.5 text-xs font-bold text-white transition-opacity hover:opacity-90 dark:bg-[#0B0D10] dark:text-white cursor-pointer shadow-sm"
+                        className="hidedex-ea-action shrink-0 rounded-xl bg-black px-3.5 py-2.5 text-xs font-bold text-white transition-opacity hover:opacity-90 dark:bg-[#0B0D10] dark:text-white cursor-pointer shadow-sm"
                       >
                         {t("connect_wallet")}
                       </button>
@@ -531,7 +649,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         <button
                           type="button"
                           onClick={() => void checkEarlyAccessStatus(walletAddress)}
-                          className="rounded-lg bg-black px-3 py-1.5 text-xs font-bold text-white hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-colors cursor-pointer"
+                          className="hidedex-ea-secondary rounded-lg bg-black px-3 py-1.5 text-xs font-bold text-white hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-colors cursor-pointer"
                         >
                           Retry Status
                         </button>
@@ -568,9 +686,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                             setIsEarlyAccessOpen(false);
                             setActiveTab(ActiveTab.Markets);
                           }}
-                          className="w-full rounded-xl bg-black py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-all cursor-pointer"
+                          className="hidedex-ea-action w-full rounded-xl bg-black py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-all cursor-pointer"
                         >
-                          {t("start_trading")}
+                          {"Launch App"}
                         </button>
                       </div>
                     )}
@@ -592,7 +710,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   >
                     {/* Step 2: X / Twitter Username */}
                     <div>
-                      <label className="block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1">
+                      <label className="hidedex-ea-label block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1">
                         X / Twitter Username <span className="text-emerald-500">*</span>
                       </label>
                       <input
@@ -603,13 +721,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           setEarlyAccessX(e.target.value);
                           if (earlyAccessError) setEarlyAccessError("");
                         }}
-                        className="w-full rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
+                        className="hidedex-ea-input w-full rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
                       />
                     </div>
 
                     {/* Step 3: Gmail Address */}
                     <div>
-                      <label className="block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1">
+                      <label className="hidedex-ea-label block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1">
                         Gmail Address <span className="text-emerald-500">*</span>
                       </label>
                       <input
@@ -620,7 +738,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           setEarlyAccessEmail(e.target.value);
                           if (earlyAccessError) setEarlyAccessError("");
                         }}
-                        className="w-full rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
+                        className="hidedex-ea-input w-full rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
                       />
                     </div>
 
@@ -636,7 +754,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       type={walletConnected ? "submit" : "button"}
                       onClick={!walletConnected ? onConnectWallet : undefined}
                       disabled={walletConnected && earlyAccessBusy}
-                      className="w-full rounded-xl bg-black py-3 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.99] hover:bg-gray-900 disabled:opacity-60 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-800 cursor-pointer"
+                      className="hidedex-ea-action w-full rounded-xl bg-black py-3 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.99] hover:bg-gray-900 disabled:opacity-60 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-800 cursor-pointer"
                     >
                       {!walletConnected
                         ? t("connect_wallet")

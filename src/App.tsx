@@ -3857,6 +3857,15 @@ export default function App() {
               setActiveTab={setActiveTab}
               walletConnected={walletConnected}
               onConnectWallet={() => setShowWalletModal(true)}
+              onSignEarlyAccessMessage={async (message: string): Promise<string> => {
+                const ethereumProvider = await getTradingSetupProvider();
+                const provider = new BrowserProvider(ethereumProvider as any);
+                const signer = await provider.getSigner();
+                if (getAddress(await signer.getAddress()) !== getAddress(walletAddress)) {
+                  throw new Error("Active wallet does not match signing wallet.");
+                }
+                return signer.signMessage(message);
+              }}
               onDisconnectWallet={handleDisconnectWallet}
               walletAddress={walletAddress}
               accountValueUsd={realAccountValueUsd}
