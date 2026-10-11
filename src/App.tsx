@@ -452,8 +452,52 @@ export default function App() {
     disconnect,
   ]);
 
+  // One verified, in-memory session per connected wallet. Never trust
+  // localStorage, query strings or a public status GET to unlock the app.
+  const [requestedTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
+  const [launchVerifiedWallet, setLaunchVerifiedWallet] = useState<string | null>(null);
+  const hasTradingAccess = walletConnected
+    && !!walletAddress
+    && launchVerifiedWallet === walletAddress.trim().toLowerCase();
+  // Every tab/route renderer uses the effective tab, so a URL or child
+  // setActiveTab cannot render trading screens before signed verification.
+  const activeTab: ActiveTab = hasTradingAccess ? requestedTab : ActiveTab.Landing;
+  const isPublicLanding = activeTab === ActiveTab.Landing;
+
+
+  // Wallet connection checks Early Access once via a light, read-only API.
+  // The result lives only in React memory; browser storage is not a grant.
+  const [connectedAccess, setConnectedAccess] = useState<{
+    wallet: string; status: "none" | "pending" | "granted"; checkedAt: number;
+  } | null>(null);
+  useEffect(() => {
+    const wallet = walletAddress.trim().toLowerCase();
+    if (!walletConnected || !/^0x[0-9a-f]{40}$/.test(wallet)) {
+      setConnectedAccess(null);
+      return;
+    }
+    let cancelled = false;
+    setConnectedAccess(null);
+    void (async () => {
+      try {
+        const response = await fetch(HIDEDEX_EARLY_ACCESS_API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "access", wallet }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.wallet !== wallet ||
+            !["none", "pending", "granted"].includes(data.access_status)) return;
+        if (!cancelled) setConnectedAccess({
+          wallet, status: data.access_status, checkedAt: Date.now()
+        });
+      } catch { /* A failed request never authorizes a wallet. */ }
+    })();
+    return () => { cancelled = true; };
+  }, [walletConnected, walletAddress]);
+
   const readOnlyHlAddress =
-    walletConnected &&
+    hasTradingAccess && walletConnected &&
     /^0x[a-fA-F0-9]{40}$/.test(walletAddress)
       ? (walletAddress as `0x${string}`)
       : null;
@@ -465,7 +509,7 @@ export default function App() {
     );
 
   const normalizedTradingAddress =
-    walletConnected && walletAddress
+    hasTradingAccess && walletConnected && walletAddress
       ? (() => {
           try {
             return getAddress(walletAddress);
@@ -689,15 +733,17 @@ export default function App() {
     setTradingSetupBusy(false);
   }, [normalizedTradingAddress]);
 
-  // Source-equivalent external modal visibility
+  // Only offer Hyperliquid signing on the actual Spot/Perp terminal.
+  // A zero-balance user may still configure trading permissions voluntarily.
+  const isTradeTerminalActive = hasTradingAccess &&
+    (activeTab === ActiveTab.Perp || activeTab === ActiveTab.Spot);
   const showTradingSetup =
-    walletConnected &&
+    isTradeTerminalActive &&
     !!normalizedTradingAddress &&
-    (tradingSetupBusy ||
-      (hyperliquidTradingStateReady &&
-        !!hyperliquidTradingState?.hasBalance)) &&
+    !showTrustShieldPopup &&
     !tradingSetupComplete &&
-    !tradingSetupDismissed;
+    !tradingSetupDismissed &&
+    (tradingSetupBusy || hyperliquidTradingStateReady);
 
   const requestTradingSetup = useCallback(() => {
     setTradingSetupDismissed(false);
@@ -771,17 +817,6 @@ export default function App() {
     refetchSpotClearinghouseState,
   ]);
   const [selectedSymbol, setSelectedSymbol] = useState("");
-  // One verified, in-memory session per connected wallet. Never trust
-  // localStorage, query strings or a public status GET to unlock the app.
-  const [requestedTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
-  const [launchVerifiedWallet, setLaunchVerifiedWallet] = useState<string | null>(null);
-  const hasTradingAccess = walletConnected
-    && !!walletAddress
-    && launchVerifiedWallet === walletAddress.trim().toLowerCase();
-  // Every tab/route renderer uses the effective tab, so a URL or child
-  // setActiveTab cannot render trading screens before signed verification.
-  const activeTab: ActiveTab = hasTradingAccess ? requestedTab : ActiveTab.Landing;
-  const isPublicLanding = activeTab === ActiveTab.Landing;
 
   useEffect(() => {
     // Even when switching between two still-connected accounts, discard the
@@ -3793,14 +3828,27 @@ export default function App() {
                     activeWalletAddress !== wallet.trim().toLowerCase()) {
                   throw new Error("Connect the approved wallet to continue.");
                 }
-                const response = await fetch(HIDEDEX_EARLY_ACCESS_API, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ action: "access", wallet: activeWalletAddress }),
-                });
-                const status = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(status.error || "Unable to check Early Access approval.");
-                if (status.wallet !== activeWalletAddress || status.access_status !== "granted") {
+                // Reuse a fresh in-memory wallet-connect check; otherwise
+                // run ONE lightweight API lookup, never slow volume refresh.
+                let access = connectedAccess?.wallet === activeWalletAddress &&
+                  Date.now() - connectedAccess.checkedAt < 60_000
+                  ? connectedAccess.status : null;
+                if (!access) {
+                  const response = await fetch(HIDEDEX_EARLY_ACCESS_API, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "access", wallet: activeWalletAddress }),
+                  });
+                  const status = await response.json().catch(() => ({}));
+                  if (!response.ok || status.wallet !== activeWalletAddress) {
+                    throw new Error(status.error || "Unable to check Early Access approval.");
+                  }
+                  access = status.access_status;
+                  if (access === "none" || access === "pending" || access === "granted") {
+                    setConnectedAccess({wallet:activeWalletAddress,status:access,checkedAt:Date.now()});
+                  }
+                }
+                if (access !== "granted") {
                   throw new Error("This wallet is still on the waitlist.");
                 }
                 // Storage remembers UI history only. Trading access always
@@ -4246,11 +4294,9 @@ export default function App() {
       {/* Hyperliquid Trading Setup & Builder Fee Approval Modal.
           No agent-key, builder-fee or account-mode approval before a wallet
           has been granted Early Access and has opened the trading app. */}
-      {hasTradingAccess && normalizedTradingAddress && (
+      {isTradeTerminalActive && normalizedTradingAddress && (
         <BuilderFeePopup
-          isOpen={
-            hasTradingAccess && showTradingSetup
-          }
+          isOpen={showTradingSetup}
           tradingAddress={
             normalizedTradingAddress
           }
