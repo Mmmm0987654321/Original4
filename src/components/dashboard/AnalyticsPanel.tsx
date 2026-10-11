@@ -53,7 +53,13 @@ export default function AnalyticsPanel({
       }
       const p = f.closedPnl == null ? NaN : Number(f.closedPnl);
       if (Number.isFinite(p)) { pnl += p; pnlCount++; }
-      const feeToken = typeof f.feeToken === "string" ? f.feeToken.toUpperCase() : "";
+      // Native Hyperliquid perps settle fees in USDC; older fills may omit feeToken.
+      // Never infer USDC for Spot or HIP-3 collateral with unknown fee currencies.
+      const coin = typeof f.coin === "string" ? f.coin : "";
+      const isSpot = coin.startsWith("@") || coin.includes("/") || f.isSpot === true;
+      const isNativePerp = !!coin && !isSpot && !coin.includes(":");
+      const reportedToken = typeof f.feeToken === "string" ? f.feeToken.trim().toUpperCase() : "";
+      const feeToken = reportedToken || (isNativePerp ? "USDC" : "");
       const amount = f.fee == null ? NaN : Number(f.fee);
       if ((feeToken === "USDC" || feeToken.startsWith("USDC:")) && Number.isFinite(amount)) {
         fee += amount;
@@ -68,7 +74,7 @@ export default function AnalyticsPanel({
       count: rows.length,
       volume: rows.length > 0 && volumeCount === rows.length ? volume : null,
       pnl: rows.length > 0 && pnlCount === rows.length ? pnl : null,
-      fee: rows.length > 0 && feeCount === rows.length ? fee : null,
+      fee: feeCount > 0 ? fee : null,
       orders: rows.length > 0 && ordersComplete ? orders.size : null
     };
   }, [fills, period, market]);
@@ -83,8 +89,8 @@ export default function AnalyticsPanel({
       value: displayPnl === null ? "--" : signedUsd(displayPnl), Icon: TrendingUp },
     { title: combined ? "Total Volume" : "Volume (loaded)",
       value: displayVolume === null ? "--" : usd(displayVolume), Icon: BarChart3 },
-    { title: "Fees (loaded USDC)",
-      value: stats.fee === null ? "--" : usd(stats.fee), Icon: ReceiptText },
+    { title: "Fees (USDC · loaded)",
+      value: stats.fee === null ? "--" : (stats.fee < 0 ? "-" : "") + usd(stats.fee), Icon: ReceiptText },
     { title: "Executed orders (loaded)",
       value: stats.orders === null ? "--" : stats.orders.toLocaleString(), Icon: Activity }
   ];
@@ -121,12 +127,68 @@ export default function AnalyticsPanel({
           </div>
         ))}
       </div>}
-      <p className="text-[10px] leading-snug text-brand-muted">
-        {combined
-          ? "PnL and volume: Hyperliquid portfolio. Fees and order count: loaded recent fills (up to 2,000), not guaranteed all-time."
-          : "Market breakdown: recently loaded fills only, not lifetime. Spot realized PnL is unavailable; the chart below stays combined."}
-        {failed ? " Recent fill data may be stale." : ""}
-      </p>
+      {failed && <p role="status" className="text-[10px] text-brand-muted">Recent fill history is temporarily unavailable.</p>}
     </div>
+  );
+}
+
+
+/** Visual-only daily volume bars from actual recently loaded wallet fills.
+ * Respects the Funds period; never labels this sample as complete lifetime data.
+ */
+export function DailyFillVolumeBars({
+  fills, period, walletConnected, sensitiveHidden = false
+}: {
+  fills: readonly unknown[];
+  period: Period;
+  walletConnected: boolean;
+  sensitiveHidden?: boolean;
+}) {
+  const bars = useMemo(() => {
+    const days = period === "day" ? 1 : period === "week" ? 7 : period === "month" ? 30 : null;
+    const cutoff = days === null ? 0 : Date.now() - days * 86400000;
+    const byDay = new Map<string, number>();
+    for (const input of fills) {
+      if (!input || typeof input !== "object") continue;
+      const f = input as Record<string, unknown>;
+      const timestamp = Number(f.time);
+      const px = Number(f.px);
+      const sz = Number(f.sz);
+      if (!Number.isFinite(timestamp) || timestamp <= 0 || timestamp < cutoff ||
+          !Number.isFinite(px) || px <= 0 || !Number.isFinite(sz) || sz <= 0) continue;
+      const day = new Date(timestamp).toISOString().slice(0, 10);
+      byDay.set(day, (byDay.get(day) ?? 0) + px * sz);
+    }
+    return [...byDay].map(([day, amount]) => ({ day, amount }))
+      .sort((a, b) => a.day.localeCompare(b.day));
+  }, [fills, period]);
+  const max = Math.max(1, ...bars.map(x => x.amount));
+  return (
+    <section id="funds-daily-volume" className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs space-y-3">
+      <h3 className="text-brand-text text-[11px] sm:text-xs font-bold uppercase tracking-wider">
+        Daily Trading Volume <span className="text-brand-muted font-normal">(UTC · loaded fills)</span>
+      </h3>
+      {sensitiveHidden ? (
+        <p className="text-xs text-brand-muted">Hidden by privacy settings.</p>
+      ) : !walletConnected ? (
+        <p className="text-xs text-brand-muted">Connect your wallet to see daily volume.</p>
+      ) : bars.length === 0 ? (
+        <p className="text-xs text-brand-muted">No fills in this period.</p>
+      ) : (
+        <div className="max-h-72 overflow-y-auto space-y-2.5 pr-1">
+          {bars.map(row => (
+            <div key={row.day} className="grid grid-cols-[86px_minmax(0,1fr)_90px] sm:grid-cols-[100px_minmax(0,1fr)_110px] gap-2 items-center">
+              <span className="text-[11px] text-brand-muted font-mono tabular-nums">{row.day}</span>
+              <div className="h-2 bg-brand-overlay-normal rounded-full overflow-hidden">
+                <div className="h-full rounded-full bg-brand-text" style={{ width: (100 * row.amount / max) + "%" }} />
+              </div>
+              <span className="text-[11px] text-brand-text font-mono text-right tabular-nums whitespace-nowrap">
+                {"$" + row.amount.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
