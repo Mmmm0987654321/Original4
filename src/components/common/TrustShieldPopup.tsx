@@ -13,12 +13,6 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
   const { setMode, setPopupSeen, mode: currentTrustShieldMode } = useTrustShield();
   const [selectedMode, setSelectedMode] = useState<TrustShieldMode | null>(null);
 
-  const [selectedDuration, setSelectedDuration] = useState<number>(() => {
-    if (typeof window !== "undefined") {
-      return parseInt(localStorage.getItem("trading_session_duration") || "8");
-    }
-    return 8;
-  });
 
   // Freeze the screen behind this mobile fullscreen sheet.
   useEffect(() => {
@@ -67,10 +61,6 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
 
     const hasPassword = hasPrivacyPassword();
 
-    // Save selected trading session active duration
-    localStorage.setItem("trading_session_duration", selectedDuration.toString());
-    const expiryTime = Date.now() + selectedDuration * 60 * 60 * 1000;
-    localStorage.setItem("trading_session_expiry", expiryTime.toString());
 
     if (isTransitionProtected && hasPassword) {
       // Transition is protected, must verify existing password first!
@@ -114,10 +104,6 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
       return;
     }
     
-    // Save selected trading session active duration
-    localStorage.setItem("trading_session_duration", selectedDuration.toString());
-    const expiryTime = Date.now() + selectedDuration * 60 * 60 * 1000;
-    localStorage.setItem("trading_session_expiry", expiryTime.toString());
 
     // Enable the selected mode (PRIVATE or ANONYMOUS)
     const targetMode = selectedMode || "PRIVATE";
@@ -141,10 +127,6 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
       localStorage.setItem("trustShieldMode", selectedMode!.toLowerCase());
       localStorage.setItem("trust_shield_mode", selectedMode!);
       
-      // Save selected trading session active duration
-      localStorage.setItem("trading_session_duration", selectedDuration.toString());
-      const expiryTime = Date.now() + selectedDuration * 60 * 60 * 1000;
-      localStorage.setItem("trading_session_expiry", expiryTime.toString());
 
       localStorage.setItem("privacy_unlocked", "true");
       sessionStorage.setItem("funds_unlocked", "true");
@@ -244,51 +226,8 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                   initial={{ opacity: 0, x: -15 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 15 }}
-                  className="flex flex-col flex-1 gap-4 relative min-h-0"
+                  className="flex flex-col flex-1 gap-3.5 relative min-h-0"
                 >
-                  {/* Trading Session Active Duration (Right to Left visual order) */}
-                  <div className="space-y-1.5 pb-2 border-b border-brand-border/40">
-                    <label className="text-[12px] font-bold uppercase tracking-wide text-brand-text/75 flex items-center justify-between">
-                      <span>Trading Session Active Duration</span>
-                      
-                    </label>
-                    <div className="flex flex-row-reverse gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedDuration(8)}
-                        className={`flex-1 py-1.5 rounded-xl text-[10px] font-mono font-bold border transition-all cursor-pointer ${
-                          selectedDuration === 8
-                            ? "bg-accent/20 border-accent text-accent"
-                            : "bg-brand-bg/40 border-brand-border/60 text-gray-400 hover:border-brand-text/30"
-                        }`}
-                      >
-                        8 Hours
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedDuration(12)}
-                        className={`flex-1 py-1.5 rounded-xl text-[10px] font-mono font-bold border transition-all cursor-pointer ${
-                          selectedDuration === 12
-                            ? "bg-accent/20 border-accent text-accent"
-                            : "bg-brand-bg/40 border-brand-border/60 text-gray-400 hover:border-brand-text/30"
-                        }`}
-                      >
-                        12 Hours
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedDuration(24)}
-                        className={`flex-1 py-1.5 rounded-xl text-[10px] font-mono font-bold border transition-all cursor-pointer ${
-                          selectedDuration === 24
-                            ? "bg-accent/20 border-accent text-accent"
-                            : "bg-brand-bg/40 border-brand-border/60 text-gray-400 hover:border-brand-text/30"
-                        }`}
-                      >
-                        24 Hours
-                      </button>
-                    </div>
-                  </div>
-
                   {cards.map((card) => {
                     const Icon = card.icon;
                     const isSelected = selectedMode === card.id;

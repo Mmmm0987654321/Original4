@@ -77,11 +77,11 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
 
   return (
     <div 
-      className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-[200] flex items-center justify-center px-3 py-5 sm:p-6 bg-black/80 backdrop-blur-md animate-fade-in"
       onClick={onClose}
     >
       <div 
-        className="relative w-full max-w-[420px] bg-[#0c1424] border border-[#1d2d4d] p-5 sm:p-6 rounded-3xl text-slate-100 shadow-[0_25px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(23,68,148,0.15)] z-[201] space-y-6"
+        className="relative w-full max-w-[480px] bg-[#0c1424] border border-[#29416a] p-6 sm:p-7 rounded-[28px] text-slate-100 shadow-[0_25px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(23,68,148,0.15)] z-[201] space-y-7"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top-Right Circular Close Button */}
@@ -95,7 +95,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
 
         {/* Top Area: Header with Wallet Icon & Titles */}
         <div className="flex items-center gap-3.5 pr-8">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-b from-[#182847] to-[#0c1629] border border-[#243c68] flex items-center justify-center shadow-lg shadow-black/40 shrink-0">
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-b from-[#182847] to-[#0c1629] border border-[#243c68] flex items-center justify-center shadow-lg shadow-black/40 shrink-0">
             <svg className="w-8 h-8" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M4 11C4 8.79086 5.79086 7 8 7H24C26.2091 7 28 8.79086 28 11V23C28 25.2091 26.2091 27 24 27H8C5.79086 27 4 25.2091 4 23V11Z" fill="url(#wallet_body_grad)" stroke="#38bdf8" strokeWidth="1" />
               <path d="M4 12C4 9.79086 5.79086 8 8 8H24C26.2091 8 28 9.79086 28 12V14H4V12Z" fill="url(#wallet_top_grad)" fillOpacity="0.9" />
@@ -114,7 +114,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
             </svg>
           </div>
           <div className="space-y-1 min-w-0">
-            <h3 className="text-xl sm:text-2xl font-bold tracking-tight leading-tight">
+            <h3 className="text-2xl sm:text-[27px] font-bold tracking-tight leading-tight">
               <span className="text-white">Connect </span>
               <span className="text-[#f5a623]">Wallet</span>
             </h3>
@@ -165,10 +165,10 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
               type="button"
               onClick={handleOpenAppKit}
               disabled={isBusy}
-              className="w-full p-3.5 sm:p-4 bg-gradient-to-r from-[#111e38] to-[#0e1930] hover:from-[#142444] hover:to-[#111d38] border border-[#1f355e] hover:border-blue-500/40 rounded-2xl transition-all duration-200 cursor-pointer shadow-lg shadow-black/40 flex items-center justify-between gap-3 text-left group active:scale-[0.99] disabled:opacity-60"
+              className="w-full p-5 sm:p-5 bg-gradient-to-r from-[#111e38] to-[#0e1930] hover:from-[#142444] hover:to-[#111d38] border border-[#1f355e] hover:border-blue-500/40 rounded-2xl transition-all duration-200 cursor-pointer shadow-lg shadow-black/40 flex items-center justify-between gap-3 text-left group active:scale-[0.99] disabled:opacity-60"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-b from-[#2563eb] to-[#1d4ed8] border border-blue-400/30 flex items-center justify-center shrink-0 shadow-md text-white">
+                <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-b from-[#2563eb] to-[#1d4ed8] border border-blue-400/30 flex items-center justify-center shrink-0 shadow-md text-white">
                   {connecting ? (
                     <Loader2 className="w-5 h-5 text-white animate-spin" />
                   ) : (
@@ -176,10 +176,10 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-white font-bold text-sm sm:text-base tracking-tight group-hover:text-blue-200 transition-colors">
+                  <div className="text-white font-bold text-[15px] sm:text-base tracking-tight group-hover:text-blue-200 transition-colors">
                     {connecting ? "Connecting Wallet..." : "Connect External Wallet"}
                   </div>
-                  <div className="text-slate-400 text-[11px] sm:text-xs leading-snug mt-0.5">
+                  <div className="text-slate-300 text-xs sm:text-[13px] leading-relaxed mt-1>
                     Trust Wallet, MetaMask, OKX,{"\n"}WalletConnect & more
                   </div>
                 </div>
