@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Search, Star, X, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { TokenMetadata, getPerpLeverageFormatted } from "../../types";
