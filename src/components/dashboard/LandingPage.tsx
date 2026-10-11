@@ -225,6 +225,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [earlyAccessQueuePosition, setEarlyAccessQueuePosition] =
     useState<number | null>(null);
   const [earlyAccessBusy, setEarlyAccessBusy] = useState(false);
+  // UX history is stored per connected wallet, NOT an authorization credential.
+  useEffect(() => {
+    if (!walletConnected || !walletAddress) return;
+    try { localStorage.setItem("hidedex_last_connected_wallet", walletAddress.toLowerCase()); }
+    catch { /* Storage can be disabled. */ }
+  }, [walletConnected, walletAddress]);
   const [earlyAccessPoints, setEarlyAccessPoints] = useState<number | null>(null);
   const [savedRegistrationVolume, setSavedRegistrationVolume] = useState<number | null>(null);
   const [earlyAccessPointsStatus, setEarlyAccessPointsStatus] = useState<"pending_verification" | "verified" | null>(null);
@@ -451,8 +457,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     }
   ];
 
-  // The landing-page and granted-state Launch buttons share one server-verified
-  // gate. Unconnected / waitlisted wallets stay in Early Access, not trading.
+  // One lightweight, authoritative server check in onVerifyLaunchApp.
   const handleLaunchApp = async () => {
     if (earlyAccessBusy) return;
     setEarlyAccessError("");
@@ -462,19 +467,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     }
     setEarlyAccessBusy(true);
     try {
-      const result = await callEarlyAccess({ action: "status", wallet: walletAddress.toLowerCase() });
-      applyEarlyAccessRecord(result);
-      if (result.access_status !== "granted") {
-        setIsEarlyAccessOpen(true);
-        return;
-      }
-      // A second signature proves this exact connected wallet owns the granted
-      // record, independent of mutable browser state.
       await onVerifyLaunchApp(walletAddress);
+      setEarlyAccessState("granted");
       setIsEarlyAccessOpen(false);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Unable to verify approved wallet.";
-      setEarlyAccessError(message);
+      setEarlyAccessError(err instanceof Error ? err.message : "Unable to confirm access.");
       setIsEarlyAccessOpen(true);
     } finally {
       setEarlyAccessBusy(false);
@@ -707,22 +704,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </div>
                     )}
 
-                    {/* Granted state: START TRADING button */}
+                    {/* Approved wallet: high-contrast, centered status. */}
                     {earlyAccessState === "granted" && (
-                      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-left space-y-2.5">
-                        <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                          {t("access_granted")}
+                      <div className="rounded-2xl border p-4 sm:p-5 space-y-3 text-center" style={{background:"#09221d",borderColor:"#245d50"}}>
+                        <div className="flex items-center justify-center gap-2">
+                          <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-[#38dfaa]" aria-hidden="true" />
+                          <h3 className="text-[17px] sm:text-lg font-black tracking-wide uppercase" style={{color:"#7cf3cc"}}>
+                            {t("access_granted")}
+                          </h3>
                         </div>
-                        <p className="text-xs text-gray-300 dark:text-gray-300">
-                          Your connected wallet has HideDex Early Access.
+                        <p className="mx-auto max-w-[300px] text-[13px] sm:text-sm leading-relaxed font-medium" style={{color:"#e4f5f0"}}>
+                          Your wallet is approved. You can now start trading on HideDex.
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => void handleLaunchApp()}
-                          disabled={earlyAccessBusy}
-                          className="hidedex-ea-action w-full rounded-xl bg-black py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-all cursor-pointer"
-                        >
-                          {"Launch App"}
+                        <button type="button" onClick={() => void handleLaunchApp()} disabled={earlyAccessBusy}
+                          className="hidedex-ea-action w-full rounded-xl px-4 py-3.5 text-sm font-extrabold tracking-wide text-white cursor-pointer disabled:opacity-70"
+                          aria-label="Start trading with your approved wallet">
+                          {earlyAccessBusy ? "Opening Trading…" : "START TRADING"}
                         </button>
                       </div>
                     )}

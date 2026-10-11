@@ -20,6 +20,14 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
     return 8;
   });
 
+  // Freeze the screen behind this mobile fullscreen sheet.
+  useEffect(() => {
+    if (!isOpen) return;
+    const prior = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prior; };
+  }, [isOpen]);
+
   // View state: "modes" | "create" | "verify"
   const [view, setView] = useState<"modes" | "create" | "verify">("modes");
   const [passwordInput, setPasswordInput] = useState("");
@@ -188,7 +196,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[100] flex items-end md:items-center justify-center p-0 md:p-4">
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -200,25 +208,25 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
 
           {/* Dialog Container (Compact width: approx 450px) */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ type: "spring", duration: 0.4 }}
-            className="relative w-full max-w-[450px] md:max-w-[560px] bg-brand-surface border border-brand-border/80 rounded-2xl shadow-2xl p-5 sm:p-6 overflow-hidden z-10 flex flex-col gap-4 text-left"
+            initial={{ opacity: 0, y: "100%" }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: "100%" }}
+            transition={{ type: "tween", ease: "easeOut", duration: 0.28 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Trust Shield privacy settings"
+            className="relative w-full h-[100dvh] max-h-[100dvh] md:h-auto md:max-h-[90dvh] md:max-w-[560px] bg-brand-surface text-brand-text border border-brand-border/80 rounded-t-[24px] md:rounded-2xl shadow-2xl px-5 pt-6 pb-[calc(20px+env(safe-area-inset-bottom))] md:p-6 overflow-y-auto overscroll-contain z-10 flex flex-col gap-5 text-left"
           >
             {/* Header */}
             <div className="flex items-start justify-between relative">
               <div className="space-y-1 pr-4">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 bg-accent/10 rounded-lg text-accent border border-accent/20">
-                    <Shield className="w-5 h-5" />
-                  </div>
-                  <h3 className="font-display font-black text-brand-text text-base uppercase tracking-wider">
+                  <h3 className="font-display font-black text-brand-text text-xl uppercase tracking-wide">
                     Trust Shield
                   </h3>
                 </div>
-                <p className="text-[10px] md:text-[11px] text-gray-400 leading-normal mt-1.5">
-                  Choose how Anonymous Liquid will display your trading information
+                <p className="text-[13px] text-brand-text/75 leading-relaxed mt-2">
+                  Choose how HideDex displays your trading activity on this device.
                 </p>
               </div>
               <button
@@ -236,13 +244,13 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                   initial={{ opacity: 0, x: -15 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 15 }}
-                  className="flex flex-col gap-2.5 relative"
+                  className="flex flex-col flex-1 gap-4 relative min-h-0"
                 >
                   {/* Trading Session Active Duration (Right to Left visual order) */}
                   <div className="space-y-1.5 pb-2 border-b border-brand-border/40">
-                    <label className="text-[9px] font-black uppercase tracking-wider text-gray-400 font-mono flex items-center justify-between">
+                    <label className="text-[12px] font-bold uppercase tracking-wide text-brand-text/75 flex items-center justify-between">
                       <span>Trading Session Active Duration</span>
-                      <span className="text-[8px] bg-accent/10 text-accent px-1.5 py-0.5 rounded font-bold font-mono">Auto Logout</span>
+                      
                     </label>
                     <div className="flex flex-row-reverse gap-2">
                       <button
@@ -339,10 +347,10 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                               </div>
                             ) : null}
                           </div>
-                          <span className="text-[9px] font-bold text-gray-500 block">
+                          <span className="text-[12px] font-semibold text-brand-text/65 block">
                             {card.subtitle}
                           </span>
-                          <p className="text-[9px] text-gray-400 leading-relaxed font-normal mt-1">
+                          <p className="text-[12px] sm:text-[13px] text-brand-text/75 leading-relaxed font-normal mt-2">
                             {card.description}
                           </p>
                         </div>
@@ -351,11 +359,11 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                   })}
 
                   {/* Buttons */}
-                  <div className="flex gap-2.5 mt-2 relative">
+                  <div className="flex gap-3 mt-auto sticky bottom-0 z-10 bg-brand-surface pt-3 pb-1">
                     <button
                       type="button"
                       onClick={handleClose}
-                      className="flex-1 py-2 bg-brand-bg hover:bg-brand-overlay-subtle border border-brand-border text-gray-400 hover:text-brand-text font-black text-[11px] uppercase tracking-wider rounded-xl transition-all cursor-pointer text-center"
+                      className="flex-1 py-3.5 bg-brand-bg hover:bg-brand-overlay-subtle border border-brand-border text-brand-text font-bold text-[13px] uppercase tracking-wide rounded-xl transition-all cursor-pointer text-center"
                     >
                       Close
                     </button>
@@ -363,7 +371,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                       type="button"
                       disabled={!selectedMode}
                       onClick={handleContinue}
-                      className={`flex-1 py-2 font-black text-[11px] uppercase tracking-wider rounded-xl transition-all text-center flex items-center justify-center gap-1 cursor-pointer ${
+                      className={`flex-1 py-3.5 font-black text-[13px] uppercase tracking-wide rounded-xl transition-all text-center flex items-center justify-center gap-1 cursor-pointer ${
                         selectedMode
                           ? "bg-accent hover:opacity-90 text-brand-bg shadow-md shadow-accent/10"
                           : "bg-brand-overlay-normal text-gray-500 border border-brand-border/40 cursor-not-allowed"
@@ -449,7 +457,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                         setPasswordInput("");
                         setPwError("");
                       }}
-                      className="flex-1 py-2 bg-brand-bg hover:bg-brand-overlay-subtle border border-brand-border text-gray-400 hover:text-brand-text font-black text-[11px] uppercase tracking-wider rounded-xl transition-all cursor-pointer text-center"
+                      className="flex-1 py-3.5 bg-brand-bg hover:bg-brand-overlay-subtle border border-brand-border text-brand-text font-bold text-[13px] uppercase tracking-wide rounded-xl transition-all cursor-pointer text-center"
                     >
                       Back
                     </button>
@@ -457,7 +465,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                       type="button"
                       disabled={!passwordInput || passwordInput.length < 8}
                       onClick={handleSaveAnonymousPassword}
-                      className={`flex-1 py-2 font-black text-[11px] uppercase tracking-wider rounded-xl transition-all text-center flex items-center justify-center gap-1 cursor-pointer ${
+                      className={`flex-1 py-3.5 font-black text-[13px] uppercase tracking-wide rounded-xl transition-all text-center flex items-center justify-center gap-1 cursor-pointer ${
                         passwordInput && passwordInput.length >= 8
                           ? "bg-accent hover:opacity-90 text-brand-bg shadow-md shadow-accent/10"
                           : "bg-brand-overlay-normal text-gray-500 border border-brand-border/40 cursor-not-allowed"
@@ -536,7 +544,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                         setPasswordInput("");
                         setPwError("");
                       }}
-                      className="flex-1 py-2 bg-brand-bg hover:bg-brand-overlay-subtle border border-brand-border text-gray-400 hover:text-brand-text font-black text-[11px] uppercase tracking-wider rounded-xl transition-all cursor-pointer text-center"
+                      className="flex-1 py-3.5 bg-brand-bg hover:bg-brand-overlay-subtle border border-brand-border text-brand-text font-bold text-[13px] uppercase tracking-wide rounded-xl transition-all cursor-pointer text-center"
                     >
                       Back
                     </button>
@@ -544,7 +552,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                       type="button"
                       disabled={!passwordInput}
                       onClick={handleVerifyPassword}
-                      className={`flex-1 py-2 font-black text-[11px] uppercase tracking-wider rounded-xl transition-all text-center flex items-center justify-center gap-1 cursor-pointer ${
+                      className={`flex-1 py-3.5 font-black text-[13px] uppercase tracking-wide rounded-xl transition-all text-center flex items-center justify-center gap-1 cursor-pointer ${
                         passwordInput
                           ? "bg-accent hover:opacity-90 text-brand-bg shadow-md shadow-accent/10"
                           : "bg-brand-overlay-normal text-gray-500 border border-brand-border/40 cursor-not-allowed"

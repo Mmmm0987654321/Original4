@@ -3797,13 +3797,19 @@ export default function App() {
                 const response = await fetch(HIDEDEX_EARLY_ACCESS_API, {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ action: "status", wallet: activeWalletAddress }),
+                  body: JSON.stringify({ action: "access", wallet: activeWalletAddress }),
                 });
                 const status = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(status.error || "Unable to check Early Access approval.");
-                if (status.access_status !== "granted") {
+                if (status.wallet !== activeWalletAddress || status.access_status !== "granted") {
                   throw new Error("This wallet is still on the waitlist.");
                 }
+                // Storage remembers UI history only. Trading access always
+                // requires the live server-granted status above.
+                try {
+                  localStorage.setItem("hidedex_last_trading_wallet", activeWalletAddress);
+                  localStorage.setItem("hidedex_last_access_checked_at", String(Date.now()));
+                } catch { /* Storage may be unavailable. */ }
                 setLaunchVerifiedWallet(activeWalletAddress);
                 setActiveTab(ActiveTab.Markets);
               }}
