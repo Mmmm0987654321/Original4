@@ -6,6 +6,42 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 export type TrustShieldMode = "STANDARD" | "PRIVATE" | "ANONYMOUS";
 
+// Source-backed local display descriptions shared by popup and Settings.
+// Mode behavior is defined by isFieldHidden; these strings grant no security.
+export const TRUST_SHIELD_MODE_INFO: Record<TrustShieldMode, {
+  title: string; subtitle: string; description: string; features: readonly string[];
+}> = {
+  STANDARD: {
+    title: "Standard Mode", subtitle: "Normal display",
+    description: "No Trust Shield masking in supported screens. Balances and available histories display normally.",
+    features: [
+      "Balances and portfolio values are not masked by Trust Shield",
+      "Supported history and analytics fields remain visible",
+      "Wallet addresses use short format in the UI in all modes"
+    ]
+  },
+  PRIVATE: {
+    title: "Private Mode", subtitle: "Hide selected details",
+    description: "Masks balances until local unlock. Hides supported histories, analytics, profile and sharing fields.",
+    features: [
+      "Balances and portfolio values masked until local unlock",
+      "Supported trade, position, order and funding history hidden",
+      "Supported analytics, profile, sharing and export fields hidden"
+    ]
+  },
+  ANONYMOUS: {
+    title: "Anonymous Mode", subtitle: "Hide more account details",
+    description: "Masks balances until local unlock. Hides supported histories, analytics, profile and account details.",
+    features: [
+      "Balances and portfolio values masked until local unlock",
+      "Supported trade, order and funding history and analytics hidden",
+      "Additional supported profile, account and sharing fields hidden"
+    ]
+  }
+};
+export const TRUST_SHIELD_DISPLAY_NOTICE =
+  "Display privacy only. Wallet activity and transactions remain publicly traceable on-chain.";
+
 const StorageAdapter = {
   getMode: (): TrustShieldMode => {
     if (typeof window === "undefined") return "STANDARD";

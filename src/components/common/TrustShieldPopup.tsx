@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useTrustShield, TrustShieldMode } from "../../lib/TrustShieldManager";
+import { useTrustShield, TrustShieldMode, TRUST_SHIELD_MODE_INFO, TRUST_SHIELD_DISPLAY_NOTICE } from "../../lib/TrustShieldManager";
 import { hasPrivacyPassword, setPrivacyPassword, verifyPrivacyPassword } from "../../lib/privacyPassword";
 import { Shield, Lock, Eye, EyeOff, Check, X, KeyRound, Sparkles, AlertTriangle, ArrowRight } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
@@ -148,32 +148,13 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
     setPwError("");
   };
 
-  const cards = [
-    {
-      id: "STANDARD" as const,
-      title: "Standard Mode",
-      subtitle: "Default Visibility",
-      description: "Everything visible like normal. Full wallet addresses, portfolio values, position/trade history, and leaderboard rankings are displayed.",
-      icon: Eye,
-      isPlaceholder: false,
-    },
-    {
-      id: "PRIVATE" as const,
-      title: "Private Mode",
-      subtitle: "Enhanced Privacy",
-      description: "Short wallet format (0x1234...abcd). Portfolios are optionally masked, trade/position histories are hidden by default, and share cards hide sensitive values.",
-      icon: Shield,
-      isPlaceholder: false,
-    },
-    {
-      id: "ANONYMOUS" as const,
-      title: "Anonymous Mode",
-      subtitle: "Maximum Local Privacy",
-      description: "Ultimate identity protection. Selected parts of UI are hidden entirely. Security, languages, and histories are omitted. Funds are password locked locally.",
-      icon: Lock,
-      isPlaceholder: false,
-    },
-  ];
+  const cards = ([
+    { id: "STANDARD" as const, icon: Eye },
+    { id: "PRIVATE" as const, icon: Shield },
+    { id: "ANONYMOUS" as const, icon: Lock },
+  ]).map(({ id, icon }) => ({
+    id, icon, isPlaceholder: false, ...TRUST_SHIELD_MODE_INFO[id],
+  }));
 
   return (
     <AnimatePresence>
@@ -208,7 +189,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                   </h3>
                 </div>
                 <p className="text-[13px] text-brand-text/75 leading-relaxed mt-2">
-                  Choose how HideDex displays your trading activity on this device.
+                  Choose which account details are shown in supported HideDex screens.
                 </p>
               </div>
               <button
@@ -289,7 +270,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                           <span className="text-[12px] font-semibold text-brand-text/65 block">
                             {card.subtitle}
                           </span>
-                          <p className="text-[12px] sm:text-[13px] text-brand-text/75 leading-relaxed font-normal mt-2">
+                          <p className="text-[12px] sm:text-[13px] text-brand-text/75 leading-snug font-normal mt-1.5">
                             {card.description}
                           </p>
                         </div>
@@ -297,6 +278,7 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
                     );
                   })}
 
+                  <p className="text-[11px] text-brand-muted leading-snug px-1">{TRUST_SHIELD_DISPLAY_NOTICE}</p>
                   {/* Buttons */}
                   <div className="flex gap-3 mt-auto sticky bottom-0 z-10 bg-brand-surface pt-3 pb-1">
                     <button

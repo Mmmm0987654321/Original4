@@ -8,7 +8,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { X, RefreshCw, Globe, Palette, Type, Sliders, Check, ChevronDown, Shield, Eye, Lock } from "lucide-react";
 import { useLanguage, LANGUAGES, LanguageCode } from "../../lib/LanguageContext";
 import { hasPrivacyPassword, setPrivacyPassword, verifyPrivacyPassword } from "../../lib/privacyPassword";
-import { useTrustShield } from "../../lib/TrustShieldManager";
+import { useTrustShield, TRUST_SHIELD_MODE_INFO, TRUST_SHIELD_DISPLAY_NOTICE } from "../../lib/TrustShieldManager";
 
 // Theme profiles, including monochrome black and white options.
 export interface ThemeProfile {
@@ -1099,7 +1099,7 @@ export default function TradingPreferencesModal({
                 initial={{ opacity: 0, y: 5 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -5 }}
-                className="space-y-4 font-mono pb-2"
+                className="space-y-3 font-sans pb-2"
               >
                 {/* 1. Trust Shield */}
                 <div className="space-y-2 bg-brand-surface/60 rounded-xl border border-brand-border p-3">
@@ -1109,7 +1109,7 @@ export default function TradingPreferencesModal({
                       Trust Shield
                     </span>
                     <span className="text-[8px] text-brand-text font-extrabold uppercase bg-brand-surface px-1.5 py-0.5 rounded border border-brand-border/50">
-                      {selectedShieldMode}
+                      Active: {currentShieldMode}
                     </span>
                   </div>
 
@@ -1138,40 +1138,30 @@ export default function TradingPreferencesModal({
                   </div>
                 </div>
 
-                {/* Display effects only; source-backed TrustShieldManager capabilities. */}
-                <div className="rounded-xl border border-brand-border bg-brand-surface/60 p-3 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="text-brand-text text-[11px] font-extrabold">
-                      {selectedShieldMode === "STANDARD" ? t("full_access") : selectedShieldMode === "PRIVATE" ? t("private") : t("anonymous")}
+                {/* Shared source-backed details. Preview is not applied until Apply Mode. */}
+                <div className="rounded-xl border border-brand-border bg-brand-surface/60 p-3 sm:p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-brand-text text-sm font-bold block">
+                        {TRUST_SHIELD_MODE_INFO[selectedShieldMode].title}
+                      </span>
+                      <span className="text-brand-muted text-xs block mt-0.5">
+                        {TRUST_SHIELD_MODE_INFO[selectedShieldMode].subtitle}
+                      </span>
+                    </div>
+                    <span className="text-brand-muted text-[11px] shrink-0">
+                      {selectedShieldMode === currentShieldMode ? "Active mode" : "Preview only"}
                     </span>
-                    <span className="text-brand-muted text-[9px]">{t("mode_features")}</span>
                   </div>
-                  <ul className="space-y-2 text-[11px] text-brand-text font-sans leading-relaxed">
-                    {(selectedShieldMode === "STANDARD" ? [
-                      "Trading, chart and order controls remain available",
-                      "Balances, portfolio values and PnL shown normally",
-                      "Trade, order, position and funding histories visible",
-                      "Analytics, profile and supported sharing controls visible"
-                    ] : selectedShieldMode === "PRIVATE" ? [
-                      "Trading and order controls remain available",
-                      "Balance and portfolio values masked until local unlock",
-                      "Trade, position, order and funding history hidden in supported panels",
-                      "Profile, analytics, shares and exports hidden where supported"
-                    ] : [
-                      "Trading and order controls remain available",
-                      "Balance and portfolio values masked until local unlock",
-                      "Trade, position, order and funding history hidden in supported panels",
-                      "Additional profile, account details, analytics and sharing hidden where supported"
-                    ]).map(item => (
+                  <ul className="space-y-2 text-xs sm:text-sm text-brand-text leading-snug">
+                    {TRUST_SHIELD_MODE_INFO[selectedShieldMode].features.map(item => (
                       <li key={item} className="flex items-start gap-2">
                         <Check className="h-3.5 w-3.5 mt-0.5 shrink-0 text-emerald-400" />
                         <span>{item}</span>
                       </li>
                     ))}
                   </ul>
-                  <p className="text-[9px] text-brand-muted leading-relaxed">
-                    {t("mode_privacy_notice")} Wallet signing and blockchain transactions remain publicly traceable.
-                  </p>
+                  <p className="text-[11px] text-brand-muted leading-snug">{TRUST_SHIELD_DISPLAY_NOTICE}</p>
                   <button type="button" onClick={handleApplyPrivacyMode}
                     className="w-full min-h-[42px] rounded-lg bg-accent text-brand-bg font-bold text-xs uppercase cursor-pointer hover:opacity-90">
                     {selectedShieldMode === currentShieldMode ? "Current Mode" : t("apply_mode")}
@@ -1213,18 +1203,18 @@ export default function TradingPreferencesModal({
                   <div className="flex items-center justify-between border-b border-brand-border/40 pb-1.5">
                     <span className="text-[9px] font-black text-brand-text uppercase tracking-wider flex items-center gap-1">
                       <X className="w-3.5 h-3.5 text-rose-500" />
-                      Clear Anonymous Data
+                      Clear Local Site Data
                     </span>
                   </div>
-                  <p className="text-[8px] text-brand-muted leading-normal font-sans">
-                    Sanitize and wipe all browser database cached parameters and preferences securely from this domain.
+                  <p className="text-xs text-brand-muted leading-snug">
+                    Clear locally saved settings, privacy preferences and cached site data. This does not erase on-chain activity or Early Access records.
                   </p>
                   <button
                     type="button"
                     onClick={() => setShowClearDataConfirm(true)}
                     className="w-full py-2 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-400 hover:text-rose-300 font-extrabold text-[9px] uppercase tracking-wider rounded-lg transition-all cursor-pointer text-center"
                   >
-                    Wipe Local Storage & Cache
+                    Clear Local Data
                   </button>
                 </div>
               </motion.div>
