@@ -4235,11 +4235,13 @@ export default function App() {
         onClose={() => setShowTrustShieldPopup(false)}
       />
 
-      {/* Hyperliquid Trading Setup & Builder Fee Approval Modal */}
-      {normalizedTradingAddress && (
+      {/* Hyperliquid Trading Setup & Builder Fee Approval Modal.
+          No agent-key, builder-fee or account-mode approval before a wallet
+          has been granted Early Access and has opened the trading app. */}
+      {hasTradingAccess && normalizedTradingAddress && (
         <BuilderFeePopup
           isOpen={
-            showTradingSetup
+            hasTradingAccess && showTradingSetup
           }
           tradingAddress={
             normalizedTradingAddress
