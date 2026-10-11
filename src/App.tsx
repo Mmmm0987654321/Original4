@@ -19,6 +19,8 @@ import {
 
 // Import custom components
 import Navbar from "./components/layout/Navbar";
+import BrowserAlertsControl from "./components/common/BrowserAlertsControl";
+import { notifyBackgroundAccountEvent } from "./lib/browserNotifications";
 import LeftSidebar from "./components/layout/LeftSidebar";
 import GeneralDashboard from "./components/dashboard/GeneralDashboard";
 import BuilderFeePopup from "./components/trading/BuilderFeePopup";
@@ -2682,6 +2684,7 @@ export default function App() {
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
     setNotifications((prev) => [newNotif, ...prev]);
+    void notifyBackgroundAccountEvent(title, description, type);
   };
 
   // Real Open-Order Cancel Handler
@@ -3768,6 +3771,7 @@ export default function App() {
               </button>
             </div>
             
+            <BrowserAlertsControl />
             {notifications.length === 0 ? (
               <p className="text-[11px] text-gray-500 py-6 text-center">No active notifications</p>
             ) : (
