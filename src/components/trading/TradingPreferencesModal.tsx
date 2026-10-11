@@ -377,6 +377,16 @@ export const applyPreferencesToDOM = (
   numbersFont: string = "JetBrains Mono"
 ) => {
   const doc = document.documentElement;
+  // Freeze palette-sensitive animations during the atomic theme commit.
+  // They otherwise repaint old foreground/new background in separate frames.
+  doc.classList.add("hidedex-theme-commit");
+  const commitSequence = (Number(doc.dataset.hdxThemeCommit || "0") + 1);
+  doc.dataset.hdxThemeCommit = String(commitSequence);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (doc.dataset.hdxThemeCommit === String(commitSequence)) {
+      doc.classList.remove("hidedex-theme-commit");
+    }
+  }));
 
   // 1. Base Font Size (scales rem sizing instantly based on user input percentage!)
   doc.style.fontSize = `${fontSizePercent}%`;
@@ -425,8 +435,8 @@ function MiniTerminalPreview({
   onClick: () => void;
 }) {
   const isLight = themeId === "light" || themeId === "mono-light";
-  const panelBg = isLight ? "#F8FAFC" : "#111827";
-  const borderCol = isLight ? "#E2E8F0" : "#223247";
+  const panelBg = themeId === "mono-dark" ? "#121212" : isLight ? "#F8FAFC" : "#111827";
+  const borderCol = themeId === "mono-dark" ? "#444444" : isLight ? "#D0D5DD" : "#223247";
 
   return (
     <div
@@ -570,7 +580,7 @@ export default function TradingPreferencesModal({
 
   // 3. Theme selection state
   const [selectedThemeId, setSelectedThemeId] = useState<string>(() => {
-    return localStorage.getItem("pref_theme_id") || "cosmic-slate";
+    return localStorage.getItem("pref_theme_id") || "light";
   });
 
   const handleSelectTheme = (themeId: string) => {
@@ -840,7 +850,7 @@ export default function TradingPreferencesModal({
       feedbackStr = "Shield Reset! ✓";
       descriptionStr = "Trust Shield privacy mode reset to Standard.";
     } else if (activeTab === "THEME") {
-      setSelectedThemeId("cosmic-slate");
+      setSelectedThemeId("light");
       feedbackStr = "Theme Reset! ✓";
       descriptionStr = "Color scheme reverted to Cosmic Slate theme.";
     } else if (activeTab === "TEXT_STYLE") {
@@ -1284,7 +1294,12 @@ export default function TradingPreferencesModal({
 
                 {/* Premium Horizontal Mock-Terminal Theme Selection Cards (Screenshot 2 style) */}
                 <div className="grid grid-cols-1 gap-3 max-h-[380px] overflow-y-auto pr-1 scrollbar-thin">
-                  {THEME_PROFILES.map((theme) => {
+                  {[...THEME_PROFILES].sort((a, b) => {
+                      const featured = ["light", "mono-light", "mono-dark"];
+                      const ai = featured.indexOf(a.id);
+                      const bi = featured.indexOf(b.id);
+                      return (ai < 0 ? featured.length : ai) - (bi < 0 ? featured.length : bi);
+                    }).map((theme) => {
                     const isSelected = selectedThemeId === theme.id;
                     return (
                       <MiniTerminalPreview

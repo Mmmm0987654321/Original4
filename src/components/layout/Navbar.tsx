@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import { TrustShieldValue } from "../common/TrustShieldValue";
+import { applyPreferencesToDOM } from "../trading/TradingPreferencesModal";
 import { 
   Compass, 
   TrendingUp, 
@@ -147,9 +148,20 @@ export default function Navbar({
   };
 
   const cycleTheme = () => {
-    if (onUpdateSettings) {
-      onUpdateSettings({ theme: currentTheme === "dark" ? "light" : "dark" });
-    }
+    if (!onUpdateSettings) return;
+    const next = currentTheme === "dark" ? "light" : "dark";
+    // Commit palette synchronously in the same click; the App effect will
+    // read this identical full profile and won't paint a half-switched theme.
+    const profile = next === "light" ? "light" : "mono-dark";
+    localStorage.setItem("pref_theme_id", profile);
+    localStorage.setItem("anon_theme", next);
+    applyPreferencesToDOM(
+      profile,
+      Number(localStorage.getItem("pref_font_size_percent") || 100),
+      localStorage.getItem("pref_headers_font") || "Inter",
+      localStorage.getItem("pref_numbers_font") || "JetBrains Mono"
+    );
+    onUpdateSettings({ theme: next });
   };
 
   return (
