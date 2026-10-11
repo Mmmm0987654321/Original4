@@ -506,7 +506,7 @@ export default function BuilderFeePopup({
     activeStep === "agent"
       ? "SIGN TO ENABLE TRADING"
       : activeStep === "builderFee"
-      ? "APPROVE TRADING FEE"
+      ? "APPROVE TRADING"
       : "ENABLE UNIFIED TRADING";
 
   return (
@@ -527,17 +527,9 @@ export default function BuilderFeePopup({
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: "100%", opacity: 0 }}
           transition={{ type: "spring", damping: 28, stiffness: 320 }}
-          className="relative w-full sm:max-w-md bg-brand-surface p-5 sm:p-6 rounded-t-[28px] rounded-b-none sm:rounded-2xl sm:rounded-b-2xl border-t sm:border border-brand-border text-brand-text shadow-2xl z-50 max-h-[92vh] flex flex-col overflow-y-auto"
+          className="relative w-full sm:max-w-md bg-brand-surface p-5 sm:p-6 rounded-t-[28px] rounded-b-none sm:rounded-2xl sm:rounded-b-2xl sm:border border-brand-border text-brand-text shadow-2xl z-50 max-h-[92vh] flex flex-col overflow-y-auto"
           id="confirm-signature-modal"
         >
-          {/* Top visual gradient accent */}
-          <div className="absolute top-0 left-0 right-0 h-[3px] bg-brand-primary rounded-t-[28px] sm:rounded-t-2xl" />
-
-          {/* Drag Handle Bar (Mobile Only) */}
-          <div className="sm:hidden flex justify-center pb-2 pt-0.5">
-            <div className="w-12 h-1.5 rounded-full bg-gray-600/50" />
-          </div>
-
           {/* Close button */}
           <button
             onClick={handleClose}
@@ -568,7 +560,7 @@ export default function BuilderFeePopup({
                   {activeStep === "agent"
                     ? "Enable Trading"
                     : activeStep === "builderFee"
-                    ? "Confirm Trading Fee"
+                    ? "Approve Trading"
                     : "Enable Unified Trading"}
                 </h2>
               </div>
@@ -578,10 +570,10 @@ export default function BuilderFeePopup({
             {activeStep === "agent" && (
               <div className="my-2">
                 <p className="text-brand-sub text-xs sm:text-sm leading-relaxed">
-                  Confirm once in your wallet to enable trading on HideDex. Your wallet private key is never shared with HideDex.
+                  Confirm the request in your wallet to enable trading on HideDex. Your private key stays in your wallet.
                 </p>
                 <p className="text-gray-500 text-xs mt-1.5 leading-relaxed">
-                  This permission is used for trading actions on Hyperliquid.
+                  This authorization lets HideDex submit trades through Hyperliquid on your behalf.
                 </p>
               </div>
             )}
@@ -590,10 +582,10 @@ export default function BuilderFeePopup({
             {activeStep === "builderFee" && (
               <div className="my-2">
                 <p className="text-brand-sub text-xs sm:text-sm leading-relaxed">
-                  One-time wallet approval for the existing HideDex trading fee. The current Hyperliquid fee cap remains unchanged.
+                  Review and approve HideDex trading access in your wallet. This step also authorizes the existing builder fee, subject to the maximum shown below.
                 </p>
-                <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-overlay-normal border border-brand-border text-xs text-gray-400 font-mono">
-                  <span>Maximum fee:</span>
+                <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-overlay-normal border border-brand-border text-xs text-brand-sub font-mono">
+                  <span>Maximum trading fee:</span>
                   <span className="text-brand-text font-semibold">0.1%</span>
                 </div>
               </div>
