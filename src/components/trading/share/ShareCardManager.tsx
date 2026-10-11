@@ -193,7 +193,7 @@ export default function ShareCardPopup({
               onClick={handleDownload}
               disabled={isExporting}
               id="download-share-card-btn"
-              className="w-full py-2.5 sm:py-3 px-4 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-extrabold uppercase tracking-widest text-xs flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer shadow-lg shadow-violet-600/15 active:scale-[0.98] disabled:opacity-50"
+              className="w-full py-2.5 sm:py-3 px-4 rounded-xl bg-accent hover:opacity-90 text-brand-bg font-extrabold uppercase tracking-widest text-xs flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer shadow-lg shadow-brand-border/15 active:scale-[0.98] disabled:opacity-50"
             >
               <Download className="w-4 h-4" />
               {isExporting ? "Rendering Image..." : "Download High-Res PNG"}
@@ -246,7 +246,7 @@ export default function ShareCardPopup({
               
               <button
                 onClick={handleApplySettings}
-                className="px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-violet-600/15 transition-all duration-150 cursor-pointer active:scale-95"
+                className="px-5 py-2 rounded-xl bg-accent hover:opacity-90 text-brand-bg text-xs font-black uppercase tracking-wider shadow-lg shadow-brand-border/15 transition-all duration-150 cursor-pointer active:scale-95"
               >
                 Apply Changes
               </button>

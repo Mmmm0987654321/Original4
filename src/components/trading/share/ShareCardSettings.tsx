@@ -74,7 +74,7 @@ export default function ShareCardSettings({ config, onChange }: ShareCardSetting
       {/* SECTION 2: THEMES */}
       <div className="flex flex-col gap-2 border-t border-brand-border/30 pt-4">
         <label className="text-brand-muted text-[10px] font-bold tracking-wider uppercase flex items-center gap-1.5">
-          <LayoutGrid className="w-3.5 h-3.5 text-violet-400" />
+          <LayoutGrid className="w-3.5 h-3.5 text-accent" />
           Select Card Theme
         </label>
         <div className="grid grid-cols-2 gap-2 mt-1">
@@ -84,7 +84,7 @@ export default function ShareCardSettings({ config, onChange }: ShareCardSetting
               onClick={() => handlePresetSelect(preset.id)}
               className={`p-2 rounded-lg border text-left flex flex-col gap-1 transition-all duration-150 cursor-pointer ${
                 config.presetId === preset.id
-                  ? "bg-violet-600/10 border-violet-500 text-white font-black"
+                  ? "bg-accent/10 border-accent text-brand-text font-black"
                   : "bg-brand-card hover:bg-brand-surface border-brand-border/40 hover:border-brand-border text-gray-400"
               }`}
             >

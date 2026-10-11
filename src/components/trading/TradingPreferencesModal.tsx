@@ -24,6 +24,87 @@ export interface ThemeProfile {
 
 export const THEME_PROFILES: ThemeProfile[] = [
   {
+    id: "light",
+    name: "Classic Light",
+    emoji: "☀️",
+    tagline: "Daylight Focus",
+    description: "Light mode optimized for outdoors or well-lit rooms. Minimizes squinting.",
+    accentColor: "#3B82F6",
+    bgPreview: "#FFFFFF",
+    variables: {
+      "--bg-main": "#FFFFFF",
+      "--bg-secondary": "#F8FAFC",
+      "--bg-card": "#FFFFFF",
+      "--bg-elevated": "#F1F5F9",
+      "--border-brand": "#E2E8F0",
+      "--accent-primary": "#3B82F6",
+      "--accent-secondary": "#EFF6FF",
+      "--text-primary": "#0A0F1D",
+      "--text-secondary": "#334155",
+      "--text-muted": "#64748B",
+      "--divider-brand": "#E2E8F0",
+      "--color-profit": "#10B981",
+      "--color-loss": "#EF4444",
+      "--bg-overlay-subtle": "rgba(15, 23, 42, 0.02)",
+      "--bg-overlay-normal": "rgba(15, 23, 42, 0.05)",
+      "--bg-overlay-active": "rgba(15, 23, 42, 0.1)"
+    }
+  },
+  {
+    id: "mono-light",
+    name: "Mono White",
+    emoji: "◻️",
+    tagline: "Pure White & Black",
+    description: "White surfaces, black type and minimal neutral gray.",
+    accentColor: "#111111",
+    bgPreview: "#FFFFFF",
+    variables: {
+      "--bg-main": "#FFFFFF",
+      "--bg-secondary": "#FAFAFA",
+      "--bg-card": "#FFFFFF",
+      "--bg-elevated": "#F2F2F2",
+      "--border-brand": "#D9D9D9",
+      "--accent-primary": "#111111",
+      "--accent-secondary": "#F0F0F0",
+      "--text-primary": "#111111",
+      "--text-secondary": "#303030",
+      "--text-muted": "#707070",
+      "--divider-brand": "#D9D9D9",
+      "--color-profit": "#272727",
+      "--color-loss": "#626262",
+      "--bg-overlay-subtle": "rgba(0,0,0,0.02)",
+      "--bg-overlay-normal": "rgba(0,0,0,0.05)",
+      "--bg-overlay-active": "rgba(0,0,0,0.10)"
+    }
+  },
+  {
+    id: "mono-dark",
+    name: "Mono Black",
+    emoji: "◼️",
+    tagline: "Pure Black & White",
+    description: "Black surfaces, white type and minimal neutral gray.",
+    accentColor: "#FAFAFA",
+    bgPreview: "#050505",
+    variables: {
+      "--bg-main": "#050505",
+      "--bg-secondary": "#0A0A0A",
+      "--bg-card": "#101010",
+      "--bg-elevated": "#191919",
+      "--border-brand": "#303030",
+      "--accent-primary": "#FAFAFA",
+      "--accent-secondary": "#262626",
+      "--text-primary": "#FAFAFA",
+      "--text-secondary": "#D6D6D6",
+      "--text-muted": "#9C9C9C",
+      "--divider-brand": "#303030",
+      "--color-profit": "#FAFAFA",
+      "--color-loss": "#989898",
+      "--bg-overlay-subtle": "rgba(255,255,255,0.02)",
+      "--bg-overlay-normal": "rgba(255,255,255,0.05)",
+      "--bg-overlay-active": "rgba(255,255,255,0.10)"
+    }
+  },
+  {
     id: "cosmic-slate",
     name: "Cosmic Slate",
     emoji: "🌌",
@@ -239,87 +320,9 @@ export const THEME_PROFILES: ThemeProfile[] = [
       "--bg-overlay-active": "rgba(255, 255, 255, 0.07)"
     }
   },
-  {
-    id: "light",
-    name: "Classic Light",
-    emoji: "☀️",
-    tagline: "Daylight Focus",
-    description: "Light mode optimized for outdoors or well-lit rooms. Minimizes squinting.",
-    accentColor: "#3B82F6",
-    bgPreview: "#FFFFFF",
-    variables: {
-      "--bg-main": "#FFFFFF",
-      "--bg-secondary": "#F8FAFC",
-      "--bg-card": "#FFFFFF",
-      "--bg-elevated": "#F1F5F9",
-      "--border-brand": "#E2E8F0",
-      "--accent-primary": "#3B82F6",
-      "--accent-secondary": "#EFF6FF",
-      "--text-primary": "#0A0F1D",
-      "--text-secondary": "#334155",
-      "--text-muted": "#64748B",
-      "--divider-brand": "#E2E8F0",
-      "--color-profit": "#10B981",
-      "--color-loss": "#EF4444",
-      "--bg-overlay-subtle": "rgba(15, 23, 42, 0.02)",
-      "--bg-overlay-normal": "rgba(15, 23, 42, 0.05)",
-      "--bg-overlay-active": "rgba(15, 23, 42, 0.1)"
-    }
-  },
-  {
-    id: "mono-light",
-    name: "Mono White",
-    emoji: "◻️",
-    tagline: "Pure White & Black",
-    description: "White surfaces, black type and minimal neutral gray.",
-    accentColor: "#111111",
-    bgPreview: "#FFFFFF",
-    variables: {
-      "--bg-main": "#FFFFFF",
-      "--bg-secondary": "#FAFAFA",
-      "--bg-card": "#FFFFFF",
-      "--bg-elevated": "#F2F2F2",
-      "--border-brand": "#D9D9D9",
-      "--accent-primary": "#111111",
-      "--accent-secondary": "#F0F0F0",
-      "--text-primary": "#111111",
-      "--text-secondary": "#303030",
-      "--text-muted": "#707070",
-      "--divider-brand": "#D9D9D9",
-      "--color-profit": "#272727",
-      "--color-loss": "#626262",
-      "--bg-overlay-subtle": "rgba(0,0,0,0.02)",
-      "--bg-overlay-normal": "rgba(0,0,0,0.05)",
-      "--bg-overlay-active": "rgba(0,0,0,0.10)"
-    }
-  },
-  {
-    id: "mono-dark",
-    name: "Mono Black",
-    emoji: "◼️",
-    tagline: "Pure Black & White",
-    description: "Black surfaces, white type and minimal neutral gray.",
-    accentColor: "#FAFAFA",
-    bgPreview: "#050505",
-    variables: {
-      "--bg-main": "#050505",
-      "--bg-secondary": "#0A0A0A",
-      "--bg-card": "#101010",
-      "--bg-elevated": "#191919",
-      "--border-brand": "#303030",
-      "--accent-primary": "#FAFAFA",
-      "--accent-secondary": "#262626",
-      "--text-primary": "#FAFAFA",
-      "--text-secondary": "#D6D6D6",
-      "--text-muted": "#9C9C9C",
-      "--divider-brand": "#303030",
-      "--color-profit": "#FAFAFA",
-      "--color-loss": "#989898",
-      "--bg-overlay-subtle": "rgba(255,255,255,0.02)",
-      "--bg-overlay-normal": "rgba(255,255,255,0.05)",
-      "--bg-overlay-active": "rgba(255,255,255,0.10)"
-    }
-  }
+
+
+
 ];
 
 export interface FontItem {
@@ -570,7 +573,7 @@ export default function TradingPreferencesModal({
 
   // 3. Theme selection state
   const [selectedThemeId, setSelectedThemeId] = useState<string>(() => {
-    return localStorage.getItem("pref_theme_id") || "cosmic-slate";
+    return localStorage.getItem("pref_theme_id") || "light";
   });
 
   const handleSelectTheme = (themeId: string) => {

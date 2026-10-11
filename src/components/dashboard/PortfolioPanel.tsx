@@ -528,8 +528,7 @@ export default function PortfolioPanel({
     }, 0);
   }, [tokens, positions]);
 
-  const perpAccountValue =
-    balanceUSDC + perpUnrealizedPnL;
+  const perpAccountValue = balanceUSDC; // True server-side perpetual equity already includes unrealized PnL.
 
   const baseUsdcPortfolioValue =
     balanceUSDC + perpUnrealizedPnL;
@@ -537,7 +536,7 @@ export default function PortfolioPanel({
   const totalPortfolioValue =
     baseUsdcPortfolioValue +
     spotAltcoinsUSDValue;
-  const availablePerpBalance = balanceUSDC;
+  const availablePerpBalance = tradingStateReady ? Math.max(0, Number(withdrawableUsd ?? 0)) : 0;
 
   const lockedPositionMargin = useMemo(() => {
     return (positions || []).reduce((sum, pos) => sum + pos.margin, 0);
@@ -1151,10 +1150,10 @@ export default function PortfolioPanel({
                 </div>
                 <div>
                   <div className="text-base sm:text-xl font-black font-mono text-brand-text truncate">
-                    {formatAmount(totalSpotBalance)}
+                    {spotBalancesHydrated ? formatAmount(spotAvailableUsdc) : "--"}
                   </div>
                   <div className="text-[9px] sm:text-[11px] font-mono text-brand-muted mt-0.5 leading-tight line-clamp-2">
-                    Spot Collateral + Altcoins
+                    Available USDC · Total spot {formatAmount(totalSpotBalance)}
                   </div>
                 </div>
               </div>
@@ -1174,8 +1173,8 @@ export default function PortfolioPanel({
                     {formatAmount(perpAccountValue)}
                   </div>
                   <div className="text-[9px] sm:text-[11px] font-mono text-brand-muted mt-0.5 leading-tight flex flex-wrap items-center gap-x-1">
-                    <span>Margin: {formatAmount(perpCashBalance)}</span>
-                    {perpUnrealizedPnL !== 0 && (
+                    <span>Perp equity (includes PnL)</span>
+                    {false && perpUnrealizedPnL !== 0 && (
                       <span className={`font-bold ${perpUnrealizedPnL >= 0 ? "text-success" : "text-brand-loss"}`}>
                         {perpUnrealizedPnL >= 0 ? "+" : ""}{formatAmount(perpUnrealizedPnL)}
                         {perpCashBalance > 0 ? ` (${((perpUnrealizedPnL / perpCashBalance) * 100).toFixed(1)}%)` : ""}
