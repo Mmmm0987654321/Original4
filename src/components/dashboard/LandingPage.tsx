@@ -144,6 +144,7 @@ interface LandingPageProps {
   walletConnected: boolean;
   onConnectWallet: () => void;
   onSignEarlyAccessMessage: (message: string) => Promise<string>;
+  onVerifyLaunchApp: (wallet: string) => Promise<void>;
   onDisconnectWallet?: () => void;
   walletAddress: string;
   accountValueUsd: number;
@@ -158,6 +159,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   walletConnected,
   onConnectWallet,
   onSignEarlyAccessMessage,
+  onVerifyLaunchApp,
   walletAddress,
   accountValueUsd,
   setSubLegalTab,
@@ -444,11 +446,34 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     }
   ];
 
-  // Early Access enrollment remains separate; Launch App opens the public trading UI.
-  // Wallet connection and trading signing checks are still enforced by the trading components.
-  const handleLaunchApp = () => {
-    setIsEarlyAccessOpen(false);
-    setActiveTab(ActiveTab.Markets);
+  // The landing-page and granted-state Launch buttons share one server-verified
+  // gate. Unconnected / waitlisted wallets stay in Early Access, not trading.
+  const handleLaunchApp = async () => {
+    if (earlyAccessBusy) return;
+    setEarlyAccessError("");
+    if (!walletConnected || !walletAddress) {
+      setIsEarlyAccessOpen(true);
+      return;
+    }
+    setEarlyAccessBusy(true);
+    try {
+      const result = await callEarlyAccess({ action: "status", wallet: walletAddress.toLowerCase() });
+      applyEarlyAccessRecord(result);
+      if (result.access_status !== "granted") {
+        setIsEarlyAccessOpen(true);
+        return;
+      }
+      // A second signature proves this exact connected wallet owns the granted
+      // record, independent of mutable browser state.
+      await onVerifyLaunchApp(walletAddress);
+      setIsEarlyAccessOpen(false);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Unable to verify approved wallet.";
+      setEarlyAccessError(message);
+      setIsEarlyAccessOpen(true);
+    } finally {
+      setEarlyAccessBusy(false);
+    }
   };
 
   return (
@@ -682,10 +707,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         </p>
                         <button
                           type="button"
-                          onClick={() => {
-                            setIsEarlyAccessOpen(false);
-                            setActiveTab(ActiveTab.Markets);
-                          }}
+                          onClick={() => void handleLaunchApp()}
+                          disabled={earlyAccessBusy}
                           className="hidedex-ea-action w-full rounded-xl bg-black py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg hover:bg-gray-800 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-200 transition-all cursor-pointer"
                         >
                           {"Launch App"}

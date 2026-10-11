@@ -183,26 +183,8 @@ const DEPOSIT_ERC20_ABI = [
 const SUPABASE_URL = "https://nqlzjregtvjspescfqcn.supabase.co";
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 
-const fetchEarlyAccessStatus = async (wallet: string): Promise<string | null> => {
-  if (!wallet || !SUPABASE_ANON_KEY) return null;
-  try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_early_access_status`, {
-      method: "POST",
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ p_wallet: wallet.trim().toLowerCase() }),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const record = Array.isArray(data) ? data[0] : data;
-    return record?.access_status ?? null;
-  } catch {
-    return null;
-  }
-};
+const HIDEDEX_EARLY_ACCESS_API = `${SUPABASE_URL}/functions/v1/hidedex-early-access`;
+
 
 function loadOwnerFavoritesWithMigration(owner: string): string[] {
   if (typeof window === "undefined") {
@@ -790,85 +772,24 @@ export default function App() {
     refetchSpotClearinghouseState,
   ]);
   const [selectedSymbol, setSelectedSymbol] = useState("");
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const grantedWallet = localStorage.getItem("hidedex_granted_wallet");
-        const savedTab = localStorage.getItem("anon_active_tab");
-        if (grantedWallet) {
-          if (savedTab && savedTab !== ActiveTab.Landing) {
-            return savedTab as ActiveTab;
-          }
-          return ActiveTab.Markets;
-        }
-      } catch {
-        /* ignore localStorage read errors */
-      }
-    }
-    return ActiveTab.Landing;
-  });
+  // One verified, in-memory session per connected wallet. Never trust
+  // localStorage, query strings or a public status GET to unlock the app.
+  const [requestedTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
+  const [launchVerifiedWallet, setLaunchVerifiedWallet] = useState<string | null>(null);
+  const hasTradingAccess = walletConnected
+    && !!walletAddress
+    && launchVerifiedWallet === walletAddress.trim().toLowerCase();
+  // Every tab/route renderer uses the effective tab, so a URL or child
+  // setActiveTab cannot render trading screens before signed verification.
+  const activeTab: ActiveTab = hasTradingAccess ? requestedTab : ActiveTab.Landing;
   const isPublicLanding = activeTab === ActiveTab.Landing;
 
   useEffect(() => {
-    if (typeof window !== "undefined" && activeTab !== ActiveTab.Landing) {
-      localStorage.setItem("anon_active_tab", activeTab);
-    }
-  }, [activeTab]);
-
-  // PART 1 — GRANTED WALLET: REFRESH MUST OPEN TRADE
-  useEffect(() => {
-    if (!walletConnected || !walletAddress) return;
-    const normalized = walletAddress.trim().toLowerCase();
-
-    // 1. Immediate check: if already cached in localStorage as granted
-    try {
-      const cachedGranted = localStorage.getItem(`early_access_granted_${normalized}`) === "true";
-      if (cachedGranted) {
-        localStorage.setItem("hidedex_granted_wallet", normalized);
-        if (activeTab === ActiveTab.Landing) {
-          const savedTab = localStorage.getItem("anon_active_tab");
-          if (savedTab && savedTab !== ActiveTab.Landing) {
-            setActiveTab(savedTab as ActiveTab);
-          } else {
-            setActiveTab(ActiveTab.Markets);
-          }
-        }
-      }
-    } catch {
-      /* ignore storage read error */
-    }
-
-    // 2. Authoritative check via Supabase RPC
-    let isCancelled = false;
-    void fetchEarlyAccessStatus(normalized).then((status) => {
-      if (isCancelled) return;
-      if (status === "granted") {
-        try {
-          localStorage.setItem(`early_access_granted_${normalized}`, "true");
-          localStorage.setItem("hidedex_granted_wallet", normalized);
-        } catch {}
-        if (activeTab === ActiveTab.Landing) {
-          const savedTab = localStorage.getItem("anon_active_tab");
-          if (savedTab && savedTab !== ActiveTab.Landing) {
-            setActiveTab(savedTab as ActiveTab);
-          } else {
-            setActiveTab(ActiveTab.Markets);
-          }
-        }
-      } else {
-        try {
-          localStorage.removeItem(`early_access_granted_${normalized}`);
-          if (localStorage.getItem("hidedex_granted_wallet") === normalized) {
-            localStorage.removeItem("hidedex_granted_wallet");
-          }
-        } catch {}
-      }
-    });
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [walletConnected, walletAddress, activeTab]);
+    // Even when switching between two still-connected accounts, discard the
+    // old wallet's proof and require a fresh server-signed launch approval.
+    setLaunchVerifiedWallet(null);
+    setActiveTab(ActiveTab.Landing);
+  }, [walletConnected, walletAddress]);
 
   useEffect(() => {
     const checkAndRedirect = () => {
@@ -2625,11 +2546,7 @@ export default function App() {
       });
     }
 
-    try {
-      localStorage.removeItem("hidedex_granted_wallet");
-      localStorage.removeItem("anon_active_tab");
-    } catch {}
-
+    setLaunchVerifiedWallet(null);
     setWalletConnected(false);
     setWalletAddress("");
     setWalletType(null);
@@ -3868,6 +3785,39 @@ export default function App() {
               }}
               onDisconnectWallet={handleDisconnectWallet}
               walletAddress={walletAddress}
+              onVerifyLaunchApp={async (wallet: string): Promise<void> => {
+                // Proof is checked by Supabase against the actual registered
+                // `granted` row and the signing wallet, not a client flag.
+                if (!walletConnected || !walletAddress ||
+                    walletAddress.toLowerCase() !== wallet.toLowerCase()) {
+                  throw new Error("Connect the approved wallet to continue.");
+                }
+                const request = async (action: string, extras: Record<string, unknown> = {}) => {
+                  const response = await fetch(HIDEDEX_EARLY_ACCESS_API, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action, wallet, ...extras }),
+                  });
+                  const data = await response.json().catch(() => ({}));
+                  if (!response.ok) throw new Error(data.error || "Early Access verification failed.");
+                  return data;
+                };
+                const challenge = await request("launch_challenge");
+                const activeProvider = await getTradingSetupProvider();
+                const provider = new BrowserProvider(activeProvider as any);
+                const signer = await provider.getSigner();
+                if (getAddress(await signer.getAddress()) !== getAddress(walletAddress)) {
+                  throw new Error("Connected signing wallet does not match.");
+                }
+                const signature = await signer.signMessage(challenge.message);
+                const approved = await request("verify_launch", { signature });
+                if (approved.access_status !== "granted" ||
+                    approved.wallet !== walletAddress.toLowerCase()) {
+                  throw new Error("Wallet has not been approved to launch HideDex.");
+                }
+                setLaunchVerifiedWallet(walletAddress.toLowerCase());
+                setActiveTab(ActiveTab.Markets);
+              }}
               accountValueUsd={realAccountValueUsd}
               withdrawableUsd={realWithdrawableUsd}
               setSubLegalTab={setSelectedSubLegalTab}
