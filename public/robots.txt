@@ -3,4 +3,4 @@ Allow: /
 Disallow: /admin/
 Disallow: /api/
 
-Sitemap: https://aether.exchange/sitemap.xml
+Sitemap: https://original4.vercel.app/sitemap.xml
