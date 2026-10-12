@@ -168,16 +168,14 @@ export default function Navbar({
     <header className="sticky top-0 z-40 w-full border-b border-brand-border bg-brand-bg/90 backdrop-blur-md">
       <div className="w-full flex h-14 items-center justify-between px-1.5 md:px-2.5">
         
-        {/* Brand Logo & Name */}
-        {trustShieldMode !== "ANONYMOUS" && (
-          <div
-            onClick={() => handleNavClick(ActiveTab.Landing)}
-            className="flex items-center cursor-pointer group shrink-0"
-            id="navbar-logo"
-          >
-            <HideDexLogo size={32} showText={true} textSize="text-sm sm:text-base" />
-          </div>
-        )}
+        {/* Keep the brand visible even when sensitive account details are hidden. */}
+        <div
+          onClick={() => handleNavClick(ActiveTab.Landing)}
+          className="flex items-center cursor-pointer group shrink-0"
+          id="navbar-logo"
+        >
+          <HideDexLogo size={32} showText={true} textSize="text-sm sm:text-base" />
+        </div>
 
         {/* Search Markets Input (Desktop Only) */}
         <div className="hidden md:block relative w-64 max-w-xs" ref={searchRef}>
@@ -245,8 +243,8 @@ export default function Navbar({
           )}
         </div>
 
-        {/* Header Actions Container */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5">
+        {/* Header Actions Container: right aligned in all privacy modes */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 ml-auto shrink-0">
           
           {/* Extra Desktop-Only Actions */}
           <div className="hidden lg:flex items-center gap-2.5">

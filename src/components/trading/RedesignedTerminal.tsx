@@ -4754,7 +4754,7 @@ export default function RedesignedTerminal({
         {topViewMode === "chart" && (
           <>
             <div className="w-full h-px bg-brand-border/60 my-1 sm:my-1.5" />
-            <div id="market-chart-toolbar-host" className="w-full flex items-center min-h-[28px]" />
+            <div id="market-chart-toolbar-host" className="w-full min-w-0 flex items-center min-h-[28px] border-b border-brand-border/40" />
           </>
         )}
       </div>

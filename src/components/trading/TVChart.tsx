@@ -1120,8 +1120,8 @@ function TVChartComponent({
   };
 
   const toolbarControls = (
-    <div className="w-full flex flex-nowrap items-center justify-between gap-1 sm:gap-1.5 overflow-x-auto scrollbar-none select-none text-xs py-0.5">
-      <div className="flex flex-nowrap items-center gap-1 sm:gap-1.5 shrink-0">
+    <div className="w-full min-w-0 flex flex-nowrap items-center gap-1 sm:gap-1.5 overflow-x-auto scrollbar-none select-none text-xs py-0.5">
+      <div className="w-full min-w-max flex flex-nowrap items-center justify-between gap-1 sm:gap-1.5">
         {/* Timeframe intervals: 5m, 15m, ... ▾ */}
         <div className="relative flex items-center gap-0.5 bg-brand-surface p-0.5 rounded-lg border border-brand-border shrink-0">
           <button
