@@ -3751,6 +3751,7 @@ export default function App() {
           onDisconnectWallet={handleDisconnectWallet}
           topTokens={tokens.slice(0, 4)}
           onOpenSettings={() => setActiveTab(ActiveTab.Profile)}
+          onOpenPrivacyMode={() => setShowTrustShieldPopup(true)}
           notificationsCount={notifications.length}
           onOpenNotifications={() => setShowNotificationsDropdown(!showNotificationsDropdown)}
           chainId={chainId}

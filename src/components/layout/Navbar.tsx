@@ -31,7 +31,8 @@ import {
   Moon,
   Zap,
   User,
-  Trophy
+  Trophy,
+  ShieldCheck
 } from "lucide-react";
 import { ActiveTab, TokenMetadata, UserSettings } from "../../types";
 import { useLanguage } from "../../lib/LanguageContext";
@@ -50,6 +51,7 @@ interface NavbarProps {
   onDisconnectWallet: () => void;
   topTokens: TokenMetadata[];
   onOpenSettings: () => void;
+  onOpenPrivacyMode: () => void;
   notificationsCount: number;
   onOpenNotifications: () => void;
   chainId: number;
@@ -75,6 +77,7 @@ export default function Navbar({
   onDisconnectWallet,
   topTokens = [],
   onOpenSettings,
+  onOpenPrivacyMode,
   notificationsCount,
   onOpenNotifications,
   chainId,
@@ -497,6 +500,22 @@ export default function Navbar({
                 <Sun className="w-4 h-4 group-hover:fill-current group-hover:scale-110 transition-all" strokeWidth={3.0} />
               )}
             </button>
+
+
+            {/* Anonymous mode must never trap the user without a way to switch back.
+                Opens the existing password-verified Trust Shield mode selector. */}
+            {trustShieldMode === "ANONYMOUS" && (
+              <button
+                type="button"
+                onClick={() => { setWalletDropdownOpen(false); onOpenPrivacyMode(); }}
+                className="flex items-center justify-center p-1.5 sm:p-2 rounded-xl border border-accent/30 bg-accent/10 text-accent hover:bg-accent/20 transition-all cursor-pointer shrink-0"
+                title="Change Privacy Mode"
+                aria-label="Change Privacy Mode"
+                id="nav-change-privacy-mode"
+              >
+                <ShieldCheck className="w-4 h-4" />
+              </button>
+            )}
 
             {/* 4. Sidebar Menu Button */}
             <button
