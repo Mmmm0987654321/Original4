@@ -236,7 +236,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [earlyAccessPoints, setEarlyAccessPoints] = useState<number | null>(null);
   const [savedRegistrationVolume, setSavedRegistrationVolume] = useState<number | null>(null);
   const [earlyAccessPointsStatus, setEarlyAccessPointsStatus] = useState<"pending_verification" | "verified" | null>(null);
-  // Issued once on the server by the wallet-signed enrollment, never by the UI.
+  // A public X post ID may be reserved on wallet connect, with no signature.
+  // It is NOT ownership proof, a registration, points, or trading access.
+  const [walletProof, setWalletProof] = useState<{ wallet: string; code: string } | null>(null);
   const [xVerificationCode, setXVerificationCode] = useState<string | null>(null);
   const [xVerificationStatus, setXVerificationStatus] = useState<"pending" | "verified" | "rejected" | null>(null);
   const [registeredXUsername, setRegisteredXUsername] = useState<string | null>(null);
@@ -264,6 +266,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     if (!response.ok) throw new Error(result.error || "Early Access request failed");
     return result;
   };
+
+  // Request only a persistent public ID on connect; never sign or enroll here.
+  useEffect(() => {
+    if (!walletConnected || !/^0x[0-9a-f]{40}$/i.test(walletAddress)) {
+      setWalletProof(null);
+      return;
+    }
+    const wallet = walletAddress.toLowerCase();
+    let active = true;
+    setWalletProof(null);
+    void callEarlyAccess({ action: "proof", wallet })
+      .then((result) => {
+        if (active && typeof result.x_verification_code === "string" &&
+            /^HDX-[0-9]{8,}$/.test(result.x_verification_code)) {
+          setWalletProof({ wallet, code: result.x_verification_code });
+        }
+      })
+      .catch(() => { if (active) setWalletProof(null); });
+    return () => { active = false; };
+  }, [walletConnected, walletAddress]);
 
   const applyEarlyAccessRecord = (record: any) => {
     const status = record?.access_status;
@@ -381,23 +403,32 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     return () => { active = false; };
   }, [isEarlyAccessOpen, walletConnected, walletAddress, checkEarlyAccessStatus, fetchWalletVolumes]);
 
-  const normalizedX = earlyAccessX.trim().replace(/^@/, "");
-  const normalizedGmail = earlyAccessEmail.trim().toLowerCase();
-  const formReadyForXPost = Boolean(walletConnected && walletAddress &&
-    /^[a-z0-9_]{1,15}$/i.test(normalizedX) &&
-    /^[^\s@]+@gmail\.com$/.test(normalizedGmail));
-  const makeXPost = (code: string, wallet: string) => [
-    "HideDex Perp is coming.",
-    "Get free 0.1 to 12 points.",
-    "Early Access is open! Limited access now; more soon.",
-    "Join https://www.hidedex.com · @hidedex_com",
-    "Enter X username + Gmail, connect wallet; check volume & points.",
-    code + wallet.slice(-3).toLowerCase() + " · Wallet …" + wallet.slice(-10).toLowerCase()
-  ].join("\n");
+  const activeProofCode = walletConnected && walletAddress &&
+    walletProof?.wallet === walletAddress.toLowerCase() ? walletProof.code : null;
+  const formReadyForXPost = Boolean(activeProofCode);
+  // Preserve the owner's exact wording, punctuation, and blank lines.
+  const makeXPost = (code: string, wallet: string) => `Hidedex  Perp is Coming .
 
-  // The Copy Post shortcut follows the SAME wallet-signed registration flow.
-  // The unique code is assigned server-side only after successful enrollment.
-  const handleEarlyAccessSubmit = async (e?: { preventDefault: () => void }, copyAfterSignup = false) => {
+
+
+Get Free 0.1 to 10 points
+
+
+
+For now access being given few people soon, but don't worry, you will get it soon.
+
+
+
+Early Access is open. Hidedex.com 
+
+${code}${wallet.slice(-10).toLowerCase()}
+
+
+
+Go fill  X  Gamil wallet and wait for your total volume and point .`;
+
+  // Only Submit registers, through the existing wallet signature.
+  const handleEarlyAccessSubmit = async (e?: { preventDefault: () => void }) => {
     e?.preventDefault();
     setEarlyAccessError("");
 
@@ -431,15 +462,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         x_username:xTrimmed,gmail:emailTrimmed.toLowerCase(),
       });
       applyEarlyAccessRecord(record);
-      if (copyAfterSignup && typeof record.x_verification_code === "string") {
-        try {
-          await navigator.clipboard.writeText(makeXPost(record.x_verification_code, normalized));
-          setXCopyFeedback("copied");
-        } catch {
-          // Signing may exhaust clipboard activation on mobile; the same exact
-          // post stays available in the result screen for a second tap/copy.
-          setXCopyFeedback("error");
-        }
+      if (typeof record.x_verification_code === "string") {
+        setWalletProof({ wallet: normalized, code: record.x_verification_code });
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Unable to submit Early Access right now.";
@@ -449,9 +473,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     }
   };
 
-  // Proof ID displayed as HDX-00000001f12 (real code + last 3 wallet chars).
-  const xPostText = xVerificationCode && registeredXUsername && walletConnected && walletAddress
-    ? makeXPost(xVerificationCode, walletAddress)
+  // Supabase code with precisely the last 10 connected wallet characters.
+  const xPostText = activeProofCode && walletConnected && walletAddress
+    ? makeXPost(activeProofCode, walletAddress)
     : "";
   const copyXVerificationPost = async () => {
     if (!xPostText) return;
@@ -715,8 +739,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
 
 
-                {/* Wallet-signed server enrollment issues a persistent unique X proof code. */}
-                {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted") && xVerificationCode && (
+                {/* Existing registrants see their persisted proof ID and review state. */}
+                {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted") && activeProofCode && (
                   <section className="rounded-xl border border-[#35465b] bg-[#101722] p-3.5 space-y-3" aria-label="X account verification">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <h3 className="text-xs font-bold tracking-wide text-[#e6efff]">X Account Verification</h3>
@@ -744,8 +768,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       <p>3. HideDex will review it manually. Your waitlist position and verified-volume points are separate.</p>
                     </div>
                     <div className="border border-[#35465b] bg-[#070c13] rounded-lg p-2.5">
-                      <div className="text-[10px] text-[#b6c4d7] mb-1">Unique ID: <span className="font-mono font-bold text-white">{xVerificationCode + walletAddress.slice(-3).toLowerCase()}</span></div>
-                      <textarea readOnly aria-label="Verification post text" rows={3} value={xPostText}
+                      <div className="text-[10px] text-[#b6c4d7] mb-1">Unique ID: <span className="font-mono font-bold text-white">{activeProofCode + walletAddress.slice(-10).toLowerCase()}</span></div>
+                      <textarea readOnly aria-label="Verification post text" rows={17} value={xPostText}
                         className="w-full bg-transparent text-xs text-[#e6efff] resize-none outline-none leading-relaxed select-text"/>
                     </div>
                     <a href={"https://twitter.com/intent/tweet?text=" + encodeURIComponent(xPostText)}
@@ -873,18 +897,32 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           onChange={(e) => { setEarlyAccessX(e.target.value); if (earlyAccessError) setEarlyAccessError(""); }}
                           className="hidedex-ea-input flex-1 min-w-0 rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"/>
                         {formReadyForXPost && earlyAccessState === "none" && (
-                          <button type="button" onClick={() => { void handleEarlyAccessSubmit(undefined, true); }}
-                            disabled={earlyAccessBusy} title="Sign your registration, save a unique ID, and copy the post"
-                            className="hidedex-ea-action inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#216bd3] px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50">
-                            <Copy className="w-3.5 h-3.5"/>
-                            {earlyAccessBusy ? "Saving…" : "Copy Post"}
+                          <button type="button" onClick={() => { void copyXVerificationPost(); }}
+                            title="Copy your wallet's X post without signing or registering"
+                            className="hidedex-ea-action inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#216bd3] px-3 py-2 text-[11px] font-bold text-white">
+                            {xCopyFeedback === "copied" ? <Check className="w-3.5 h-3.5"/> : <Copy className="w-3.5 h-3.5"/>}
+                            {xCopyFeedback === "copied" ? "Copied" : "Copy Post"}
                           </button>
                         )}
                       </div>
                     </div>
                     <p className="text-[10px] leading-4 text-[#b6c4d7]">
-                      Fill in X, Gmail and Connect Wallet to reveal Copy Post. It registers your wallet with one free signature, saves the unique ID and then copies the post. You can also Submit below.
+                      Connect your wallet to reserve a unique post ID and copy immediately. Registration still requires Submit and a free wallet signature.
                     </p>
+                    {walletConnected && earlyAccessState === "none" && xPostText && (
+                      <div className="rounded-xl border border-[#35465b] bg-[#101722] p-3 space-y-2">
+                        <textarea readOnly aria-label="Your X post" rows={17} value={xPostText}
+                          className="w-full bg-transparent text-xs leading-relaxed text-[#e6efff] resize-none outline-none select-text" />
+                        <a href={"https://twitter.com/intent/tweet?text=" + encodeURIComponent(xPostText)}
+                           target="_blank" rel="noopener noreferrer"
+                           className="inline-flex items-center justify-center gap-1.5 w-full rounded-lg border border-[#45668a] bg-[#172b43] text-xs font-bold text-white py-2">
+                          Post on X <ExternalLink className="w-3.5 h-3.5"/>
+                        </a>
+                      </div>
+                    )}
+                    {xCopyFeedback === "error" && earlyAccessState === "none" && (
+                      <p role="alert" className="text-xs text-amber-300">Copy blocked by browser. Long-press the post to copy.</p>
+                    )}
 
                     {/* Step 2: Gmail Address */}
                     <div>

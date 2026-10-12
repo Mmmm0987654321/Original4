@@ -92,6 +92,12 @@ Deno.serve(async(req)=>{
   if(error)return send({error:"Early Access status temporarily unavailable"},503);
   return send({wallet,access_status:data?.access_status??"none"});
  }
+ // A reserved public ID never grants wallet access, points or X verification.
+ if(d.action==="proof"){
+  const {data:code,error}=await db.rpc("hidedex_reserve_x_proof_code",{p_wallet:wallet});
+  if(error||typeof code!=="string")return send({error:"X proof code temporarily unavailable"},503);
+  return send({x_verification_code:code});
+ }
  if(d.action==="status"){
   const {data:prior,error:priorError}=await db.from("hidedex_early_access")
    .select("id,points_status,last_volume_attempt_at,volume_retry_count,volume_hyperliquid_usd,volume_lighter_usd")
@@ -179,7 +185,10 @@ Deno.serve(async(req)=>{
  // Consume challenge before any insert; same wallet cannot replay it.
  const {data:consumed,error:delErr}=await db.from("hidedex_early_access_challenges").delete().eq("wallet_address",wallet).eq("nonce",challenge.nonce).select("nonce").maybeSingle();
  if(delErr||!consumed)return send({error:"Signature already used"},409);
- const {data:row,error:insertErr}=await db.from("hidedex_early_access").insert({wallet_address:wallet,x_username:"@"+x,gmail}).select("id,access_status,points_status,x_verification_code,x_verification_status,x_username").single();
+ // Signed enrollment reuses the pre-signature public ID for this wallet.
+ const {data:proofCode,error:proofError}=await db.rpc("hidedex_reserve_x_proof_code",{p_wallet:wallet});
+ if(proofError||typeof proofCode!=="string")return send({error:"Unique X proof code unavailable"},503);
+ const {data:row,error:insertErr}=await db.from("hidedex_early_access").insert({wallet_address:wallet,x_username:"@"+x,gmail,x_verification_code:proofCode}).select("id,access_status,points_status,x_verification_code,x_verification_status,x_username").single();
  if(insertErr)return send({error:insertErr.code==="23505"?"Wallet, Gmail or X username already registered":"Enrollment temporarily unavailable"},insertErr.code==="23505"?409:503);
  const [a,b]=await Promise.all([hl(wallet),lighter(wallet)]);
  // Partial verified cache is durable: successful 0 is not a failed fetch.
