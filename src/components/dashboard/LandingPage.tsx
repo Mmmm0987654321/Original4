@@ -250,7 +250,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   });
 
 
-  // Real Supabase Edge endpoint: public status returns no Gmail/X data, signup
+  // Real Supabase Edge endpoint: public status returns no Gmail, signup
   // requires an EVM wallet signature and awards points exclusively on the server.
   const callEarlyAccess = async (body: Record<string, unknown>) => {
     const response = await fetch(EARLY_ACCESS_API, {
@@ -422,10 +422,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   };
 
   // This is a PUBLIC proof post; the ID does not authorize trading or grant points.
-  const xPostText = xVerificationCode && registeredXUsername && walletAddress
-    ? ["X verification for HideDex @hidedex_com",
-       "User: " + registeredXUsername,
-       "ID: " + xVerificationCode + " | Wallet: " + walletAddress.slice(-12)].join("\n")
+  const xPostText = xVerificationCode && registeredXUsername && walletConnected && walletAddress
+    ? ["Verifying " + registeredXUsername + " for @hidedex_com",
+       xVerificationCode + " · wallet …" + walletAddress.slice(-3)].join("\n")
     : "";
   const copyXVerificationPost = async () => {
     if (!xPostText) return;
@@ -714,7 +713,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </div>
                     <div className="text-[11px] leading-5 text-[#c6d4e7] space-y-1">
                       <p>1. Copy the short post below.</p>
-                      <p>2. Post from <strong className="text-white">{registeredXUsername}</strong> on X without changing your ID or wallet suffix.</p>
+                      <p>2. Post from <strong className="text-white">{registeredXUsername}</strong> on X without changing the code or last 3 wallet characters.</p>
                       <p>3. HideDex will review it manually. Your waitlist position and verified-volume points are separate.</p>
                     </div>
                     <div className="border border-[#35465b] bg-[#070c13] rounded-lg p-2.5">
@@ -729,36 +728,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </a>
                     {xCopyFeedback === "error" && <p role="alert" className="text-xs text-amber-300">Copy was blocked. Long-press the post text to copy.</p>}
                     <p className="text-[10px] text-[#a8b6c7]">
-                      Code is stored in Supabase, used for one account and never reassigned. After manual review, you may delete your X post yourself; HideDex cannot automatically delete it.
+                      Code is stored in Supabase, reserved for one registration and never reassigned. After manual review, you may delete your X post yourself; HideDex cannot automatically delete it.
                     </p>
                     <p className="text-[10px] text-[#b6c4d7]">Live account value: {Number.isFinite(accountValueUsd) && accountValueUsd >= 0 ? formatVolumeDisplay(accountValueUsd) : "—"}</p>
                   </section>
                 )}
-
-                {/* Step 1: Wallet Address */}
-                <div>
-                  <label className="hidedex-ea-label block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1.5">
-                    Wallet Address <span className="text-emerald-500">*</span>
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      readOnly
-                      placeholder="Connect wallet to populate address"
-                      value={
-                        walletConnected && walletAddress
-                          ? `${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}`
-                          : ""
-                      }
-                      className="hidedex-ea-input flex-1 rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs font-mono text-gray-300 outline-none cursor-default placeholder:text-gray-400 dark:border-gray-800 dark:bg-[#12151B] dark:text-gray-300 dark:placeholder:text-gray-500"
-                    />
-                    {walletConnected && walletAddress ? (
-                      <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                        {t("wallet_connected")}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
 
                 {/* Status checks when wallet is connected */}
                 {walletConnected && (
@@ -846,10 +820,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     }}
                     className="space-y-3.5 pt-1"
                   >
-                    {/* Step 2: X / Twitter Username */}
+                    {/* Step 1: X / Twitter Username */}
                     <div>
                       <label className="hidedex-ea-label block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1">
-                        X / Twitter Username <span className="text-emerald-500">*</span>
+                        1. X / Twitter Username <span className="text-emerald-500">*</span>
                       </label>
                       <input
                         type="text"
@@ -867,10 +841,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       After submitting your wallet-signed application, your unique X verification post and Copy Post button will appear.
                     </p>
 
-                    {/* Step 3: Gmail Address */}
+                    {/* Step 2: Gmail Address */}
                     <div>
                       <label className="hidedex-ea-label block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1">
-                        Gmail Address <span className="text-emerald-500">*</span>
+                        2. Gmail Address <span className="text-emerald-500">*</span>
                       </label>
                       <input
                         type="email"
@@ -882,6 +856,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         }}
                         className="hidedex-ea-input w-full rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
                       />
+                    </div>
+
+                    {/* Step 3: Connect wallet / ownership proof */}
+                    <div>
+                      <label className="hidedex-ea-label block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1">
+                        3. Wallet Address <span className="text-emerald-500">*</span>
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input type="text" readOnly aria-label="Connected wallet for registration"
+                          placeholder="Use Connect Wallet below"
+                          value={walletConnected && walletAddress
+                            ? walletAddress.slice(0, 6) + "..." + walletAddress.slice(-4)
+                            : ""}
+                          className="hidedex-ea-input flex-1 min-w-0 rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs font-mono text-gray-300 outline-none dark:border-gray-800 dark:bg-[#12151B] dark:text-gray-300" />
+                        {walletConnected && walletAddress && (
+                          <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-400">Connected</span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-[10px] leading-relaxed text-[#b6c4d7]">
+                        One wallet can enroll once. Enrollment requires a free wallet-ownership signature.
+                      </p>
                     </div>
 
                     {/* Error Message */}
