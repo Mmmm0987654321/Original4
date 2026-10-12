@@ -179,7 +179,29 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [simulatedLeverage, setSimulatedLeverage] = useState<number>(20);
   const [terminalTab, setTerminalTab] = useState<"book" | "chart" | "trades">("book");
 
-  const [isEarlyAccessOpen, setIsEarlyAccessOpen] = useState(false);
+  // Ephemeral wallet-app roundtrip flag. No Gmail, X handle or permission is stored.
+  const earlyAccessReturnKey = "hidedex_ea_wallet_return";
+  const [isEarlyAccessOpen, setIsEarlyAccessOpen] = useState(() => {
+    try {
+      const requestedAt = Number(sessionStorage.getItem(earlyAccessReturnKey));
+      return Number.isFinite(requestedAt) && requestedAt > 0 &&
+        Date.now() - requestedAt < 5 * 60_000;
+    } catch { return false; }
+  });
+  const closeEarlyAccess = () => {
+    try { sessionStorage.removeItem(earlyAccessReturnKey); } catch {}
+    setIsEarlyAccessOpen(false);
+  };
+  const handleEarlyAccessConnect = () => {
+    try { sessionStorage.setItem(earlyAccessReturnKey, String(Date.now())); } catch {}
+    onConnectWallet();
+  };
+  useEffect(() => {
+    if (walletConnected) {
+      try { sessionStorage.removeItem(earlyAccessReturnKey); } catch {}
+    }
+  }, [walletConnected]);
+
   // Freeze the document behind the fullscreen enrollment modal (Android too).
   // The form itself may scroll on small screens; the landing page never may.
   useEffect(() => {
@@ -204,7 +226,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     body.style.right = "0";
     body.style.width = "100%";
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsEarlyAccessOpen(false);
+      if (event.key === "Escape") closeEarlyAccess();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
@@ -562,7 +584,7 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
       {isEarlyAccessOpen && (
         <div
           id="hidedex-early-access" className="fixed inset-0 z-[100] h-[100dvh] overflow-hidden overscroll-none bg-[#090B0F] dark:bg-[#090B0F] md:bg-black/80 md:flex md:items-center md:justify-center"
-          onClick={() => setIsEarlyAccessOpen(false)}
+          onClick={closeEarlyAccess}
         >
           <style>{HIDEDEX_EARLY_ACCESS_STYLES}</style>
           <div
@@ -574,7 +596,7 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
               {/* Top-Right X Close Button */}
               <button
                 type="button"
-                onClick={() => setIsEarlyAccessOpen(false)}
+                onClick={closeEarlyAccess}
                 className="hidedex-ea-close absolute right-4 top-4 rounded-full p-2 text-gray-500 hover:bg-gray-800 hover:text-white dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white transition-colors"
                 aria-label="Close"
               >
@@ -833,7 +855,7 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
                     onSubmit={(e) => {
                       if (!walletConnected) {
                         e.preventDefault();
-                        onConnectWallet();
+                        handleEarlyAccessConnect();
                       } else {
                         void handleEarlyAccessSubmit(e);
                       }
@@ -941,7 +963,7 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
                     {/* Submit Button */}
                     <button
                       type={walletConnected ? "submit" : "button"}
-                      onClick={!walletConnected ? onConnectWallet : undefined}
+                      onClick={!walletConnected ? handleEarlyAccessConnect : undefined}
                       disabled={walletConnected && earlyAccessBusy}
                       className="hidedex-ea-action w-full rounded-xl bg-black py-3 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.99] hover:bg-gray-900 disabled:opacity-60 dark:bg-[#0B0D10] dark:text-white dark:hover:bg-gray-800 cursor-pointer"
                     >

@@ -67,6 +67,19 @@ async function lighter(w:string):Promise<number|null>{
 // use this exact function: even one punctuation change breaks verification.
 function earlyAccessOwnershipMessage(wallet:string, nonce:string):string {
  return [
+  "HideDex Early Access",
+  "",
+  "Confirm registration for this wallet.",
+  "Wallet: "+wallet,
+  "Request ID: "+nonce,
+  "",
+  "Free signature only. No payment, token approval, or trading permission."
+ ].join("\n");
+}
+// Accept an in-flight challenge signed before the message copy was shortened.
+// The exact wallet and nonce must still match; all other checks stay unchanged.
+function legacyEarlyAccessOwnershipMessage(wallet:string, nonce:string):string {
+ return [
   "HideDex — Verify Wallet Ownership",
   "",
   "Please sign this free message to confirm you control the connected wallet.",
@@ -179,9 +192,18 @@ Deno.serve(async(req)=>{
  if(existing)return send({error:"This wallet is already enrolled. Reconnect to view status."},409);
  const {data:challenge,error:chErr}=await db.from("hidedex_early_access_challenges").select("nonce,expires_at").eq("wallet_address",wallet).maybeSingle();
  if(chErr||!challenge||new Date(challenge.expires_at).getTime()<Date.now())return send({error:"Challenge expired. Try again."},401);
- const message=earlyAccessOwnershipMessage(wallet,challenge.nonce);
- try{const recovered=(await recoverMessageAddress({message,signature:d.signature as `0x${string}`})).toLowerCase();if(recovered!==wallet)return send({error:"Signature does not match wallet"},401);}
- catch{return send({error:"Invalid wallet signature"},401);}
+ const messages=[
+  earlyAccessOwnershipMessage(wallet,challenge.nonce),
+  legacyEarlyAccessOwnershipMessage(wallet,challenge.nonce)
+ ];
+ let signatureMatches=false;
+ for(const message of messages){
+  try{
+   const recovered=(await recoverMessageAddress({message,signature:d.signature as `0x${string}`})).toLowerCase();
+   if(recovered===wallet){signatureMatches=true;break;}
+  }catch{ /* Not signed for this exact message. */ }
+ }
+ if(!signatureMatches)return send({error:"Invalid wallet signature"},401);
  // Consume challenge before any insert; same wallet cannot replay it.
  const {data:consumed,error:delErr}=await db.from("hidedex_early_access_challenges").delete().eq("wallet_address",wallet).eq("nonce",challenge.nonce).select("nonce").maybeSingle();
  if(delErr||!consumed)return send({error:"Signature already used"},409);
