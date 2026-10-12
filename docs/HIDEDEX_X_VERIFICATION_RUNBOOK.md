@@ -1,11 +1,13 @@
 # HideDex X / Twitter verification — production runbook (2026-10-12)
 
 ## Public post format
-On wallet connection, the existing Supabase Edge `proof` action reserves a persistent, server-issued `x_verification_code` for the wallet without a signature. For already enrolled wallets it returns the saved code; for new wallets it reserves a unique code using the protected sequence. This code is not a wallet signature, X approval, trading access, or points. The signed Submit action remains the only enrollment route and reuses that same code.
+On wallet connection, the X post ID is immediately derived as `HDX-` plus the **last 10 hexadecimal characters of the connected wallet address**, converted to lowercase. It uses no sequence number or extra padding. Examples: `HDX-1234567f12`, or `HDX-0000000f12` only if those zeroes really appear in the wallet's last 10 characters. The public ID is not a proof of wallet ownership and not guaranteed globally unique across all possible wallets.
 
-Both Copy Post and Post on X use the exact same `xPostText` generated from the server code plus the last **three** lowercase wallet-address characters. Never hardcode a sample code for all wallets. User-supplied post whitespace, punctuation and wording must remain intact.
+Supabase retains its own separate, immutable `x_verification_code` for signed Early Access registrations. The existing server-side challenge, signed Submit action, volume verification, points, X review status and trading authorization are unchanged; **the internal sequence-issued code is not placed in the public post**. Copy Post does not sign, register or award points.
 
-Example post (sample unique server code `HDX-00000001` + sample wallet suffix `f12`):
+Copy Post and Post on X both use the same source string `xPostText`; the owner's exact words, spaces and blank lines are preserved. Both post-preview textareas are intentionally compact (three rows, scrollable).
+
+Sample public post (example last-10 wallet suffix `1234567f12`):
 ```text
 Hidedex  Perp is Coming .
 
@@ -21,29 +23,27 @@ For now access being given few people soon, but don't worry, you will get it soo
 
 Early Access is open. Hidedex.com 
 
-HDX-00000001f12
+HDX-1234567f12
 
 
 
 Go fill  X  Gamil wallet and wait for your total volume and point .
 ```
 
-Copy Post never signs, registers or awards points. The user's X post must be published manually from the actual registered username. The post and its code do not prove wallet ownership; wallet-signed registration remains mandatory before approval. The website does not auto-post, delete, or self-verify X posts. Do not expose extra explanatory text beneath the registered X Post on X button.
-
 ## Owner manual verification
-1. An authorized owner can review `x_verification_status='pending'` records in Supabase without publicly disclosing users' wallets, Gmail addresses, or registration data.
-2. Find a public X post authored by the claimed registered `x_username`. Match the exact `x_verification_code` plus the last three wallet characters against the post, and cross-check the signed registration's actual wallet address. The posted code/suffix alone is NOT wallet ownership proof.
-3. Only an authorized owner may mark the matching enrolled row as verified after inspecting the real X post and checking the author and wallet details. Never let clients directly set `x_verification_status`.
-4. X verification never grants trading access or points by itself.
+1. An authorized operator first finds the signed registration record in Supabase with the exact registered X username and full registered wallet address.
+2. Locate the real X post authored by the registered username. The visible `HDX-` suffix must match `right(wallet_address, 10)` of the enrolled wallet. **The suffix alone is not unique or an ownership proof**. A user can copy another wallet's suffix into a post; manually match both the claimed account and the signed registration record.
+3. Only the authorized operator may mark the exact matching row verified, using full `wallet_address` and the **internal** `x_verification_code` (not the public 10-character ID). No public self-verification is permitted.
+4. X verification is independent of waitlist access, trading approval and verified exchange volume/points.
 
 ```sql
--- Authorized operator example only; fill and validate all placeholders first.
+-- Operator-only EXAMPLE. Replace all placeholders after checking the real X author.
 UPDATE public.hidedex_early_access
 SET x_verification_status = 'verified',
     x_verified_at = now(),
     x_post_url = 'https://x.com/example/status/123456789'
-WHERE x_verification_code = 'HDX-00000001' -- sequence-issued DB code, without wallet suffix
-  AND wallet_address = '0x0000000000000000000000000000000000000f12' -- sample full wallet
+WHERE x_verification_code = 'HDX-00000001' -- INTERNAL database code, NOT the posted ID
+  AND wallet_address = '0x0000000000000000000000000000001234567f12' -- full exact enrolled wallet
   AND x_username = '@example'
   AND x_verification_status = 'pending'
 RETURNING x_verification_code, x_verification_status;
