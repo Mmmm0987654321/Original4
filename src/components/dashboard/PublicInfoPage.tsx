@@ -4,7 +4,7 @@ import React, { useEffect } from "react";
  * Public information pages. Intentionally separate from the gated trading
  * terminal: reading policies or contacting support never grants access.
  */
-export type PublicInfoSection = "privacy" | "about" | "contact";
+export type PublicInfoSection = "privacy" | "about" | "contact" | "markets" | "early-access" | "faq";
 const SUPPORT_EMAIL = "hidedex.com@gmail.com";
 const PRIMARY_ORIGIN = "https://www.hidedex.com";
 
@@ -23,6 +23,21 @@ const pageInfo: Record<PublicInfoSection, { title: string; description: string; 
     title: "Contact HideDex",
     description: "How to reach the HideDex support team and report security issues safely.",
     eyebrow: "Official support",
+  },
+  markets: {
+    title: "HideDex Trading Markets",
+    description: "Learn how HideDex spot and perpetual markets work, what traders can review, and why Early Access approval is currently required.",
+    eyebrow: "Spot and perpetual markets",
+  },
+  "early-access": {
+    title: "HideDex Early Access",
+    description: "How to join the HideDex Early Access waitlist, connect your wallet, and understand registration, verification and trading approval.",
+    eyebrow: "Early Access registration",
+  },
+  faq: {
+    title: "HideDex FAQ",
+    description: "Answers about the HideDex wallet connection, Early Access, trading access, trading fees, and display privacy features.",
+    eyebrow: "Frequently asked questions",
   },
 };
 
@@ -58,14 +73,17 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
   return (
     <div className="min-h-[100dvh] bg-[#f8fbff] text-[#102a43] font-sans">
       <header className="border-b border-[#dfe9f3] bg-white">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
           <a href="/" aria-label="HideDex home" className="flex items-center gap-2.5 min-w-0">
             <img src="/hidedex-logo.webp" width={44} height={44} alt="" className="h-10 w-10 object-contain" />
             <span className="font-extrabold tracking-tight text-xl">HideDex</span>
           </a>
-          <nav aria-label="Public pages" className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 text-xs sm:text-sm font-semibold text-[#386087]">
+          <nav aria-label="Public pages" className="flex flex-wrap items-center justify-end gap-x-3 sm:gap-x-4 gap-y-2 text-xs sm:text-sm font-semibold text-[#386087]">
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/">Home</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/about">About</a>
+            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/markets">Markets</a>
+            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/early-access">Early Access</a>
+            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/faq">FAQ</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/privacy">Privacy</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/contact">Contact</a>
           </nav>
@@ -95,7 +113,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>HideDex uses integrations such as wallet connectors, Hyperliquid market/trading APIs, Vercel hosting and Supabase Early Access services. These services may process network, account or request information according to their own practices. Public transaction history cannot be removed from the blockchain by hiding information in the interface.</p>
               </Section>
               <Section title="5. X account verification posts">
-                <p>After an Early Access wallet-signed registration, HideDex assigns one public, unique post code to the chosen wallet and X username. Applicants may publish it from their X account; staff can compare the originating account, code and wallet suffix for manual review. X verification is independent of waitlist status and validated volume-based points.</p>
+                <p>HideDex's public X post contains an HDX reference derived from the connected wallet's last 10 characters; this is not a unique wallet-ownership proof. A separate server-issued enrollment record is saved only through wallet-signed registration. Applicants may post from their X account; authorized staff can compare the post, registered X username and signed wallet record for manual review. X verification is independent of waitlist approval and verified-volume points.</p>
                 <p>X posts are public and controlled by the account owner. HideDex does not have permission to delete posts automatically, and X may retain data under its own policies.</p>
               </Section>
               <Section title="6. Retention and requests">
@@ -125,6 +143,60 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               </Section>
             </>
           )}
+          {section === "markets" && (
+            <>
+              <Section title="Explore spot markets">
+                <p>Spot markets let eligible traders exchange supported assets through the underlying integrated trading protocol. Available symbols, orders and market data come from the connected market service, not from a prefilled promotional price list.</p>
+                <p>Market listings may vary over time. Check the live order book, token identifiers, prices and applicable fees before submitting an order.</p>
+              </Section>
+              <Section title="Perpetual trading">
+                <p>Perpetual contracts allow trading price exposure with margin, including leverage where supported. They carry liquidation risk; displayed balances, funding and position information must be checked against live account data.</p>
+                <p>Orders and other account-changing actions require the appropriate wallet or agent authorizations. HideDex does not approve trades on the basis of visiting this public page.</p>
+              </Section>
+              <Section title="Open the trading interface">
+                <p>Trading is currently limited to wallets with granted Early Access. Visit the <a className="underline font-semibold text-[#145fbd]" href="/">HideDex homepage</a> and select Launch App to check approval with your connected wallet. Unapproved visitors remain on the waitlist.</p>
+                <p>Learn <a className="underline font-semibold text-[#145fbd]" href="/early-access">how Early Access works</a> or read the <a className="underline font-semibold text-[#145fbd]" href="/faq">trading FAQ</a>.</p>
+              </Section>
+            </>
+          )}
+          {section === "early-access" && (
+            <>
+              <Section title="How to request Early Access">
+                <p>Open the <a className="underline font-semibold text-[#145fbd]" href="/">official HideDex homepage</a> and select Early Access. Connect your own wallet, enter your X username and Gmail address, and use Submit to begin a free wallet-ownership signature for registration.</p>
+                <p>The Copy Post and Post on X buttons prepare a public post; using them alone does not submit a signed registration or grant trading access. Never share your wallet recovery phrase.</p>
+              </Section>
+              <Section title="X verification and waitlist">
+                <p>When available, the post contains an HDX reference based on the wallet address. X verification is reviewed separately from waitlist approval. Posting publicly does not automatically approve an account.</p>
+                <p>Return to the homepage to check your status. Trading access is granted only after HideDex verifies the connected wallet against the current server-side access status.</p>
+              </Section>
+              <Section title="Trading-volume points">
+                <p>Eligible account activity may be evaluated using verifiable historical volume data from supported integrations. Points and access are separate; displayed claims are not guaranteed until they have been verified by the backend.</p>
+                <p>Find further answers in our <a className="underline font-semibold text-[#145fbd]" href="/faq">FAQ</a>.</p>
+              </Section>
+            </>
+          )}
+          {section === "faq" && (
+            <>
+              <Section title="What is HideDex?">
+                <p>HideDex is a wallet-connected interface for supported spot and perpetual markets, charting and order management. See <a className="underline font-semibold text-[#145fbd]" href="/about">About HideDex</a> for more details.</p>
+              </Section>
+              <Section title="Who can trade now?">
+                <p>Only wallets with granted Early Access can enter the trading app while the rollout is restricted. Connecting or registering a wallet, posting on X or earning points does not by itself grant trading approval. Read the <a className="underline font-semibold text-[#145fbd]" href="/early-access">Early Access guide</a>.</p>
+              </Section>
+              <Section title="Does Copy Post submit my application?">
+                <p>No. Copy Post copies the X post text and Post on X opens an X composer. To enroll you must explicitly submit the Early Access form and complete its separate wallet-ownership signature.</p>
+              </Section>
+              <Section title="What trading markets and fees are supported?">
+                <p>Eligible wallets can view the live supported spot and perpetual market list. Trading fees and protocol conditions vary; always review the trading form, disclosed builder fee and wallet confirmation before approving an order. See <a className="underline font-semibold text-[#145fbd]" href="/markets">Trading Markets</a>.</p>
+              </Section>
+              <Section title="Are my on-chain transactions anonymous?">
+                <p>No. Display privacy modes can hide information on your screen, but they do not make public blockchain activity anonymous. Read the <a className="underline font-semibold text-[#145fbd]" href="/privacy">Privacy Policy</a>.</p>
+              </Section>
+              <Section title="How do I contact the official team?">
+                <p>Use the <a className="underline font-semibold text-[#145fbd]" href="/contact">Contact HideDex</a> page. Never send private keys, seed phrases or wallet recovery codes to anyone.</p>
+              </Section>
+            </>
+          )}
           {section === "contact" && (
             <>
               <Section title="Official support email">
@@ -151,6 +223,9 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
             <a className="hover:text-[#226ac9]" href="/">Home</a>
             <a className="hover:text-[#226ac9]" href="/privacy">Privacy Policy</a>
             <a className="hover:text-[#226ac9]" href="/about">About</a>
+            <a className="hover:text-[#226ac9]" href="/markets">Trading Markets</a>
+            <a className="hover:text-[#226ac9]" href="/early-access">Early Access</a>
+            <a className="hover:text-[#226ac9]" href="/faq">FAQ</a>
             <a className="hover:text-[#226ac9]" href="/contact">Contact</a>
           </nav>
         </div>

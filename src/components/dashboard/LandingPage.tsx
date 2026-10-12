@@ -563,7 +563,8 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
   // Public pages are readable without the trading/early-access authorization gate.
   // Do not call setActiveTab or handleLaunchApp from these routes.
   const infoPath = typeof window !== "undefined" ? window.location.pathname.replace(/\/+$/, "") : "";
-  if (infoPath === "/privacy" || infoPath === "/about" || infoPath === "/contact") {
+  if (infoPath === "/privacy" || infoPath === "/about" || infoPath === "/contact" ||
+      infoPath === "/faq" || infoPath === "/markets" || infoPath === "/early-access") {
     return <PublicInfoPage section={infoPath.slice(1) as PublicInfoSection} />;
   }
 
