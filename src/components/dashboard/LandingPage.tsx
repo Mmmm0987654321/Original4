@@ -236,10 +236,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [earlyAccessPoints, setEarlyAccessPoints] = useState<number | null>(null);
   const [savedRegistrationVolume, setSavedRegistrationVolume] = useState<number | null>(null);
   const [earlyAccessPointsStatus, setEarlyAccessPointsStatus] = useState<"pending_verification" | "verified" | null>(null);
-  // A public X post ID may be reserved on wallet connect, with no signature.
-  // It is NOT ownership proof, a registration, points, or trading access.
-  const [walletProof, setWalletProof] = useState<{ wallet: string; code: string } | null>(null);
-  const [xVerificationCode, setXVerificationCode] = useState<string | null>(null);
+  // The public X post ID is derived instantly from the connected wallet.
+  // The server's internal enrollment code remains separate and unchanged.
   const [xVerificationStatus, setXVerificationStatus] = useState<"pending" | "verified" | "rejected" | null>(null);
   const [registeredXUsername, setRegisteredXUsername] = useState<string | null>(null);
   const [xCopyFeedback, setXCopyFeedback] = useState<"copied" | "error" | null>(null);
@@ -267,26 +265,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     return result;
   };
 
-  // Request only a persistent public ID on connect; never sign or enroll here.
-  useEffect(() => {
-    if (!walletConnected || !/^0x[0-9a-f]{40}$/i.test(walletAddress)) {
-      setWalletProof(null);
-      return;
-    }
-    const wallet = walletAddress.toLowerCase();
-    let active = true;
-    setWalletProof(null);
-    void callEarlyAccess({ action: "proof", wallet })
-      .then((result) => {
-        if (active && typeof result.x_verification_code === "string" &&
-            /^HDX-[0-9]{8,}$/.test(result.x_verification_code)) {
-          setWalletProof({ wallet, code: result.x_verification_code });
-        }
-      })
-      .catch(() => { if (active) setWalletProof(null); });
-    return () => { active = false; };
-  }, [walletConnected, walletAddress]);
-
   const applyEarlyAccessRecord = (record: any) => {
     const status = record?.access_status;
     if (status === "granted" || status === "pending") {
@@ -297,7 +275,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       const savedVolume = record.volume_total_usd === null || record.volume_total_usd === undefined ? null : Number(record.volume_total_usd);
       setSavedRegistrationVolume(savedVolume !== null && Number.isFinite(savedVolume) ? savedVolume : null);
       setEarlyAccessPointsStatus(record.points_status === "verified" ? "verified" : "pending_verification");
-      setXVerificationCode(typeof record.x_verification_code === "string" ? record.x_verification_code : null);
       setXVerificationStatus(record.x_verification_status === "verified" || record.x_verification_status === "rejected" ? record.x_verification_status : "pending");
       setRegisteredXUsername(typeof record.x_username === "string" ? record.x_username : null);
       setXCopyFeedback(null);
@@ -307,7 +284,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       setEarlyAccessPoints(null);
       setSavedRegistrationVolume(null);
       setEarlyAccessPointsStatus(null);
-      setXVerificationCode(null);
       setXVerificationStatus(null);
       setRegisteredXUsername(null);
       setXCopyFeedback(null);
@@ -321,7 +297,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     setEarlyAccessPoints(null);
     setSavedRegistrationVolume(null);
     setEarlyAccessPointsStatus(null);
-    setXVerificationCode(null);
     setXVerificationStatus(null);
     setRegisteredXUsername(null);
     setXCopyFeedback(null);
@@ -380,7 +355,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         setEarlyAccessPoints(null);
         setSavedRegistrationVolume(null);
         setEarlyAccessPointsStatus(null);
-        setXVerificationCode(null);
         setXVerificationStatus(null);
         setRegisteredXUsername(null);
         setXCopyFeedback(null);
@@ -403,11 +377,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     return () => { active = false; };
   }, [isEarlyAccessOpen, walletConnected, walletAddress, checkEarlyAccessStatus, fetchWalletVolumes]);
 
-  const activeProofCode = walletConnected && walletAddress &&
-    walletProof?.wallet === walletAddress.toLowerCase() ? walletProof.code : null;
+  const activeProofCode = walletConnected && /^0x[0-9a-f]{40}$/i.test(walletAddress)
+    ? `HDX-${walletAddress.slice(-10).toLowerCase()}` : null;
   const formReadyForXPost = Boolean(activeProofCode);
-  // Preserve the owner's exact wording, punctuation, and blank lines.
-  const makeXPost = (code: string, wallet: string) => `Hidedex  Perp is Coming .
+  // Preserve every user-supplied character and line break; only ID derivation changes.
+  const makeXPost = (wallet: string) => `Hidedex  Perp is Coming .
 
 
 
@@ -421,7 +395,7 @@ For now access being given few people soon, but don't worry, you will get it soo
 
 Early Access is open. Hidedex.com 
 
-${code}${wallet.slice(-10).toLowerCase()}
+HDX-${wallet.slice(-10).toLowerCase()}
 
 
 
@@ -462,9 +436,6 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
         x_username:xTrimmed,gmail:emailTrimmed.toLowerCase(),
       });
       applyEarlyAccessRecord(record);
-      if (typeof record.x_verification_code === "string") {
-        setWalletProof({ wallet: normalized, code: record.x_verification_code });
-      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Unable to submit Early Access right now.";
       setEarlyAccessError(msg);
@@ -473,10 +444,8 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
     }
   };
 
-  // Supabase code with precisely the last 10 connected wallet characters.
-  const xPostText = activeProofCode && walletConnected && walletAddress
-    ? makeXPost(activeProofCode, walletAddress)
-    : "";
+  // Wallet connection alone makes the exact post available, without signing.
+  const xPostText = activeProofCode ? makeXPost(walletAddress) : "";
   const copyXVerificationPost = async () => {
     if (!xPostText) return;
     try {
@@ -764,11 +733,11 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
                     </div>
                     <div className="text-[11px] leading-5 text-[#c6d4e7] space-y-1">
                       <p>1. Copy the short post below.</p>
-                      <p>2. Publish from <strong className="text-white">{registeredXUsername}</strong> on X. Keep your HDX code and wallet suffix unchanged.</p>
+                      <p>2. Publish from <strong className="text-white">{registeredXUsername}</strong> on X. Keep your wallet-derived HDX ID unchanged.</p>
                       <p>3. HideDex will review it manually. Your waitlist position and verified-volume points are separate.</p>
                     </div>
                     <div className="border border-[#35465b] bg-[#070c13] rounded-lg p-2.5">
-                      <div className="text-[10px] text-[#b6c4d7] mb-1">Unique ID: <span className="font-mono font-bold text-white">{activeProofCode + walletAddress.slice(-10).toLowerCase()}</span></div>
+                      <div className="text-[10px] text-[#b6c4d7] mb-1">Wallet ID: <span className="font-mono font-bold text-white">{activeProofCode}</span></div>
                       <textarea readOnly aria-label="Verification post text" rows={17} value={xPostText}
                         className="w-full bg-transparent text-xs text-[#e6efff] resize-none outline-none leading-relaxed select-text"/>
                     </div>
@@ -779,7 +748,7 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
                     </a>
                     {xCopyFeedback === "error" && <p role="alert" className="text-xs text-amber-300">Copy was blocked. Long-press the post text to copy.</p>}
                     <p className="text-[10px] text-[#a8b6c7]">
-                      Code is stored in Supabase, reserved for one registration and never reassigned. After manual review, you may delete your X post yourself; HideDex cannot automatically delete it.
+                      The post ID uses the last 10 characters of your wallet. Supabase keeps a separate enrollment code. After manual review, you may delete your X post yourself; HideDex cannot automatically delete it.
                     </p>
                     <p className="text-[10px] text-[#b6c4d7]">Live account value: {Number.isFinite(accountValueUsd) && accountValueUsd >= 0 ? formatVolumeDisplay(accountValueUsd) : "—"}</p>
                   </section>
@@ -907,7 +876,7 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
                       </div>
                     </div>
                     <p className="text-[10px] leading-4 text-[#b6c4d7]">
-                      Connect your wallet to reserve a unique post ID and copy immediately. Registration still requires Submit and a free wallet signature.
+                      Connect your wallet to generate the HDX post ID instantly, without signing. Registration still requires Submit and a free wallet signature.
                     </p>
                     {walletConnected && earlyAccessState === "none" && xPostText && (
                       <div className="rounded-xl border border-[#35465b] bg-[#101722] p-3 space-y-2">
