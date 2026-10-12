@@ -411,7 +411,7 @@ For now access being given few people soon, but don't worry, you will get it soo
 
 
 
-Early Access is open. Hidedex.com 
+Early Access is open. www.hidedex.com 
 ${code}
 
 
