@@ -8,6 +8,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useId } from "react";
+import PublicInfoPage, { type PublicInfoSection } from "./PublicInfoPage";
 import { 
   TrendingUp, 
   TrendingDown, 
@@ -485,6 +486,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       setEarlyAccessBusy(false);
     }
   };
+
+  // Public pages are readable without the trading/early-access authorization gate.
+  // Do not call setActiveTab or handleLaunchApp from these routes.
+  const infoPath = typeof window !== "undefined" ? window.location.pathname.replace(/\/+$/, "") : "";
+  if (infoPath === "/privacy" || infoPath === "/about" || infoPath === "/contact") {
+    return <PublicInfoPage section={infoPath.slice(1) as PublicInfoSection} />;
+  }
 
   return (
     <div className="relative min-h-screen bg-[#08090D] text-gray-100 font-sans selection:bg-[#F5D061]/30 selection:text-white overflow-x-hidden">
