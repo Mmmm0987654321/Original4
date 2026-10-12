@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import { TrustShieldValue } from "../common/TrustShieldValue";
 import { applyPreferencesToDOM } from "../trading/TradingPreferencesModal";
@@ -36,6 +36,8 @@ import {
 import { ActiveTab, TokenMetadata, UserSettings } from "../../types";
 import { useLanguage } from "../../lib/LanguageContext";
 import { HideDexLogo } from "../common/HideDexLogo";
+import { ALL_INDICATORS } from "../trading/IndicatorSheet";
+import { DRAWING_SEARCH_ITEMS } from "../trading/KLineChartPane";
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -93,6 +95,7 @@ export default function Navbar({
   const [searchFocused, setSearchFocused] = useState(false);
   const currentTheme = userSettings?.theme || "dark";
   const searchRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const { t } = useLanguage();
 
   // Handle outside click for dropdowns
@@ -128,24 +131,110 @@ export default function Navbar({
     setMobileMenuOpen(false);
   };
 
-  // Filter token list for search
-  const filteredTokens = searchQuery.trim() === ""
-    ? []
-    : (allTokens.length ? allTokens : topTokens).filter(
-        (t) =>
-          t.symbol.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          t.name.toLowerCase().includes(searchQuery.toLowerCase())
-      );
+  // Search is backed by existing live token catalog, implemented indicators,
+  // actual drawing tools and real navigation/actions. No fake results.
+  type SearchResult = {
+    key: string;
+    title: string;
+    detail: string;
+    kind: "Market" | "Indicator" | "Drawing tool" | "Page";
+    query?: string;
+    tab?: ActiveTab;
+    action?: "settings" | "notifications" | "chart" | "orderbook";
+  };
+  const query = searchQuery.trim().toLowerCase();
+  const searchResults = useMemo<SearchResult[]>(() => {
+    const pages: SearchResult[] = [
+      { key: "page-markets", title: "Markets", detail: "Browse all Spot & Perpetual assets", kind: "Page", tab: ActiveTab.Markets },
+      { key: "page-trade", title: "Trade", detail: "Open trading terminal", kind: "Page", tab: ActiveTab.Perp },
+      { key: "page-funds", title: "Funds", detail: "Balances, portfolio and analytics", kind: "Page", tab: ActiveTab.Portfolio },
+      { key: "page-account", title: "Account", detail: "Account settings and privacy", kind: "Page", tab: ActiveTab.Profile },
+      { key: "page-support", title: "Support & FAQ", detail: "Help and frequently asked questions", kind: "Page", tab: ActiveTab.Support },
+      { key: "action-settings", title: "Settings", detail: "Trading preferences, privacy and theme", kind: "Page", action: "settings" },
+      { key: "action-notifications", title: "Notifications", detail: "See in-app notifications", kind: "Page", action: "notifications" },
+      { key: "action-chart", title: "Chart", detail: "Open live trading chart", kind: "Page", action: "chart" },
+      { key: "action-orderbook", title: "Order Book", detail: "Open market depth", kind: "Page", action: "orderbook" },
+    ];
+    if (!query) return pages.slice(0, 6);
+    const assets = (allTokens.length ? allTokens : topTokens)
+      .filter(token => `${token.symbol} ${token.name} ${token.category || ""} ${token.sourceCoin || ""}`.toLowerCase().includes(query))
+      .slice(0, 8)
+      .map(token => ({
+        key: `market-${token.symbol}`,
+        title: token.symbol,
+        detail: token.name || "Trade market",
+        kind: "Market" as const,
+        query: token.symbol,
+      }));
+    const indicators = ALL_INDICATORS
+      .filter(ind => `${ind.name} ${ind.id} ${ind.alias || ""} indicator`.toLowerCase().includes(query))
+      .slice(0, 6)
+      .map(ind => ({
+        key: `indicator-${ind.id}`,
+        title: ind.name,
+        detail: "Open implemented indicator",
+        kind: "Indicator" as const,
+        query: ind.name,
+      }));
+    const tools = DRAWING_SEARCH_ITEMS
+      .filter(tool => `${tool.name} ${tool.id} ${tool.category} drawing tool`.toLowerCase().includes(query))
+      .slice(0, 7)
+      .map(tool => ({
+        key: `drawing-${tool.categoryId}-${tool.id}`,
+        title: tool.name,
+        detail: `Chart tool · ${tool.category}`,
+        kind: "Drawing tool" as const,
+        query: tool.name,
+      }));
+    const actions = pages.filter(page => `${page.title} ${page.detail}`.toLowerCase().includes(query));
+    return [...assets, ...indicators, ...tools, ...actions];
+  }, [allTokens, topTokens, query]);
 
-  const handleSelectSearchResult = (symbol: string) => {
-    if (onSelectToken) {
-      onSelectToken(symbol);
-    } else {
-      setActiveTab(ActiveTab.Perp);
-    }
+  const openSearchResult = (result: SearchResult) => {
     setSearchQuery("");
     setSearchFocused(false);
+    if (result.kind === "Market" && result.query) {
+      onSelectToken?.(result.query);
+      setActiveTab(ActiveTab.Perp);
+      return;
+    }
+    if ((result.kind === "Indicator" || result.kind === "Drawing tool") && result.query) {
+      // Existing chart handles the real tool/indicator interactions.
+      setActiveTab(ActiveTab.Perp);
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("hidedex:global-view", { detail: { view: "chart" } }));
+        window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent("hidedex:global-chart-search", {
+            detail: { kind: result.kind === "Indicator" ? "indicator" : "drawing", query: result.query },
+          }));
+        }, 100);
+      }, 100);
+      return;
+    }
+    if (result.action === "settings") { onOpenSettings(); return; }
+    if (result.action === "notifications") { onOpenNotifications(); return; }
+    if (result.action === "chart" || result.action === "orderbook") {
+      setActiveTab(ActiveTab.Perp);
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("hidedex:global-view", { detail: { view: result.action } }));
+      }, 100);
+      return;
+    }
+    if (result.tab) handleNavClick(result.tab);
   };
+
+  useEffect(() => {
+    const handleKeyboardSearch = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        setSearchFocused(true);
+      }
+      if (event.key === "Escape") setSearchFocused(false);
+    };
+    document.addEventListener("keydown", handleKeyboardSearch);
+    return () => document.removeEventListener("keydown", handleKeyboardSearch);
+  }, []);
 
   const cycleTheme = () => {
     if (!onUpdateSettings) return;
@@ -166,7 +255,7 @@ export default function Navbar({
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-brand-border bg-brand-bg/90 backdrop-blur-md">
-      <div className="w-full flex h-14 items-center justify-between px-1.5 md:px-2.5">
+      <div className="relative w-full flex h-14 items-center justify-between px-1.5 md:px-2.5">
         
         {/* Keep the brand visible even when sensitive account details are hidden. */}
         <div
@@ -177,68 +266,71 @@ export default function Navbar({
           <HideDexLogo size={32} showText={true} textSize="text-sm sm:text-base" />
         </div>
 
-        {/* Search Markets Input (Desktop Only) */}
-        <div className="hidden md:block relative w-64 max-w-xs" ref={searchRef}>
-          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all ${
-            searchFocused 
-              ? "bg-brand-surface border-indigo-500/45 shadow-sm shadow-indigo-500/5" 
-              : "bg-brand-bg/50 border-brand-border hover:border-brand-border"
+        {/* Centered command search, using only wired website features. */}
+        <div className="hidden md:block absolute left-1/2 -translate-x-1/2 w-[min(38vw,360px)] min-w-[190px] z-[60]" ref={searchRef}>
+          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all shadow-sm ${
+            searchFocused
+              ? "bg-brand-surface border-accent/60 ring-1 ring-accent/15"
+              : "bg-brand-surface/70 border-brand-border hover:border-brand-text/25"
           }`}>
-            <Search className="w-3.5 h-3.5 text-gray-500" />
+            <Search className="w-4 h-4 text-brand-muted shrink-0" />
             <input
-              type="text"
-              placeholder="Search markets..."
+              ref={searchInputRef}
+              type="search"
+              aria-label="Search markets, indicators, chart tools and pages"
+              placeholder="Search markets, indicators, tools..."
               value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setSearchFocused(true);
-              }}
+              onChange={(e) => { setSearchQuery(e.target.value); setSearchFocused(true); }}
               onFocus={() => setSearchFocused(true)}
-              className="bg-transparent text-xs text-brand-text placeholder-gray-500 focus:outline-none w-full font-mono font-medium"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && searchResults.length > 0) {
+                  e.preventDefault();
+                  openSearchResult(searchResults[0]);
+                }
+                if (e.key === "Escape") setSearchFocused(false);
+              }}
+              className="bg-transparent text-xs text-brand-text placeholder:text-brand-muted focus:outline-none w-full min-w-0 font-sans font-medium"
             />
-            {searchQuery && (
-              <button onClick={() => setSearchQuery("")} className="text-gray-500 hover:text-brand-text cursor-pointer">
-                <X className="w-3 h-3" />
+            {searchQuery ? (
+              <button type="button" aria-label="Clear search" onClick={() => { setSearchQuery(""); searchInputRef.current?.focus(); }} className="text-brand-muted hover:text-brand-text cursor-pointer">
+                <X className="w-3.5 h-3.5" />
               </button>
-            )}
+            ) : <span className="text-[10px] text-brand-muted/70 border border-brand-border rounded px-1.5 py-0.5 shrink-0">⌘ K</span>}
           </div>
 
-          {/* Quick-search results dropdown */}
-          {searchFocused && searchQuery.trim() !== "" && (
-            <div className="absolute top-full left-0 right-0 mt-2 rounded-2xl bg-brand-bg border border-brand-border shadow-2xl p-1.5 z-50 max-h-60 overflow-y-auto animate-in fade-in slide-in-from-top-2 duration-150">
-              <p className="text-[9px] text-gray-500 font-bold uppercase tracking-wider px-2 py-1 border-b border-brand-border mb-1 select-none">Matching Assets</p>
-              {filteredTokens.length > 0 ? (
-                filteredTokens.map((t) => (
+          {searchFocused && (
+            <div role="listbox" aria-label="Search results" className="absolute top-full left-0 right-0 mt-2 rounded-2xl bg-brand-bg border border-brand-border shadow-2xl overflow-hidden z-[100]">
+              <div className="px-3 py-2 flex items-center justify-between border-b border-brand-border/60">
+                <span className="text-[10px] font-semibold text-brand-muted">{query ? "Search results" : "Quick navigation"}</span>
+                <span className="text-[10px] text-brand-muted">{searchResults.length} found</span>
+              </div>
+              <div className="max-h-[min(55dvh,360px)] overflow-y-auto p-1.5 space-y-0.5">
+                {searchResults.map(item => (
                   <button
-                    key={t.symbol}
-                    onClick={() => handleSelectSearchResult(t.symbol)}
-                    className="flex w-full items-center justify-between p-2 rounded-xl text-left hover:bg-brand-overlay-subtle transition-colors cursor-pointer group"
+                    key={item.key}
+                    type="button"
+                    role="option"
+                    aria-selected={false}
+                    onClick={() => openSearchResult(item)}
+                    className="w-full text-left px-2.5 py-2 rounded-lg flex items-center gap-2.5 hover:bg-brand-overlay-normal focus-visible:outline-accent transition-colors"
                   >
-                    <div>
-                      <span className="text-xs font-bold text-brand-text group-hover:text-cyan-400">{t.symbol}</span>
-                      <span className="text-[10px] text-gray-500 block">{t.name}</span>
-                    </div>
-                    <div className="text-right font-mono text-xs font-semibold">
-                      <div className="text-brand-text">
-                        {typeof t.price === "number" && Number.isFinite(t.price)
-                          ? `$${t.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-                          : "--"}
-                      </div>
-                      <div className={`text-[10px] ${
-                        typeof t.change24h === "number" && Number.isFinite(t.change24h)
-                          ? (t.change24h >= 0 ? "text-emerald-400" : "text-rose-500")
-                          : "text-gray-400"
-                      }`}>
-                        {typeof t.change24h === "number" && Number.isFinite(t.change24h)
-                          ? `${t.change24h >= 0 ? "+" : ""}${t.change24h.toFixed(2)}%`
-                          : "--"}
-                      </div>
-                    </div>
+                    <span className="flex h-8 w-8 rounded-lg border border-brand-border bg-brand-surface items-center justify-center shrink-0 text-accent">
+                      {item.kind === "Market" ? <Activity className="w-4 h-4" /> : item.kind === "Indicator" ? <TrendingUp className="w-4 h-4" /> : item.kind === "Drawing tool" ? <Zap className="w-4 h-4" /> : <Compass className="w-4 h-4" />}
+                    </span>
+                    <span className="flex flex-col min-w-0 flex-1">
+                      <span className="text-xs font-semibold text-brand-text truncate">{item.title}</span>
+                      <span className="text-[10px] text-brand-muted truncate">{item.detail}</span>
+                    </span>
+                    <span className="text-[9px] text-brand-muted shrink-0">{item.kind}</span>
                   </button>
-                ))
-              ) : (
-                <div className="p-3 text-center text-xs text-gray-500 font-mono">No assets found</div>
-              )}
+                ))}
+                {searchResults.length === 0 && (
+                  <p className="p-4 text-xs text-brand-muted text-center">No matching markets, tools or features</p>
+                )}
+              </div>
+              <div className="px-3 py-1.5 border-t border-brand-border/60 text-[10px] text-brand-muted">
+                Enter to open · Esc to close
+              </div>
             </div>
           )}
         </div>

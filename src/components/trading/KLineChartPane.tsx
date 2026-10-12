@@ -455,6 +455,16 @@ const DRAW_CATEGORIES: DrawCategory[] = [
   },
 ];
 
+// Public search index is derived from the SAME implemented drawing groups used by the toolbar.
+export const DRAWING_SEARCH_ITEMS = DRAW_CATEGORIES.flatMap((category) =>
+  category.tools.map((tool) => ({
+    id: tool.id,
+    name: tool.name,
+    category: category.name,
+    categoryId: category.id,
+  }))
+);
+
 const UP = '#2DC08E';
 const DOWN = '#F92855';
 
@@ -2804,6 +2814,27 @@ export default function KLineChartPane({
     if (onIndicatorsOpenChange) onIndicatorsOpenChange(true);
     else setIndicatorOpen(true);
   };
+
+  // Header global search opens the EXISTING real indicator library/tool finder.
+  // It does not create a separate drawing/indicator implementation.
+  useEffect(() => {
+    const handleGlobalChartSearch = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string; query?: string }>).detail;
+      if (!detail || typeof detail.query !== 'string') return;
+      if (detail.kind === 'indicator') {
+        setIndicatorSearchSeed(detail.query);
+        setToolFinderOpen(false);
+        if (onIndicatorsOpenChange) onIndicatorsOpenChange(true);
+        else setIndicatorOpen(true);
+      } else if (detail.kind === 'drawing') {
+        setToolSearch(detail.query);
+        setToolFinderCategory('all');
+        setToolFinderOpen(true);
+      }
+    };
+    window.addEventListener('hidedex:global-chart-search', handleGlobalChartSearch);
+    return () => window.removeEventListener('hidedex:global-chart-search', handleGlobalChartSearch);
+  }, [onIndicatorsOpenChange]);
 
   return (
     <div className="relative flex h-full min-h-[240px] w-full flex-col overflow-hidden bg-brand-bg">

@@ -471,6 +471,10 @@ function renderFallbackAssetLogo(base: string) {
   }
 }
 
+// Preserve successfully loaded OFFICIAL image identity across Spot/Perps mounts.
+// Never show a synthetic coin logo while the official asset image is in flight.
+const confirmedOfficialLogoUrls = new Map<string, string>();
+
 function OfficialAssetLogo({
   base,
   srcCandidates,
@@ -484,25 +488,20 @@ function OfficialAssetLogo({
     React.ReactNode;
   eager?: boolean;
 }) {
-  const [
-    sourceIndex,
-    setSourceIndex,
-  ] =
-    useState(0);
-  // Keep the token's unmistakable initials visible until an image really loads.
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-
-  const candidateKey =
-    srcCandidates.join(
-      "|",
-    );
+  const candidateKey = srcCandidates.join("|");
+  const [sourceIndex, setSourceIndex] = useState(() => {
+    const cached = confirmedOfficialLogoUrls.get(candidateKey);
+    return cached ? Math.max(0, srcCandidates.indexOf(cached)) : 0;
+  });
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(
+    () => confirmedOfficialLogoUrls.get(candidateKey) || null
+  );
 
   useEffect(() => {
-    setSourceIndex(0);
-    setLoadedSrc(null);
-  }, [
-    candidateKey,
-  ]);
+    const cached = confirmedOfficialLogoUrls.get(candidateKey);
+    setSourceIndex(cached ? Math.max(0, srcCandidates.indexOf(cached)) : 0);
+    setLoadedSrc(cached || null);
+  }, [candidateKey]);
 
   const src =
     srcCandidates[
@@ -522,11 +521,10 @@ function OfficialAssetLogo({
       className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white border border-black/10 shadow-sm flex items-center justify-center shrink-0 overflow-hidden"
       title={base}
     >
-      {/* Always show the correct ticker fallback until the official asset
-          image finishes loading. Never leave an empty white tile. */}
+      {/* Neutral loading surface only; never flash a different/fake logo. */}
       {loadedSrc !== src && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          {fallback}
+        <div className="absolute inset-0 flex items-center justify-center bg-brand-overlay-subtle" aria-hidden="true">
+          <span className="w-3 h-3 rounded-full bg-brand-border/70" />
         </div>
       )}
       <img
@@ -537,7 +535,10 @@ function OfficialAssetLogo({
         draggable={false}
         decoding="async"
         loading={eager ? "eager" : "lazy"}
-        onLoad={() => setLoadedSrc(src)}
+        onLoad={() => {
+          confirmedOfficialLogoUrls.set(candidateKey, src);
+          setLoadedSrc(src);
+        }}
         onError={() => {
           setLoadedSrc(null);
           setSourceIndex(current => current + 1);

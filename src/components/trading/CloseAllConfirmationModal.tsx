@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { motion } from "motion/react";
-import { X, AlertTriangle, Loader2 } from "lucide-react";
+import { X, ListChecks, ClipboardCheck, Loader2 } from "lucide-react";
 
 interface CloseAllConfirmationModalProps {
   action?: "close_positions" | "cancel_orders" | "close_spot" | "close_all_spot";
@@ -72,8 +72,10 @@ export default function CloseAllConfirmationModal({
         className="relative w-full max-w-md rounded-2xl border border-brand-border bg-brand-surface p-4 sm:p-5 shadow-2xl text-brand-text"
       >
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
-            <AlertTriangle className="w-5 h-5 text-amber-500" aria-hidden="true"/>
+          <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
+            {action === "cancel_orders"
+              ? <ListChecks className="w-5 h-5 text-accent" aria-hidden="true" />
+              : <ClipboardCheck className="w-5 h-5 text-accent" aria-hidden="true" />}
           </div>
           <div className="min-w-0 flex-1">
             <h2 id="bulk-confirm-title" className="font-bold text-base sm:text-lg leading-tight">{labels.title}</h2>

@@ -630,6 +630,18 @@ export default function RedesignedTerminal({
 
   // Top View Mode (CHART, ORDER BOOK, TRADES) for Desktop/Tablet/Laptop
   const [topViewMode, setTopViewMode] = useState<"chart" | "orderbook" | "trades">("chart");
+
+  // Search navigation uses the same real chart/orderbook views.
+  useEffect(() => {
+    const onGlobalView = (event: Event) => {
+      const detail = (event as CustomEvent<{ view?: string }>).detail;
+      if (detail?.view === "chart" || detail?.view === "orderbook" || detail?.view === "trades") {
+        setTopViewMode(detail.view);
+      }
+    };
+    window.addEventListener("hidedex:global-view", onGlobalView);
+    return () => window.removeEventListener("hidedex:global-view", onGlobalView);
+  }, []);
   const [liveTrades, setLiveTrades] = useState<LiveTradeItem[]>([]);
   const tradesBatchBufferRef = useRef<LiveTradeItem[]>([]);
 
