@@ -1052,32 +1052,6 @@ export default function TradingPreferencesModal({
                   </label>
                 </div>
 
-                {/* 3. Quick Order Confirmation */}
-                <div className="bg-brand-surface/60 rounded-2xl border border-brand-border p-4 sm:p-5 space-y-3">
-                  <span className="text-sm text-brand-text font-semibold block">Order Confirmation</span>
-
-                  <div className="grid grid-cols-1 gap-1.5 pt-1">
-                    {[
-                      { id: "ASK", label: "Always Ask", desc: "Confirm every order" },
-                      { id: "SESSION", label: "This Session", desc: "Skip confirmation until refresh" },
-                      { id: "DEVICE", label: "This Device", desc: "Remember this preference on this device" }
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setQuickOrderConfirm(opt.id as any)}
-                        className={`flex flex-col items-start gap-0.5 px-3.5 py-3 rounded-xl text-sm font-medium border transition-all text-left cursor-pointer ${
-                          quickOrderConfirm === opt.id
-                            ? "bg-accent/10 border-accent text-brand-text shadow"
-                            : "bg-brand-card border-brand-border text-brand-sub hover:text-brand-text"
-                        }`}
-                      >
-                        <span className="text-sm font-semibold">{opt.label}</span>
-                        <span className="text-xs text-brand-muted">{opt.desc}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
               </motion.div>
             )}
 

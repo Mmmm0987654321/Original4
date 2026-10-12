@@ -46,6 +46,8 @@ interface TradingDashboardTabsProps {
   onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   onSelectToken: (symbol: string) => void;
   walletConnected?: boolean;
+  setupComplete?: boolean;
+  onSetupRequired?: () => void;
 }
 
 export default function TradingDashboardTabs({
@@ -68,6 +70,8 @@ export default function TradingDashboardTabs({
   onSavePositionTpSl,
   onSelectToken,
   walletConnected = false,
+  setupComplete = true,
+  onSetupRequired,
 }: TradingDashboardTabsProps) {
   const { mode: trustShieldMode, isFieldHidden } = useTrustShield();
   // Listen to visual preference/theme changes to adjust button text color contrast instantly
@@ -1514,6 +1518,8 @@ export default function TradingDashboardTabs({
           openOrders={openOrders}
           onClose={() => setSelectedTpSlPosition(null)}
           onSave={handleSaveTpSl}
+          tradingEnabled={setupComplete}
+          onSetupRequired={onSetupRequired}
           onCancelOrder={onCancelOrder}
         />
       )}

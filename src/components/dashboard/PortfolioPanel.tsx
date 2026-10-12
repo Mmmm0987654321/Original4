@@ -888,22 +888,22 @@ export default function PortfolioPanel({
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -15 }}
-            className="bg-brand-surface border border-brand-border/60 rounded-3xl p-8 sm:p-12 text-center max-w-lg mx-auto space-y-6 shadow-2xl relative overflow-hidden"
+            className="bg-brand-surface border border-brand-border/60 rounded-3xl p-6 sm:p-10 text-center max-w-lg mx-auto space-y-5 shadow-xl relative overflow-hidden"
             id="hl-locked-portfolio-container"
           >
             {/* Visual aesthetic backgrounds */}
-            <div className="absolute -top-10 -right-10 w-40 h-40 bg-rose-500/5 rounded-full blur-2xl animate-pulse" />
-            <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-rose-500/5 rounded-full blur-2xl animate-pulse" />
+            <div className="absolute -top-10 -right-10 w-40 h-40 bg-accent/5 rounded-full blur-2xl" />
+            <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-accent/5 rounded-full blur-2xl" />
             
-            <div className="mx-auto w-16 h-16 rounded-2xl bg-rose-500/10 flex items-center justify-center text-rose-400 border border-rose-500/20 relative">
-              <Lock className="w-8 h-8 animate-pulse" />
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-accent/10 flex items-center justify-center text-accent border border-accent/20 relative">
+              <Lock className="w-7 h-7" />
             </div>
 
             <div className="space-y-2">
-              <span className="text-[10px] font-extrabold text-rose-400 uppercase tracking-widest font-mono bg-rose-500/10 px-3 py-1 rounded-full">
+              <span className="text-[11px] font-semibold text-accent bg-accent/10 px-3 py-1 rounded-full">
                 Security Shield Active
               </span>
-              <h2 className="text-2xl font-extrabold text-brand-text tracking-tight uppercase">
+              <h2 className="text-xl sm:text-2xl font-bold text-brand-text tracking-tight">
                 {t("funds_locked")}
               </h2>
               <p className="text-xs text-brand-muted max-w-sm mx-auto leading-relaxed">
@@ -914,7 +914,7 @@ export default function PortfolioPanel({
             <div className="pt-2">
               <button
                 onClick={() => setShowFundsUnlockPopup(true)}
-                className="w-full max-w-xs py-3.5 bg-rose-500 hover:bg-rose-400 text-black font-black text-xs uppercase tracking-wider rounded-2xl transition-all shadow-lg hover:shadow-rose-500/10 cursor-pointer active:scale-[0.98] flex items-center justify-center gap-2 mx-auto"
+                className="w-full max-w-xs py-3 bg-accent hover:opacity-90 text-brand-bg font-bold text-sm rounded-xl transition-all cursor-pointer active:scale-[0.98] flex items-center justify-center gap-2 mx-auto"
                 id="main-unlock-funds-btn"
               >
                 <Unlock className="w-4 h-4" />
@@ -1488,7 +1488,7 @@ export default function PortfolioPanel({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={{ type: "spring", duration: 0.3 }}
-              className="relative bg-brand-surface border border-brand-border/80 rounded-2xl max-w-[360px] md:max-w-[460px] w-full p-6 sm:p-7 shadow-2xl flex flex-col space-y-4"
+              className="relative bg-brand-surface border border-brand-border/80 rounded-2xl max-w-[360px] md:max-w-[460px] w-full p-5 sm:p-7 shadow-2xl flex flex-col space-y-4 font-sans"
               id="funds-lock-screen-modal"
             >
               <button
@@ -1498,12 +1498,12 @@ export default function PortfolioPanel({
                 <X className="w-4 h-4" />
               </button>
 
-              <div className="mx-auto w-10 h-10 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-400 border border-rose-500/20">
-                <Lock className="w-5 h-5 animate-pulse" />
+              <div className="mx-auto w-10 h-10 rounded-xl bg-accent/10 flex items-center justify-center text-accent border border-accent/20">
+                <Lock className="w-5 h-5" />
               </div>
 
               <div className="space-y-1 text-center">
-                <h3 className="text-sm font-black text-brand-text tracking-tight uppercase">
+                <h3 className="text-base font-bold text-brand-text tracking-tight">
                   Unlock Funds Portal
                 </h3>
                 <p className="text-[11px] text-brand-muted leading-relaxed">
@@ -1561,7 +1561,7 @@ export default function PortfolioPanel({
                           }
                         }}
                         placeholder="••••••••••••"
-                        className="w-full bg-black/40 border border-brand-border hover:border-brand-text/30 rounded-xl pl-3 pr-10 py-2 text-xs font-mono text-brand-text focus:outline-none focus:ring-1 focus:ring-rose-500/50 focus:border-rose-500/50 transition-all text-left"
+                        className="w-full bg-brand-bg border border-brand-border hover:border-brand-text/30 rounded-xl pl-3 pr-10 py-3 text-sm text-brand-text focus:outline-none focus:ring-1 focus:ring-accent/50 focus:border-accent/50 transition-all text-left"
                         autoFocus
                       />
                       <button
@@ -1585,7 +1585,7 @@ export default function PortfolioPanel({
                     onClick={() => {
                       void handleUnlock();
                     }}
-                    className="w-full py-2 bg-rose-500 hover:bg-rose-400 active:scale-[0.98] text-black font-black text-[10px] uppercase tracking-wider rounded-lg transition-all shadow-md flex items-center justify-center gap-1 cursor-pointer"
+                    className="w-full py-3 bg-accent hover:opacity-90 active:scale-[0.98] text-brand-bg font-bold text-sm rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Unlock className="w-3.5 h-3.5" />
                     <span>Verify & Unlock</span>
@@ -1595,7 +1595,7 @@ export default function PortfolioPanel({
                     <button
                       type="button"
                       onClick={() => setShowResetConfirm(true)}
-                      className="text-[9px] font-bold text-rose-400 hover:text-rose-300 underline cursor-pointer"
+                      className="text-xs font-medium text-brand-muted hover:text-brand-text underline cursor-pointer"
                     >
                       Forgot / Reset Password?
                     </button>

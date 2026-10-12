@@ -7,6 +7,8 @@ interface TpSlModalProps {
   openOrders: OpenOrder[];
   onClose: () => void;
   onSave: (tpPrice: number | null, slPrice: number | null) => void;
+  tradingEnabled?: boolean;
+  onSetupRequired?: () => void;
   onCancelOrder?: (id: string) => Promise<void> | void;
 }
 
@@ -15,6 +17,8 @@ export default function TpSlModal({
   openOrders = [], 
   onClose, 
   onSave, 
+  tradingEnabled = true,
+  onSetupRequired,
   onCancelOrder 
 }: TpSlModalProps) {
   const isLong = position.type === "LONG";
@@ -179,6 +183,13 @@ export default function TpSlModal({
 
   // Handle Save
   const handleSave = () => {
+    if (!tradingEnabled) {
+      // Release the sheet so the real wallet setup modal can appear on top.
+      onClose();
+      onSetupRequired?.();
+      return;
+    }
+    if (!tpInput.trim() && !slInput.trim()) return;
     const tpPrice = getCalculatedTpPrice();
     const slPrice = getCalculatedSlPrice();
     onSave(tpPrice, slPrice);
@@ -202,9 +213,10 @@ export default function TpSlModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-[5px] font-sans px-4">
+    <div className="fixed inset-0 z-[170] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[3px] font-sans p-0 sm:p-4">
       {/* Premium highly compact popup wrapper */}
-      <div className="bg-brand-card border border-brand-border/80 rounded-2xl w-full max-w-[365px] sm:max-w-[480px] md:max-w-[560px] lg:max-w-[620px] p-4 sm:p-6 shadow-2xl relative animate-in zoom-in-95 duration-150 text-brand-text select-none overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-labelledby="tpsl-sheet-title"
+      className="bg-brand-card border border-brand-border/80 rounded-t-2xl rounded-b-none sm:rounded-2xl w-full max-w-none sm:max-w-[520px] max-h-[72dvh] sm:max-h-[85dvh] p-4 pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5 shadow-2xl relative animate-in slide-in-from-bottom-4 duration-200 text-brand-text overflow-y-auto overscroll-contain">
         
         {/* Close Button */}
         <button 
@@ -220,13 +232,13 @@ export default function TpSlModal({
           <div className="w-[20px] h-[20px] rounded bg-brand-primary/10 border border-brand-primary flex items-center justify-center shrink-0">
             <div className="w-1.5 h-1.5 rounded-full bg-brand-primary" />
           </div>
-          <h3 className="text-sm font-extrabold tracking-tight text-brand-text">
+          <h3 id="tpsl-sheet-title" className="text-base sm:text-lg font-bold tracking-tight text-brand-text">
             TP / SL Order Settings
           </h3>
         </div>
 
         {/* Info label subheader (Micro-dense) */}
-        <div className="mb-3 px-1 py-1 flex items-center justify-between text-[10px] font-mono text-brand-muted border-b border-brand-divider/20 pb-1.5">
+        <div className="mb-3 px-1 py-1 flex flex-wrap items-center justify-between gap-2 text-xs text-brand-muted border-b border-brand-divider/20 pb-2">
           <span className="flex items-center gap-1.5 font-bold">
             <span>{position.symbol}-PERP</span>
             <span className={`px-1 py-0.2 rounded text-[8px] font-black tracking-wider ${isLong ? "bg-emerald-500/10 text-brand-profit border border-emerald-500/20" : "bg-rose-500/10 text-brand-loss border border-rose-500/20"}`}>
@@ -244,7 +256,7 @@ export default function TpSlModal({
           <div className="relative flex flex-col gap-1">
             <div className="bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border/50 focus-within:border-brand-primary/80 rounded-xl p-2.5 flex justify-between items-center transition-all">
               <div className="flex-1 flex flex-col mr-2">
-                <span className="text-[8px] font-extrabold uppercase tracking-wider text-brand-muted">
+                <span className="text-[11px] font-semibold text-brand-muted">
                   {tpMode === "PRICE" ? "Profit Price" : tpMode === "PERCENT" ? "Profit %" : "Profit USD"}
                 </span>
                 <input
@@ -318,7 +330,7 @@ export default function TpSlModal({
           <div className="relative flex flex-col gap-1">
             <div className="bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border/50 focus-within:border-brand-loss/80 rounded-xl p-2.5 flex justify-between items-center transition-all">
               <div className="flex-1 flex flex-col mr-2">
-                <span className="text-[8px] font-extrabold uppercase tracking-wider text-brand-muted">
+                <span className="text-[11px] font-semibold text-brand-muted">
                   {slMode === "PRICE" ? "Loss Price" : slMode === "PERCENT" ? "Loss %" : "Loss USD"}
                 </span>
                 <input
@@ -445,7 +457,7 @@ export default function TpSlModal({
         )}
 
         {/* Dynamic calculations summary (micro-compact size) */}
-        <div className="mt-3 bg-brand-overlay-subtle rounded-xl p-3 border border-brand-border/40 space-y-2 text-[10px] font-mono">
+        <div className="mt-3 bg-brand-overlay-subtle rounded-xl p-3 border border-brand-border/40 space-y-2 text-xs">
           {/* Take Profit Live Analysis */}
           <div className="space-y-1">
             <div className="flex justify-between items-center">
@@ -534,8 +546,13 @@ export default function TpSlModal({
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex gap-2.5 mt-3.5 border-t border-brand-divider/10 pt-3">
+        {!tradingEnabled && (
+          <div className="mt-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-brand-text">
+            Trading is not enabled. Use Enable Trading to complete wallet setup.
+          </div>
+        )}
+        {/* Actions stay visible above phone navigation */}
+        <div className="flex gap-2.5 mt-3.5 border-t border-brand-divider/10 pt-3 sticky bottom-0 z-20 bg-brand-card pb-1">
           <button
             onClick={onClose}
             type="button"
@@ -546,12 +563,11 @@ export default function TpSlModal({
           <button
             onClick={handleSave}
             type="button"
-            className="flex-1 py-1.5 h-8.5 rounded-xl bg-brand-primary text-black font-extrabold text-xs transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center select-none hover:opacity-95 shadow-lg shadow-brand-primary/10"
-            style={{
-              color: getButtonTextStyle(activeThemeId)
-            }}
+            disabled={tradingEnabled && !tpInput.trim() && !slInput.trim()}
+            className="flex-1 min-h-11 rounded-xl bg-brand-primary font-bold text-sm transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center select-none hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
+            style={{ color: "#101318" }}
           >
-            Confirm
+            {tradingEnabled ? "Confirm TP / SL" : "Enable Trading"}
           </button>
         </div>
 

@@ -1,11 +1,6 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
 import React, { useState } from "react";
 import { motion } from "motion/react";
-import { X, AlertTriangle } from "lucide-react";
+import { X, AlertTriangle, Loader2 } from "lucide-react";
 
 interface CloseAllConfirmationModalProps {
   action?: "close_positions" | "cancel_orders" | "close_spot" | "close_all_spot";
@@ -14,173 +9,98 @@ interface CloseAllConfirmationModalProps {
   onConfirm: () => Promise<void> | void;
 }
 
+/** Shared confirmation surface only; no order/close execution logic is changed. */
 export default function CloseAllConfirmationModal({
-  action = "close_positions",
-  symbol,
-  onClose,
-  onConfirm,
+  action = "close_positions", symbol, onClose, onConfirm
 }: CloseAllConfirmationModalProps) {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const handleConfirm = async () => {
-    setIsSubmitting(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const labels = {
+    close_positions: {
+      title: "Close All Positions",
+      description: "Close all open perpetual positions at market price. Execution prices can vary.",
+      notes: ["Spot assets will not be sold.", "Open orders are not automatically cancelled."],
+      confirm: "Close Positions"
+    },
+    cancel_orders: {
+      title: "Cancel All Orders",
+      description: "Cancel all open orders in the selected trading account.",
+      notes: ["Existing positions will remain open.", "Orders already filled cannot be cancelled."],
+      confirm: "Cancel All Orders"
+    },
+    close_spot: {
+      title: `Sell ${symbol || "Selected"} Spot Balance`,
+      description: `Sell the available ${symbol || "selected asset"} spot balance at market price.`,
+      notes: ["Assets reserved by open orders will not be sold.", "Execution price and proceeds may vary."],
+      confirm: "Sell Available"
+    },
+    close_all_spot: {
+      title: "Close All Spot Balances",
+      description: "Sell eligible available spot assets at market price.",
+      notes: ["USDC and assets reserved by open orders are excluded.", "Small unsellable balances may remain.", "Perpetual positions will not be closed."],
+      confirm: "Sell Spot Assets"
+    },
+  }[action];
+  const confirm = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    setError("");
     try {
       await onConfirm();
       onClose();
     } catch (err) {
-      console.error(err);
+      setError(err instanceof Error ? err.message : "Action failed. Please try again.");
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(false);
     }
   };
-
-  const isCancelOrders = action === "cancel_orders";
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Sleek Backdrop with light opacity & blur so we can see page below */}
+    <div className="fixed inset-0 z-[160] flex items-center justify-center p-3 sm:p-5 font-sans" role="presentation">
       <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="fixed inset-0 bg-[#07080e]/65 backdrop-blur-[1px]"
+        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        className="absolute inset-0 bg-black/65 backdrop-blur-[3px]"
+        onClick={() => { if (!submitting) onClose(); }}
       />
-
-      {/* Compact Center Modal Container */}
       <motion.div
-        initial={{ scale: 0.92, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.92, opacity: 0 }}
-        transition={{ type: "spring", damping: 25, stiffness: 350 }}
-        className="relative w-full max-w-[340px] sm:max-w-[480px] md:max-w-[560px] lg:max-w-[620px] bg-brand-bg border border-brand-border rounded-xl shadow-2xl flex flex-col z-10 overflow-hidden"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="bulk-confirm-title"
+        initial={{ opacity: 0, scale: 0.97, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.97, y: 12 }}
+        transition={{ duration: 0.16 }}
+        className="relative w-full max-w-md rounded-2xl border border-brand-border bg-brand-surface p-4 sm:p-5 shadow-2xl text-brand-text"
       >
-        {/* Header - Extremely Compact */}
-        <div className="flex items-center justify-between px-3 py-2 border-b border-brand-divider/30">
-          <span className="text-[8px] text-brand-muted font-bold uppercase tracking-wider">Warning</span>
-          <button
-            onClick={onClose}
-            className="p-1 rounded text-brand-muted hover:text-brand-text hover:bg-brand-overlay-normal transition-colors cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-5 h-5 text-amber-500" aria-hidden="true"/>
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 id="bulk-confirm-title" className="font-bold text-base sm:text-lg leading-tight">{labels.title}</h2>
+            <p className="text-xs sm:text-sm text-brand-muted leading-relaxed mt-1">{labels.description}</p>
+          </div>
+          <button type="button" aria-label="Close dialog" disabled={submitting} onClick={onClose}
+            className="shrink-0 p-1.5 rounded-lg text-brand-muted hover:text-brand-text hover:bg-brand-overlay-normal disabled:opacity-50">
+            <X className="w-4 h-4" />
           </button>
         </div>
-
-        {/* Content Container - Compact & Sleek */}
-        <div className="px-4 py-3.5 flex flex-col items-center text-center gap-3 font-mono select-none">
-          
-          {/* Yellow Exclamation Circle Mark */}
-          <div className="w-10 h-10 rounded-full border-2 border-amber-500 flex items-center justify-center bg-amber-500/10">
-            <AlertTriangle className="w-5 h-5 text-amber-500" strokeWidth={2.5} />
-          </div>
-
-          {/* Title */}
-          <h3 className="text-brand-text font-black text-xs md:text-sm tracking-tight uppercase">
-            {action === "close_spot"
-              ? `Close ${symbol || ""} Spot?`
-              : action === "close_all_spot"
-              ? "Close All Spot Positions"
-              : isCancelOrders
-              ? "Cancel all orders?"
-              : "Close All Positions"}
-          </h3>
-
-          {/* Description Section */}
-          {action === "close_spot" ? (
-            <div className="text-left w-full text-[9px] leading-relaxed text-brand-sub bg-brand-surface border border-brand-border p-2 rounded-lg flex flex-col gap-1">
-              <div className="flex items-start gap-1">
-                <span className="text-amber-500 font-black">•</span>
-                <span>Available {symbol} spot balance will be sold at market price.</span>
-              </div>
-              <div className="flex items-start gap-1">
-                <span className="text-amber-500 font-black">•</span>
-                <span>Balance currently held by open orders is not included.</span>
-              </div>
-              <div className="flex items-start gap-1">
-                <span className="text-amber-500 font-black">•</span>
-                <span>This action cannot be undone.</span>
-              </div>
-            </div>
-          ) : action === "close_all_spot" ? (
-            <div className="text-left w-full text-[9px] leading-relaxed text-brand-sub bg-brand-surface border border-brand-border p-2 rounded-lg flex flex-col gap-1">
-              <div className="flex items-start gap-1">
-                <span className="text-amber-500 font-black">•</span>
-                <span>All eligible available spot assets will be sold at market price.</span>
-              </div>
-              <div className="flex items-start gap-1">
-                <span className="text-amber-500 font-black">•</span>
-                <span>USDC will not be sold.</span>
-              </div>
-              <div className="flex items-start gap-1">
-                <span className="text-amber-500 font-black">•</span>
-                <span>Balance held by open orders will remain untouched.</span>
-              </div>
-              <div className="flex items-start gap-1">
-                <span className="text-amber-500 font-black">•</span>
-                <span>Unsellable dust/minimum-lot balances will be skipped.</span>
-              </div>
-              <div className="flex items-start gap-1">
-                <span className="text-amber-500 font-black">•</span>
-                <span>Perpetual positions are unaffected.</span>
-              </div>
-            </div>
-          ) : isCancelOrders ? (
-            <div className="text-center w-full text-[10px] leading-relaxed text-brand-sub bg-brand-surface border border-brand-border p-2.5 rounded-lg flex flex-col items-center justify-center">
-              <span>This will cancel every open order</span>
-            </div>
-          ) : (
-            <div className="text-left w-full text-[9px] leading-relaxed text-brand-sub bg-brand-surface border border-brand-border p-2 rounded-lg flex flex-col gap-1">
-              <p className="text-brand-muted font-bold mb-1 text-center">
-                Agar aap Confirm karte hain:
-              </p>
-              <div className="flex items-start gap-1">
-                <span className="text-amber-500 font-black">•</span>
-                <span>All open perpetual positions market price par close hongi.</span>
-              </div>
-              <div className="flex items-start gap-1">
-                <span className="text-amber-500 font-black">•</span>
-                <span>Spot balance/assets unaffected rahenge.</span>
-              </div>
-              <div className="flex items-start gap-1">
-                <span className="text-amber-500 font-black">•</span>
-                <span>Wallet funds bilkul safe rahenge.</span>
-              </div>
-            </div>
-          )}
-
-          {/* Danger notice text */}
-          <p className="text-[9px] text-rose-500/90 font-black uppercase tracking-wider animate-pulse">
-            This action cannot be undone.
-          </p>
-
-          {/* Action Buttons (Side-by-Side) */}
-          <div className="flex gap-2 w-full mt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="flex-1 py-1.5 px-3 rounded-lg border border-brand-border bg-brand-surface text-brand-sub font-bold text-[9px] uppercase tracking-wider hover:text-brand-text hover:bg-brand-overlay-normal transition-all cursor-pointer text-center select-none"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirm}
-              disabled={isSubmitting}
-              className="flex-1 py-1.5 px-3 bg-amber-500 text-neutral-950 hover:bg-amber-400 font-black text-[9px] uppercase tracking-wider rounded-lg shadow-lg hover:shadow-amber-500/5 transition-all cursor-pointer text-center select-none active:scale-98"
-            >
-              {isSubmitting
-                ? "Executing..."
-                : action === "close_spot"
-                ? "Close"
-                : action === "close_all_spot"
-                ? "Close All Spot"
-                : isCancelOrders
-                ? "Cancel All"
-                : "Confirm"}
-            </button>
-          </div>
-
+        <div className="mt-4 p-3 rounded-xl border border-brand-border/70 bg-brand-overlay-subtle">
+          <ul className="list-disc pl-4 space-y-1.5 text-xs sm:text-sm text-brand-sub leading-relaxed">
+            {labels.notes.map(note => <li key={note}>{note}</li>)}
+          </ul>
+        </div>
+        <p className="mt-3 text-[11px] font-medium text-amber-500/90">Review before continuing. Completed trades cannot be undone.</p>
+        {error && <p role="alert" className="mt-2 text-xs text-brand-loss">{error}</p>}
+        <div className="grid grid-cols-2 gap-2.5 mt-4">
+          <button type="button" onClick={onClose} disabled={submitting}
+            className="min-h-11 rounded-xl border border-brand-border bg-brand-bg text-brand-text text-sm font-semibold hover:bg-brand-overlay-normal disabled:opacity-50">
+            Back
+          </button>
+          <button type="button" onClick={() => { void confirm(); }} disabled={submitting}
+            className="min-h-11 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#16130e] text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50">
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            {submitting ? "Processing…" : labels.confirm}
+          </button>
         </div>
       </motion.div>
     </div>
