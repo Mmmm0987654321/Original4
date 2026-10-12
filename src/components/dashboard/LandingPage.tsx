@@ -35,6 +35,7 @@ import {
   Award,
   Terminal,
   RefreshCw,
+  HelpCircle,
   Mail,
   X
 } from "lucide-react";
@@ -240,6 +241,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [xVerificationStatus, setXVerificationStatus] = useState<"pending" | "verified" | "rejected" | null>(null);
   const [registeredXUsername, setRegisteredXUsername] = useState<string | null>(null);
   const [xCopyFeedback, setXCopyFeedback] = useState<"copied" | "error" | null>(null);
+  const [showXProofHelp, setShowXProofHelp] = useState(false);
 
   const [walletVolume, setWalletVolume] = useState<WalletVolumeState>({
     hyperliquid: null,
@@ -379,8 +381,24 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     return () => { active = false; };
   }, [isEarlyAccessOpen, walletConnected, walletAddress, checkEarlyAccessStatus, fetchWalletVolumes]);
 
-  const handleEarlyAccessSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const normalizedX = earlyAccessX.trim().replace(/^@/, "");
+  const normalizedGmail = earlyAccessEmail.trim().toLowerCase();
+  const formReadyForXPost = Boolean(walletConnected && walletAddress &&
+    /^[a-z0-9_]{1,15}$/i.test(normalizedX) &&
+    /^[^\s@]+@gmail\.com$/.test(normalizedGmail));
+  const makeXPost = (code: string, wallet: string) => [
+    "HideDex Perp is coming.",
+    "Get free 0.1 to 12 points.",
+    "Early Access is open! Limited access now; more soon.",
+    "Join https://www.hidedex.com · @hidedex_com",
+    "Enter X username + Gmail, connect wallet; check volume & points.",
+    code + wallet.slice(-3).toLowerCase() + " · Wallet …" + wallet.slice(-10).toLowerCase()
+  ].join("\n");
+
+  // The Copy Post shortcut follows the SAME wallet-signed registration flow.
+  // The unique code is assigned server-side only after successful enrollment.
+  const handleEarlyAccessSubmit = async (e?: { preventDefault: () => void }, copyAfterSignup = false) => {
+    e?.preventDefault();
     setEarlyAccessError("");
 
     if (!walletConnected || !walletAddress) {
@@ -413,6 +431,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         x_username:xTrimmed,gmail:emailTrimmed.toLowerCase(),
       });
       applyEarlyAccessRecord(record);
+      if (copyAfterSignup && typeof record.x_verification_code === "string") {
+        try {
+          await navigator.clipboard.writeText(makeXPost(record.x_verification_code, normalized));
+          setXCopyFeedback("copied");
+        } catch {
+          // Signing may exhaust clipboard activation on mobile; the same exact
+          // post stays available in the result screen for a second tap/copy.
+          setXCopyFeedback("error");
+        }
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Unable to submit Early Access right now.";
       setEarlyAccessError(msg);
@@ -421,10 +449,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     }
   };
 
-  // This is a PUBLIC proof post; the ID does not authorize trading or grant points.
+  // Proof ID displayed as HDX-00000001f12 (real code + last 3 wallet chars).
   const xPostText = xVerificationCode && registeredXUsername && walletConnected && walletAddress
-    ? ["Verifying " + registeredXUsername + " for @hidedex_com",
-       xVerificationCode + " · wallet …" + walletAddress.slice(-3)].join("\n")
+    ? makeXPost(xVerificationCode, walletAddress)
     : "";
   const copyXVerificationPost = async () => {
     if (!xPostText) return;
@@ -713,11 +740,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </div>
                     <div className="text-[11px] leading-5 text-[#c6d4e7] space-y-1">
                       <p>1. Copy the short post below.</p>
-                      <p>2. Post from <strong className="text-white">{registeredXUsername}</strong> on X without changing the code or last 3 wallet characters.</p>
+                      <p>2. Publish from <strong className="text-white">{registeredXUsername}</strong> on X. Keep your HDX code and wallet suffix unchanged.</p>
                       <p>3. HideDex will review it manually. Your waitlist position and verified-volume points are separate.</p>
                     </div>
                     <div className="border border-[#35465b] bg-[#070c13] rounded-lg p-2.5">
-                      <div className="text-[10px] text-[#b6c4d7] mb-1">Unique ID: <span className="font-mono font-bold text-white">{xVerificationCode}</span></div>
+                      <div className="text-[10px] text-[#b6c4d7] mb-1">Unique ID: <span className="font-mono font-bold text-white">{xVerificationCode + walletAddress.slice(-3).toLowerCase()}</span></div>
                       <textarea readOnly aria-label="Verification post text" rows={3} value={xPostText}
                         className="w-full bg-transparent text-xs text-[#e6efff] resize-none outline-none leading-relaxed select-text"/>
                     </div>
@@ -820,25 +847,43 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     }}
                     className="space-y-3.5 pt-1"
                   >
-                    {/* Step 1: X / Twitter Username */}
+                    {/* Step 1: X / Twitter Username and transparent manual proof instructions */}
                     <div>
-                      <label className="hidedex-ea-label block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1">
-                        1. X / Twitter Username <span className="text-emerald-500">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="@your_handle"
-                        value={earlyAccessX}
-                        onChange={(e) => {
-                          setEarlyAccessX(e.target.value);
-                          if (earlyAccessError) setEarlyAccessError("");
-                        }}
-                        className="hidedex-ea-input w-full rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
-                      />
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <label htmlFor="hidedex-x-username" className="hidedex-ea-label text-xs font-semibold text-gray-300">
+                          1. X / Twitter Username <span className="text-emerald-500">*</span>
+                        </label>
+                        <button type="button" title="How X verification works" aria-label="About X account verification"
+                          aria-expanded={showXProofHelp} onClick={() => setShowXProofHelp(v => !v)}
+                          className="text-[#8db8ef] hover:text-white rounded-full p-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8db8ef]">
+                          <HelpCircle className="w-3.5 h-3.5"/>
+                        </button>
+                      </div>
+                      {showXProofHelp && (
+                        <p className="mb-2 rounded-lg border border-[#39506e] bg-[#172234] px-2.5 py-2 text-[11px] leading-relaxed text-[#cbdcf2]">
+                          To verify your X username, publish the unique HDX post from the account entered here.
+                          HideDex checks it manually; until then X status is Pending.
+                          Joining the waitlist and verified-volume points do not depend on X approval.
+                          The X post alone never authorizes trading.
+                        </p>
+                      )}
+                      <div className="flex gap-2 items-stretch">
+                        <input id="hidedex-x-username" type="text" autoComplete="off" placeholder="@your_handle"
+                          value={earlyAccessX}
+                          onChange={(e) => { setEarlyAccessX(e.target.value); if (earlyAccessError) setEarlyAccessError(""); }}
+                          className="hidedex-ea-input flex-1 min-w-0 rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"/>
+                        {formReadyForXPost && earlyAccessState === "none" && (
+                          <button type="button" onClick={() => { void handleEarlyAccessSubmit(undefined, true); }}
+                            disabled={earlyAccessBusy} title="Sign your registration, save a unique ID, and copy the post"
+                            className="hidedex-ea-action inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#216bd3] px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50">
+                            <Copy className="w-3.5 h-3.5"/>
+                            {earlyAccessBusy ? "Saving…" : "Copy Post"}
+                          </button>
+                        )}
+                      </div>
                     </div>
-
                     <p className="text-[10px] leading-4 text-[#b6c4d7]">
-                      After submitting your wallet-signed application, your unique X verification post and Copy Post button will appear.
+                      Fill in X, Gmail and Connect Wallet to reveal Copy Post. It registers your wallet with one free signature, saves the unique ID and then copies the post. You can also Submit below.
                     </p>
 
                     {/* Step 2: Gmail Address */}
