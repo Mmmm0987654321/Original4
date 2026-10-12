@@ -27,45 +27,56 @@
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#080b10" />
-    <!-- Existing original HideDex brand asset for browser tabs and bookmarks -->
-    <link rel="icon" type="image/webp" href="/hidedex-logo.webp" />
-    <link rel="shortcut icon" type="image/webp" href="/hidedex-logo.webp" />
-    <!-- Temporary canonical; replace with custom domain once connected. -->
+    <!-- Keep canonical host consistent with the verified Vercel 308 apex-to-www redirect. -->
     <link rel="canonical" href="https://www.hidedex.com/" />
-    <title>HideDex | Spot & Perpetual Trading</title>
-    
-    <!-- Core SEO Meta Tags -->
-    <meta name="description" content="Trade spot and perpetual markets with HideDex, a wallet-connected trading interface with charts, market data and order management." />
-    <meta name="keywords" content="HideDex, spot trading, perpetual trading, market charts, crypto trading, order book, wallet-connected trading" />
-    <meta name="author" content="HideDex Protocol" />
-    <meta name="robots" content="index, follow" />
-    
-    <!-- Open Graph / Facebook Meta Tags -->
+    <link rel="icon" type="image/webp" sizes="110x82" href="/hidedex-logo.webp" />
+    <link rel="shortcut icon" type="image/webp" href="/hidedex-logo.webp" />
+    <link rel="apple-touch-icon" href="/hidedex-logo.webp" />
+    <title>HideDex — Hyperliquid Spot & Perpetual Trading</title>
+    <meta name="description" content="HideDex is a wallet-connected interface for Hyperliquid spot and perpetual markets. Explore live charts, market data and Early Access for eligible traders." />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="author" content="HideDex" />
+
+    <!-- Site identity and share-card: use the original HideDex logo, never old landing artwork. -->
+    <meta property="og:site_name" content="HideDex" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://www.hidedex.com/" />
-    <meta property="og:title" content="HideDex | Spot & Perpetual Trading" />
-    <meta property="og:description" content="Explore spot and perpetual markets with wallet-connected trading tools on HideDex (hidedex.com)." />
-    <meta property="og:image" content="https://www.hidedex.com/hidedex-logo.webp" />
-    <meta property="og:image:alt" content="HideDex original logo" />
-    
-    <!-- Twitter Card Meta Tags -->
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:title" content="HideDex — Hyperliquid Spot & Perpetual Trading" />
+    <meta property="og:description" content="HideDex is a wallet-connected interface for Hyperliquid spot and perpetual markets. Explore live charts, market data and Early Access for eligible traders." />
+    <meta property="og:image" content="https://www.hidedex.com/hidedex-brand-card-20261012.webp" />
+    <meta property="og:image:alt" content="HideDex official logo" />
+
+    <meta name="twitter:site" content="@hidedex_com" />
+    <meta name="twitter:card" content="summary" />
     <meta name="twitter:url" content="https://www.hidedex.com/" />
-    <meta name="twitter:title" content="HideDex | Spot & Perpetual Trading" />
-    <meta name="twitter:description" content="Explore crypto markets with charts, order book tools and wallet-connected trading on HideDex." />
-    <meta name="twitter:image" content="https://www.hidedex.com/hidedex-logo.webp" />
-    <meta name="twitter:image:alt" content="HideDex original logo" />
-    
-    <!-- Structured Data JSON-LD -->
+    <meta name="twitter:title" content="HideDex — Hyperliquid Spot & Perpetual Trading" />
+    <meta name="twitter:description" content="HideDex is a wallet-connected interface for Hyperliquid spot and perpetual markets. Explore live charts, market data and Early Access for eligible traders." />
+    <meta name="twitter:image" content="https://www.hidedex.com/hidedex-brand-card-20261012.webp" />
+    <meta name="twitter:image:alt" content="HideDex official logo" />
+
+    <!-- Explicit website name to help Google distinguish HideDex from similarly named terms. -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "FinancialService",
-        "name": "HideDex",
-        "description": "Wallet-connected spot and perpetual trading interface.",
-        "url": "https://www.hidedex.com/",
-        "logo": "https://www.hidedex.com/hidedex-logo.webp",
-        "category": "Cryptocurrency Investment & Trading Platform"
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://www.hidedex.com/#website",
+            "url": "https://www.hidedex.com/",
+            "name": "HideDex",
+            "alternateName": "HideDex Perp",
+            "description": "HideDex is a wallet-connected interface for Hyperliquid spot and perpetual markets. Explore live charts, market data and Early Access for eligible traders.",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://www.hidedex.com/#organization",
+            "name": "HideDex",
+            "url": "https://www.hidedex.com/",
+            "logo": "https://www.hidedex.com/hidedex-logo.webp",
+            "sameAs": ["https://x.com/hidedex_com"]
+          }
+        ]
       }
     </script>
   </head>

@@ -1,46 +1,15 @@
 # HideDex X / Twitter verification — production runbook (2026-10-12)
 
-## Public post format
-When a wallet connects, the server-side `proof` endpoint returns a persistent Supabase `x_verification_code`, reserving one if this is a new wallet. No signature is required just to copy the post. Signed Submit and its checks remain separate. The code is used only as an X-post reference; it does not authorize wallet ownership, trading access, or points.
+## Public X post format
+HideDex generates the **public** X-post ID from `HDX-` + the **last 10 lowercase hexadecimal characters of the connected wallet**, without a server sequence or extra padding. Example `HDX-1234567f12`. Zeroes that genuinely occur within those last ten wallet characters must remain. This is a display/reference suffix only, **not** globally collision-proof ownership verification. Copy Post and Post on X use the same exact `xPostText` string, without a signature. Both preview boxes stay compact (3 rows, internally scrollable). The user's approved post wording and spacing remain unchanged.
 
-The public X post ID is the server-issued sequence code (example `HDX-00000001`) immediately followed by the connected wallet's last **three** lowercase hexadecimal characters (example `ee7`). The resulting posted ID is `HDX-00000001ee7`. Do not hardcode the example; each wallet gets its own persistent code. Both **Copy Post** and **Post on X** must use the same `xPostText`. Their preview boxes stay compact (3 rows, scroll within).
+The backend still retains its separate sequence-based `x_verification_code` for wallet-signed Early Access registration, access checks and audit trails. **Do not alter existing user registrations, point calculations, volume checks, or trading permissions.** The internal enrollment code is not the X-post ID. The `proof` endpoint is left intact for historical compatibility but not called just to display a wallet suffix.
 
-Exact owner text, spaces, and line breaks (NBSP after `Hidedex.com` preserved):
-```text
-Hidedex  Perp is Coming .
+## Manual X review security
+The public last-ten suffix alone is neither unique guaranteed nor proof of wallet ownership; anyone could post someone else's suffix. Match the registered X username, the full wallet address in a signed Early Access registration, and the public post. Only privileged staff may set `x_verification_status`. The X post itself never grants points, trading access or registration and is not automatically published/deleted.
 
-Get Free 0.1 to 10 points
-
-For now access being given few people soon, but don't worry, you will get it soon.
-
-
-
-Early Access is open. Hidedex.com 
-HDX-00000001ee7
-
-
-
-Go fill  X  Gamil wallet and wait for your total volume and point .
-```
-
-## Owner manual verification
-1. From the authorized Supabase database, find the signed registration row and its exact wallet address, `x_username`, and internal `x_verification_code`.
-2. Visit the actual public X post from the same registered X username. Compare the posted code plus last three wallet characters to the server code and registered wallet. A post alone never proves wallet ownership, and an unregistered wallet must not be X verified.
-3. Only authorized owner/admin may update X verification for the exact registered row after inspection. X verification never itself grants access, points, or trading permission. No public self-verify endpoint.
-4. Signing, immutable one-time points, volume data and trading approval rules are unchanged.
-
-```sql
--- Example for manual use by an authorized operator only.
-UPDATE public.hidedex_early_access
-SET x_verification_status = 'verified',
-    x_verified_at = now(),
-    x_post_url = 'https://x.com/example/status/123456789'
-WHERE x_verification_code = 'HDX-00000001'
-  AND wallet_address = '0x0000000000000000000000000000000000000ee7'
-  AND x_username = '@example'
-  AND x_verification_status = 'pending'
-RETURNING x_verification_code, x_verification_status;
-```
+## Search and social metadata
+The official site name is **HideDex**, canonical host `https://www.hidedex.com/` (the apex domain 308-redirects to the www host), and X profile `@hidedex_com`. The X image uses a versioned asset containing the existing original logo, not the previous moon/mountain page illustration. Website metadata and `WebSite` structured data request the name HideDex; the Google index and AI Overview may update only after recrawling and are not controlled by the app.
 
 ## Existing and new signups
 Do not overwrite existing access permissions or point awards. Existing enrollees keep their points/volumes and receive unique codes with X status pending; staff verifies if desired. Invalid/broken exchange-volume checks remain pending, not fake awarded points. No automatic X deletion is available.

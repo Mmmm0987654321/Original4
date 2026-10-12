@@ -17,8 +17,8 @@ export const appKit = createAppKit({
   defaultNetwork: arbitrum,
   projectId,
   metadata: {
-    name: "Anonymous Liquid",
-    description: "Trade on Hyperliquid",
+    name: "HideDex",
+    description: "Hyperliquid spot and perpetual trading interface",
     url: typeof window !== "undefined" ? window.location.origin : "",
     icons: [],
   },

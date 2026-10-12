@@ -258,9 +258,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [earlyAccessPoints, setEarlyAccessPoints] = useState<number | null>(null);
   const [savedRegistrationVolume, setSavedRegistrationVolume] = useState<number | null>(null);
   const [earlyAccessPointsStatus, setEarlyAccessPointsStatus] = useState<"pending_verification" | "verified" | null>(null);
-  // A persistent, server-issued public X proof code is reserved without signing.
-  // The wallet-owned signature/registration still occurs ONLY on explicit Submit.
-  const [walletProof, setWalletProof] = useState<{ wallet: string; code: string } | null>(null);
+  // The public X post reference shows only the connected wallet's last ten hex characters.
+  // Signed enrollment still preserves its independent server-issued verification code.
   const [xVerificationStatus, setXVerificationStatus] = useState<"pending" | "verified" | "rejected" | null>(null);
   const [registeredXUsername, setRegisteredXUsername] = useState<string | null>(null);
   const [xCopyFeedback, setXCopyFeedback] = useState<"copied" | "error" | null>(null);
@@ -287,32 +286,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     if (!response.ok) throw new Error(result.error || "Early Access request failed");
     return result;
   };
-
-  // Restore the same unique HDX code on connect or reconnect, without signing.
-  // Abort stale responses if the connected wallet changes.
-  useEffect(() => {
-    if (!walletConnected || !/^0x[0-9a-f]{40}$/i.test(walletAddress)) {
-      setWalletProof(null);
-      return;
-    }
-    const wallet = walletAddress.toLowerCase();
-    let active = true;
-    setWalletProof(null);
-    void callEarlyAccess({ action: "proof", wallet })
-      .then((result) => {
-        if (!active) return;
-        if (typeof result.x_verification_code === "string" &&
-            /^HDX-[0-9]{8,}$/.test(result.x_verification_code)) {
-          setWalletProof({ wallet, code: result.x_verification_code });
-        } else {
-          setEarlyAccessError("Unable to load your X post code. Please try reopening Early Access.");
-        }
-      })
-      .catch(() => {
-        if (active) setEarlyAccessError("Unable to load your X post code. Please try reopening Early Access.");
-      });
-    return () => { active = false; };
-  }, [walletConnected, walletAddress, isEarlyAccessOpen]);
 
   const applyEarlyAccessRecord = (record: any) => {
     const status = record?.access_status;
@@ -426,12 +399,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     return () => { active = false; };
   }, [isEarlyAccessOpen, walletConnected, walletAddress, checkEarlyAccessStatus, fetchWalletVolumes]);
 
-  const activeProofCode = walletConnected && walletProof?.wallet === walletAddress.toLowerCase()
-    ? walletProof.code : null;
+  const activeProofCode = walletConnected && /^0x[0-9a-f]{40}$/i.test(walletAddress)
+    ? `HDX-${walletAddress.slice(-10).toLowerCase()}` : null;
   const formReadyForXPost = Boolean(activeProofCode);
-  // Preserve the owner's exact post, including spaces, punctuation and blank lines.
-  // Only substitute the server-issued HDX code and last three wallet characters.
-  const makeXPost = (code: string, wallet: string) => `Hidedex  Perp is Coming .
+  // Preserve the owner's last approved post text and whitespace.
+  const makeXPost = (code: string) => `Hidedex  Perp is Coming .
 
 Get Free 0.1 to 10 points
 
@@ -440,7 +412,7 @@ For now access being given few people soon, but don't worry, you will get it soo
 
 
 Early Access is open. Hidedex.com 
-${code}${wallet.slice(-3).toLowerCase()}
+${code}
 
 
 
@@ -490,7 +462,7 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
   };
 
   // Both Copy Post and Post on X consume this one identical string.
-  const xPostText = activeProofCode ? makeXPost(activeProofCode, walletAddress) : "";
+  const xPostText = activeProofCode ? makeXPost(activeProofCode) : "";
   const copyXVerificationPost = async () => {
     if (!xPostText) return;
     try {
@@ -778,11 +750,11 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
                     </div>
                     <div className="text-[11px] leading-5 text-[#c6d4e7] space-y-1">
                       <p>1. Copy the short post below.</p>
-                      <p>2. Publish from <strong className="text-white">{registeredXUsername}</strong> on X. Keep your HDX code and wallet suffix unchanged.</p>
+                      <p>2. Publish from <strong className="text-white">{registeredXUsername}</strong> on X. Keep your wallet-derived HDX ID unchanged.</p>
                       <p>3. HideDex will review it manually. Your waitlist position and verified-volume points are separate.</p>
                     </div>
                     <div className="border border-[#35465b] bg-[#070c13] rounded-lg p-2.5">
-                      <div className="text-[10px] text-[#b6c4d7] mb-1">Unique ID: <span className="font-mono font-bold text-white">{activeProofCode + walletAddress.slice(-3).toLowerCase()}</span></div>
+                      <div className="text-[10px] text-[#b6c4d7] mb-1">Unique ID: <span className="font-mono font-bold text-white">{activeProofCode}</span></div>
                       <textarea readOnly aria-label="Verification post text" rows={3} value={xPostText}
                         className="w-full bg-transparent text-xs text-[#e6efff] resize-none outline-none leading-relaxed select-text"/>
                     </div>
