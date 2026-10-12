@@ -6,7 +6,7 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X, RefreshCw, Globe, Palette, Type, Sliders, Check, ChevronDown, Shield, Eye, Lock } from "lucide-react";
-import { useLanguage, LANGUAGES, LanguageCode } from "../../lib/LanguageContext";
+import { useLanguage } from "../../lib/LanguageContext";
 import { hasPrivacyPassword, setPrivacyPassword, verifyPrivacyPassword } from "../../lib/privacyPassword";
 import { useTrustShield, TRUST_SHIELD_MODE_INFO, TRUST_SHIELD_DISPLAY_NOTICE } from "../../lib/TrustShieldManager";
 
@@ -509,7 +509,7 @@ interface TradingPreferencesModalProps {
   embedded?: boolean;
 }
 
-type TabType = "TRADE_SETTING" | "TRUST_SHIELD" | "THEME" | "TEXT_STYLE" | "LANGUAGE";
+type TabType = "TRADE_SETTING" | "TRUST_SHIELD" | "THEME" | "TEXT_STYLE";
 
 export default function TradingPreferencesModal({
   onClose,
@@ -517,7 +517,7 @@ export default function TradingPreferencesModal({
   onApplySlippage,
   embedded = false,
 }: TradingPreferencesModalProps) {
-  const { language: currentLanguage, setLanguage: setCurrentLanguage, t } = useLanguage();
+  const { t } = useLanguage();
   const { mode: currentShieldMode, setMode: setShieldMode, resetPopupStatus } = useTrustShield();
 
   const closeSettings = () => {
@@ -574,9 +574,6 @@ export default function TradingPreferencesModal({
     if (saved === "ASK" || saved === "SESSION" || saved === "DEVICE") return saved;
     return "ASK";
   });
-
-  // 2. Language selection state
-  const [selectedLanguage, setSelectedLanguage] = useState<LanguageCode>(currentLanguage);
 
   // 3. Theme selection state
   const [selectedThemeId, setSelectedThemeId] = useState<string>(() => {
@@ -803,9 +800,6 @@ export default function TradingPreferencesModal({
     // 2. Apply styling changes immediately on the DOM tree
     applyPreferencesToDOM(selectedThemeId, fontSizePercent, headersFont, numbersFont);
 
-    // 3. Update global Language context
-    setCurrentLanguage(selectedLanguage);
-
     // 4. Update callback slippage if defined
     if (onApplySlippage) {
       onApplySlippage(slippage);
@@ -840,11 +834,6 @@ export default function TradingPreferencesModal({
       setQuickOrderConfirm("ASK");
       feedbackStr = "Trade Reset! ✓";
       descriptionStr = "Trading parameters reverted to default config.";
-    } else if (activeTab === "LANGUAGE") {
-      setSelectedLanguage("EN");
-      setCurrentLanguage("EN");
-      feedbackStr = "Language Reset! ✓";
-      descriptionStr = "Interface locale reverted to English.";
     } else if (activeTab === "TRUST_SHIELD") {
       setSelectedShieldMode("STANDARD");
       feedbackStr = "Shield Reset! ✓";
@@ -933,8 +922,7 @@ export default function TradingPreferencesModal({
             { id: "TRUST_SHIELD" as const, label: embedded ? "Privacy" : t("privacy_trust"), icon: Shield },
             { id: "THEME" as const, label: t("theme"), icon: Palette },
             { id: "TEXT_STYLE" as const, label: embedded ? "Text" : t("text_style"), icon: Type },
-            { id: "LANGUAGE" as const, label: t("language"), icon: Globe },
-          ].filter(tab => !((currentShieldMode === "PRIVATE" || currentShieldMode === "ANONYMOUS") && (tab.id === "LANGUAGE"))).map((tab) => {
+          ].map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button
@@ -1216,45 +1204,6 @@ export default function TradingPreferencesModal({
                   >
                     Clear Local Data
                   </button>
-                </div>
-              </motion.div>
-            )}
-
-            {activeTab === "LANGUAGE" && (
-              <motion.div
-                key="language"
-                initial={{ opacity: 0, y: 5 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -5 }}
-                className="space-y-3 font-mono"
-              >
-                <div className="text-center py-1">
-                  <span className="text-[8px] text-brand-muted font-bold uppercase tracking-wider block">{t("language_title")}</span>
-                  <p className="text-[10px] text-brand-sub max-w-xs mx-auto mt-1">
-                    {t("language_hint")}
-                  </p>
-                </div>
-
-                {/* LANGUAGES Grid */}
-                <div className="grid grid-cols-2 gap-1.5 max-h-[380px] overflow-y-auto pr-1 scrollbar-thin">
-                  {LANGUAGES.map((lang) => {
-                    const isSelected = selectedLanguage === lang.code;
-                    return (
-                      <button
-                        key={lang.code}
-                        type="button"
-                        onClick={() => { setSelectedLanguage(lang.code); setCurrentLanguage(lang.code); }}
-                        className={`flex items-center justify-between p-2.5 rounded-xl border text-[10px] font-bold transition-all cursor-pointer text-left ${
-                          isSelected
-                            ? "bg-accent/5 border-accent/30 text-accent"
-                            : "bg-brand-surface border-brand-border text-brand-sub hover:text-brand-text hover:border-brand-border/80"
-                        }`}
-                      >
-                        <span className="truncate">{lang.label}</span>
-                        {isSelected && <Check className="w-3.5 h-3.5 text-accent shrink-0 ml-1" />}
-                      </button>
-                    );
-                  })}
                 </div>
               </motion.div>
             )}

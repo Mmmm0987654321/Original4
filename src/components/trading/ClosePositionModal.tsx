@@ -5,7 +5,7 @@
 
 import React, { useState } from "react";
 import { motion } from "motion/react";
-import { X, AlertCircle, ChevronDown, HelpCircle, Loader2 } from "lucide-react";
+import { X, AlertCircle, HelpCircle, Loader2 } from "lucide-react";
 import { Position } from "../../types";
 
 interface ClosePositionModalProps {
@@ -70,7 +70,7 @@ export default function ClosePositionModal({
   const marginModeStr = position.marginType === 'isolated' ? 'Isolated' : 'Cross';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 select-none">
+    <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-6 select-none">
       {/* Backdrop */}
       <motion.div
         initial={{ opacity: 0 }}
@@ -82,12 +82,15 @@ export default function ClosePositionModal({
 
       {/* Main Content Modal Container */}
       <motion.div
-        initial={{ scale: 0.94, opacity: 0, y: 8 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.94, opacity: 0, y: 8 }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="close-position-title"
+        initial={{ opacity: 0, y: "100%" }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: "100%" }}
         transition={{ type: "spring", damping: 26, stiffness: 360 }}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-[440px] bg-brand-bg border border-brand-border rounded-3xl p-5 sm:p-6 shadow-[0_25px_60px_rgba(0,0,0,0.85),0_0_35px_rgba(16,185,129,0.06)] z-10 flex flex-col gap-4 text-brand-text max-h-[92vh] overflow-y-auto scrollbar-none"
+        className="relative w-full h-[100dvh] max-h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:max-w-[480px] bg-brand-bg border border-brand-border/70 rounded-none sm:rounded-3xl px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl z-10 flex flex-col gap-3 sm:gap-4 text-brand-text overflow-y-auto overscroll-contain scrollbar-none"
       >
         {/* Drag handle */}
         <div className="w-12 h-1 rounded-full bg-brand-border mx-auto -mt-1" />
@@ -95,8 +98,8 @@ export default function ClosePositionModal({
         {/* Top Header */}
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-xl font-bold text-brand-text tracking-tight">Close Position</h3>
-            <p className="text-xs text-brand-sub mt-0.5 font-normal">Close your position at the current market price</p>
+            <h3 id="close-position-title" className="text-lg sm:text-xl font-bold text-brand-text tracking-tight">Close Position</h3>
+            <p className="text-xs text-brand-sub mt-0.5 font-normal">Close at market price. Final execution price may vary.</p>
           </div>
           <button
             onClick={onClose}
@@ -110,8 +113,8 @@ export default function ClosePositionModal({
         {/* Position Summary Card */}
         <div className="bg-brand-surface border border-brand-profit/25 rounded-2xl p-4 flex flex-col gap-3 shadow-sm">
           {/* Top Row of Card */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm shadow-md shrink-0 ${tokenBg}`}>
                 {tokenChar}
               </div>
@@ -166,9 +169,8 @@ export default function ClosePositionModal({
             <label className="text-[10px] text-brand-muted font-bold uppercase tracking-wider block">
               Order Type
             </label>
-            <div className="bg-brand-surface border border-brand-border rounded-xl py-2.5 px-3 flex items-center justify-between text-xs sm:text-sm font-bold text-brand-text shadow-inner">
-              <span>Market</span>
-              <ChevronDown className="w-4 h-4 text-brand-muted" />
+            <div className="bg-brand-surface border border-brand-border rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold text-brand-text">
+              Market
             </div>
           </div>
           <div className="space-y-1.5">
@@ -176,7 +178,7 @@ export default function ClosePositionModal({
               Execution Price
             </label>
             <div className="bg-brand-surface border border-brand-border rounded-xl py-2.5 px-3 text-xs sm:text-sm font-medium text-brand-sub truncate shadow-inner">
-              Best Available Market Price
+              Market price at execution
             </div>
           </div>
         </div>
@@ -239,7 +241,7 @@ export default function ClosePositionModal({
           </div>
 
           <div className="flex items-center justify-between text-brand-sub">
-            <span>Estimated PNL</span>
+            <span>Unrealized PnL (estimate)</span>
             <span className={`font-bold ${estimatedPnl >= 0 ? "text-pnl-profit" : "text-pnl-loss"}`}>
               {estimatedPnl >= 0 ? "+" : ""}${estimatedPnl.toFixed(2)}
             </span>
@@ -249,16 +251,18 @@ export default function ClosePositionModal({
             <span className="flex items-center gap-1">
               Trading Fee <HelpCircle className="w-3 h-3 text-brand-muted" />
             </span>
-            <span className="text-brand-muted">Market taker rate</span>
+            <span className="text-brand-muted">Charged at execution</span>
           </div>
 
           <div className="flex items-center justify-between pt-2 border-t border-brand-divider/30">
-            <span className="text-brand-sub">Estimated Return</span>
+            <span className="text-brand-sub">Est. Proceeds (before fees)</span>
             <span className="font-bold text-brand-profit text-sm">
               ${estReceive.toFixed(2)} USDC
             </span>
           </div>
         </div>
+
+        <p className="text-[11px] text-brand-muted leading-snug">Estimates use current mark price; final fill price, fees and proceeds can differ.</p>
 
         {/* Error Notification */}
         {errorMsg && (
@@ -269,7 +273,7 @@ export default function ClosePositionModal({
         )}
 
         {/* Bottom Actions */}
-        <div className="grid grid-cols-2 gap-3 pt-1">
+        <div className="grid grid-cols-2 gap-3 pt-3 sticky bottom-0 z-20 bg-brand-bg border-t border-brand-border/50 -mx-4 px-4 pb-[max(12px,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 sm:pb-3">
           <button
             type="button"
             onClick={onClose}
