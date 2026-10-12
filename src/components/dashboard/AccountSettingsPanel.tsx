@@ -42,6 +42,7 @@ export default function AccountSettingsPanel({
   onApplySlippage,
 }: AccountSettingsPanelProps) {
   const { t } = useLanguage();
+  const [activeSettingsTab, setActiveSettingsTab] = useState("TRADE_SETTING");
   const [
     section,
     setSection,
@@ -101,6 +102,7 @@ export default function AccountSettingsPanel({
           "SETTINGS" ? (
             <TradingPreferencesModal
               embedded
+              onActiveTabChange={setActiveSettingsTab}
               initialSlippage={
                 initialSlippage
               }
@@ -116,7 +118,7 @@ export default function AccountSettingsPanel({
         </div>
       </div>
 
-      {walletConnected && (
+      {walletConnected && section === "SETTINGS" && activeSettingsTab === "TRADE_SETTING" && (
         <button
           type="button"
           id="account-disconnect-wallet"

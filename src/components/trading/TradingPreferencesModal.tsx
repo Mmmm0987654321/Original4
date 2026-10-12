@@ -507,6 +507,7 @@ interface TradingPreferencesModalProps {
   initialSlippage?: number;
   onApplySlippage?: (val: number) => void;
   embedded?: boolean;
+  onActiveTabChange?: (tab: "TRADE_SETTING" | "TRUST_SHIELD" | "THEME" | "TEXT_STYLE") => void;
 }
 
 type TabType = "TRADE_SETTING" | "TRUST_SHIELD" | "THEME" | "TEXT_STYLE";
@@ -516,6 +517,7 @@ export default function TradingPreferencesModal({
   initialSlippage = 0.5,
   onApplySlippage,
   embedded = false,
+  onActiveTabChange,
 }: TradingPreferencesModalProps) {
   const { t } = useLanguage();
   const { mode: currentShieldMode, setMode: setShieldMode, resetPopupStatus } = useTrustShield();
@@ -927,7 +929,7 @@ export default function TradingPreferencesModal({
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => { setActiveTab(tab.id); onActiveTabChange?.(tab.id); }}
                 className={`flex items-center justify-center gap-1.5 px-3.5 py-3 text-[11px] sm:text-xs font-semibold tracking-normal transition-all border-b-2 cursor-pointer relative shrink-0 whitespace-nowrap ${
                   isActive
                     ? "text-accent border-accent font-black"
