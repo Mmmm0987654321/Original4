@@ -116,6 +116,10 @@ export default function Navbar({
 
   const formatAddress = (addr: string) => {
     if (!addr) return "";
+    if (trustShieldMode === "ANONYMOUS" && addr.startsWith("0x")) {
+      // Display-only short format. Wallet identity remains unchanged.
+      return `${addr.slice(0, 4)}…${addr.slice(-3)}`;
+    }
     if (addr.startsWith("0x")) {
       return `${addr.substring(0, 6)}...${addr.substring(addr.length - 4)}`;
     }
@@ -266,7 +270,7 @@ export default function Navbar({
           className="flex items-center cursor-pointer group shrink-0"
           id="navbar-logo"
         >
-          <HideDexLogo size={32} showText={true} textSize="text-sm sm:text-base" />
+          <HideDexLogo size={trustShieldMode === "ANONYMOUS" ? 28 : 32} showText={true} textSize={trustShieldMode === "ANONYMOUS" ? "text-xs sm:text-base" : "text-sm sm:text-base"} />
         </div>
 
         {/* Centered command search, using only wired website features. */}
@@ -339,7 +343,7 @@ export default function Navbar({
         </div>
 
         {/* Header Actions Container: right aligned in all privacy modes */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 ml-auto shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2.5 ml-auto shrink-0 min-w-0">
           
           {/* Extra Desktop-Only Actions */}
           <div className="hidden lg:flex items-center gap-2.5">
@@ -388,14 +392,14 @@ export default function Navbar({
           </div>
 
           {/* Right Navigation Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
+          <div className="flex items-center gap-1 sm:gap-2.5">
             {/* 1. Wallet Button */}
             {walletConnected ? (
               <div className="flex items-center gap-1 sm:gap-1.5">
                 <div className="relative shrink-0">
                   <button
                     onClick={() => setWalletDropdownOpen(!walletDropdownOpen)}
-                    className="flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl bg-accent/10 border border-accent/25 hover:border-accent text-[10px] sm:text-xs font-semibold transition-all cursor-pointer text-brand-text shadow-sm shrink-0"
+                    className={`flex items-center gap-1 sm:gap-2 ${trustShieldMode === "ANONYMOUS" ? "px-1.5 sm:px-3" : "px-2 sm:px-3"} py-1 sm:py-1.5 rounded-lg sm:rounded-xl bg-accent/10 border border-accent/25 hover:border-accent text-[10px] sm:text-xs font-semibold transition-all cursor-pointer text-brand-text shadow-sm shrink-0`}
                     id="wallet-user-dropdown-btn"
                   >
                     <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -465,7 +469,7 @@ export default function Navbar({
                 {/* Quick Disconnect Button */}
                 <button
                   onClick={onDisconnectWallet}
-                  className="p-1 sm:p-1.5 rounded-lg sm:rounded-xl text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-all cursor-pointer shrink-0 flex items-center justify-center border border-rose-500/15 hover:border-rose-500/30"
+                  className={`p-1 sm:p-1.5 rounded-lg sm:rounded-xl text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-all cursor-pointer shrink-0 items-center justify-center border border-rose-500/15 hover:border-rose-500/30 ${trustShieldMode === "ANONYMOUS" ? "hidden sm:flex" : "flex"}`}
                   title="Disconnect Wallet"
                   id="quick-disconnect-btn"
                 >

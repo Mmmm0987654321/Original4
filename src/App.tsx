@@ -721,94 +721,72 @@ export default function App() {
   const [chainId, setChainId] = useState(42161);
 
   const [tradingSetupComplete, setTradingSetupComplete] = useState(false);
+  // Distinguish initial refresh/verification from genuinely missing permissions.
+  const [setupRestoreCheckedAddress, setSetupRestoreCheckedAddress] = useState<string | null>(null);
+  const [setupVerifiedAddress, setSetupVerifiedAddress] = useState<string | null>(null);
+  const [tradingSetupRequested, setTradingSetupRequested] = useState(false);
   const [tradingSetupDismissed, setTradingSetupDismissed] = useState(false);
   const [tradingSetupBusy, setTradingSetupBusy] = useState(false);
 
-  // Local setup cache restore
+  // Wait until this connected wallet's local state has been read.
+  // Never grant trading from an unverified browser cache.
   useEffect(() => {
-    if (!walletConnected || !normalizedTradingAddress) {
-      setTradingSetupComplete(false);
-      return;
-    }
-
-    let mounted = true;
-
-    isTradingSetupComplete()
-      .then((complete) => {
-        if (mounted) {
-          setTradingSetupComplete(complete);
-        }
-      })
-      .catch(() => {
-        /* source intentionally ignores cache-read errors */
-      });
-
-    return () => {
-      mounted = false;
-    };
+    setSetupRestoreCheckedAddress(null);
+    setSetupVerifiedAddress(null);
+    setTradingSetupComplete(false);
+    if (!walletConnected || !normalizedTradingAddress) return;
+    let cancelled = false;
+    void isTradingSetupComplete().catch(() => false).then(() => {
+      if (!cancelled) setSetupRestoreCheckedAddress(normalizedTradingAddress.toLowerCase());
+    });
+    return () => { cancelled = true; };
   }, [walletConnected, normalizedTradingAddress]);
 
-  // Authoritative setup verification (all 3 conditions)
+  // Confirm agent, builder approval and account mode using real Hyperliquid state.
+  // Only after confirmation may the setup modal automatically appear.
   useEffect(() => {
-    if (!walletConnected || !normalizedTradingAddress) {
-      setTradingSetupComplete(false);
-      return;
-    }
+    if (!walletConnected || !normalizedTradingAddress ||
+        setupRestoreCheckedAddress !== normalizedTradingAddress.toLowerCase() ||
+        !hyperliquidTradingStateReady) return;
 
-    if (!hyperliquidTradingStateReady) {
-      return;
-    }
-
+    const walletKey = normalizedTradingAddress.toLowerCase();
     if (!hyperliquidTradingState?.isAgentActive) {
       setTradingSetupComplete(false);
+      setSetupVerifiedAddress(walletKey);
       return;
     }
-
-    if (hyperliquidTradingState.accountAbstractionMode == null) {
-      return;
-    }
+    if (hyperliquidTradingState.accountAbstractionMode == null) return;
 
     let aborted = false;
-
     void (async () => {
       try {
         const approved = await isBuilderFeeApproved(normalizedTradingAddress);
-
         if (aborted) return;
-
-        if (
-          approved &&
-          isPooledAccountMode(hyperliquidTradingState.accountAbstractionMode)
-        ) {
-          setTradingSetupComplete(true);
-
-          markTradingSetupComplete().catch(() => {
-            /* source intentionally ignores cache-write errors */
-          });
-        } else {
-          setTradingSetupComplete(false);
-        }
+        const valid = approved &&
+          isPooledAccountMode(hyperliquidTradingState.accountAbstractionMode);
+        setTradingSetupComplete(valid);
+        setSetupVerifiedAddress(walletKey);
+        if (valid) void markTradingSetupComplete().catch(() => {});
       } catch {
-        // PRIMARY source:
-        // network failure leaves current setup state unchanged.
+        // Temporary API errors are not evidence of revoked permissions.
+        // Never reopen signing purely because a verification request failed.
       }
     })();
-
-    return () => {
-      aborted = true;
-    };
+    return () => { aborted = true; };
   }, [
     walletConnected,
     normalizedTradingAddress,
+    setupRestoreCheckedAddress,
     hyperliquidTradingStateReady,
     hyperliquidTradingState?.isAgentActive,
     hyperliquidTradingState?.accountAbstractionMode,
   ]);
 
-  // Reset setup modal state on wallet change
+  // Dismissal remains session-scoped; new wallet requires a new check.
   useEffect(() => {
     setTradingSetupDismissed(false);
     setTradingSetupBusy(false);
+    setTradingSetupRequested(false);
   }, [normalizedTradingAddress]);
 
   // Only offer Hyperliquid signing on the actual Spot/Perp terminal.
@@ -821,10 +799,16 @@ export default function App() {
     !showTrustShieldPopup &&
     !tradingSetupComplete &&
     !tradingSetupDismissed &&
-    (tradingSetupBusy || hyperliquidTradingStateReady);
+    (
+      tradingSetupRequested ||
+      tradingSetupBusy ||
+      (setupRestoreCheckedAddress === normalizedTradingAddress.toLowerCase() &&
+       setupVerifiedAddress === normalizedTradingAddress.toLowerCase())
+    );
 
   const requestTradingSetup = useCallback(() => {
     setTradingSetupDismissed(false);
+    setTradingSetupRequested(true);
   }, []);
 
   const getTradingSetupProvider = useCallback(async (): Promise<Eip1193Provider> => {
@@ -858,14 +842,17 @@ export default function App() {
 
   const handleTradingSetupComplete = useCallback(() => {
     setTradingSetupComplete(true);
+    setSetupVerifiedAddress(normalizedTradingAddress?.toLowerCase() ?? null);
+    setTradingSetupRequested(false);
     setTradingSetupDismissed(false);
     setTradingSetupBusy(false);
 
     void refetchHyperliquidTradingState();
-  }, [refetchHyperliquidTradingState]);
+  }, [refetchHyperliquidTradingState, normalizedTradingAddress]);
 
   const handleTradingSetupClose = useCallback(() => {
     setTradingSetupBusy(false);
+    setTradingSetupRequested(false);
     setTradingSetupDismissed(true);
   }, []);
 
@@ -2658,6 +2645,9 @@ export default function App() {
     setWalletType(null);
     setActiveTab(ActiveTab.Landing);
     setTradingSetupComplete(false);
+    setSetupRestoreCheckedAddress(null);
+    setSetupVerifiedAddress(null);
+    setTradingSetupRequested(false);
     setTradingSetupDismissed(false);
     setTradingSetupBusy(false);
     setWalletConnectPending(false);
