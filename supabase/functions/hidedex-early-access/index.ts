@@ -123,11 +123,13 @@ Deno.serve(async(req)=>{
     }
    }
   }
-  const {data,error}=await db.from("hidedex_early_access").select("id,access_status,points,points_status,volume_total_usd").eq("wallet_address",wallet).maybeSingle();
+  const {data,error}=await db.from("hidedex_early_access").select("id,access_status,points,points_status,volume_total_usd,x_verification_code,x_verification_status,x_username").eq("wallet_address",wallet).maybeSingle();
   if(error)return send({error:"Status temporarily unavailable"},503);
   if(!data)return send({access_status:"none"});
   const {count}=await db.from("hidedex_early_access").select("id",{count:"exact",head:true}).lte("id",data.id);
-  return send({access_status:data.access_status,queue_position:count??null,points:data.points,points_status:data.points_status,volume_total_usd:data.volume_total_usd});
+  // The code is a public proof identifier, NOT authentication or an X API credential.
+   // Only privileged staff can change verification status in the database.
+   return send({access_status:data.access_status,queue_position:count??null,points:data.points,points_status:data.points_status,volume_total_usd:data.volume_total_usd,x_verification_code:data.x_verification_code,x_verification_status:data.x_verification_status,x_username:data.x_username});
  }
  // A launch approval is an authenticated, short-lived wallet-ownership
  // challenge. Merely reading a granted status or editing localStorage is
@@ -177,7 +179,7 @@ Deno.serve(async(req)=>{
  // Consume challenge before any insert; same wallet cannot replay it.
  const {data:consumed,error:delErr}=await db.from("hidedex_early_access_challenges").delete().eq("wallet_address",wallet).eq("nonce",challenge.nonce).select("nonce").maybeSingle();
  if(delErr||!consumed)return send({error:"Signature already used"},409);
- const {data:row,error:insertErr}=await db.from("hidedex_early_access").insert({wallet_address:wallet,x_username:"@"+x,gmail}).select("id,access_status,points_status").single();
+ const {data:row,error:insertErr}=await db.from("hidedex_early_access").insert({wallet_address:wallet,x_username:"@"+x,gmail}).select("id,access_status,points_status,x_verification_code,x_verification_status,x_username").single();
  if(insertErr)return send({error:insertErr.code==="23505"?"Wallet, Gmail or X username already registered":"Enrollment temporarily unavailable"},insertErr.code==="23505"?409:503);
  const [a,b]=await Promise.all([hl(wallet),lighter(wallet)]);
  // Partial verified cache is durable: successful 0 is not a failed fetch.
@@ -189,7 +191,7 @@ Deno.serve(async(req)=>{
   Object.assign(patch,{volume_total_usd:Math.round(total*100)/100,volume_verified_at:new Date().toISOString(),points_status:"verified",points:score(total),volume_retry_count:0});
  }
  await db.from("hidedex_early_access").update(patch).eq("id",row.id).eq("points_status","pending_verification");
- const {data:record}=await db.from("hidedex_early_access").select("access_status,points,points_status,volume_total_usd").eq("id",row.id).single();
+ const {data:record}=await db.from("hidedex_early_access").select("access_status,points,points_status,volume_total_usd,x_verification_code,x_verification_status,x_username").eq("id",row.id).single();
  const {count}=await db.from("hidedex_early_access").select("id",{count:"exact",head:true}).lte("id",row.id);
- return send({access_status:record?.access_status??"pending",points:record?.points??null,points_status:record?.points_status??"pending_verification",volume_total_usd:record?.volume_total_usd??null,queue_position:count??null},201);
+ return send({access_status:record?.access_status??"pending",points:record?.points??null,points_status:record?.points_status??"pending_verification",volume_total_usd:record?.volume_total_usd??null,queue_position:count??null,x_verification_code:record?.x_verification_code??row.x_verification_code,x_verification_status:record?.x_verification_status??"pending",x_username:record?.x_username??row.x_username},201);
 });

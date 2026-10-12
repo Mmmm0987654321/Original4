@@ -235,6 +235,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [earlyAccessPoints, setEarlyAccessPoints] = useState<number | null>(null);
   const [savedRegistrationVolume, setSavedRegistrationVolume] = useState<number | null>(null);
   const [earlyAccessPointsStatus, setEarlyAccessPointsStatus] = useState<"pending_verification" | "verified" | null>(null);
+  // Issued once on the server by the wallet-signed enrollment, never by the UI.
+  const [xVerificationCode, setXVerificationCode] = useState<string | null>(null);
+  const [xVerificationStatus, setXVerificationStatus] = useState<"pending" | "verified" | "rejected" | null>(null);
+  const [registeredXUsername, setRegisteredXUsername] = useState<string | null>(null);
+  const [xCopyFeedback, setXCopyFeedback] = useState<"copied" | "error" | null>(null);
 
   const [walletVolume, setWalletVolume] = useState<WalletVolumeState>({
     hyperliquid: null,
@@ -268,12 +273,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       const savedVolume = record.volume_total_usd === null || record.volume_total_usd === undefined ? null : Number(record.volume_total_usd);
       setSavedRegistrationVolume(savedVolume !== null && Number.isFinite(savedVolume) ? savedVolume : null);
       setEarlyAccessPointsStatus(record.points_status === "verified" ? "verified" : "pending_verification");
+      setXVerificationCode(typeof record.x_verification_code === "string" ? record.x_verification_code : null);
+      setXVerificationStatus(record.x_verification_status === "verified" || record.x_verification_status === "rejected" ? record.x_verification_status : "pending");
+      setRegisteredXUsername(typeof record.x_username === "string" ? record.x_username : null);
+      setXCopyFeedback(null);
     } else {
       setEarlyAccessState("none");
       setEarlyAccessQueuePosition(null);
       setEarlyAccessPoints(null);
       setSavedRegistrationVolume(null);
       setEarlyAccessPointsStatus(null);
+      setXVerificationCode(null);
+      setXVerificationStatus(null);
+      setRegisteredXUsername(null);
+      setXCopyFeedback(null);
     }
   };
 
@@ -284,6 +297,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     setEarlyAccessPoints(null);
     setSavedRegistrationVolume(null);
     setEarlyAccessPointsStatus(null);
+    setXVerificationCode(null);
+    setXVerificationStatus(null);
+    setRegisteredXUsername(null);
+    setXCopyFeedback(null);
     try {
       const record = await callEarlyAccess({action:"status",wallet:targetWallet.toLowerCase()});
       applyEarlyAccessRecord(record);
@@ -339,6 +356,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         setEarlyAccessPoints(null);
         setSavedRegistrationVolume(null);
         setEarlyAccessPointsStatus(null);
+        setXVerificationCode(null);
+        setXVerificationStatus(null);
+        setRegisteredXUsername(null);
+        setXCopyFeedback(null);
         setWalletVolume({
           hyperliquid: null,
           lighter: null,
@@ -397,6 +418,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       setEarlyAccessError(msg);
     } finally {
       setEarlyAccessBusy(false);
+    }
+  };
+
+  // This is a PUBLIC proof post; the ID does not authorize trading or grant points.
+  const xPostText = xVerificationCode && registeredXUsername && walletAddress
+    ? ["X verification for HideDex @hidedex_com",
+       "User: " + registeredXUsername,
+       "ID: " + xVerificationCode + " | Wallet: " + walletAddress.slice(-12)].join("\n")
+    : "";
+  const copyXVerificationPost = async () => {
+    if (!xPostText) return;
+    try {
+      await navigator.clipboard.writeText(xPostText);
+      setXCopyFeedback("copied");
+    } catch {
+      setXCopyFeedback("error");
     }
   };
 
@@ -651,6 +688,53 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </p>
                 </div>
 
+
+                {/* Wallet-signed server enrollment issues a persistent unique X proof code. */}
+                {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted") && xVerificationCode && (
+                  <section className="rounded-xl border border-[#35465b] bg-[#101722] p-3.5 space-y-3" aria-label="X account verification">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <h3 className="text-xs font-bold tracking-wide text-[#e6efff]">X Account Verification</h3>
+                      <span className={xVerificationStatus === "verified" ? "text-[10px] font-bold px-2 py-1 rounded-lg border border-emerald-500/40 text-emerald-300 bg-emerald-500/10" :
+                        xVerificationStatus === "rejected" ? "text-[10px] font-bold px-2 py-1 rounded-lg border border-rose-500/40 text-rose-300 bg-rose-500/10" :
+                        "text-[10px] font-bold px-2 py-1 rounded-lg border border-amber-400/30 text-amber-200 bg-amber-400/10"}>
+                        {xVerificationStatus === "verified" ? "Verified" : xVerificationStatus === "rejected" ? "Needs review" : "Pending manual review"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 min-w-0 border border-[#35465b] bg-[#0B0D10] rounded-lg px-3 py-2">
+                        <span className="text-[9px] text-[#a8b6c7] block mb-0.5">Registered X username</span>
+                        <span className="font-semibold text-xs text-white truncate block">{registeredXUsername || "—"}</span>
+                      </div>
+                      <button type="button" onClick={() => { void copyXVerificationPost(); }} disabled={!xPostText}
+                        className="hidedex-ea-action inline-flex items-center justify-center gap-1.5 shrink-0 rounded-lg bg-[#2269c9] border border-[#3c7cdc] px-3 py-3 text-xs text-white font-bold disabled:opacity-50"
+                        aria-label="Copy unique X verification post">
+                        {xCopyFeedback === "copied" ? <Check className="w-3.5 h-3.5"/> : <Copy className="w-3.5 h-3.5"/>}
+                        {xCopyFeedback === "copied" ? "Copied" : "Copy Post"}
+                      </button>
+                    </div>
+                    <div className="text-[11px] leading-5 text-[#c6d4e7] space-y-1">
+                      <p>1. Copy the short post below.</p>
+                      <p>2. Post from <strong className="text-white">{registeredXUsername}</strong> on X without changing your ID or wallet suffix.</p>
+                      <p>3. HideDex will review it manually. Your waitlist position and verified-volume points are separate.</p>
+                    </div>
+                    <div className="border border-[#35465b] bg-[#070c13] rounded-lg p-2.5">
+                      <div className="text-[10px] text-[#b6c4d7] mb-1">Unique ID: <span className="font-mono font-bold text-white">{xVerificationCode}</span></div>
+                      <textarea readOnly aria-label="Verification post text" rows={3} value={xPostText}
+                        className="w-full bg-transparent text-xs text-[#e6efff] resize-none outline-none leading-relaxed select-text"/>
+                    </div>
+                    <a href={"https://twitter.com/intent/tweet?text=" + encodeURIComponent(xPostText)}
+                       target="_blank" rel="noopener noreferrer"
+                       className="inline-flex gap-1.5 items-center justify-center w-full rounded-xl border border-[#45668a] bg-[#172b43] text-white font-bold text-xs py-2.5 hover:bg-[#20416b]">
+                       Post on X <ExternalLink className="w-3.5 h-3.5"/>
+                    </a>
+                    {xCopyFeedback === "error" && <p role="alert" className="text-xs text-amber-300">Copy was blocked. Long-press the post text to copy.</p>}
+                    <p className="text-[10px] text-[#a8b6c7]">
+                      Code is stored in Supabase, used for one account and never reassigned. After manual review, you may delete your X post yourself; HideDex cannot automatically delete it.
+                    </p>
+                    <p className="text-[10px] text-[#b6c4d7]">Live account value: {Number.isFinite(accountValueUsd) && accountValueUsd >= 0 ? formatVolumeDisplay(accountValueUsd) : "—"}</p>
+                  </section>
+                )}
+
                 {/* Step 1: Wallet Address */}
                 <div>
                   <label className="hidedex-ea-label block text-xs font-semibold text-gray-300 dark:text-gray-300 mb-1.5">
@@ -672,15 +756,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
                         {t("wallet_connected")}
                       </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={onConnectWallet}
-                        className="hidedex-ea-action shrink-0 rounded-xl bg-black px-3.5 py-2.5 text-xs font-bold text-white transition-opacity hover:opacity-90 dark:bg-[#0B0D10] dark:text-white cursor-pointer shadow-sm"
-                      >
-                        {t("connect_wallet")}
-                      </button>
-                    )}
+                    ) : null}
                   </div>
                 </div>
 
@@ -777,7 +853,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </label>
                       <input
                         type="text"
-                        placeholder="@hidedex_com"
+                        placeholder="@your_handle"
                         value={earlyAccessX}
                         onChange={(e) => {
                           setEarlyAccessX(e.target.value);
@@ -786,6 +862,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         className="hidedex-ea-input w-full rounded-xl border border-gray-800 bg-[#12151B] px-3 py-2.5 text-xs text-white placeholder:text-gray-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 dark:border-gray-800 dark:bg-[#12151B] dark:text-white dark:placeholder:text-gray-500"
                       />
                     </div>
+
+                    <p className="text-[10px] leading-4 text-[#b6c4d7]">
+                      After submitting your wallet-signed application, your unique X verification post and Copy Post button will appear.
+                    </p>
 
                     {/* Step 3: Gmail Address */}
                     <div>

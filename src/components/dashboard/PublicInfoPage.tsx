@@ -94,7 +94,11 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               <Section title="4. Service providers and public blockchain records">
                 <p>HideDex uses integrations such as wallet connectors, Hyperliquid market/trading APIs, Vercel hosting and Supabase Early Access services. These services may process network, account or request information according to their own practices. Public transaction history cannot be removed from the blockchain by hiding information in the interface.</p>
               </Section>
-              <Section title="5. Retention and requests">
+              <Section title="5. X account verification posts">
+                <p>After an Early Access wallet-signed registration, HideDex assigns one public, unique post code to the chosen wallet and X username. Applicants may publish it from their X account; staff can compare the originating account, code and wallet suffix for manual review. X verification is independent of waitlist status and validated volume-based points.</p>
+                <p>X posts are public and controlled by the account owner. HideDex does not have permission to delete posts automatically, and X may retain data under its own policies.</p>
+              </Section>
+              <Section title="6. Retention and requests">
                 <p>Registration and verification records can be retained as needed to operate Early Access, prevent abuse and handle support. For questions about stored account information or a deletion request, contact the support address below. Public blockchain data and third-party records may remain outside HideDex's control.</p>
               </Section>
               <Section title="6. Contact">
@@ -117,7 +121,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>Digital assets and leveraged perpetual contracts are risky. Prices move rapidly, trading fees and slippage can apply, and leveraged positions can be liquidated. Review the protocol's terms, fee disclosures and transaction details before authorizing actions.</p>
               </Section>
               <Section title="Contact and updates">
-                <p>For verified announcements and support, use links published on this website. Unverified social-media profiles are intentionally not listed. Visit our <a className="font-semibold underline text-[#145fbd]" href="/contact">Contact page</a> for the official support email.</p>
+                <p>The official HideDex X profile is <a className="font-semibold underline text-[#145fbd]" href="https://x.com/hidedex_com" target="_blank" rel="noopener noreferrer">@hidedex_com</a>. Visit our <a className="font-semibold underline text-[#145fbd]" href="/contact">Contact page</a> for support.</p>
               </Section>
             </>
           )}
@@ -134,7 +138,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               </Section>
               <Section title="Stay safe">
                 <p>HideDex support will never need your seed phrase, private key or wallet recovery codes. Be careful with impersonator accounts, unofficial links and unexpected signature requests.</p>
-                <p>Only social profiles explicitly verified by HideDex will be linked from this site. Do not assume similarly named X, Telegram or Discord accounts are affiliated.</p>
+                <p>Official X profile: <a className="font-semibold underline text-[#145fbd]" href="https://x.com/hidedex_com" target="_blank" rel="noopener noreferrer">@hidedex_com</a>. Do not assume similarly named Telegram or Discord accounts are affiliated.</p>
               </Section>
             </>
           )}

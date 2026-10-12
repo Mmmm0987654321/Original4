@@ -1,0 +1,41 @@
+# HideDex X / Twitter verification — production runbook (2026-10-12)
+
+## Public post format
+After verified wallet signature and successful waitlist enrollment, Supabase assigns one globally unique code: `HDX-00000001`, `HDX-00000002`, etc. The number is minted by a non-cycling PostgreSQL sequence and is NOT a password or signing credential. It never changes, not even on reconnect or when a user does not post. Only successfully enrolled wallets receive an ID. Earlier enrolled wallets were backfilled with different IDs.
+
+Example post (short, generated from REAL saved username/code and connected wallet):
+```
+X verification for HideDex @hidedex_com
+User: @example
+ID: HDX-00000003 | Wallet: 7890abcdef12
+```
+
+The user copies or opens an X compose URL. The user MUST publish the post from the exact X account they registered. The system cannot post or delete without external X authorization. After review the user may delete their own post. No X API, scraping or auto approval is claimed.
+
+## Owner manual verification
+1. In Supabase SQL Editor, only an authorized operator should list `x_verification_status = 'pending'` rows. These contain a wallet address, claimed X username and unique code; DO NOT expose Gmail or full row publicly.
+2. Visit the account `https://x.com/<registered_handle_without_at>`. Find the PUBLIC post authored by exactly that handle. Compare exact code, last 12 wallet characters, and the registered username. A screenshot alone or a post by an impersonator does not prove ownership.
+3. Once the post is found, run the parameterized SQL pattern below with the exact matched code, X username and post link. Replace all placeholders BEFORE running it; NEVER use user-provided links blindly.
+4. No public API action can set `x_verification_status`. Only your privileged Supabase SQL/editor role does so.
+5. Reconnect to the site: user sees Verified. Original `access_status`, `points_status`, wallet volume and saved points remain unchanged.
+
+```sql
+-- Example for manual use; replace the three placeholders and verify post first:
+UPDATE public.hidedex_early_access
+SET x_verification_status = 'verified',
+    x_verified_at = now(),
+    x_post_url = 'https://x.com/example/status/123456789'
+WHERE x_verification_code = 'HDX-00000003'
+  AND x_username = '@example'
+  AND right(wallet_address,12) = '7890abcdef12'
+  AND x_verification_status = 'pending'
+RETURNING x_verification_code, x_verification_status;
+```
+
+Rules: Full wallet remains in DB, not in X post (only suffix). X verification is separate from Early Access approval and verified wallet-volume points; it does NOT grant trading. X handles are unique in registration to prevent multiple wallets claiming one X account. Anyone can see public proof codes; never treat a code as authentication. Supabase has RLS with no public direct table access; Edge function keeps existing signature and nonce checks.
+
+## Existing and new signups
+Do not overwrite existing access permissions or point awards. Existing enrollees keep their points/volumes and receive unique codes with X status pending; staff verifies if desired. Invalid/broken exchange-volume checks remain pending, not fake awarded points. No automatic X deletion is available.
+
+## Potential follow-up
+If user wants to submit a post URL and trigger operator review automatically, add a wallet-signed evidence endpoint and a private authenticated reviewer panel. Do not create a public `verify_x` endpoint without strong admin identity/authentication.

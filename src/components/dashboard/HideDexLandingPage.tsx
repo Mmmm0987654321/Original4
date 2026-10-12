@@ -184,6 +184,7 @@ import*as React from"react";const HIDE_DEX_PAGE_TITLE="Hide Dex — Trade Freely
        <a href="/privacy">Privacy Policy</a>
        <a href="/about">About</a>
        <a href="/contact">Contact</a>
+       <a href="https://x.com/hidedex_com" target="_blank" rel="noopener noreferrer" aria-label="Official HideDex X">X / Twitter</a>
        <a href="mailto:hidedex.com@gmail.com?subject=HideDex%20Support">Email Support</a>
      </nav>
    </div>
