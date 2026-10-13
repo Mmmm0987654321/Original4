@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { 
   ActiveTab, 
@@ -480,6 +480,14 @@ export default function App() {
   // setActiveTab cannot render trading screens before signed verification.
   const activeTab: ActiveTab = hasTradingAccess ? requestedTab : ActiveTab.Landing;
   const isPublicLanding = activeTab === ActiveTab.Landing;
+  const mainContentRef = useRef<HTMLElement>(null);
+
+  // Reset the shared scroll viewport when opening a different screen.
+  // Mobile browsers may also scroll the document instead of the main panel.
+  useLayoutEffect(() => {
+    if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
+    window.scrollTo(0, 0);
+  }, [activeTab]);
 
 
   // Wallet connection checks Early Access once via a light, read-only API.
@@ -3812,7 +3820,7 @@ export default function App() {
 
 
         {/* Main Panel content viewport */}
-        <main className={`flex-grow w-full overflow-y-auto ${isPublicLanding ? "p-0 pb-0" : "p-1.5 pb-16"} bg-brand-bg`}>
+        <main ref={mainContentRef} className={`flex-grow w-full overflow-y-auto ${isPublicLanding ? "p-0 pb-0" : "p-1.5 pb-16"} bg-brand-bg`}>
           
           {/* LANDING / HOME DASHBOARD PAGE */}
           {activeTab === ActiveTab.Landing && resumingTradingSession && (
