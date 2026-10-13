@@ -49,7 +49,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { TokenMetadata, Position, OpenOrder } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
-import AnalyticsPanel, { DailyFillVolumeBars, HIDEDEX_ANALYTICS_START_MS } from "./AnalyticsPanel";
+import AnalyticsPanel, { DailyFillVolumeBars } from "./AnalyticsPanel";
 import { hasPrivacyPassword, verifyPrivacyPassword, clearPrivacyPassword } from "../../lib/privacyPassword";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { useLanguage } from "../../lib/LanguageContext";
@@ -853,14 +853,11 @@ export default function PortfolioPanel({
     return windowPnlHistoryDelta(selectedPerformanceEntry.pnlHistory);
   }, [selectedPerformanceEntry, performancePeriod]);
 
-  // Only post-6PM Hyperliquid fills feed analytics and daily volume cards.
-  // Do not filter positions, balances, orders or the Early Access snapshot.
-  const analyticsFills = useMemo(() => (Array.isArray(userFills) ? userFills : []).filter((input) => {
-    if (!input || typeof input !== "object") return false;
-    const row = input as Record<string, unknown>;
-    const timestamp = Number(row.time ?? row.timestamp);
-    return Number.isFinite(timestamp) && timestamp >= HIDEDEX_ANALYTICS_START_MS;
-  }), [userFills]);
+  const selectedPerformanceVolume = useMemo(() => {
+    if (!selectedPerformanceEntry?.vlm) return null;
+    const num = parseFloat(selectedPerformanceEntry.vlm);
+    return Number.isFinite(num) ? num : null;
+  }, [selectedPerformanceEntry]);
 
   const equityChartData = useMemo(() => {
     if (
@@ -874,7 +871,7 @@ export default function PortfolioPanel({
       if (!Array.isArray(item) || item.length < 2) continue;
       const t = Number(item[0]);
       const v = Number(item[1]);
-      if (Number.isFinite(t) && Number.isFinite(v) && t >= HIDEDEX_ANALYTICS_START_MS) {
+      if (Number.isFinite(t) && Number.isFinite(v)) {
         points.push({ timestamp: t, value: v });
       }
     }
@@ -1294,7 +1291,6 @@ export default function PortfolioPanel({
             <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="performance-section">
               <h2 className="text-brand-text text-xs sm:text-sm font-bold uppercase tracking-wider mb-2">
                 Performance Analytics &amp; Fees
-                <span className="ml-2 font-normal normal-case tracking-normal text-[10px] text-brand-muted">Since 13 Oct 2026, 6:00 PM IST</span>
               </h2>
               {/* Single compact row: 24H / 7D / 30D / All Time / Market selector. */}
               <div className="flex items-center gap-1 mb-3 w-full min-w-0">
@@ -1340,7 +1336,7 @@ export default function PortfolioPanel({
               <AnalyticsPanel
                 walletConnected={walletConnected}
                 walletAddress={walletAddress}
-                fills={analyticsFills}
+                fills={userFills}
                 loading={userFillsLoading}
                 failed={userFillsError}
                 pnlTimeseries={pnlTimeseries}
@@ -1473,7 +1469,7 @@ export default function PortfolioPanel({
 
             {/* Last Funds section: visual daily executed trading volume, replacing Holdings. */}
             <DailyFillVolumeBars
-              fills={analyticsFills}
+              fills={userFills}
               period={performancePeriod}
               walletConnected={walletConnected}
               sensitiveHidden={shouldHideBalances}

@@ -1991,11 +1991,7 @@ export default function App() {
         : NaN;
     };
 
-    // Display post-13-Oct-2026 18:00 IST exchange fills only, regardless of
-    // the platform that placed them. The live position/order data is untouched.
-    const sortedFills = userFillsData.filter((f: any) =>
-      Number(f?.time ?? f?.timestamp) >= Date.parse("2026-10-13T12:30:00.000Z")
-    ).sort((a: any, b: any) => {
+    const sortedFills = [...userFillsData].sort((a: any, b: any) => {
       const timeA = Number(a.time ?? a.timestamp ?? 0);
       const timeB = Number(b.time ?? b.timestamp ?? 0);
       return timeB - timeA;
