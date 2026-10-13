@@ -259,7 +259,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               </Section>
               <Section title="Stay safe">
                 <p>HideDex support will never need your seed phrase, private key or wallet recovery codes. Be careful with impersonator accounts, unofficial links and unexpected signature requests.</p>
-                <p>Official X profile: <a className="font-semibold underline text-[#145fbd]" href="https://x.com/HideDex_Com" target="_blank" rel="noopener noreferrer">@HideDex_Com</a>. Official Telegram: <a className="font-semibold underline text-[#145fbd]" href="https://t.me/Hidedex_official" target="_blank" rel="noopener noreferrer">@Hidedex_official</a>. Beware of impersonators.</p>
+                <p>Official X profile: <a className="font-semibold underline text-[#145fbd]" href="https://x.com/HideDex_Com" target="_blank" rel="noopener noreferrer">@HideDex_Com</a>. Official Telegram: <a className="font-semibold underline text-[#145fbd]" href="https://t.me/Hidedex_official" target="_blank" rel="noopener noreferrer">@Hidedex_official</a>. Official Discord: <a className="font-semibold underline text-[#145fbd]" href="https://discord.gg/sZ8ZS98Psg" target="_blank" rel="noopener noreferrer">Join the HideDex Discord</a>. Beware of impersonators.</p>
               </Section>
             </>
           )}

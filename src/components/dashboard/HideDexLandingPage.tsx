@@ -244,6 +244,7 @@ import*as React from"react";const HIDE_DEX_PAGE_TITLE="Hide";const HIDE_DEX_DESC
    <div className="hidedex-social-buttons">
      <a href="https://x.com/HideDex_Com" target="_blank" rel="noopener noreferrer" aria-label="HideDex official X">X / Twitter ↗</a>
      <a href="https://t.me/Hidedex_official" target="_blank" rel="noopener noreferrer" aria-label="HideDex official Telegram channel">Telegram ↗</a>
+     <a href="https://discord.gg/sZ8ZS98Psg" target="_blank" rel="noopener noreferrer" aria-label="HideDex official Discord server">Discord ↗</a>
    </div>
    <p className="hidedex-footer-note">Hyperliquid mainnet Spot &amp; Perpetual trading for approved wallets. Early Access is available; future points-to-token rewards are planned, with details to be announced.</p>
  </div>
