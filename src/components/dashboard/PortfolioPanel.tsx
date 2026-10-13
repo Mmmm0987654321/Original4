@@ -50,6 +50,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { TokenMetadata, Position, OpenOrder } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import AnalyticsPanel, { DailyFillVolumeBars } from "./AnalyticsPanel";
+import { filterHideDexFills } from "../../lib/hidedexTradeActivity";
 import { hasPrivacyPassword, verifyPrivacyPassword, clearPrivacyPassword } from "../../lib/privacyPassword";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { useLanguage } from "../../lib/LanguageContext";
@@ -244,6 +245,8 @@ export default function PortfolioPanel({
 }: PortfolioPanelProps) {
   
   const { t } = useLanguage();
+  const hideDexFills = useMemo(() => filterHideDexFills(userFills as any[], walletAddress), [userFills, walletAddress]);
+  const hideDexVolume = useMemo(() => hideDexFills.reduce((total, f: any) => total + Number(f.px) * Number(f.sz), 0), [hideDexFills]);
   const hyperliquidAccountModeLabel =
     !tradingStateReady || !accountModeKnown
       ? "--"
@@ -1467,9 +1470,35 @@ export default function PortfolioPanel({
               </div>
             </div>
 
-            {/* Last Funds section: visual daily executed trading volume, replacing Holdings. */}
+            {/* Only accepted HideDex order IDs matched with confirmed exchange fills. */}
+            <section id="hidedex-origin-fills" className="mt-4 p-3 rounded-xl border border-brand-border/60 bg-brand-surface">
+              <h3 className="text-sm font-bold text-brand-text">HideDex Trading Activity</h3>
+              <p className="text-[11px] mt-1 text-brand-muted">Verified fills from orders placed here after 13 Oct 2026, 18:17 IST.</p>
+              <div className="grid grid-cols-2 gap-2 mt-3">
+                <div className="p-2.5 rounded-lg bg-brand-overlay-subtle">
+                  <p className="text-[10px] text-brand-muted">Confirmed fills</p>
+                  <p className="text-lg font-bold text-brand-text">{shouldHideBalances ? "•••" : userFillsLoading ? "…" : userFillsError ? "--" : hideDexFills.length.toLocaleString()}</p>
+                </div>
+                <div className="p-2.5 rounded-lg bg-brand-overlay-subtle">
+                  <p className="text-[10px] text-brand-muted">HideDex volume</p>
+                  <p className="text-lg font-bold text-brand-text">{shouldHideBalances ? "•••" : userFillsLoading ? "…" : userFillsError ? "--" : "$" + hideDexVolume.toLocaleString(undefined, {maximumFractionDigits: 2, minimumFractionDigits: 2})}</p>
+                </div>
+              </div>
+              {!shouldHideBalances && hideDexFills.length > 0 && (
+                <div className="mt-3 space-y-1">
+                  {[...hideDexFills].sort((a: any, b: any) => Number(b.time) - Number(a.time)).slice(0, 5).map((f: any, i) => (
+                    <div key={String(f.tid ?? f.oid) + "-" + i} className="flex justify-between gap-2 text-[11px] text-brand-sub">
+                      <span className="truncate">{String(f.coin ?? "--")} · {f.side === "B" ? "Buy" : "Sell"}</span>
+                      <span className="shrink-0">{(Number(f.px)*Number(f.sz)).toLocaleString(undefined, {style:"currency",currency:"USD"})}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="mt-2 text-[10px] text-brand-muted">Wallet-scoped records on this browser. No old or external trades. Not available across devices or after browser storage is cleared.</p>
+            </section>
+            {/* Only HideDex-origin executed volume. */}
             <DailyFillVolumeBars
-              fills={userFills}
+              fills={hideDexFills}
               period={performancePeriod}
               walletConnected={walletConnected}
               sensitiveHidden={shouldHideBalances}

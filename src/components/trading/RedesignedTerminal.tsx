@@ -25,6 +25,7 @@ import {
   Star
 } from "lucide-react";
 import { Position, OpenOrder, TradeHistoryItem, TokenMetadata, getPerpLeverageFormatted } from "../../types";
+import { recordHideDexOrderResult } from "../../lib/hidedexTradeActivity";
 import { useQuery } from "@tanstack/react-query";
 import {
   useLiveAssetCtxs,
@@ -3575,6 +3576,7 @@ export default function RedesignedTerminal({
           return;
         }
 
+        recordHideDexOrderResult(walletAddress, result);
         setPlaceStatus({
           type: "success",
           title: `${symbol} Spot ${orderSide === "BUY" ? "Buy" : "Sell"} Order Submitted`,
@@ -4084,6 +4086,7 @@ export default function RedesignedTerminal({
         setSlLossInput("");
       }
 
+      recordHideDexOrderResult(walletAddress, result);
       setPlaceStatus({
         type: "success",
         title: `${symbol} Perpetual ${orderSide === "BUY" ? "Buy" : "Sell"} Order Submitted`,

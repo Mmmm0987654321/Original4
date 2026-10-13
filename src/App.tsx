@@ -30,6 +30,7 @@ import RedesignedTerminal from "./components/trading/RedesignedTerminal";
 import RecentTrades from "./components/trading/RecentTrades";
 import PositionTable from "./components/trading/PositionTable";
 import PortfolioPanel from "./components/dashboard/PortfolioPanel";
+import { filterHideDexFills, recordHideDexOrderResult } from "./lib/hidedexTradeActivity";
 import MarketsPanel from "./components/dashboard/MarketsPanel";
 import SupportPanel from "./components/dashboard/SupportPanel";
 import LegalPanel from "./components/dashboard/LegalPanel";
@@ -1991,7 +1992,7 @@ export default function App() {
         : NaN;
     };
 
-    const sortedFills = [...userFillsData].sort((a: any, b: any) => {
+    const sortedFills = filterHideDexFills(userFillsData, readOnlyHlAddress).sort((a: any, b: any) => {
       const timeA = Number(a.time ?? a.timestamp ?? 0);
       const timeB = Number(b.time ?? b.timestamp ?? 0);
       return timeB - timeA;
@@ -2925,12 +2926,13 @@ export default function App() {
     let lastError: any = null;
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        await marketClosePosition({
+        const recordedOrder = await marketClosePosition({
           agentPrivateKey: agentKey.agentPrivateKey,
           symbol: perpSymbol,
           szi: String(closeSziNum),
           oraclePx: undefined,
         });
+        recordHideDexOrderResult(walletAddress, recordedOrder);
 
         // Real post-processing
         await handlePerpOrderSuccess();
@@ -2991,12 +2993,13 @@ export default function App() {
 
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
-          await marketClosePosition({
+          const recordedOrder = await marketClosePosition({
             agentPrivateKey: agentKey.agentPrivateKey,
             symbol: target.sourceCoin,
             szi: target.rawSzi,
             oraclePx: undefined,
           });
+          recordHideDexOrderResult(walletAddress, recordedOrder);
           break;
         } catch (err: any) {
           const tag = attempt === 2 ? "final" : "retrying";
@@ -3135,12 +3138,13 @@ export default function App() {
     let lastError: any = null;
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        await marketCloseSpotPosition({
+        const recordedOrder = await marketCloseSpotPosition({
           agentPrivateKey: agentKey.agentPrivateKey,
           symbol: target.symbol,
           sizeUnits: target.sizeUnits,
           referencePx: target.referencePx,
         });
+        recordHideDexOrderResult(walletAddress, recordedOrder);
 
         await handleSpotOrderSuccess();
         addNotification("Spot Position Closed", `Closed ${target.base} spot position`, "success");
@@ -3186,12 +3190,13 @@ export default function App() {
 
     for (const target of eligibleTargets) {
       try {
-        await marketCloseSpotPosition({
+        const recordedOrder = await marketCloseSpotPosition({
           agentPrivateKey: agentKey.agentPrivateKey,
           symbol: target.symbol,
           sizeUnits: target.sizeUnits,
           referencePx: target.referencePx,
         });
+        recordHideDexOrderResult(walletAddress, recordedOrder);
         successCount++;
       } catch (err: any) {
         failureCount++;
