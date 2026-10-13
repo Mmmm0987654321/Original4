@@ -4,11 +4,13 @@ import React, { useEffect } from "react";
  * Public information pages. Intentionally separate from the gated trading
  * terminal: reading policies or contacting support never grants access.
  */
-export type PublicInfoSection = "privacy" | "about" | "contact" | "markets" | "early-access" | "faq";
+export type PublicInfoSection = "terms" | "risk" | "privacy" | "about" | "contact" | "markets" | "early-access" | "faq";
 const SUPPORT_EMAIL = "hidedex.com@gmail.com";
 const PRIMARY_ORIGIN = "https://www.hidedex.com";
 
 const pageInfo: Record<PublicInfoSection, { title: string; description: string; eyebrow: string }> = {
+  terms: { title: "Terms of Service", description: "Terms for using HideDex, Early Access and its wallet-connected trading interface.", eyebrow: "Platform terms" },
+  risk: { title: "Trading Risk Disclosure", description: "Risks of Spot and leveraged Perpetual trading through HideDex.", eyebrow: "Trading risks" },
   privacy: {
     title: "Privacy Policy",
     description: "How the HideDex website handles connected-wallet data, Early Access registration and browser preferences.",
@@ -84,6 +86,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/markets">Markets</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/early-access">Early Access</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/faq">FAQ</a>
+            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/terms">Terms</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/privacy">Privacy</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/contact">Contact</a>
           </nav>
@@ -95,6 +98,52 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
         <p className="text-sm sm:text-base text-[#526b80] leading-7 mt-4">{info.description}</p>
 
         <article className="mt-8 sm:mt-10 rounded-2xl bg-white border border-[#dce5ef] shadow-sm p-5 sm:p-9 space-y-7">
+          {section === "terms" && (
+            <>
+              <p className="text-xs text-[#677c90]">Last updated: October 13, 2026</p>
+              <Section title="1. Platform and acceptance">
+                <p>HideDex (hidedex.com) provides a wallet-connected trading interface for supported Hyperliquid mainnet Spot and Perpetual markets. By using HideDex, you agree to these terms, to act lawfully, and to review any applicable connected wallet and protocol terms.</p>
+                <p>Market data, external wallets and protocols are third-party services. HideDex does not guarantee market prices, execution outcomes, uninterrupted availability, or the security of a third-party wallet or protocol.</p>
+              </Section>
+              <Section title="2. Early Access and legal eligibility">
+                <p>Trading access is currently limited to approved wallets. Enrollment may collect a wallet address, X username and Gmail address and require a wallet-ownership signature. Applying does not guarantee access. Users are responsible for checking whether trading services are lawful in their jurisdiction and for respecting applicable restrictions.</p>
+              </Section>
+              <Section title="3. Wallets, transactions and fees">
+                <p>Protect your wallet and review every signing request, connected network, trading amount and permission. HideDex support never needs your seed phrase, private key or recovery code. Wallet authorizations and blockchain transactions can be irreversible.</p>
+                <p>Protocol fees, funding payments, network costs, slippage and any separately disclosed builder fees can apply. Review the live order and wallet confirmation before approving a transaction.</p>
+              </Section>
+              <Section title="4. Risks and responsibilities">
+                <p>Digital assets can lose value. Leverage magnifies losses, and Perpetual positions may be liquidated with the loss of all posted collateral. Third-party services, markets and networks may experience errors or delays. See the <a href="/risk" className="underline font-semibold text-[#145fbd]">Trading Risk Disclosure</a>.</p>
+              </Section>
+              <Section title="5. Points and future token distribution">
+                <p>HideDex plans future points-to-token rewards. Token distribution timing, ticker, conversion ratio, eligibility and allocation rules have not been announced. Registration, points and trading access are separate; no particular token amount, distribution date or financial return is promised. Further program rules will be published when available.</p>
+              </Section>
+              <Section title="6. Privacy, updates and support">
+                <p>The <a href="/privacy" className="underline font-semibold text-[#145fbd]">Privacy Policy</a> describes Early Access records and browser data practices. Terms and website features may be revised, with an updated date when revised.</p>
+                <p>Questions: <a className="underline font-semibold text-[#145fbd] break-all" href={`mailto:${SUPPORT_EMAIL}?subject=HideDex%20Terms`}>{SUPPORT_EMAIL}</a>.</p>
+              </Section>
+            </>
+          )}
+          {section === "risk" && (
+            <>
+              <p className="text-xs text-[#677c90]">Last updated: October 13, 2026</p>
+              <Section title="Market risk and possible loss">
+                <p>Cryptoasset prices can move sharply; some or all value can be lost. Liquidity, spread, slippage and order-book conditions can change without warning. Historical trading results are not a guarantee of future performance.</p>
+              </Section>
+              <Section title="Leverage and liquidation">
+                <p>Leverage magnifies losses as well as gains. Perpetual positions may be liquidated rapidly and all posted margin may be lost. Read margin and funding rules before trading.</p>
+              </Section>
+              <Section title="Wallet, protocol and operational risk">
+                <p>Blockchain transactions can be irreversible. Wallet connectors, networks, price feeds, APIs and smart contracts can fail, be delayed, or suffer security incidents or outages. Check signed permissions and live account information yourself.</p>
+              </Section>
+              <Section title="Fees and trading decisions">
+                <p>Trading can involve funding, protocol charges, slippage and disclosed builder fees. HideDex does not guarantee returns or provide personalized investment advice. Consider your own risk tolerance and independent advice where appropriate.</p>
+              </Section>
+              <Section title="Contact">
+                <p>Questions about these disclosures: <a className="underline font-semibold text-[#145fbd] break-all" href={`mailto:${SUPPORT_EMAIL}?subject=HideDex%20Risk`}>{SUPPORT_EMAIL}</a>. See also the <a href="/terms" className="underline font-semibold text-[#145fbd]">Terms of Service</a>.</p>
+              </Section>
+            </>
+          )}
           {section === "privacy" && (
             <>
               <p className="text-xs text-[#677c90]">Last updated: October 12, 2026</p>
@@ -119,7 +168,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               <Section title="6. Retention and requests">
                 <p>Registration and verification records can be retained as needed to operate Early Access, prevent abuse and handle support. For questions about stored account information or a deletion request, contact the support address below. Public blockchain data and third-party records may remain outside HideDex's control.</p>
               </Section>
-              <Section title="6. Contact">
+              <Section title="7. Contact">
                 <p>For privacy-related requests, email <a className="font-semibold text-[#145fbd] underline break-all" href={`mailto:${SUPPORT_EMAIL}?subject=HideDex%20Privacy%20Request`}>{SUPPORT_EMAIL}</a>. This document may be updated as features, hosting or data practices change.</p>
               </Section>
             </>
@@ -139,7 +188,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>Digital assets and leveraged perpetual contracts are risky. Prices move rapidly, trading fees and slippage can apply, and leveraged positions can be liquidated. Review the protocol's terms, fee disclosures and transaction details before authorizing actions.</p>
               </Section>
               <Section title="Contact and updates">
-                <p>The official HideDex X profile is <a className="font-semibold underline text-[#145fbd]" href="https://x.com/hidedex_com" target="_blank" rel="noopener noreferrer">@hidedex_com</a>. Visit our <a className="font-semibold underline text-[#145fbd]" href="/contact">Contact page</a> for support.</p>
+                <p>The official HideDex X profile is <a className="font-semibold underline text-[#145fbd]" href="https://x.com/HideDex_Com" target="_blank" rel="noopener noreferrer">@HideDex_Com</a>. Visit our <a className="font-semibold underline text-[#145fbd]" href="/contact">Contact page</a> for support.</p>
               </Section>
             </>
           )}
@@ -170,7 +219,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>Return to the homepage to check your status. Trading access is granted only after HideDex verifies the connected wallet against the current server-side access status.</p>
               </Section>
               <Section title="Trading-volume points">
-                <p>Eligible account activity may be evaluated using verifiable historical volume data from supported integrations. Points and access are separate; displayed claims are not guaranteed until they have been verified by the backend.</p>
+                <p>Early Access may display verified registration points from supported historical-volume data. The broader points program and planned future points-to-token rewards are upcoming; distribution dates and conversion ratios have not been announced. Points and trading access are separate.</p>
                 <p>Find further answers in our <a className="underline font-semibold text-[#145fbd]" href="/faq">FAQ</a>.</p>
               </Section>
             </>
@@ -210,7 +259,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               </Section>
               <Section title="Stay safe">
                 <p>HideDex support will never need your seed phrase, private key or wallet recovery codes. Be careful with impersonator accounts, unofficial links and unexpected signature requests.</p>
-                <p>Official X profile: <a className="font-semibold underline text-[#145fbd]" href="https://x.com/hidedex_com" target="_blank" rel="noopener noreferrer">@hidedex_com</a>. Do not assume similarly named Telegram or Discord accounts are affiliated.</p>
+                <p>Official X profile: <a className="font-semibold underline text-[#145fbd]" href="https://x.com/HideDex_Com" target="_blank" rel="noopener noreferrer">@HideDex_Com</a>. Official Telegram: <a className="font-semibold underline text-[#145fbd]" href="https://t.me/Hidedex_official" target="_blank" rel="noopener noreferrer">@Hidedex_official</a>. Beware of impersonators.</p>
               </Section>
             </>
           )}
@@ -221,6 +270,8 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
           <span>© {new Date().getFullYear()} HideDex</span>
           <nav aria-label="Footer links" className="flex gap-4 flex-wrap justify-center font-semibold">
             <a className="hover:text-[#226ac9]" href="/">Home</a>
+            <a className="hover:text-[#226ac9]" href="/terms">Terms</a>
+            <a className="hover:text-[#226ac9]" href="/risk">Risk Disclosure</a>
             <a className="hover:text-[#226ac9]" href="/privacy">Privacy Policy</a>
             <a className="hover:text-[#226ac9]" href="/about">About</a>
             <a className="hover:text-[#226ac9]" href="/markets">Trading Markets</a>

@@ -89,11 +89,11 @@ export default function LegalPanel({ activeSection = "terms" }: LegalPanelProps)
           <div className="space-y-4">
             <h3 className="font-display font-bold text-lg text-brand-text">2. Privacy Protocols (Nijata Niti)</h3>
             <p className="text-gray-400">
-              Hum aapke privacy ka pura dhyan rakhte hain. HideDex poori tarah se non-custodial decentralized platform hai, isliye hum aapse koi bhi personal identifiable records jaise ki naam, email, IP address, ya mobile number store nahi karte.
+              Early Access registration ke dauran HideDex wallet address, X username aur Gmail address collect aur store karta hai. Connected wallet aur trading data protocol integrations se aa sakta hai. Hum seed phrase ya private key nahi maangte. Full privacy details: hidedex.com/privacy.
             </p>
             <h4 className="font-semibold text-brand-text mt-4">2.1 Blockchain Data and Transparency</h4>
             <p className="text-gray-400">
-              Aapki trades, balances, positions, aur orders directly HideDex Layer-1 protocol network par securely submit aur settle hoti hain. Yeh sabhi activities transparent hain aur inko open explorer par easily trace kiya ja sakta hai.
+              Wallet trading operations supported protocols, including Hyperliquid, ke through process hote hain. Public on-chain activity interface privacy mode se erase nahi hoti.
             </p>
           </div>
         )}
