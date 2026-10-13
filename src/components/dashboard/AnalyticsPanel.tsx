@@ -4,6 +4,9 @@ import type { PnlTimeseries } from "../../lib/hyperliquid";
 
 type Period = "day" | "week" | "month" | "allTime";
 type Market = "all" | "spot" | "perps";
+// Fixed exchange-activity boundary: 13 Oct 2026, 18:00 Asia/Kolkata.
+// Applied to all platforms' confirmed Hyperliquid fills, never live balances.
+export const HIDEDEX_ANALYTICS_START_MS = Date.parse("2026-10-13T12:30:00.000Z");
 interface Props {
   period: Period;
   market: Market;
@@ -22,16 +25,12 @@ const usd = (value: number) => "$" + Math.abs(value).toLocaleString(undefined, {
 const signedUsd = (value: number) => (value < 0 ? "-" : value > 0 ? "+" : "") + usd(value);
 
 export default function AnalyticsPanel({
-  period, market, pnlTimeseries = null, portfolioPnl = null,
-  walletConnected, walletAddress, fills, loading, failed, sensitiveHidden = false
+  period, market, walletConnected, walletAddress,
+  fills, loading, failed, sensitiveHidden = false
 }: Props) {
-  const rawCombinedVolume = pnlTimeseries?.[period]?.vlm;
-  const parsedCombinedVolume = rawCombinedVolume == null ? NaN : Number(rawCombinedVolume);
-  const combinedVolume = Number.isFinite(parsedCombinedVolume) ? parsedCombinedVolume : null;
-  const combinedPnl = portfolioPnl;
   const stats = useMemo(() => {
     const days = period === "day" ? 1 : period === "week" ? 7 : period === "month" ? 30 : null;
-    const cutoff = days === null ? 0 : Date.now() - days * 86400000;
+    const cutoff = Math.max(HIDEDEX_ANALYTICS_START_MS, days === null ? 0 : Date.now() - days * 86400000);
     const rows = (Array.isArray(fills) ? fills : []).filter((item) => {
       if (!item || typeof item !== "object") return false;
       const f = item as Record<string, unknown>;
@@ -42,7 +41,7 @@ export default function AnalyticsPanel({
       return market === "all" || (market === "spot" ? isSpot : !!coin && !isSpot);
     }) as Record<string, unknown>[];
 
-    let volume = 0, volumeCount = 0, pnl = 0, pnlCount = 0, fee = 0, feeCount = 0;
+    let volume = 0, volumeCount = 0, pnl = 0, pnlCount = 0, perps = 0, fee = 0, feeCount = 0;
     const orders = new Set<string>();
     let ordersComplete = true;
     for (const f of rows) {
@@ -51,12 +50,15 @@ export default function AnalyticsPanel({
         volume += px * sz;
         volumeCount++;
       }
-      const p = f.closedPnl == null ? NaN : Number(f.closedPnl);
-      if (Number.isFinite(p)) { pnl += p; pnlCount++; }
-      // Native Hyperliquid perps settle fees in USDC; older fills may omit feeToken.
-      // Never infer USDC for Spot or HIP-3 collateral with unknown fee currencies.
+      // Closed PnL is known for perp fills, not an account-equity PnL estimate.
       const coin = typeof f.coin === "string" ? f.coin : "";
       const isSpot = coin.startsWith("@") || coin.includes("/") || f.isSpot === true;
+      if (!isSpot && coin) {
+        perps++;
+        const p = f.closedPnl == null ? NaN : Number(f.closedPnl);
+        if (Number.isFinite(p)) { pnl += p; pnlCount++; }
+      }
+      // Only sum verifiably USDC-denominated fees; never invent conversions.
       const isNativePerp = !!coin && !isSpot && !coin.includes(":");
       const reportedToken = typeof f.feeToken === "string" ? f.feeToken.trim().toUpperCase() : "";
       const feeToken = reportedToken || (isNativePerp ? "USDC" : "");
@@ -72,23 +74,20 @@ export default function AnalyticsPanel({
     }
     return {
       count: rows.length,
-      volume: rows.length > 0 && volumeCount === rows.length ? volume : null,
-      pnl: rows.length > 0 && pnlCount === rows.length ? pnl : null,
-      fee: feeCount > 0 ? fee : null,
-      orders: rows.length > 0 && ordersComplete ? orders.size : null
+      volume: volumeCount === rows.length ? volume : null,
+      pnl: perps === pnlCount ? pnl : null,
+      fee: rows.length === 0 ? 0 : feeCount > 0 ? fee : null,
+      orders: ordersComplete ? orders.size : null
     };
   }, [fills, period, market]);
 
-  // The official combined PnL/volume matches Hyperliquid Portfolio's period.
-  // A Spot/Perps breakdown is only a recent-fill sample, not lifetime portfolio stats.
-  const combined = market === "all";
-  const displayVolume = combined ? combinedVolume : stats.volume;
-  const displayPnl = combined ? combinedPnl : market === "perps" ? stats.pnl : null;
+  // Account-wide lifetime volume/PnL contains pre-cutoff trades and must
+  // never enter these cards. Use only loaded fills newer than the fixed start.
   const cards = [
-    { title: combined ? "Net PnL" : market === "spot" ? "Spot PnL (unavailable)" : "Closed PnL (loaded)",
-      value: displayPnl === null ? "--" : signedUsd(displayPnl), Icon: TrendingUp },
-    { title: combined ? "Total Volume" : "Volume (loaded)",
-      value: displayVolume === null ? "--" : usd(displayVolume), Icon: BarChart3 },
+    { title: market === "spot" ? "Spot PnL (unavailable)" : "Closed PnL (loaded)",
+      value: market === "spot" || stats.pnl === null ? "--" : signedUsd(stats.pnl), Icon: TrendingUp },
+    { title: market === "all" ? "Total Volume" : "Volume (loaded)",
+      value: stats.volume === null ? "--" : usd(stats.volume), Icon: BarChart3 },
     { title: "Fees (USDC · loaded)",
       value: stats.fee === null ? "--" : (stats.fee < 0 ? "-" : "") + usd(stats.fee), Icon: ReceiptText },
     { title: "Executed orders (loaded)",
@@ -130,7 +129,7 @@ export function DailyFillVolumeBars({
 }) {
   const bars = useMemo(() => {
     const days = period === "day" ? 1 : period === "week" ? 7 : period === "month" ? 30 : null;
-    const cutoff = days === null ? 0 : Date.now() - days * 86400000;
+    const cutoff = Math.max(HIDEDEX_ANALYTICS_START_MS, days === null ? 0 : Date.now() - days * 86400000);
     const byDay = new Map<string, number>();
     for (const input of fills) {
       if (!input || typeof input !== "object") continue;
