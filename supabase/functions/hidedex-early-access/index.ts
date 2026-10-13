@@ -5,6 +5,48 @@ const db=createClient(URL,KEY,{auth:{persistSession:false}});
 const headers={"Content-Type":"application/json","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,apikey,content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store"};
 const send=(o:unknown,code=200)=>new Response(JSON.stringify(o),{status:code,headers});
 const valid=(w:unknown):w is string=>typeof w==="string"&&/^0x[a-f0-9]{40}$/i.test(w);
+// Cheap, best-effort isolate-local throttling. No tables, IP history or external calls.
+// Each Edge isolate has its own counters; this is NOT a globally distributed WAF.
+const RL_WINDOW_MS=10*60*1000;
+const RL_MAX_KEYS=4096;
+const rlCounters=new Map<string,{hits:number,resetAt:number}>();
+let rlChecks=0;
+function withinQuota(key:string,max:number,now=Date.now()):boolean {
+  if((++rlChecks&63)===0 || rlCounters.size>=RL_MAX_KEYS){
+    for(const [k,v] of rlCounters)if(v.resetAt<=now)rlCounters.delete(k);
+    // Bound memory if many distinct wallets/IPs hit a single isolate.
+    while(rlCounters.size>=RL_MAX_KEYS)rlCounters.delete(rlCounters.keys().next().value!);
+  }
+  const current=rlCounters.get(key);
+  if(!current || current.resetAt<=now){
+    rlCounters.set(key,{hits:1,resetAt:now+RL_WINDOW_MS});return true;
+  }
+  if(current.hits>=max)return false;
+  current.hits++;
+  return true;
+}
+// Small signed-wallet JSON requests are typically < 500 bytes.
+const MAX_BODY_BYTES=4096;
+async function parseSmallJson(req:Request):Promise<unknown> {
+  const claimed=Number(req.headers.get("content-length")||0);
+  if(Number.isFinite(claimed) && claimed>MAX_BODY_BYTES)throw new Error("BODY_TOO_LARGE");
+  const reader=req.body?.getReader();
+  if(!reader)throw new Error("BAD_JSON");
+  const decoder=new TextDecoder("utf-8",{fatal:true});
+  let bytes=0,raw="";
+  for(;;){
+    const {done,value}=await reader.read();
+    if(done)break;
+    bytes+=value.byteLength;
+    if(bytes>MAX_BODY_BYTES){reader.cancel().catch(()=>{});throw new Error("BODY_TOO_LARGE");}
+    raw+=decoder.decode(value,{stream:true});
+  }
+  raw+=decoder.decode();
+  const parsed=JSON.parse(raw);
+  if(!parsed || typeof parsed!=="object" || Array.isArray(parsed))throw new Error("BAD_JSON");
+  return parsed;
+}
+
 // Fixed, non-cumulative tiers; exactly ONE award based on total verified USD
 // across both exchanges at registration time. Reconnect never adds points.
 function score(v:number):number {
@@ -94,9 +136,20 @@ function legacyEarlyAccessOwnershipMessage(wallet:string, nonce:string):string {
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response(null,{headers});
  if(req.method!=="POST")return send({error:"Method not allowed"},405);
- let d:any;try{d=await req.json();}catch{return send({error:"Invalid JSON"},400);}
+ if(!req.headers.get("content-type")?.toLowerCase().includes("application/json"))return send({error:"JSON content type required"},415);
+ // Best-effort per-IP ceiling before parsing or touching the database.
+ const forwarded=(req.headers.get("cf-connecting-ip")||req.headers.get("x-real-ip")||req.headers.get("x-forwarded-for")?.split(",")[0]||"").trim();
+ const clientIp=forwarded.length<=64 && /^[0-9a-fA-F.:]+$/.test(forwarded)?forwarded:"";
+ if(clientIp && !withinQuota("ip:"+clientIp,240))return send({error:"Too many requests. Try again later."},429);
+ let d:any;
+ try{d=await parseSmallJson(req);}catch(e){return String(e).includes("BODY_TOO_LARGE")?send({error:"Request too large"},413):send({error:"Invalid JSON"},400);}
  if(!valid(d.wallet))return send({error:"Invalid wallet address"},400);
  const wallet=d.wallet.toLowerCase();
+ // Per-wallet/action ceilings protect proof issuance, signature challenges and
+ // exchange-volume refreshes without creating DB rows or paid-service calls.
+ const limits:Record<string,number>={access:120,status:45,proof:18,challenge:20,join:10,launch_challenge:30,verify_launch:30};
+ const action=typeof d.action==="string"?d.action:"";
+ if(!withinQuota("wallet:"+wallet+":"+action,limits[action]??20))return send({error:"Too many requests for this wallet. Try again later."},429);
  // Fast, read-only access decision. Never run exchange volume refresh on a
  // trading launch request: verification can take many seconds for pending points.
  if(d.action==="access"){
