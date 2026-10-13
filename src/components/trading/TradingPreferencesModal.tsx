@@ -9,6 +9,7 @@ import { X, RefreshCw, Globe, Palette, Type, Sliders, Check, ChevronDown, Shield
 import { useLanguage } from "../../lib/LanguageContext";
 import { hasPrivacyPassword, setPrivacyPassword, verifyPrivacyPassword } from "../../lib/privacyPassword";
 import { useTrustShield, TRUST_SHIELD_MODE_INFO, TRUST_SHIELD_DISPLAY_NOTICE } from "../../lib/TrustShieldManager";
+import { useAppKitAccount, useDisconnect } from "@reown/appkit/react";
 
 // Theme profiles, including monochrome black and white options.
 export interface ThemeProfile {
@@ -521,6 +522,8 @@ export default function TradingPreferencesModal({
 }: TradingPreferencesModalProps) {
   const { t } = useLanguage();
   const { mode: currentShieldMode, setMode: setShieldMode, resetPopupStatus } = useTrustShield();
+  const { isConnected: appKitConnected } = useAppKitAccount({ namespace: "eip155" });
+  const { disconnect } = useDisconnect();
 
   const closeSettings = () => {
     if (!embedded) {
@@ -867,6 +870,62 @@ export default function TradingPreferencesModal({
       setIsResetting(false);
       setResetFeedback("");
     }, 1500);
+  };
+
+  // Reset only HideDex-owned storage. Reown/WalletConnect/Privy own their
+  // connector state in browser storage, and deleting it behind the SDK can
+  // leave its in-memory connectors unusable until a clean reinitialization.
+  const handleWipeLocalData = async () => {
+    if (typeof window === "undefined") return;
+
+    // Let Reown end its own session before changing HideDex preferences.
+    if (appKitConnected) {
+      try {
+        await disconnect({ namespace: "eip155" });
+      } catch (error) {
+        console.warn("[HideDex] Wallet disconnect during reset:", error);
+      }
+    }
+
+    const ownedPrefixes = [
+      "hidedex_", "hidedex:", "hidedex-", "anonymous_liquid_",
+      "anon_", "aether_", "pref_", "privacy_", "funds_",
+      "user_", "favorites:", "chartDrawings:", "builderpad:",
+      "leverage_", "leveragePrefs:", "hl_market_", "hl_last_",
+      "watchlist_", "recent_search", "early_access_",
+    ];
+    const ownedExactKeys = new Set([
+      "anon_theme", "privacyPasswordHash", "privacy_unlocked",
+      "funds_unlocked", "hl_market_favorites", "user_chart_height",
+    ]);
+
+    const clearOwnedKeys = (storage: Storage) => {
+      // Snapshot keys before removal; indices shift as keys are deleted.
+      const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+      for (const key of keys) {
+        if (key && (ownedExactKeys.has(key) || ownedPrefixes.some(prefix => key.startsWith(prefix)))) {
+          storage.removeItem(key);
+        }
+      }
+    };
+
+    try { clearOwnedKeys(window.localStorage); } catch (error) {
+      console.warn("[HideDex] Local preferences could not be fully cleared:", error);
+    }
+    try { clearOwnedKeys(window.sessionStorage); } catch (error) {
+      console.warn("[HideDex] Session preferences could not be fully cleared:", error);
+    }
+
+    // Do not enumerate and delete every IndexedDB database. WalletConnect
+    // and other wallet SDKs own databases that must remain SDK-managed.
+    if (window.indexedDB) {
+      for (const dbName of ["anonymous_liquid_agent_vault", "MarketData"]) {
+        try { window.indexedDB.deleteDatabase(dbName); } catch (error) {
+          console.warn("[HideDex] Failed to request deletion of", dbName, error);
+        }
+      }
+    }
+    window.location.reload();
   };
 
   return (
@@ -1467,38 +1526,14 @@ export default function TradingPreferencesModal({
                 Clear HideDex Browser Data?
               </h3>
               <p className="text-[10px] text-brand-sub leading-normal font-sans">
-                This clears HideDex (hidedex.com) data saved in this browser, including your local settings, privacy preferences, saved layouts, local password and wallet session settings. It does not delete your server-side Early Access application or on-chain assets.
+                This resets HideDex settings, privacy preferences, saved layouts and local password, and disconnects your wallet. Wallet connector storage is preserved so you can reconnect safely. Your server-side Early Access application and on-chain assets are not deleted.
               </p>
             </div>
 
             <div className="space-y-2 font-mono">
               <button
                 type="button"
-                onClick={() => {
-                  // Clear all local data
-                  if (typeof window !== "undefined") {
-                    localStorage.clear();
-                    sessionStorage.clear();
-                    if (window.indexedDB && window.indexedDB.databases) {
-                      window.indexedDB.databases().then((dbs) => {
-                        dbs.forEach((db) => {
-                          if (db.name) {
-                            window.indexedDB.deleteDatabase(db.name);
-                          }
-                        });
-                      }).catch(() => {}).finally(() => {
-                        window.location.reload();
-                      });
-                    } else {
-                      // Fallback if databases() is not available
-                      try {
-                        window.indexedDB.deleteDatabase("MarketData");
-                        window.indexedDB.deleteDatabase("localforage");
-                      } catch (e) {}
-                      window.location.reload();
-                    }
-                  }
-                }}
+                onClick={handleWipeLocalData}
                 className="w-full py-2.5 bg-rose-500 hover:bg-rose-400 text-black font-extrabold text-[10px] uppercase tracking-wider rounded-xl transition-all cursor-pointer text-center"
               >
                 Wipe Local Data & Reset App
