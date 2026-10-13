@@ -167,6 +167,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onConnectWallet,
   onSignEarlyAccessMessage,
   onVerifyLaunchApp,
+  onDisconnectWallet,
   walletAddress,
   accountValueUsd,
   setSubLegalTab,
@@ -411,12 +412,11 @@ For now access being given few people soon, but don't worry, you will get it soo
 
 
 
-Early Access is open. www.hidedex.com 
-${code}
+Early Access is open www.Hidedex.com 
 
 
 
-Go fill  X  Gamil wallet and wait for your total volume and point .`;
+Go fill  X  Gamil wallet and wait for your total volume and point ${code}`;
 
   // Only Submit registers, through the existing wallet signature.
   const handleEarlyAccessSubmit = async (e?: { preventDefault: () => void }) => {
@@ -608,6 +608,29 @@ Go fill  X  Gamil wallet and wait for your total volume and point .`;
                   {t("join_early_access")}
                 </p>
               </div>
+
+              {/* Use the existing signed-in wallet disconnect path. */}
+              {walletConnected && walletAddress && onDisconnectWallet && (
+                <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-[#35465b] bg-[#111923] px-2.5 py-2">
+                  <span className="min-w-0 truncate font-mono text-[11px] text-[#c5d3e5]">
+                    {walletAddress.slice(0, 6)}...{walletAddress.slice(-4)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Disconnect connected wallet"
+                    onClick={async () => {
+                      try {
+                        await onDisconnectWallet();
+                      } catch (err) {
+                        setEarlyAccessError(err instanceof Error ? err.message : "Unable to disconnect wallet.");
+                      }
+                    }}
+                    className="shrink-0 rounded-md border border-[#c2cfdf] bg-[#e8eef6] px-2.5 py-1.5 text-[10px] font-semibold text-[#273850] hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#90b7fa]"
+                  >
+                    Disconnect
+                  </button>
+                </div>
+              )}
 
               {/* Modal Content - Complete Form & Volume Shell */}
               <div className="space-y-4 text-left">
