@@ -10,9 +10,9 @@ const PRIMARY_ORIGIN = "https://www.hidedex.com";
 
 const pageInfo: Record<PublicInfoSection, { title: string; description: string; eyebrow: string }> = {
   resources: {
-    title: "Crypto Resources & Directories",
-    description: "External crypto research tools and directory links referenced by HideDex.",
-    eyebrow: "Public resources",
+    title: "Partners & Resources",
+    description: "Independent crypto directories and other useful public references for HideDex.",
+    eyebrow: "Directory references",
   },
   whitepaper: {
     title: "HideDex Whitepaper",
@@ -97,7 +97,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/early-access">Early Access</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/faq">FAQ</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/whitepaper">Whitepaper</a>
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/resources">Resources</a>
+            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/resources">Partners &amp; Resources</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/terms">Terms</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/privacy">Privacy</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/contact">Contact</a>
@@ -113,7 +113,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
           {section === "resources" && (
             <>
               <p className="text-xs text-[#677c90]">Public directory references · Updated October 14, 2026</p>
-              <Section title="Crypto directories and independent research">
+              <Section title="Directories and industry references">
                 <p>HideDex maintains these external directory references to help visitors discover and compare crypto trading tools. A directory link is not proof that HideDex is approved or listed there, and does not imply a business partnership or recommendation.</p>
                 <div className="rounded-2xl border border-[#c4d9ee] bg-[#f3f8ff] p-5 space-y-2">
                   <h3 className="font-bold text-lg text-[#163c67]">PolyMart Crypto Tools Directory</h3>
@@ -121,7 +121,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                   <a href="https://polymart.app/crypto" target="_blank" rel="noopener noreferrer" className="inline-flex font-bold text-[#145fbd] underline break-words">Visit PolyMart Crypto Tools Directory ↗</a>
                 </div>
               </Section>
-              <Section title="Future directory references">
+              <Section title="Future references">
                 <p>We can add other relevant public directory links to this page after confirming their official destination. An external listing remains subject to its own review; HideDex does not claim acceptance, affiliation or endorsement unless separately verified.</p>
               </Section>
               <Section title="Official documentation">
@@ -346,7 +346,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
           <nav aria-label="Footer links" className="flex gap-4 flex-wrap justify-center font-semibold">
             <a className="hover:text-[#226ac9]" href="/">Home</a>
             <a className="hover:text-[#226ac9]" href="/whitepaper">Whitepaper</a>
-            <a className="hover:text-[#226ac9]" href="/resources">Resources</a>
+            <a className="hover:text-[#226ac9]" href="/resources">Partners &amp; Resources</a>
             <a className="hover:text-[#226ac9]" href="/terms">Terms</a>
             <a className="hover:text-[#226ac9]" href="/risk">Risk Disclosure</a>
             <a className="hover:text-[#226ac9]" href="/privacy">Privacy Policy</a>

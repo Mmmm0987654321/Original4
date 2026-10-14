@@ -461,18 +461,28 @@ export default function App() {
     try { return localStorage.getItem("hidedex_last_trading_wallet")?.toLowerCase() ?? ""; }
     catch { return ""; }
   });
-  // Reown reconnects asynchronously after page load. Reserve a short quiet
-  // grace period for previously launched wallets so Landing doesn't flash.
+  // Only a refresh of an already-open trading tab may resume the workspace.
+  // A fresh visit, even with a remembered wallet, must show Landing immediately.
+  // This is a UI hint only: the backend must still re-approve the connected wallet.
+  const [refreshTradingWallet, setRefreshTradingWallet] = useState<string>(() => {
+    try {
+      const nav = window.performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+      return nav?.type === "reload"
+        ? sessionStorage.getItem("hidedex_active_trading_wallet")?.toLowerCase() ?? ""
+        : "";
+    } catch { return ""; }
+  });
+  // Reown reconnects asynchronously only for a genuine trading-tab refresh.
   const [restoreGraceElapsed, setRestoreGraceElapsed] = useState(false);
   useEffect(() => {
-    if (!lastTradingWallet) {
+    if (!refreshTradingWallet || refreshTradingWallet !== lastTradingWallet) {
       setRestoreGraceElapsed(true);
       return;
     }
     setRestoreGraceElapsed(false);
     const timer = window.setTimeout(() => setRestoreGraceElapsed(true), 9000);
     return () => window.clearTimeout(timer);
-  }, [lastTradingWallet]);
+  }, [lastTradingWallet, refreshTradingWallet]);
   const hasTradingAccess = walletConnected
     && !!walletAddress
     && launchVerifiedWallet === walletAddress.trim().toLowerCase();
@@ -490,7 +500,8 @@ export default function App() {
   }, [activeTab]);
 
 
-  // Wallet connection checks Early Access once via a light, read-only API.
+  // Homepage never waits for access verification. Only an existing trading-tab
+  // refresh performs the background access lookup; Launch App checks separately.
   // The result lives only in React memory; browser storage is not a grant.
   const [connectedAccess, setConnectedAccess] = useState<{
     wallet: string; status: "none" | "pending" | "granted"; checkedAt: number;
@@ -499,7 +510,8 @@ export default function App() {
     useState<"idle" | "checking" | "ready" | "error">("idle");
   useEffect(() => {
     const wallet = walletAddress.trim().toLowerCase();
-    if (!walletConnected || !/^0x[0-9a-f]{40}$/.test(wallet)) {
+    if (!refreshTradingWallet || wallet !== refreshTradingWallet ||
+        !walletConnected || !/^0x[0-9a-f]{40}$/.test(wallet)) {
       setConnectedAccess(null);
       setAccessLookupState("idle");
       return;
@@ -529,14 +541,14 @@ export default function App() {
       }
     })();
     return () => { cancelled = true; };
-  }, [walletConnected, walletAddress]);
+  }, [walletConnected, walletAddress, refreshTradingWallet]);
 
   // Resume only a previously opened trading workspace with a wallet that is
   // BOTH actually reconnected AND currently approved by the server.
   useEffect(() => {
-    if (!walletConnected || !walletAddress || !lastTradingWallet) return;
+    if (!refreshTradingWallet || !walletConnected || !walletAddress || !lastTradingWallet) return;
     const wallet = walletAddress.trim().toLowerCase();
-    if (wallet !== lastTradingWallet || connectedAccess?.wallet !== wallet ||
+    if (wallet !== refreshTradingWallet || wallet !== lastTradingWallet || connectedAccess?.wallet !== wallet ||
         connectedAccess.status !== "granted" || launchVerifiedWallet === wallet) return;
     let preferredTab: ActiveTab = ActiveTab.Markets;
     try {
@@ -549,7 +561,7 @@ export default function App() {
     setLaunchVerifiedWallet(wallet);
     setActiveTab(preferredTab);
     // Refresh does not request trading signatures or reopen Trust Shield.
-  }, [walletConnected, walletAddress, lastTradingWallet, connectedAccess, launchVerifiedWallet]);
+  }, [walletConnected, walletAddress, lastTradingWallet, refreshTradingWallet, connectedAccess, launchVerifiedWallet]);
 
   // Remember the current screen while the user is in the verified app.
   useEffect(() => {
@@ -566,7 +578,7 @@ export default function App() {
   // the granted wallet's server lookup, even if the initial grace time has elapsed.
   // Only a valid hasTradingAccess session may show app screens.
   const restoringSavedWallet =
-    !!lastTradingWallet && !hasTradingAccess &&
+    !!refreshTradingWallet && refreshTradingWallet === lastTradingWallet && !hasTradingAccess &&
     ((!walletConnected &&
       (!restoreGraceElapsed ||
        appKitStatus === "connecting" ||
@@ -2647,6 +2659,9 @@ export default function App() {
       });
     }
 
+    // Explicit disconnect ends this tab's trading-resume intent.
+    try { sessionStorage.removeItem("hidedex_active_trading_wallet"); } catch { /* optional UI hint */ }
+    setRefreshTradingWallet("");
     setLaunchVerifiedWallet(null);
     setWalletConnected(false);
     setWalletAddress("");
@@ -3886,6 +3901,10 @@ export default function App() {
                   localStorage.setItem("hidedex_last_trading_tab_" + activeWalletAddress, ActiveTab.Markets);
                   localStorage.setItem("hidedex_last_access_checked_at", String(Date.now()));
                 } catch { /* Storage may be unavailable. */ }
+                // Session-scoped navigation hint: only refresh within this opened
+                // trading tab may restore the app without flashing the homepage.
+                try { sessionStorage.setItem("hidedex_active_trading_wallet", activeWalletAddress); }
+                catch { /* Storage may be unavailable: Launch App still works */ }
                 setLastTradingWallet(activeWalletAddress);
                 setLaunchVerifiedWallet(activeWalletAddress);
                 setActiveTab(ActiveTab.Markets);
