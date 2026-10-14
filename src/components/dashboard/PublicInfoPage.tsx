@@ -4,11 +4,16 @@ import React, { useEffect } from "react";
  * Public information pages. Intentionally separate from the gated trading
  * terminal: reading policies or contacting support never grants access.
  */
-export type PublicInfoSection = "terms" | "risk" | "privacy" | "about" | "contact" | "markets" | "early-access" | "faq" | "resources" | "whitepaper";
+export type PublicInfoSection = "terms" | "risk" | "privacy" | "about" | "contact" | "markets" | "early-access" | "faq" | "resources" | "whitepaper" | "docs";
 const SUPPORT_EMAIL = "hidedex.com@gmail.com";
 const PRIMARY_ORIGIN = "https://www.hidedex.com";
 
 const pageInfo: Record<PublicInfoSection, { title: string; description: string; eyebrow: string }> = {
+  docs: {
+    title: "HideDex Documentation",
+    description: "Official user guides for wallet connection, Early Access, Spot and Perpetual trading, order controls, fees, safety and troubleshooting.",
+    eyebrow: "Official documentation · Version 1.0",
+  },
   resources: {
     title: "Partners & Resources",
     description: "Independent crypto directories and other useful public references for HideDex.",
@@ -53,9 +58,9 @@ const pageInfo: Record<PublicInfoSection, { title: string; description: string; 
   },
 };
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
   return (
-    <section className="border-b border-[#dce5ef] pb-6 last:border-b-0 last:pb-0 space-y-2">
+    <section id={id} className="border-b border-[#dce5ef] pb-6 last:border-b-0 last:pb-0 space-y-2 scroll-mt-8">
       <h2 className="text-lg sm:text-xl font-bold text-[#12375c]">{title}</h2>
       <div className="text-sm sm:text-base leading-7 text-[#38516a] space-y-3">{children}</div>
     </section>
@@ -96,6 +101,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/markets">Markets</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/early-access">Early Access</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/faq">FAQ</a>
+            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/docs">Docs</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/whitepaper">Whitepaper</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/resources">Partners &amp; Resources</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/terms">Terms</a>
@@ -110,6 +116,134 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
         <p className="text-sm sm:text-base text-[#526b80] leading-7 mt-4">{info.description}</p>
 
         <article className="mt-8 sm:mt-10 rounded-2xl bg-white border border-[#dce5ef] shadow-sm p-5 sm:p-9 space-y-7">
+          {section === "docs" && (
+            <>
+              <p className="text-xs text-[#677c90]">Version 1.0 · October 14, 2026 · Public user documentation</p>
+              <p>Welcome to the official HideDex user documentation. This guide explains the wallet-connected interface, access requirements, trading controls and their limitations. Reading this page does not connect a wallet or grant trading access. Available features and protocol rules may change.</p>
+              <nav aria-label="Documentation table of contents" className="rounded-xl border border-[#cbdff2] bg-[#f3f8ff] p-4 sm:p-5">
+                <h2 className="font-bold text-[#143a62] mb-3">Contents</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+                  {([
+                    ["overview", "Project overview"],
+                    ["start", "Getting started"],
+                    ["early", "Early Access"],
+                    ["wallet", "Wallet and signatures"],
+                    ["markets", "Supported markets"],
+                    ["charts", "Charts and order book"],
+                    ["spot", "Spot trading"],
+                    ["perp", "Perpetual trading"],
+                    ["types", "Order types"],
+                    ["tpsl", "TP / SL and reduce-only"],
+                    ["history", "Orders and positions"],
+                    ["funding", "Balances and funding"],
+                    ["fees", "Trading fees"],
+                    ["privacy", "Privacy and security"],
+                    ["token", "Points and HIDE token"],
+                    ["issues", "Troubleshooting"],
+                    ["developer", "Developer reference"],
+                    ["support", "Support and official links"],
+                  ] as const).map(([id, label]) => (
+                    <a key={id} href={`#${id}`} className="font-semibold text-[#145fbd] underline underline-offset-2 hover:text-[#0a3f81]">{label}</a>
+                  ))}
+                </div>
+              </nav>
+              <Section id="overview" title="1. Project overview">
+                <p>HideDex is a self-custody-oriented trading frontend connected to <strong>Hyperliquid mainnet</strong>. It provides live market discovery, charting, order-book information and wallet-authorized Spot and Perpetual trading workflows. The exchange protocol, wallet provider and related services remain responsible for their own execution, signatures and settlement.</p>
+                <p>HideDex is not a separate blockchain or a promise of custody, guaranteed execution, profits or anonymity. Current account and market conditions are determined by live supported protocol data.</p>
+              </Section>
+              <Section id="start" title="2. Getting started">
+                <ol className="list-decimal pl-5 space-y-2">
+                  <li>Open <a className="font-semibold text-[#145fbd] underline" href="/">www.hidedex.com</a> and verify the domain before using a wallet.</li>
+                  <li>Choose <strong>Early Access</strong> to apply, or <strong>Launch App</strong> to check access for an existing approved wallet.</li>
+                  <li>Connect your own wallet and inspect each wallet-ownership or trading-authorization request.</li>
+                  <li>After approval and any required account setup, open the workspace and select a Spot or Perpetual market.</li>
+                  <li>Check balances, the order value, applicable fees and trading risks before submitting.</li>
+                </ol>
+              </Section>
+              <Section id="early" title="3. Early Access registration and approval">
+                <p>Trading is currently restricted to wallets granted Early Access. Registration requests your public wallet address, X username and Gmail address, along with a wallet-ownership signature and verification records. Follow the complete application steps shown on the site.</p>
+                <p><strong>Copy Post</strong> or <strong>Post on X</strong> prepares social content only; it does not by itself submit a signed application, approve a wallet or enable trading. Verification and wallet approval are separate. When access is granted, reconnect the same approved wallet and select Launch App. A locally remembered wallet does not bypass server authorization.</p>
+                <p>For step-by-step registration guidance, visit the <a className="font-semibold underline text-[#145fbd]" href="/early-access">Early Access page</a>.</p>
+              </Section>
+              <Section id="wallet" title="4. Connecting wallets and authorizing trades">
+                <p>Connect an external wallet using the site's wallet controls. Verify the address and the content of every requested signature. Initial trading setup may involve authorized-agent permissions or a builder-fee approval; registering for Early Access is not the same as authorizing an order.</p>
+                <p>Never disclose private keys, seed phrases, recovery words or wallet recovery codes. Keep your wallet software updated and reject unexpected signature requests. After switching wallets, confirm both the active address and its Early Access status.</p>
+              </Section>
+              <Section id="markets" title="5. Markets: Spot versus Perpetual">
+                <p>Use the market selector to find supported instruments. <strong>Spot</strong> involves trading supported tokens, subject to the actual available assets and balances. <strong>Perpetuals</strong> offer margined long/short price exposure and may have leverage, funding and liquidation risk.</p>
+                <p>A token's appearance in the market selector does not mean all trading routes or order types are available for that token. Check the exact selected market, price, liquidity and minimum size. Market data and availability can change.</p>
+                <p><a className="font-semibold underline text-[#145fbd]" href="/markets">View the trading markets guide</a>.</p>
+              </Section>
+              <Section id="charts" title="6. Charting, market data and order book">
+                <p>The workspace contains chart, timeframe and market-information controls, drawing/analysis tools and an order-book view. These help assess prices, volume and displayed liquidity. A chart price or visible order-book level is not a guaranteed order fill price.</p>
+                <p>Prices and liquidity may move during wallet confirmation or network delays. Use the actual trade form and current order state rather than relying only on the chart.</p>
+              </Section>
+              <Section id="spot" title="7. Placing Spot orders">
+                <ol className="list-decimal pl-5 space-y-2">
+                  <li>Choose an available Spot market and confirm the correct token pair.</li>
+                  <li>Select Buy or Sell, then Market or Limit. The current Spot Limit execution path uses <strong>GTC (Good-Til-Cancelled)</strong>.</li>
+                  <li>Enter the size in the displayed units and a price when required for Limit orders.</li>
+                  <li>Check the estimated value, available Spot balance, trading fees and any minimum order restrictions.</li>
+                  <li>Submit once, wait for the actual response and inspect balances, fills and open orders to verify execution.</li>
+                </ol>
+                <p>Market orders may experience slippage; Limit orders may remain open, only partially fill or fail to execute. Pre-trade quantities are estimates, not confirmed fills.</p>
+              </Section>
+              <Section id="perp" title="8. Placing Perpetual orders">
+                <ol className="list-decimal pl-5 space-y-2">
+                  <li>Select a supported Perpetual market and choose Long/Buy or Short/Sell.</li>
+                  <li>Inspect leverage, margin requirements and Cross or Isolated margin settings where permitted by the account and market.</li>
+                  <li>Select the intended order type, size and price or trigger fields as applicable.</li>
+                  <li>Review funding, estimated fees and liquidation risk, then authorize the transaction as required.</li>
+                  <li>Monitor accepted orders, live positions, margin and funding rather than assuming a submitted order is filled.</li>
+                </ol>
+                <p>Leveraged positions can lose all posted collateral through liquidation. Cross and Isolated features may depend on the selected instrument and account mode.</p>
+              </Section>
+              <Section id="types" title="9. Market, Limit and conditional order types">
+                <p><strong>Market</strong> attempts execution using available liquidity, so actual prices can differ from quotes. <strong>Limit</strong> sets a price condition but does not guarantee a fill. The current Perpetual order form also offers <strong>Stop Limit</strong>, <strong>Stop Market</strong>, <strong>Take Limit</strong> and <strong>Take Market</strong>.</p>
+                <p>Conditional orders are subject to trigger conditions, protocol rules and liquidity. Trigger prices are not guaranteed execution prices. Spot supports Market and Limit in the current form; do not assume Perpetual-only choices are also available for Spot.</p>
+              </Section>
+              <Section id="tpsl" title="10. Take Profit, Stop Loss and reduce-only controls">
+                <p>Where TP/SL is available, configure trigger levels through the supported position/order workflow. Perpetual TP/SL triggers are intended to reduce or close an existing position, not intentionally open another position. Reduce-only settings are also subject to live position size and protocol restrictions.</p>
+                <p>Check the actual live open orders and position size to confirm whether a trigger order exists. A displayed estimate or configured trigger does not guarantee execution, an exit price or a realized PnL amount. Fast market moves and liquidation can override an expected result.</p>
+              </Section>
+              <Section id="history" title="11. Positions, open orders, fills and cancellations">
+                <p>Use the account dashboard to view positions, open orders and relevant account or fill history where available. Distinguish a submitted request from an exchange-accepted order, a partially filled order and an actually completed trade.</p>
+                <p>Wait for exchange acknowledgment before treating a cancellation as final. Do not assume delayed account refresh means the previous order failed; check order history and the live position first. Realized PnL, unrealized PnL, protocol fees and funding are separate concepts.</p>
+              </Section>
+              <Section id="funding" title="12. Balances, deposits, withdrawals and transfers">
+                <p>Spot and Perpetual balances, available margin and transferable amounts can differ. Some accounts or modes may enforce collateral requirements or transfer restrictions.</p>
+                <p><strong>Important:</strong> A displayed Deposit, Withdraw or Transfer control does not by itself verify that the full funding integration is currently operational. Availability can depend on enabled wallet approvals, supported asset/chain, protocol requirements, margin state and completed transaction responses. Never send funds to an unverified address or assume an unfinished transaction has settled. Check the actual available flow and final network or protocol status before moving funds.</p>
+              </Section>
+              <Section id="fees" title="13. Builder fees, protocol fees and funding">
+                <p>The current HideDex trading configuration specifies a <strong>0.1% builder fee (10 basis points)</strong> on supported Spot/Perpetual order routes. This builder fee is separate from Hyperliquid protocol maker/taker fees, funding, slippage and any transfer or network charges.</p>
+                <p>For illustration, 0.1% of a 100 USDC order notional equals 0.10 USDC in builder fee <em>before</em> other applicable charges. Actual final fees depend on the market, execution and live protocol rules. Review the order form's estimated fee, any builder-fee authorization and wallet confirmation.</p>
+              </Section>
+              <Section id="privacy" title="14. Security, display privacy and data collection">
+                <p>Privacy display modes may conceal balances and other sensitive values on the screen, but they do not make on-chain transfers anonymous or erase public blockchain activity. Early Access stores wallet address, Gmail, X username and relevant registration/verification records. Browser preferences and service requests may also be processed.</p>
+                <p>External wallets, the trading protocol, hosting and registration services have their own data-handling practices. Review the <a className="font-semibold underline text-[#145fbd]" href="/privacy">Privacy Policy</a> and <a className="font-semibold underline text-[#145fbd]" href="/risk">Risk Disclosure</a>. No system guarantees absolute wallet, browser or network security.</p>
+              </Section>
+              <Section id="token" title="15. Registration points and planned HIDE token">
+                <p>Some Early Access screens may show verified registration or historical-volume points. The broader points program, HIDE token and any community airdrop are <strong>future project plans</strong>, not a live token claim or promise of returns.</p>
+                <p>There is no finalized public token contract, eligibility formula, conversion ratio, claim date or guaranteed allocation described by this documentation. Beware of unofficial claim sites. For project-reported roadmap details, read the <a className="font-semibold underline text-[#145fbd]" href="/whitepaper">Whitepaper</a>.</p>
+              </Section>
+              <Section id="issues" title="16. Troubleshooting">
+                <p><strong>Cannot connect a wallet:</strong> check your wallet app/extension, site permissions and displayed account address; reconnect using the wallet controls.</p>
+                <p><strong>Trading is blocked:</strong> confirm that the current wallet—not merely a different registered wallet—has server-approved Early Access and has completed its required trading setup.</p>
+                <p><strong>Insufficient margin/balance:</strong> recheck instrument type, size, estimated fees, collateral, reserved funds and currently withdrawable/available amounts.</p>
+                <p><strong>Order stays pending:</strong> inspect open orders, fills and positions after the exchange responds; avoid a second submission until you know whether the first one was accepted.</p>
+                <p><strong>Missing TP/SL:</strong> inspect live open orders and position size before attempting a replacement. <strong>Funding control unavailable:</strong> do not guess addresses, unsupported bridges or signature payloads; contact official support.</p>
+              </Section>
+              <Section id="developer" title="17. Technical reference and developer API status">
+                <p>HideDex uses a React/TypeScript browser frontend with underlying Hyperliquid mainnet data and trading integrations, plus wallet-based permissions and Early Access authorization. These pages document the end-user interface rather than a new independent exchange protocol.</p>
+                <p><strong>No separate public HideDex developer API or SDK is specified here.</strong> Do not infer third-party API endpoints, API keys, automated order permissions, smart-contract addresses or integration guarantees from this guide. Refer to the underlying protocol's official developer documentation for protocol-specific interfaces.</p>
+              </Section>
+              <Section id="support" title="18. Official links, support and policies">
+                <p>For help, visit <a className="font-semibold underline text-[#145fbd]" href="/contact">Contact HideDex</a> or email <a className="font-semibold underline text-[#145fbd] break-all" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. Report the feature, approximate time, reproducible steps and safe public transaction/order identifiers—never seed phrases or private keys.</p>
+                <p>Read the <a className="font-semibold underline text-[#145fbd]" href="/whitepaper">Whitepaper</a>, <a className="font-semibold underline text-[#145fbd]" href="/faq">FAQ</a>, <a className="font-semibold underline text-[#145fbd]" href="/terms">Terms</a>, <a className="font-semibold underline text-[#145fbd]" href="/risk">Risk Disclosure</a>, <a className="font-semibold underline text-[#145fbd]" href="/privacy">Privacy Policy</a> and <a className="font-semibold underline text-[#145fbd]" href="/resources">Partners &amp; Resources</a>.</p>
+                <p>Official updates: <a className="font-semibold underline text-[#145fbd]" href="https://x.com/HideDex_Com" target="_blank" rel="noopener noreferrer">@HideDex_Com</a>, <a className="font-semibold underline text-[#145fbd]" href="https://t.me/Hidedex_official" target="_blank" rel="noopener noreferrer">Telegram</a>, and <a className="font-semibold underline text-[#145fbd]" href="https://discord.gg/sZ8ZS98Psg" target="_blank" rel="noopener noreferrer">Discord</a>. This guide is educational and not investment advice.</p>
+              </Section>
+            </>
+          )}
           {section === "resources" && (
             <>
               <p className="text-xs text-[#677c90]">Public directory references · Updated October 14, 2026</p>
@@ -125,6 +259,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>We can add other relevant public directory links to this page after confirming their official destination. An external listing remains subject to its own review; HideDex does not claim acceptance, affiliation or endorsement unless separately verified.</p>
               </Section>
               <Section title="Official documentation">
+                <p>Read the <a href="/docs" className="font-semibold text-[#145fbd] underline">HideDex Documentation</a> for trading, wallet, fee and troubleshooting guides.</p>
                 <p>Read the <a href="/whitepaper" className="font-semibold text-[#145fbd] underline">HideDex Whitepaper</a>, <a href="/terms" className="font-semibold text-[#145fbd] underline">Terms of Service</a>, <a href="/privacy" className="font-semibold text-[#145fbd] underline">Privacy Policy</a> and <a href="/contact" className="font-semibold text-[#145fbd] underline">Contact page</a>.</p>
               </Section>
             </>
@@ -345,6 +480,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
           <span>© {new Date().getFullYear()} HideDex</span>
           <nav aria-label="Footer links" className="flex gap-4 flex-wrap justify-center font-semibold">
             <a className="hover:text-[#226ac9]" href="/">Home</a>
+            <a className="hover:text-[#226ac9]" href="/docs">Documentation</a>
             <a className="hover:text-[#226ac9]" href="/whitepaper">Whitepaper</a>
             <a className="hover:text-[#226ac9]" href="/resources">Partners &amp; Resources</a>
             <a className="hover:text-[#226ac9]" href="/terms">Terms</a>
