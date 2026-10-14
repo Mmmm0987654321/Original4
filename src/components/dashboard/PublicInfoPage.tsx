@@ -92,7 +92,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
       <header className="border-b border-[#dfe9f3] bg-white">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
           <a href="/" aria-label="HideDex home" className="flex items-center gap-2.5 min-w-0">
-            <img src="/hidedex-logo.webp" width={44} height={44} alt="" className="h-10 w-10 object-contain" />
+            <img src="/hidedex-logo.png" width={44} height={44} alt="" className="h-10 w-10 object-contain" />
             <span className="font-extrabold tracking-tight text-xl">HideDex</span>
           </a>
           <nav aria-label="Public pages" className="flex flex-wrap items-center justify-end gap-x-3 sm:gap-x-4 gap-y-2 text-xs sm:text-sm font-semibold text-[#386087]">
