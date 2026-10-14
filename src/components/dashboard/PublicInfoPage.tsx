@@ -4,11 +4,21 @@ import React, { useEffect } from "react";
  * Public information pages. Intentionally separate from the gated trading
  * terminal: reading policies or contacting support never grants access.
  */
-export type PublicInfoSection = "terms" | "risk" | "privacy" | "about" | "contact" | "markets" | "early-access" | "faq";
+export type PublicInfoSection = "terms" | "risk" | "privacy" | "about" | "contact" | "markets" | "early-access" | "faq" | "resources" | "whitepaper";
 const SUPPORT_EMAIL = "hidedex.com@gmail.com";
 const PRIMARY_ORIGIN = "https://www.hidedex.com";
 
 const pageInfo: Record<PublicInfoSection, { title: string; description: string; eyebrow: string }> = {
+  resources: {
+    title: "Crypto Resources & Directories",
+    description: "External crypto research tools and directory links referenced by HideDex.",
+    eyebrow: "Public resources",
+  },
+  whitepaper: {
+    title: "HideDex Whitepaper",
+    description: "Vision, Hyperliquid trading infrastructure, user control, HIDE token roadmap and planned airdrop.",
+    eyebrow: "Project document · Version 0.1",
+  },
   terms: { title: "Terms of Service", description: "Terms for using HideDex, Early Access and its wallet-connected trading interface.", eyebrow: "Platform terms" },
   risk: { title: "Trading Risk Disclosure", description: "Risks of Spot and leveraged Perpetual trading through HideDex.", eyebrow: "Trading risks" },
   privacy: {
@@ -86,6 +96,8 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/markets">Markets</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/early-access">Early Access</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/faq">FAQ</a>
+            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/whitepaper">Whitepaper</a>
+            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/resources">Resources</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/terms">Terms</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/privacy">Privacy</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/contact">Contact</a>
@@ -98,6 +110,69 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
         <p className="text-sm sm:text-base text-[#526b80] leading-7 mt-4">{info.description}</p>
 
         <article className="mt-8 sm:mt-10 rounded-2xl bg-white border border-[#dce5ef] shadow-sm p-5 sm:p-9 space-y-7">
+          {section === "resources" && (
+            <>
+              <p className="text-xs text-[#677c90]">Public directory references · Updated October 14, 2026</p>
+              <Section title="Crypto directories and independent research">
+                <p>HideDex maintains these external directory references to help visitors discover and compare crypto trading tools. A directory link is not proof that HideDex is approved or listed there, and does not imply a business partnership or recommendation.</p>
+                <div className="rounded-2xl border border-[#c4d9ee] bg-[#f3f8ff] p-5 space-y-2">
+                  <h3 className="font-bold text-lg text-[#163c67]">PolyMart Crypto Tools Directory</h3>
+                  <p>Browse external crypto tools, trading interfaces, wallets and research resources at PolyMart.</p>
+                  <a href="https://polymart.app/crypto" target="_blank" rel="noopener noreferrer" className="inline-flex font-bold text-[#145fbd] underline break-words">Visit PolyMart Crypto Tools Directory ↗</a>
+                </div>
+              </Section>
+              <Section title="Future directory references">
+                <p>We can add other relevant public directory links to this page after confirming their official destination. An external listing remains subject to its own review; HideDex does not claim acceptance, affiliation or endorsement unless separately verified.</p>
+              </Section>
+              <Section title="Official documentation">
+                <p>Read the <a href="/whitepaper" className="font-semibold text-[#145fbd] underline">HideDex Whitepaper</a>, <a href="/terms" className="font-semibold text-[#145fbd] underline">Terms of Service</a>, <a href="/privacy" className="font-semibold text-[#145fbd] underline">Privacy Policy</a> and <a href="/contact" className="font-semibold text-[#145fbd] underline">Contact page</a>.</p>
+              </Section>
+            </>
+          )}
+          {section === "whitepaper" && (
+            <>
+              <p className="text-xs text-[#677c90]">Version 0.1 · October 14, 2026 · Project-provided roadmap; token details may change</p>
+              <Section title="1. Executive overview">
+                <p>HideDex is a privacy-minded, wallet-connected trading interface for supported Hyperliquid mainnet Spot and Perpetual markets. Our focus is to bring charts, market information, order controls and wallet-authorized trading together while leaving users in control of their own wallet permissions.</p>
+                <p>The platform has an Early Access program for approved wallets. A future HIDE token and community airdrop are part of HideDex's announced project plans; distribution is not live.</p>
+              </Section>
+              <Section title="2. Vision: privacy and user control">
+                <p>HideDex aims to help traders manage their own decisions, wallet authorizations and screen privacy. Optional display privacy modes can mask sensitive account figures from nearby viewers, but they do not make blockchain transfers anonymous or erase public wallet histories.</p>
+                <p>Users keep control of their own external wallet keys. HideDex support does not require or request seed phrases, private keys or recovery codes. No website can guarantee that a phone, browser or wallet is absolutely safe from compromise.</p>
+              </Section>
+              <Section title="3. Current trading platform">
+                <p>HideDex's existing interface supports discovery and trading workflows for Hyperliquid mainnet Spot and Perpetual markets, including charting, order-book views and order-management controls. Entry into the trading workspace currently depends on wallet-based Early Access approval.</p>
+                <p>Transactions are authorized through the appropriate wallet or agent signing flow and are executed through supported underlying protocols. The HideDex interface is not an independently operated blockchain or a guarantee of transaction settlement.</p>
+              </Section>
+              <Section title="4. Privacy and data practices">
+                <p>The project aims to minimize unnecessary data collection, but does collect information needed for some features. Early Access registration requests and stores the applicant's wallet address, X username, Gmail address and application/verification records. Browser settings, wallet-connected market data and technical service requests may also be processed.</p>
+                <p>External wallet providers, Hyperliquid, hosting and registration infrastructure may process information under their own practices. Public blockchain transactions remain public. For accurate details, see the <a href="/privacy" className="font-semibold text-[#145fbd] underline">Privacy Policy</a>.</p>
+              </Section>
+              <Section title="5. HIDE token details">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-[#d2e2f3] bg-[#f2f7ff] p-4"><p className="text-xs font-semibold uppercase tracking-wide text-[#56718b]">Planned ticker</p><p className="text-3xl font-extrabold text-[#13375d]">HIDE</p></div>
+                  <div className="rounded-xl border border-[#d2e2f3] bg-[#f2f7ff] p-4"><p className="text-xs font-semibold uppercase tracking-wide text-[#56718b]">Project-stated total supply</p><p className="text-xl sm:text-2xl font-extrabold text-[#13375d]">1,000,000,000</p><p className="text-xs text-[#56718b]">1 billion HIDE planned</p></div>
+                </div>
+                <p>The ticker and supply are project-announced plans. They do not verify a deployed token contract or an existing circulating supply. The token's contract address, issuing network, vesting and allocation percentages have not been publicly finalized in this whitepaper.</p>
+              </Section>
+              <Section title="6. Announced future airdrop">
+                <p>HideDex has announced a planned HIDE token airdrop for eligible community members. The airdrop is not currently being distributed. Eligibility criteria, point-to-token conversion, reward amounts, snapshot dates, vesting and claim procedures will be announced in future official rules.</p>
+                <p>Connecting a wallet, submitting an Early Access form or earning any displayed points does not guarantee a specific token allocation or financial return. Users should beware of fake claim links and never share recovery phrases.</p>
+              </Section>
+              <Section title="7. Roadmap and 2027 target">
+                <p><strong>Current:</strong> Hyperliquid mainnet trading interface, wallet-signature-backed Early Access and screen privacy controls.</p>
+                <p><strong>Upcoming:</strong> Extended points features, improvements to the trading experience and detailed HIDE token/airdrop rules.</p>
+                <p><strong>2027:</strong> The project is targeting a future HIDE token/airdrop milestone during 2027. This is a roadmap target, not a guaranteed listing, token generation or distribution deadline. Exact dates remain to be announced.</p>
+              </Section>
+              <Section title="8. Safety and risk">
+                <p>Self-custody means users must secure their wallets and devices, inspect every signature and understand permissions. Leverage can rapidly liquidate positions and may cause the loss of posted collateral. Third-party API, network and protocol failures are possible. Read the <a href="/risk" className="font-semibold text-[#145fbd] underline">Risk Disclosure</a> and <a href="/terms" className="font-semibold text-[#145fbd] underline">Terms of Service</a>.</p>
+              </Section>
+              <Section title="9. Official information and updates">
+                <p>Website: <a href="https://www.hidedex.com" className="font-semibold text-[#145fbd] underline">www.hidedex.com</a>. X: <a href="https://x.com/HideDex_Com" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#145fbd] underline">@HideDex_Com</a>. Telegram: <a href="https://t.me/Hidedex_official" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#145fbd] underline">@Hidedex_official</a>. Discord: <a href="https://discord.gg/sZ8ZS98Psg" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#145fbd] underline">HideDex community</a>.</p>
+                <p>Official support: <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-[#145fbd] underline break-all">{SUPPORT_EMAIL}</a>. This document summarizes current product functionality and project plans and does not offer token purchases or guaranteed investment returns.</p>
+              </Section>
+            </>
+          )}
           {section === "terms" && (
             <>
               <p className="text-xs text-[#677c90]">Last updated: October 13, 2026</p>
@@ -116,7 +191,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>Digital assets can lose value. Leverage magnifies losses, and Perpetual positions may be liquidated with the loss of all posted collateral. Third-party services, markets and networks may experience errors or delays. See the <a href="/risk" className="underline font-semibold text-[#145fbd]">Trading Risk Disclosure</a>.</p>
               </Section>
               <Section title="5. Points and future token distribution">
-                <p>HideDex plans future points-to-token rewards. Token distribution timing, ticker, conversion ratio, eligibility and allocation rules have not been announced. Registration, points and trading access are separate; no particular token amount, distribution date or financial return is promised. Further program rules will be published when available.</p>
+                <p>HideDex plans future points-to-token rewards. The planned HIDE ticker has been announced by the project; distribution timing, conversion ratio, eligibility and allocation rules have not yet been finalized or published. Registration, points and trading access are separate; no particular token amount, distribution date or financial return is promised. Further program rules will be published when available.</p>
               </Section>
               <Section title="6. Privacy, updates and support">
                 <p>The <a href="/privacy" className="underline font-semibold text-[#145fbd]">Privacy Policy</a> describes Early Access records and browser data practices. Terms and website features may be revised, with an updated date when revised.</p>
@@ -270,6 +345,8 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
           <span>© {new Date().getFullYear()} HideDex</span>
           <nav aria-label="Footer links" className="flex gap-4 flex-wrap justify-center font-semibold">
             <a className="hover:text-[#226ac9]" href="/">Home</a>
+            <a className="hover:text-[#226ac9]" href="/whitepaper">Whitepaper</a>
+            <a className="hover:text-[#226ac9]" href="/resources">Resources</a>
             <a className="hover:text-[#226ac9]" href="/terms">Terms</a>
             <a className="hover:text-[#226ac9]" href="/risk">Risk Disclosure</a>
             <a className="hover:text-[#226ac9]" href="/privacy">Privacy Policy</a>

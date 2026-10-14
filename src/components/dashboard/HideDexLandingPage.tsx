@@ -252,6 +252,8 @@ import*as React from"react";const HIDE_DEX_PAGE_TITLE="Hide";const HIDE_DEX_DESC
    <div className="hidedex-public-footer-inner">
      <div className="hidedex-footer-brand"><span>HideDex</span><small>© {new Date().getFullYear()} HideDex. Wallet-connected markets.</small></div>
      <nav className="hidedex-footer-links" aria-label="Public and support pages">
+       <a href="/whitepaper">Whitepaper</a>
+       <a href="/resources">Resources &amp; Directories</a>
        <a href="/terms">Terms of Service</a>
        <a href="/risk">Risk Disclosure</a>
        <a href="/privacy">Privacy Policy</a>
@@ -260,6 +262,7 @@ import*as React from"react";const HIDE_DEX_PAGE_TITLE="Hide";const HIDE_DEX_DESC
        <a href="/early-access">Early Access</a>
        <a href="/faq">FAQ</a>
        <a href="/contact">Contact</a>
+       <a href="https://polymart.app/crypto" target="_blank" rel="noopener noreferrer" aria-label="PolyMart Crypto Tools Directory">PolyMart Directory ↗</a>
        
        <a href="mailto:hidedex.com@gmail.com?subject=HideDex%20Support">Email Support</a>
      </nav>
