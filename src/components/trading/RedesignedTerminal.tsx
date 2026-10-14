@@ -695,28 +695,6 @@ export default function RedesignedTerminal({
   const orderSubmitGuardRef =
     useRef(false);
 
-  // Keep the normal Buy/Sell button label and show a one-second press
-  // acknowledgement. Order progress stays exclusively in the top toast.
-  const [orderButtonTapped, setOrderButtonTapped] = useState(false);
-  const orderButtonTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    return () => {
-      if (orderButtonTapTimerRef.current !== null) {
-        clearTimeout(orderButtonTapTimerRef.current);
-      }
-    };
-  }, []);
-  const showOrderButtonTap = () => {
-    if (orderButtonTapTimerRef.current !== null) {
-      clearTimeout(orderButtonTapTimerRef.current);
-    }
-    setOrderButtonTapped(true);
-    orderButtonTapTimerRef.current = setTimeout(() => {
-      setOrderButtonTapped(false);
-      orderButtonTapTimerRef.current = null;
-    }, 1000);
-  };
-
   const tokenDropdownRef = useRef<HTMLDivElement>(null);
   const marketInfoRef = useRef<HTMLDivElement>(null);
   const [isMarketInfoOpen, setIsMarketInfoOpen] = useState(false);
@@ -5670,7 +5648,6 @@ export default function RedesignedTerminal({
             {/* Action Placement Button */}
             <button
               type="submit"
-              onClick={showOrderButtonTap}
               disabled={(() => {
                 if (isPlacingOrder) return true;
                 if (isPerp) {
@@ -5706,7 +5683,7 @@ export default function RedesignedTerminal({
                   return false;
                 }
               })()}
-              className={`w-full py-2 rounded-lg text-[10px] md:text-xs font-display font-black uppercase tracking-wider transition-all duration-150 cursor-pointer ${orderButtonTapped ? "scale-[0.98] brightness-[0.92] ring-2 ring-inset ring-white/50" : ""} ${isPlacingOrder ? "disabled:opacity-100 disabled:cursor-default" : "disabled:opacity-50 disabled:cursor-not-allowed"} ${
+              className={`w-full py-2 rounded-lg text-[10px] md:text-xs font-display font-black uppercase tracking-wider transition-all duration-150 cursor-pointer ${isPlacingOrder ? "disabled:opacity-100 disabled:cursor-default" : "disabled:opacity-50 disabled:cursor-not-allowed"} ${
                 orderSide === "BUY"
                   ? "bg-[#18c29c] hover:bg-[#15b390] text-[#030610] shadow-md shadow-[#18c29c]/10"
                   : "bg-[#f25c5c] hover:bg-[#e05252] text-brand-text shadow-md shadow-[#f25c5c]/10"
