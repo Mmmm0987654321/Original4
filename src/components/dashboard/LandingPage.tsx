@@ -659,7 +659,7 @@ Go fill  X  Gamil wallet and wait for your total volume and point ${code}`;
                     {/* Hyperliquid */}
                     <div className="hidedex-ea-stat rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
                       <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
-                        HYPERLIQUID
+                        HL VOLUME
                       </div>
                       <div className="mt-1 text-xs font-mono font-bold text-white dark:text-white truncate">
                         {!walletConnected
@@ -720,7 +720,7 @@ Go fill  X  Gamil wallet and wait for your total volume and point ${code}`;
                 <div className="hidedex-ea-points rounded-xl border border-[#344257] bg-[#0c1018] p-3.5" aria-live="polite">
                   {walletConnected && (earlyAccessState === "pending" || earlyAccessState === "granted") && (
                     <div className="mb-3 pb-3 border-b border-[#344257]">
-                      <div className="text-[10px] uppercase font-semibold tracking-wider text-[#b6c4d7]">Volume at verification · Hyperliquid + Lighter</div>
+                      <div className="text-[10px] uppercase font-semibold tracking-wider text-[#b6c4d7]">Volume at verification · HL + Lighter</div>
                       <div className="mt-1 text-xl font-mono font-black text-white">
                         {savedRegistrationVolume === null ? "Pending verification" : formatVolumeDisplay(savedRegistrationVolume)}
                       </div>

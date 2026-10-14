@@ -653,7 +653,7 @@ export default function RedesignedTerminal({
 
   // For order placement message/status feedback
   const [placeStatus, setPlaceStatus] = useState<{
-    type: "success" | "error" | null;
+    type: "pending" | "success" | "error" | null;
     title?: string;
     message: string;
   }>({ type: null, title: "", message: "" });
@@ -3495,10 +3495,24 @@ export default function RedesignedTerminal({
         }
       }
 
+      // Immediately show the same top-right toast while the real order
+      // is being sent. The displayed quantity/notional are requested values,
+      // never a fabricated execution fill.
+      const spotDisplayQty = orderSide === "SELL"
+        ? Math.min(spotSizeUnitsRounded, spotAvailableBase)
+        : spotSizeUnitsRounded;
+      const spotOrderSummary =
+        `Requested: ~${spotDisplayQty.toLocaleString("en-US", { maximumFractionDigits: 10 })} ${symbol} • ${calculatedSizeUsd.toFixed(2)} USDC`;
+
       try {
         orderSubmitGuardRef.current =
           true;
         setIsPlacingOrder(true);
+        setPlaceStatus({
+          type: "pending",
+          title: `${symbol} Spot ${orderSide === "BUY" ? "Buy" : "Sell"} — Placing Order`,
+          message: spotOrderSummary,
+        });
 
         const {
           agentPrivateKey,
@@ -3577,8 +3591,8 @@ export default function RedesignedTerminal({
 
         setPlaceStatus({
           type: "success",
-          title: `${symbol} Spot ${orderSide === "BUY" ? "Buy" : "Sell"} Order Submitted`,
-          message: `${calculatedSizeUsd.toFixed(2)} USDC • ${spotSizeUnitsRounded} ${symbol}`,
+          title: `${symbol} Spot ${orderSide === "BUY" ? "Buy" : "Sell"} — Order Accepted`,
+          message: spotOrderSummary,
         });
 
         setSizeInput("");
@@ -3865,11 +3879,28 @@ export default function RedesignedTerminal({
             0
           );
 
+    // The Perp form can be entered in USDC or coin units. Use the
+    // submitted form's reference price for an indicative coin quantity;
+    // actual fills may differ and are never claimed before confirmation.
+    const perpReferencePrice = currentPriceNum ?? 0;
+    const perpDisplayQty = sizeUnit === "USDC"
+      ? (perpReferencePrice > 0 ? sizeUsd / perpReferencePrice : 0)
+      : Number(sizeInput);
+    const perpOrderSummary =
+      `Requested: ${Number.isFinite(perpDisplayQty) && perpDisplayQty > 0
+        ? `~${perpDisplayQty.toLocaleString("en-US", { maximumFractionDigits: 10 })}`
+        : "—"} ${symbol} • ${sizeUsd.toFixed(2)} USDC`;
+
     try {
       orderSubmitGuardRef.current =
         true;
 
       setIsPlacingOrder(true);
+      setPlaceStatus({
+        type: "pending",
+        title: `${symbol} Perpetual ${orderSide === "BUY" ? "Buy" : "Sell"} — Placing Order`,
+        message: perpOrderSummary,
+      });
 
       const {
         agentPrivateKey,
@@ -4086,8 +4117,8 @@ export default function RedesignedTerminal({
 
       setPlaceStatus({
         type: "success",
-        title: `${symbol} Perpetual ${orderSide === "BUY" ? "Buy" : "Sell"} Order Submitted`,
-        message: `${sizeUsd.toFixed(2)} USDC`,
+        title: `${symbol} Perpetual ${orderSide === "BUY" ? "Buy" : "Sell"} — Order Accepted`,
+        message: perpOrderSummary,
       });
 
       setSizeInput("");
@@ -4350,16 +4381,25 @@ export default function RedesignedTerminal({
   return (
     <div className="flex flex-col w-full text-brand-text font-sans selection:bg-cyan-500/30 select-none pb-2.5" id="unified-trading-terminal">
       
-      {/* NON-BLOCKING TOP NOTIFICATION TOAST */}
+      {/* Existing non-blocking top notification: pending → exchange accepted/error. */}
       {placeStatus.type && (
-        <div className="fixed top-4 left-3 right-3 sm:left-auto sm:right-4 z-[180] pointer-events-auto w-auto sm:w-[380px] max-w-[calc(100vw-24px)] shadow-2xl animate-in fade-in slide-in-from-top-4 duration-200" id="terminal-order-toast" role="status" aria-live="polite">
+        <div className="fixed top-4 left-3 right-3 sm:left-auto sm:right-4 z-[180] pointer-events-auto w-auto sm:w-[380px] max-w-[calc(100vw-24px)] shadow-2xl animate-in fade-in slide-in-from-top-4 duration-200" id="terminal-order-toast" role="status" aria-live="polite" aria-busy={placeStatus.type === "pending"}>
           <div className="p-3.5 sm:p-4 rounded-2xl border border-brand-border bg-brand-card text-brand-text flex items-start gap-3 shadow-[0_12px_32px_rgba(0,0,0,0.24)]">
             <span className={`mt-0.5 p-1.5 shrink-0 rounded-full ${
-              placeStatus.type === "success" ? "bg-brand-profit/10 text-brand-profit" : "bg-brand-loss/10 text-brand-loss"
+              placeStatus.type === "pending"
+                ? "bg-brand-primary/10 text-brand-primary"
+                : placeStatus.type === "success"
+                ? "bg-brand-profit/10 text-brand-profit"
+                : "bg-brand-loss/10 text-brand-loss"
             }`}>
-              <AlertCircle className="w-[18px] h-[18px]" />
+              {placeStatus.type === "pending"
+                ? <RefreshCw className="w-[18px] h-[18px] animate-spin" aria-hidden="true" />
+                : placeStatus.type === "success"
+                ? <Check className="w-[18px] h-[18px]" aria-hidden="true" />
+                : <AlertCircle className="w-[18px] h-[18px]" aria-hidden="true" />}
             </span>
             <div className="flex-1 min-w-0 pr-1">
+              <div className="text-[10px] uppercase tracking-wide font-extrabold text-brand-muted mb-1">HideDex</div>
               {placeStatus.title && (
                 <div className="text-[13px] sm:text-sm font-bold text-brand-text mb-1 leading-snug break-words">
                   {placeStatus.title}
@@ -5652,7 +5692,7 @@ export default function RedesignedTerminal({
               }`}
             >
               {isPlacingOrder
-                ? "Submitting..."
+                ? "Order Processing..."
                 : isPerp && reduceOnly && currentRoDisabled
                 ? roTooLarge
                   ? "Reduce Only Too Large"
