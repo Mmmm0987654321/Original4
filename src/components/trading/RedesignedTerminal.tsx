@@ -9,6 +9,8 @@ import {
   Info, 
   HelpCircle, 
   AlertCircle, 
+  CheckCircle2,
+  LoaderCircle,
   Trash2, 
   Edit2, 
   Check, 
@@ -3502,7 +3504,7 @@ export default function RedesignedTerminal({
         ? Math.min(spotSizeUnitsRounded, spotAvailableBase)
         : spotSizeUnitsRounded;
       const spotOrderSummary =
-        `Requested: ~${spotDisplayQty.toLocaleString("en-US", { maximumFractionDigits: 10 })} ${symbol} • ${calculatedSizeUsd.toFixed(2)} USDC`;
+        `Quantity: ~${spotDisplayQty.toLocaleString("en-US", { maximumFractionDigits: 10 })} ${symbol}\nValue: ${calculatedSizeUsd.toFixed(2)} USDC`;
 
       try {
         orderSubmitGuardRef.current =
@@ -3510,7 +3512,7 @@ export default function RedesignedTerminal({
         setIsPlacingOrder(true);
         setPlaceStatus({
           type: "pending",
-          title: `${symbol} Spot ${orderSide === "BUY" ? "Buy" : "Sell"} — Placing Order`,
+          title: `${symbol} Spot ${orderSide === "BUY" ? "Buy" : "Sell"} Order — Submitting...`,
           message: spotOrderSummary,
         });
 
@@ -3591,7 +3593,7 @@ export default function RedesignedTerminal({
 
         setPlaceStatus({
           type: "success",
-          title: `${symbol} Spot ${orderSide === "BUY" ? "Buy" : "Sell"} — Order Accepted`,
+          title: `${symbol} Spot ${orderSide === "BUY" ? "Buy" : "Sell"} Order Submitted`,
           message: spotOrderSummary,
         });
 
@@ -3599,19 +3601,13 @@ export default function RedesignedTerminal({
         setPriceInput("");
         setSelectedPercentage(0);
 
-        if (
-          onSpotOrderSuccess
-        ) {
-          await Promise.resolve(
-            onSpotOrderSuccess()
-          );
-        } else if (
-          onOrderSuccess
-        ) {
-          await Promise.resolve(
-            onOrderSuccess()
-          );
-        }
+        // Confirmation already came from the exchange. Refresh balances,
+        // open orders and fills in the background; do not hold the submit
+        // button on "Submitting..." while read-only queries are loading.
+        // A refresh failure must not turn an accepted order into a fake failure.
+        void Promise.resolve()
+          .then(() => onSpotOrderSuccess ? onSpotOrderSuccess() : onOrderSuccess?.())
+          .catch(() => { /* periodic data refresh can recover */ });
       } catch (err: any) {
         setPlaceStatus({
           type: "error",
@@ -3887,9 +3883,9 @@ export default function RedesignedTerminal({
       ? (perpReferencePrice > 0 ? sizeUsd / perpReferencePrice : 0)
       : Number(sizeInput);
     const perpOrderSummary =
-      `Requested: ${Number.isFinite(perpDisplayQty) && perpDisplayQty > 0
+      `Quantity: ${Number.isFinite(perpDisplayQty) && perpDisplayQty > 0
         ? `~${perpDisplayQty.toLocaleString("en-US", { maximumFractionDigits: 10 })}`
-        : "—"} ${symbol} • ${sizeUsd.toFixed(2)} USDC`;
+        : "—"} ${symbol}\nValue: ${sizeUsd.toFixed(2)} USDC`;
 
     try {
       orderSubmitGuardRef.current =
@@ -3898,7 +3894,7 @@ export default function RedesignedTerminal({
       setIsPlacingOrder(true);
       setPlaceStatus({
         type: "pending",
-        title: `${symbol} Perpetual ${orderSide === "BUY" ? "Buy" : "Sell"} — Placing Order`,
+        title: `${symbol} Perpetual ${orderSide === "BUY" ? "Buy" : "Sell"} Order — Submitting...`,
         message: perpOrderSummary,
       });
 
@@ -4117,7 +4113,7 @@ export default function RedesignedTerminal({
 
       setPlaceStatus({
         type: "success",
-        title: `${symbol} Perpetual ${orderSide === "BUY" ? "Buy" : "Sell"} — Order Accepted`,
+        title: `${symbol} Perpetual ${orderSide === "BUY" ? "Buy" : "Sell"} Order Submitted`,
         message: perpOrderSummary,
       });
 
@@ -4193,9 +4189,11 @@ export default function RedesignedTerminal({
         }
       }
 
-      await Promise.resolve(
-        onOrderSuccess()
-      );
+      // Order is accepted. Read-only account refresh must not keep
+      // the submit button busy or make an accepted order look rejected.
+      void Promise.resolve()
+        .then(() => onOrderSuccess())
+        .catch(() => { /* periodic data refresh can recover */ });
     } catch (err: any) {
       setPlaceStatus({
         type: "error",
@@ -4393,9 +4391,9 @@ export default function RedesignedTerminal({
                 : "bg-brand-loss/10 text-brand-loss"
             }`}>
               {placeStatus.type === "pending"
-                ? <RefreshCw className="w-[18px] h-[18px] animate-spin" aria-hidden="true" />
+                ? <LoaderCircle className="w-[20px] h-[20px] animate-spin" aria-hidden="true" />
                 : placeStatus.type === "success"
-                ? <Check className="w-[18px] h-[18px]" aria-hidden="true" />
+                ? <CheckCircle2 className="w-[20px] h-[20px]" aria-hidden="true" />
                 : <AlertCircle className="w-[18px] h-[18px]" aria-hidden="true" />}
             </span>
             <div className="flex-1 min-w-0 pr-1">
@@ -4405,7 +4403,7 @@ export default function RedesignedTerminal({
                   {placeStatus.title}
                 </div>
               )}
-              <div className="text-[12px] sm:text-[13px] text-brand-sub break-words leading-relaxed">
+              <div className="text-[12px] sm:text-[13px] text-brand-sub break-words whitespace-pre-line leading-relaxed">
                 {placeStatus.message}
               </div>
             </div>
