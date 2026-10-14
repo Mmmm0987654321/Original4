@@ -5683,14 +5683,14 @@ export default function RedesignedTerminal({
                   return false;
                 }
               })()}
-              className={`w-full py-2 rounded-lg text-[10px] md:text-xs font-display font-black uppercase tracking-wider transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`w-full py-2 rounded-lg text-[10px] md:text-xs font-display font-black uppercase tracking-wider transition-all duration-150 cursor-pointer ${isPlacingOrder ? "disabled:opacity-100 disabled:cursor-default" : "disabled:opacity-50 disabled:cursor-not-allowed"} ${
                 orderSide === "BUY"
                   ? "bg-[#18c29c] hover:bg-[#15b390] text-[#030610] shadow-md shadow-[#18c29c]/10"
                   : "bg-[#f25c5c] hover:bg-[#e05252] text-brand-text shadow-md shadow-[#f25c5c]/10"
               }`}
             >
               {isPlacingOrder
-                ? "Order Processing..."
+                ? `Place ${orderSide === "BUY" ? (isPerp ? "Long" : "Buy") : (isPerp ? "Short" : "Sell")}`
                 : isPerp && reduceOnly && currentRoDisabled
                 ? roTooLarge
                   ? "Reduce Only Too Large"
