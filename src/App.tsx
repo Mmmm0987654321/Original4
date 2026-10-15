@@ -573,10 +573,9 @@ export default function App() {
     } catch { /* nonessential UX cache */ }
   }, [hasTradingAccess, requestedTab, walletAddress]);
 
-  // Treat saved wallet as a UI-only restore hint, never as access authorization.
-  // Keep the neutral boot shell visible throughout Reown/provider restoration and
-  // the granted wallet's server lookup, even if the initial grace time has elapsed.
-  // Only a valid hasTradingAccess session may show app screens.
+  // Saved wallet information is only a restore hint. Reconnect and resolve
+  // public access status before resuming Spot or approved Perpetual workspace.
+  // A fresh visit still opens the public landing page first.
   const restoringSavedWallet =
     !!refreshTradingWallet && refreshTradingWallet === lastTradingWallet && !hasTradingAccess &&
     ((!walletConnected &&
@@ -589,7 +588,7 @@ export default function App() {
         accessLookupState === "checking" ||
         (accessLookupState === "ready" &&
          connectedAccess?.wallet === lastTradingWallet &&
-         ["none", "pending", "granted"].includes(connectedAccess.status))));
+         ["none", "pending", "granted"].includes(connectedAccess.status)))));
   const resumingTradingSession = restoringSavedWallet;
 
   const readOnlyHlAddress =
@@ -903,8 +902,7 @@ export default function App() {
   const [selectedSymbol, setSelectedSymbol] = useState("");
 
   useEffect(() => {
-    // Even when switching between two still-connected accounts, discard the
-    // old wallet's proof and require a fresh server-signed launch approval.
+    // When the wallet changes, clear both launched workspace and Perp status.
     setLaunchVerifiedWallet(null);
     setConnectedAccess(null);
     setActiveTab(ActiveTab.Landing);
@@ -918,7 +916,8 @@ export default function App() {
 
       if (
         isLargeScreen &&
-        activeTab === ActiveTab.Markets
+        activeTab === ActiveTab.Markets &&
+        hasPerpApproval
       ) {
         setActiveTab(ActiveTab.Perp);
       }
@@ -927,7 +926,7 @@ export default function App() {
         mode === "ANONYMOUS" &&
         activeTab === ActiveTab.Profile
       ) {
-        setActiveTab(ActiveTab.Perp);
+        setActiveTab(hasPerpApproval ? ActiveTab.Perp : ActiveTab.Spot);
       }
     };
 
@@ -949,7 +948,8 @@ export default function App() {
       ) => {
         if (
           e.matches &&
-          activeTab === ActiveTab.Markets
+          activeTab === ActiveTab.Markets &&
+          hasPerpApproval
         ) {
           setActiveTab(ActiveTab.Perp);
         }
@@ -978,7 +978,8 @@ export default function App() {
     }
   }, [
     mode,
-    activeTab
+    activeTab,
+    hasPerpApproval
   ]);
 
   // Handle URL direct routing checks for trade-history, leaderboard, analytics, referral, order-history, funding-history, twap-history
@@ -3865,7 +3866,7 @@ export default function App() {
                 const activeWalletAddress = walletAddress.trim().toLowerCase();
                 if (!walletConnected || !/^0x[0-9a-f]{40}$/.test(activeWalletAddress) ||
                     activeWalletAddress !== wallet.trim().toLowerCase()) {
-                  throw new Error("Connect the approved wallet to continue.");
+                  throw new Error("Connect your wallet to continue.");
                 }
                 // Reuse a fresh in-memory wallet-connect check; otherwise
                 // run ONE lightweight API lookup, never slow volume refresh.
@@ -3909,7 +3910,7 @@ export default function App() {
                 setLaunchVerifiedWallet(activeWalletAddress);
                 setActiveTab(access === "granted" ? ActiveTab.Markets : ActiveTab.Spot);
                 // Trust Shield config is a TRADING preference: show only after
-                // this server-granted transition, never during wallet signup.
+                // the user opens the workspace, never during wallet signup.
                 if (!popupSeen) setShowTrustShieldPopup(true);
               }}
               accountValueUsd={realAccountValueUsd}
