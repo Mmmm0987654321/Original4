@@ -220,20 +220,6 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
             <img src="/hidedex-logo.webp" width={44} height={44} alt="" className="h-10 w-10 object-contain" />
             <span className="font-extrabold tracking-tight text-xl">HideDex</span>
           </a>
-          <nav aria-label="Public pages" className="flex flex-wrap items-center justify-end gap-x-3 sm:gap-x-4 gap-y-2 text-xs sm:text-sm font-semibold text-[#386087]">
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/">Home</a>
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/about">About</a>
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/markets">Markets</a>
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/early-access">Early Access</a>
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/faq">FAQ</a>
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/docs">Docs</a>
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/exchange-info">Exchange Info</a>
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/whitepaper">Whitepaper</a>
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/resources">Partners &amp; Resources</a>
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/terms">Terms</a>
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/privacy">Privacy</a>
-            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/contact">Contact</a>
-          </nav>
         </div>
       </header>
       <main id="main-content" className="mx-auto max-w-3xl px-5 sm:px-8 py-10 sm:py-16">
@@ -252,7 +238,16 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               </Section>
               <Section title="Required technical and fee references">
                 <p><a className="underline text-[#145fbd]" href="/exchange-api">Public technical reference</a> · <a className="underline text-[#145fbd]" href="/market-info">Coins and markets information</a> · <a className="underline text-[#145fbd]" href="/fees">Fee schedule and accepted payment methods</a> · <a className="underline text-[#145fbd]" href="/docs">User documentation</a>.</p>
-                <p>Official listing logo file: <a className="underline text-[#145fbd]" href="/hidedex-wallet-icon-20261013.png">transparent square HideDex PNG (192×192)</a>. For a 200×200 upload requirement, request the separately exported original-artwork version from the project team.</p>
+                <p>Official listing logo file: <a className="underline text-[#145fbd]" href="/hidedex-wallet-icon-20261013.png">square HideDex PNG (192×192)</a>. A separate 200×200 transparent original-artwork export preferred by the listing form remains unverified; it must be supplied and checked separately. Do not resize or replace the existing website branding.</p>
+              </Section>
+              <Section title="CoinGecko listing field references">
+                <p><strong>Exchange description:</strong> HideDex is a wallet-connected Hyperliquid mainnet Spot and Perpetual trading interface with charts, market discovery, order books and wallet-authorized trades. It does not operate an independent matching engine or claim protocol-wide trading volume as its own. Trading is subject to Early Access approval.</p>
+                <p><strong>API documentation URL:</strong> <a className="underline text-[#145fbd]" href="/exchange-api">Public API and integration reference</a> describes Hyperliquid's public information endpoints; there is no independent public HideDex exchange API.</p>
+                <p><strong>Coins and markets URL:</strong> <a className="underline text-[#145fbd]" href="/market-info">Live Spot/Perpetual market information</a> includes read-only protocol markets, pricing and protocol-wide 24-hour volume, not HideDex-only volume.</p>
+                <p><strong>Fees URL:</strong> <a className="underline text-[#145fbd]" href="/fees">Trading fee disclosures</a> separate the configured 0.1% builder fee (where applicable) from variable protocol maker/taker fees. No universal flat withdrawal or deposit fee is claimed.</p>
+                <p><strong>Margin trading:</strong> Eligible approved wallets can trade supported protocol margined perpetual contracts, subject to instrument/account requirements and <a className="underline text-[#145fbd]" href="/risk">risk disclosures</a>.</p>
+                <p><strong>Accepted fiat currencies and payments:</strong> Direct bank transfers, cards, fiat deposits and e-wallet payment rails are not verified as active HideDex features. Do not list them as supported without evidence.</p>
+                <p><strong>Blockchain and contract specification:</strong> Underlying trading protocol: Hyperliquid mainnet; HideDex is not a separate blockchain. See <a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications" target="_blank" rel="noopener noreferrer">official perpetual contract specifications</a> and <a className="underline text-[#145fbd]" href="/market-info">market metadata</a>.</p>
               </Section>
               <Section title="Community and owner contact">
                 <p>X: <a className="underline text-[#145fbd]" href="https://x.com/HideDex_Com">@HideDex_Com</a> · Telegram: <a className="underline text-[#145fbd]" href="https://t.me/Hidedex_official">@Hidedex_official</a> · Discord: <a className="underline text-[#145fbd]" href="https://discord.gg/sZ8ZS98Psg">HideDex Discord</a> · <a className="underline text-[#145fbd]" href="/contact">Contact</a>.</p>
@@ -260,6 +255,8 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               </Section>
               <Section title="Legal, founder and country details">
                 <p>Public website documentation is dated 2026. This is <strong>not</strong> proof of the company's incorporation or license year. A legal entity name, country of incorporation, registered company address, founder/team identity links and regulatory licenses have <strong>not</strong> been independently verified in these public materials. Please contact the project owner for authenticated legal documents and applicable jurisdiction restrictions before completing mandatory listing fields. Do not claim a regulatory license that cannot be linked to a regulator.</p>
+                <p><strong>Year of establishment and submitter role:</strong> A website publication date does not prove incorporation. Only the real applicant can select Owner/Founder or another role; the company's verified year and legal details must come from authenticated owner records.</p>
+                <p><strong>Supported / unsupported countries:</strong> No exhaustive jurisdiction whitelist or blacklist has been independently verified on this website. Early Access and applicable local legal/protocol restrictions apply; do not claim worldwide availability without a confirmed policy. Public team/founder profile and regulator/license evidence also require owner verification.</p>
               </Section>
               <Section title="External directory backlink">
                 <p><a className="underline text-[#145fbd]" href="https://www.coingecko.com/en/exchanges" target="_blank" rel="noopener noreferrer">CoinGecko Exchange Directory</a> is an external market-data resource, not evidence of a HideDex listing, partnership, sponsorship or endorsement.</p>
@@ -689,6 +686,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
             <a className="hover:text-[#226ac9]" href="/early-access">Early Access</a>
             <a className="hover:text-[#226ac9]" href="/faq">FAQ</a>
             <a className="hover:text-[#226ac9]" href="/contact">Contact</a>
+            <a className="hover:text-[#226ac9]" href="https://www.coingecko.com/en/exchanges" target="_blank" rel="noopener noreferrer">CoinGecko Directory ↗</a>
           </nav>
         </div>
       </footer>

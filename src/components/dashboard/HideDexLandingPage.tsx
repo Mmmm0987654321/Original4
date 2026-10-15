@@ -253,6 +253,10 @@ import*as React from"react";const HIDE_DEX_PAGE_TITLE="Hide";const HIDE_DEX_DESC
      <div className="hidedex-footer-brand"><span>HideDex</span><small>© {new Date().getFullYear()} HideDex. Wallet-connected markets.</small></div>
      <nav className="hidedex-footer-links" aria-label="Public and support pages">
        <a href="/docs">Documentation</a>
+        <a href="/exchange-info">Exchange Information</a>
+        <a href="/exchange-api">API Reference</a>
+        <a href="/market-info">Market Information</a>
+        <a href="/fees">Trading Fees</a>
         <a href="/whitepaper">Whitepaper</a>
        <a href="/resources">Partners &amp; Resources</a>
        <a href="/terms">Terms of Service</a>
