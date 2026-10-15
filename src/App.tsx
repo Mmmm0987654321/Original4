@@ -84,7 +84,6 @@ import {
   useAppKitState,
   useDisconnect,
 } from "@reown/appkit/react";
-import { usePrivy } from "@privy-io/react-auth";
 import { useActiveEthereumWallet } from "./hooks/useActiveEthereumWallet";
 import { getAddress } from "viem";
 import {
@@ -291,13 +290,6 @@ export default function App() {
 
   // Unified Active Ethereum Wallet Hook
   const activeWallet = useActiveEthereumWallet();
-
-  // Privy hook kept for harmless cleanup / easy rollback, but bypassed in temporary Reown-only mode
-  const {
-    ready: privyReady,
-    authenticated: privyAuthenticated,
-    logout: privyLogout,
-  } = usePrivy();
 
   const [walletConnectPending, setWalletConnectPending] = useState(false);
   const connectInFlightRef = useRef(false);
@@ -2676,9 +2668,6 @@ export default function App() {
     setWalletConnectPending(false);
     setShowWalletModal(false);
 
-    if (privyAuthenticated) {
-      await privyLogout().catch(() => {});
-    }
   };
 
   const handleSwitchNetwork = async (newId: number) => {
