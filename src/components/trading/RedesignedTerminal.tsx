@@ -87,7 +87,6 @@ import TopTradesView, { LiveTradeItem } from "./TopTradesView";
 interface RedesignedTerminalProps {
   symbol: string;
   isPerp: boolean;
-  perpTradingApproved: boolean;
   currentToken: TokenMetadata;
   tokens: TokenMetadata[];
   balanceUSDC: number;
@@ -245,7 +244,6 @@ function saveMarginTypeForWeb(
 export default function RedesignedTerminal({
   symbol,
   isPerp,
-  perpTradingApproved,
   currentToken,
   tokens,
   balanceUSDC,
@@ -3270,16 +3268,6 @@ export default function RedesignedTerminal({
       message: "",
     });
 
-    // Never enter the agent key / signing path for a non-approved Perp entry.
-    // Existing position close/cancel actions remain available in the bottom tabs.
-    if (isPerp && !perpTradingApproved) {
-      setPlaceStatus({
-        type: "error",
-        message: "Perpetual trading requires approved Early Access. Spot trading is available.",
-      });
-      return;
-    }
-
     if (!walletAddress) {
       onConnectWallet();
       return;
@@ -4875,12 +4863,6 @@ export default function RedesignedTerminal({
           )}
 
           <form onSubmit={handleSubmitOrder} className="flex flex-1 flex-col gap-2 md:gap-3">
-            {isPerp && !perpTradingApproved && (
-              <div role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[10px] leading-snug text-amber-200">
-                Perpetual trading requires approved Early Access.
-                <button type="button" className="ml-1 font-bold underline text-amber-100" onClick={() => setIsPerp(false)}>Trade Spot</button>
-              </div>
-            )}
             
             {/* Top row controls: Limit, Cross, 20x dropdowns */}
             <div
@@ -5691,7 +5673,6 @@ export default function RedesignedTerminal({
               onClick={showOrderButtonTap}
               disabled={(() => {
                 if (isPlacingOrder) return true;
-                if (isPerp && !perpTradingApproved) return true;
                 if (isPerp) {
                   if (sizeUsd <= 0) return true;
                   if (notEnoughMarginEffectiveSide) return true;
@@ -5731,10 +5712,8 @@ export default function RedesignedTerminal({
                   : "bg-[#f25c5c] hover:bg-[#e05252] text-brand-text shadow-md shadow-[#f25c5c]/10"
               }`}
             >
-              {isPerp && !perpTradingApproved
-                ? "Perpetual Locked"
-                : isPlacingOrder
-                ? `Place ${orderSide === "BUY" ? (isPerp ? "Long" : "Buy") : (isPerp ? "Short" : "Sell")}` 
+              {isPlacingOrder
+                ? `Place ${orderSide === "BUY" ? (isPerp ? "Long" : "Buy") : (isPerp ? "Short" : "Sell")}`
                 : isPerp && reduceOnly && currentRoDisabled
                 ? roTooLarge
                   ? "Reduce Only Too Large"
