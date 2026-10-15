@@ -152,6 +152,8 @@ interface LandingPageProps {
   onConnectWallet: () => void;
   onSignEarlyAccessMessage: (message: string) => Promise<string>;
   onVerifyLaunchApp: (wallet: string) => Promise<void>;
+  showEarlyAccessOnMount?: boolean;
+  onClosePerpEarlyAccess?: () => void;
   onDisconnectWallet?: () => void;
   walletAddress: string;
   accountValueUsd: number;
@@ -167,6 +169,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onConnectWallet,
   onSignEarlyAccessMessage,
   onVerifyLaunchApp,
+  showEarlyAccessOnMount = false,
+  onClosePerpEarlyAccess,
   onDisconnectWallet,
   walletAddress,
   accountValueUsd,
@@ -183,6 +187,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   // Ephemeral wallet-app roundtrip flag. No Gmail, X handle or permission is stored.
   const earlyAccessReturnKey = "hidedex_ea_wallet_return";
   const [isEarlyAccessOpen, setIsEarlyAccessOpen] = useState(() => {
+    if (showEarlyAccessOnMount) return true;
     try {
       const requestedAt = Number(sessionStorage.getItem(earlyAccessReturnKey));
       return Number.isFinite(requestedAt) && requestedAt > 0 &&
@@ -192,6 +197,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const closeEarlyAccess = () => {
     try { sessionStorage.removeItem(earlyAccessReturnKey); } catch {}
     setIsEarlyAccessOpen(false);
+    if (showEarlyAccessOnMount) onClosePerpEarlyAccess?.();
   };
   const handleEarlyAccessConnect = () => {
     try { sessionStorage.setItem(earlyAccessReturnKey, String(Date.now())); } catch {}
@@ -543,11 +549,7 @@ Go fill  X  Gamil wallet and wait for your total volume and point ${code}`;
   const handleLaunchApp = async () => {
     if (earlyAccessBusy) return;
     setEarlyAccessError("");
-    if (!walletConnected || !walletAddress) {
-      // Launch App must open the wallet connection, not require a waitlist signup.
-      onConnectWallet();
-      return;
-    }
+    // Opening the public terminal never requires a wallet connection or signup.
     setEarlyAccessBusy(true);
     try {
       await onVerifyLaunchApp(walletAddress);
@@ -576,11 +578,10 @@ Go fill  X  Gamil wallet and wait for your total volume and point ${code}`;
     <div className="relative min-h-screen bg-[#08090D] text-gray-100 font-sans selection:bg-[#F5D061]/30 selection:text-white overflow-x-hidden">
       
       <HideDexLandingPage
-        onEarlyAccess={() => setIsEarlyAccessOpen(true)}
         onLaunchApp={handleLaunchApp}
       />
 
-      {/* EARLY ACCESS FULLSCREEN (MOBILE) / MODAL (DESKTOP) */}
+      {/* Original, unchanged Early Access form (also opened from locked Perp). */}
       {isEarlyAccessOpen && (
         <div
           id="hidedex-early-access" className="fixed inset-0 z-[100] h-[100dvh] overflow-hidden overscroll-none bg-[#090B0F] dark:bg-[#090B0F] md:bg-black/80 md:flex md:items-center md:justify-center"
