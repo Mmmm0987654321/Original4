@@ -4,11 +4,15 @@ import React, { useEffect } from "react";
  * Public information pages. Intentionally separate from the gated trading
  * terminal: reading policies or contacting support never grants access.
  */
-export type PublicInfoSection = "terms" | "risk" | "privacy" | "about" | "contact" | "markets" | "early-access" | "faq" | "resources" | "whitepaper" | "docs";
+export type PublicInfoSection = "terms" | "risk" | "privacy" | "about" | "contact" | "markets" | "early-access" | "faq" | "resources" | "whitepaper" | "docs" | "exchange-info" | "exchange-api" | "market-info" | "fees";
 const SUPPORT_EMAIL = "hidedex.com@gmail.com";
 const PRIMARY_ORIGIN = "https://www.hidedex.com";
 
 const pageInfo: Record<PublicInfoSection, { title: string; description: string; eyebrow: string }> = {
+  "exchange-info": { title: "HideDex Exchange Listing Information", description: "Verifiable public project details, community references and gaps for exchange listing reviews.", eyebrow: "Official exchange reference" },
+  "exchange-api": { title: "HideDex API and Integration Reference", description: "Underlying Hyperliquid public information endpoints; no independent HideDex exchange API is claimed.", eyebrow: "Protocol integration disclosure" },
+  "market-info": { title: "HideDex Spot & Perpetual Market Information", description: "Public information on Hyperliquid spot and perpetual markets and the source of live market data.", eyebrow: "Underlying market reference" },
+  fees: { title: "HideDex Trading Fees", description: "HideDex builder-fee disclosure, underlying protocol trading fees and payment-method limitations.", eyebrow: "Fee disclosures" },
   docs: {
     title: "HideDex Documentation",
     description: "Official user guides for wallet connection, Early Access, Spot and Perpetual trading, order controls, fees, safety and troubleshooting.",
@@ -102,6 +106,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/early-access">Early Access</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/faq">FAQ</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/docs">Docs</a>
+            <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/exchange-info">Exchange Info</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/whitepaper">Whitepaper</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/resources">Partners &amp; Resources</a>
             <a className="hover:text-[#1262bc] focus-visible:outline focus-visible:outline-2" href="/terms">Terms</a>
@@ -116,6 +121,75 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
         <p className="text-sm sm:text-base text-[#526b80] leading-7 mt-4">{info.description}</p>
 
         <article className="mt-8 sm:mt-10 rounded-2xl bg-white border border-[#dce5ef] shadow-sm p-5 sm:p-9 space-y-7">
+
+          {section === "exchange-info" && (
+            <>
+              <Section title="HideDex platform information">
+                <p><strong>Exchange name:</strong> HideDex. <strong>Website:</strong> <a className="underline text-[#145fbd]" href="/">https://www.hidedex.com</a>. <strong>Support email:</strong> <a className="underline text-[#145fbd]" href="mailto:hidedex.com@gmail.com">hidedex.com@gmail.com</a>.</p>
+                <p>HideDex is a wallet-connected, self-custody-oriented trading interface for live Spot and Perpetual markets on <strong>Hyperliquid mainnet</strong>. It provides market discovery, charts, order-book views and wallet-authorized trading workflows. The underlying protocol supplies liquidity, market data and execution. HideDex does <strong>not</strong> claim to operate an independent matching engine or a separate blockchain.</p>
+                <p>Trading access is currently restricted to approved Early Access wallets. The site does not independently offer a verified fiat bank/card payment gateway.</p>
+              </Section>
+              <Section title="Required technical and fee references">
+                <p><a className="underline text-[#145fbd]" href="/exchange-api">Public technical reference</a> · <a className="underline text-[#145fbd]" href="/market-info">Coins and markets information</a> · <a className="underline text-[#145fbd]" href="/fees">Fee schedule and accepted payment methods</a> · <a className="underline text-[#145fbd]" href="/docs">User documentation</a>.</p>
+                <p>Official listing logo file: <a className="underline text-[#145fbd]" href="/hidedex-wallet-icon-20261013.png">transparent square HideDex PNG (192×192)</a>. For a 200×200 upload requirement, request the separately exported original-artwork version from the project team.</p>
+              </Section>
+              <Section title="Community and owner contact">
+                <p>X: <a className="underline text-[#145fbd]" href="https://x.com/HideDex_Com">@HideDex_Com</a> · Telegram: <a className="underline text-[#145fbd]" href="https://t.me/Hidedex_official">@Hidedex_official</a> · Discord: <a className="underline text-[#145fbd]" href="https://discord.gg/sZ8ZS98Psg">HideDex Discord</a> · <a className="underline text-[#145fbd]" href="/contact">Contact</a>.</p>
+                <p>Further information: <a className="underline text-[#145fbd]" href="/whitepaper">Whitepaper</a> · <a className="underline text-[#145fbd]" href="/terms">Terms</a> · <a className="underline text-[#145fbd]" href="/risk">Risk disclosure</a> · <a className="underline text-[#145fbd]" href="/privacy">Privacy</a>.</p>
+              </Section>
+              <Section title="Legal, founder and country details">
+                <p>Public website documentation is dated 2026. This is <strong>not</strong> proof of the company's incorporation or license year. A legal entity name, country of incorporation, registered company address, founder/team identity links and regulatory licenses have <strong>not</strong> been independently verified in these public materials. Please contact the project owner for authenticated legal documents and applicable jurisdiction restrictions before completing mandatory listing fields. Do not claim a regulatory license that cannot be linked to a regulator.</p>
+              </Section>
+              <Section title="External directory backlink">
+                <p><a className="underline text-[#145fbd]" href="https://www.coingecko.com/en/exchanges" target="_blank" rel="noopener noreferrer">CoinGecko Exchange Directory</a> is an external market-data resource, not evidence of a HideDex listing, partnership, sponsorship or endorsement.</p>
+              </Section>
+            </>
+          )}
+          {section === "exchange-api" && (
+            <>
+              <Section title="API ownership and status">
+                <p><strong>HideDex does not currently publish an independently operated public exchange API or SDK.</strong> The following are Hyperliquid mainnet public market-data API endpoints, not separate HideDex-controlled trading APIs. An exchange listing reviewer may require additional independent integration endpoints.</p>
+              </Section>
+              <Section title="Hyperliquid public market metadata">
+                <p><strong>Method:</strong> POST · <strong>Endpoint:</strong> <code>https://api.hyperliquid.xyz/info</code> · <strong>Content-Type:</strong> application/json.</p>
+                <p><strong>Native perpetuals:</strong> request body <code>{'{"type":"metaAndAssetCtxs"}'}</code> · <a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals" target="_blank" rel="noopener noreferrer">official perpetual API docs</a>.</p>
+                <p><strong>Spot:</strong> request body <code>{'{"type":"spotMetaAndAssetCtxs"}'}</code> · <a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/spot" target="_blank" rel="noopener noreferrer">official spot API docs</a>.</p>
+                <p>Market contexts can contain protocol mark/mid price and day notional volume. Such values are <strong>Hyperliquid market-wide data</strong>, not an independently verified HideDex exchange volume. HIP-3 deployed perpetual markets may require additional DEX-specific requests.</p>
+              </Section>
+              <Section title="Contract specifications and fee documentation">
+                <p><a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications" target="_blank" rel="noopener noreferrer">Perpetual contract specifications</a> · <a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees" target="_blank" rel="noopener noreferrer">Protocol fee schedule</a> · <a className="underline text-[#145fbd]" href="/market-info">Market information</a>.</p>
+                <p>Trading transactions need user wallet or authorized-agent signatures. There is no public unauthenticated HideDex order-placement endpoint represented by this page.</p>
+              </Section>
+            </>
+          )}
+          {section === "market-info" && (
+            <>
+              <Section title="Supported market model">
+                <p>HideDex displays eligible Hyperliquid mainnet spot tokens and perpetual contracts. Native perpetual instruments, supported spot pairs and builder-deployed HIP-3 contracts may differ in account requirements, price/volume sources and quote assets. Trading is currently Early Access-gated. This informational page is publicly accessible.</p>
+                <p>The current coin and pair universe is dynamic, not a fixed list of token promises. To inspect live symbols, pricing and the underlying protocol's 24-hour notional volume, see the official Hyperliquid <a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals" target="_blank" rel="noopener noreferrer">perpetual market metadata</a> and <a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/spot" target="_blank" rel="noopener noreferrer">spot market metadata</a> endpoints, or the signed-in trading market selector after access approval.</p>
+              </Section>
+              <Section title="Market data limitations">
+                <p><strong>Market identifiers:</strong> pair names and raw Hyperliquid token identifiers are resolved from the current protocol universe. <strong>Price:</strong> mark or mid price according to the market context. <strong>24-hour volume:</strong> protocol-provided day notional volume (USD-equivalent), where available. <strong>Margin and funding:</strong> depend on instrument and wallet state.</p>
+                <p><strong>Important:</strong> Underlying Hyperliquid total market volume must never be reported as volume generated exclusively by HideDex. HideDex does not publish an independently audited exchange-only ticker/volume feed on this page. See <a className="underline text-[#145fbd]" href="/exchange-api">API reference</a> and <a className="underline text-[#145fbd]" href="/docs#markets">markets guide</a>.</p>
+              </Section>
+            </>
+          )}
+          {section === "fees" && (
+            <>
+              <Section title="Builder and trading fees">
+                <p>The current HideDex order configuration specifies a <strong>0.1% (10 basis points) builder fee</strong> on supported Spot/Perpetual order routes, where permitted by the underlying protocol's actual builder-fee rules. For example, 0.1% of 100 USDC filled notional equals 0.10 USDC when the builder fee applies.</p>
+                <p>This builder fee is <strong>separate</strong> from Hyperliquid protocol maker/taker charges. Protocol fees vary with volume tier, asset, transaction side, referral/staking tier and other rules; no universally fixed total fee is claimed. <a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees" target="_blank" rel="noopener noreferrer">Official protocol maker/taker fee schedule</a> · <a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/trading/builder-codes" target="_blank" rel="noopener noreferrer">builder fee rules</a>.</p>
+              </Section>
+              <Section title="Withdrawal fees, deposit fees and margin">
+                <p>No universal flat HideDex withdrawal/deposit fee is published. Where funding flows are available, network, bridge, transfer, exchange or protocol conditions may impose separate costs. A visible Deposit or Withdraw button is <strong>not</strong> proof that a transfer route is operational.</p>
+                <p><strong>Margin trading:</strong> Yes, eligible approved wallets can trade supported perpetual markets with leverage and cross/isolated margin where allowed by the selected instrument and protocol account mode. Funding and liquidation risk apply. <a className="underline text-[#145fbd]" href="/risk">Read risks</a>.</p>
+              </Section>
+              <Section title="Fiat acceptance and payment methods">
+                <p>Direct HideDex bank/card/fiat payment rails are not independently verified. Do <strong>not</strong> list fiat currencies (USD, EUR, INR, etc.) or bank transfers, payment cards or e-wallet payments as directly accepted without a working integration. HideDex currently documents wallet-connected digital-asset trading on Hyperliquid mainnet.</p>
+              </Section>
+            </>
+          )}
+
           {section === "docs" && (
             <>
               <p className="text-xs text-[#677c90]">Version 1.0 · October 14, 2026 · Public user documentation</p>
@@ -234,6 +308,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p><strong>Missing TP/SL:</strong> inspect live open orders and position size before attempting a replacement. <strong>Funding control unavailable:</strong> do not guess addresses, unsupported bridges or signature payloads; contact official support.</p>
               </Section>
               <Section id="developer" title="17. Technical reference and developer API status">
+                <p>Public listing references: <a className="underline font-semibold text-[#145fbd]" href="/exchange-info">Exchange profile</a> · <a className="underline font-semibold text-[#145fbd]" href="/exchange-api">API reference</a> · <a className="underline font-semibold text-[#145fbd]" href="/market-info">Markets</a> · <a className="underline font-semibold text-[#145fbd]" href="/fees">Fees</a>.</p>
                 <p>HideDex uses a React/TypeScript browser frontend with underlying Hyperliquid mainnet data and trading integrations, plus wallet-based permissions and Early Access authorization. These pages document the end-user interface rather than a new independent exchange protocol.</p>
                 <p><strong>No separate public HideDex developer API or SDK is specified here.</strong> Do not infer third-party API endpoints, API keys, automated order permissions, smart-contract addresses or integration guarantees from this guide. Refer to the underlying protocol's official developer documentation for protocol-specific interfaces.</p>
               </Section>
@@ -481,6 +556,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
           <nav aria-label="Footer links" className="flex gap-4 flex-wrap justify-center font-semibold">
             <a className="hover:text-[#226ac9]" href="/">Home</a>
             <a className="hover:text-[#226ac9]" href="/docs">Documentation</a>
+            <a className="hover:text-[#226ac9]" href="/exchange-info">Exchange Information</a>
             <a className="hover:text-[#226ac9]" href="/whitepaper">Whitepaper</a>
             <a className="hover:text-[#226ac9]" href="/resources">Partners &amp; Resources</a>
             <a className="hover:text-[#226ac9]" href="/terms">Terms</a>
