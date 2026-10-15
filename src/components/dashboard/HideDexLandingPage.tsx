@@ -271,4 +271,4 @@ import*as React from"react";const HIDE_DEX_PAGE_TITLE="Hide";const HIDE_DEX_DESC
        <a href="mailto:hidedex.com@gmail.com?subject=HideDex%20Support">Email Support</a>
      </nav>
    </div>
- </footer>{"\n"}</div>{"\n\n\n"}</div>;}const HIDE_DEX_LOGO_DATA_URI="/hidedex-logo.webp";
+ </footer>{"\n"}</div>{"\n\n\n"}</div>;}const HIDE_DEX_LOGO_DATA_URI="/IMG_20261014_171156.png";
