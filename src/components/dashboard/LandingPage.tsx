@@ -539,18 +539,19 @@ Go fill  X  Gamil wallet and wait for your total volume and point ${code}`;
     }
   ];
 
-  // One lightweight, authoritative server check in onVerifyLaunchApp.
+  // Public Spot workspace entry; Perpetual approval is checked separately.
   const handleLaunchApp = async () => {
     if (earlyAccessBusy) return;
     setEarlyAccessError("");
     if (!walletConnected || !walletAddress) {
-      setIsEarlyAccessOpen(true);
+      // Launch App must open the wallet connection, not require a waitlist signup.
+      onConnectWallet();
       return;
     }
     setEarlyAccessBusy(true);
     try {
       await onVerifyLaunchApp(walletAddress);
-      setEarlyAccessState("granted");
+      // Opening Spot must not falsely mark this wallet Perp-approved.
       setIsEarlyAccessOpen(false);
     } catch (err: unknown) {
       setEarlyAccessError(err instanceof Error ? err.message : "Unable to confirm access.");

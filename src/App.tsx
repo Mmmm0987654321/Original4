@@ -444,8 +444,9 @@ export default function App() {
     disconnect,
   ]);
 
-  // One verified, in-memory session per connected wallet. Never trust
-  // localStorage, query strings or a public status GET to unlock the app.
+  // Wallet-launched Spot workspace is separate from Early Access approval.
+  // The live server status gates new Perpetual entries; browser storage is
+  // only a refresh hint, never a Perp access authorization.
   const [requestedTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
   const [launchVerifiedWallet, setLaunchVerifiedWallet] = useState<string | null>(null);
   // Local storage remembers previously opened UX, never access authorization.
@@ -479,7 +480,7 @@ export default function App() {
     && !!walletAddress
     && launchVerifiedWallet === walletAddress.trim().toLowerCase();
   // Every tab/route renderer uses the effective tab, so a URL or child
-  // setActiveTab cannot render trading screens before signed verification.
+  // Navigation into the workspace requires a connected wallet and Launch App.
   const activeTab: ActiveTab = hasTradingAccess ? requestedTab : ActiveTab.Landing;
   const isPublicLanding = activeTab === ActiveTab.Landing;
   const mainContentRef = useRef<HTMLElement>(null);
@@ -500,6 +501,11 @@ export default function App() {
   } | null>(null);
   const [accessLookupState, setAccessLookupState] =
     useState<"idle" | "checking" | "ready" | "error">("idle");
+  // Perp entry is denied unless the current wallet has a live approved status.
+  // Existing position close/cancel routes are independent of entry approval.
+  const hasPerpApproval = hasTradingAccess &&
+    connectedAccess?.wallet === walletAddress.trim().toLowerCase() &&
+    connectedAccess.status === "granted";
   useEffect(() => {
     const wallet = walletAddress.trim().toLowerCase();
     if (!refreshTradingWallet || wallet !== refreshTradingWallet ||
@@ -535,13 +541,13 @@ export default function App() {
     return () => { cancelled = true; };
   }, [walletConnected, walletAddress, refreshTradingWallet]);
 
-  // Resume only a previously opened trading workspace with a wallet that is
-  // BOTH actually reconnected AND currently approved by the server.
+  // Restore an already-launched wallet workspace after a successful status
+  // lookup; pending/non-enrolled wallets still have public Spot access.
   useEffect(() => {
     if (!refreshTradingWallet || !walletConnected || !walletAddress || !lastTradingWallet) return;
     const wallet = walletAddress.trim().toLowerCase();
     if (wallet !== refreshTradingWallet || wallet !== lastTradingWallet || connectedAccess?.wallet !== wallet ||
-        connectedAccess.status !== "granted" || launchVerifiedWallet === wallet) return;
+        launchVerifiedWallet === wallet) return;
     let preferredTab: ActiveTab = ActiveTab.Markets;
     try {
       const previousTab = localStorage.getItem("hidedex_last_trading_tab_" + wallet);
@@ -551,7 +557,9 @@ export default function App() {
       }
     } catch { /* storage may be blocked */ }
     setLaunchVerifiedWallet(wallet);
-    setActiveTab(preferredTab);
+    // Never restore a stale Perp form for a wallet without current approval.
+    setActiveTab(connectedAccess.status !== "granted" && preferredTab === ActiveTab.Perp
+      ? ActiveTab.Spot : preferredTab);
     // Refresh does not request trading signatures or reopen Trust Shield.
   }, [walletConnected, walletAddress, lastTradingWallet, refreshTradingWallet, connectedAccess, launchVerifiedWallet]);
 
@@ -581,7 +589,7 @@ export default function App() {
         accessLookupState === "checking" ||
         (accessLookupState === "ready" &&
          connectedAccess?.wallet === lastTradingWallet &&
-         connectedAccess.status === "granted"))));
+         ["none", "pending", "granted"].includes(connectedAccess.status))));
   const resumingTradingSession = restoringSavedWallet;
 
   const readOnlyHlAddress =
@@ -801,10 +809,9 @@ export default function App() {
     setTradingSetupRequested(false);
   }, [normalizedTradingAddress]);
 
-  // Only offer Hyperliquid signing on the actual Spot/Perp terminal.
-  // A zero-balance user may still configure trading permissions voluntarily.
+  // Never offer setup signing from a locked Perp form; public Spot setup remains real.
   const isTradeTerminalActive = hasTradingAccess &&
-    (activeTab === ActiveTab.Perp || activeTab === ActiveTab.Spot);
+    (activeTab === ActiveTab.Spot || (activeTab === ActiveTab.Perp && hasPerpApproval));
   const showTradingSetup =
     isTradeTerminalActive &&
     !!normalizedTradingAddress &&
@@ -899,6 +906,7 @@ export default function App() {
     // Even when switching between two still-connected accounts, discard the
     // old wallet's proof and require a fresh server-signed launch approval.
     setLaunchVerifiedWallet(null);
+    setConnectedAccess(null);
     setActiveTab(ActiveTab.Landing);
   }, [walletConnected, walletAddress]);
 
@@ -3852,9 +3860,8 @@ export default function App() {
               onDisconnectWallet={handleDisconnectWallet}
               walletAddress={walletAddress}
               onVerifyLaunchApp={async (wallet: string): Promise<void> => {
-                // Reown has already verified the connected wallet's address.
-                // Consult the *current* Supabase waitlist approval, not a local
-                // cache. No second wallet signature is requested at launch.
+                // A real connected wallet may launch public Spot. Perpetual
+                // authorization comes from current server approval only.
                 const activeWalletAddress = walletAddress.trim().toLowerCase();
                 if (!walletConnected || !/^0x[0-9a-f]{40}$/.test(activeWalletAddress) ||
                     activeWalletAddress !== wallet.trim().toLowerCase()) {
@@ -3866,25 +3873,29 @@ export default function App() {
                   Date.now() - connectedAccess.checkedAt < 60_000
                   ? connectedAccess.status : null;
                 if (!access) {
-                  const response = await fetch(HIDEDEX_EARLY_ACCESS_API, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ action: "access", wallet: activeWalletAddress }),
-                  });
-                  const status = await response.json().catch(() => ({}));
-                  if (!response.ok || status.wallet !== activeWalletAddress) {
-                    throw new Error(status.error || "Unable to check Early Access approval.");
-                  }
-                  access = status.access_status;
-                  if (access === "none" || access === "pending" || access === "granted") {
-                    setConnectedAccess({wallet:activeWalletAddress,status:access,checkedAt:Date.now()});
+                  // A failed access read locks Perpetuals, but never blocks Spot.
+                  try {
+                    const response = await fetch(HIDEDEX_EARLY_ACCESS_API, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "access", wallet: activeWalletAddress }),
+                    });
+                    const status = await response.json().catch(() => ({}));
+                    const next = status.access_status;
+                    if (!response.ok || status.wallet !== activeWalletAddress ||
+                        (next !== "none" && next !== "pending" && next !== "granted")) {
+                      throw new Error("Unable to verify Perpetual approval");
+                    }
+                    access = next;
+                    setConnectedAccess({ wallet: activeWalletAddress, status: next, checkedAt: Date.now() });
+                    setAccessLookupState("ready");
+                  } catch {
+                    access = null;
+                    setConnectedAccess(null);
+                    setAccessLookupState("error");
                   }
                 }
-                if (access !== "granted") {
-                  throw new Error("This wallet is still on the waitlist.");
-                }
-                // Storage remembers UI history only. Trading access always
-                // requires the live server-granted status above.
+                // Local storage saves only navigation; it does not grant Perp access.
                 try {
                   localStorage.setItem("hidedex_last_trading_wallet", activeWalletAddress);
                   localStorage.setItem("hidedex_last_trading_tab_" + activeWalletAddress, ActiveTab.Markets);
@@ -3896,7 +3907,7 @@ export default function App() {
                 catch { /* Storage may be unavailable: Launch App still works */ }
                 setLastTradingWallet(activeWalletAddress);
                 setLaunchVerifiedWallet(activeWalletAddress);
-                setActiveTab(ActiveTab.Markets);
+                setActiveTab(access === "granted" ? ActiveTab.Markets : ActiveTab.Spot);
                 // Trust Shield config is a TRADING preference: show only after
                 // this server-granted transition, never during wallet signup.
                 if (!popupSeen) setShowTrustShieldPopup(true);
@@ -3970,6 +3981,7 @@ export default function App() {
               key="trading-terminal"
               symbol={selectedSymbol}
               isPerp={activeTab === ActiveTab.Perp}
+              perpTradingApproved={hasPerpApproval}
               pricePreset={selectedPricePreset}
               onPricePresetConsumed={() => setSelectedPricePreset(undefined)}
               currentToken={currentToken}
