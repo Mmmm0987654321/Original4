@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 /**
  * Public information pages. Intentionally separate from the gated trading
@@ -61,6 +61,127 @@ const pageInfo: Record<PublicInfoSection, { title: string; description: string; 
     eyebrow: "Frequently asked questions",
   },
 };
+
+
+/** Read-only Hyperliquid metadata view; NEVER labeled as HideDex-exclusive market activity. */
+type SourceMarketRow = { type: "Perpetual" | "Spot"; symbol: string; marketId: string; price: number | null; volume: number | null };
+function sourceNumber(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+function displaySourceNumber(n: number | null): string {
+  return n === null ? "N/A" : n.toLocaleString("en-US", { maximumFractionDigits: n > 1 ? 2 : 8 });
+}
+async function requestPublicContext(type: "metaAndAssetCtxs" | "spotMetaAndAssetCtxs", signal: AbortSignal): Promise<unknown> {
+  const response = await fetch("https://api.hyperliquid.xyz/info", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type }),
+    signal,
+  });
+  if (!response.ok) throw new Error("Hyperliquid HTTP " + response.status);
+  return response.json();
+}
+function parseSourceMarkets(perp: unknown, spot: unknown): SourceMarketRow[] {
+  if (!Array.isArray(perp) || !Array.isArray(spot)) throw new Error("Invalid market data response");
+  const [perpMeta, perpCtx] = perp;
+  const [spotMeta, spotCtx] = spot;
+  if (!Array.isArray(perpMeta?.universe) || !Array.isArray(perpCtx) ||
+      !Array.isArray(spotMeta?.tokens) || !Array.isArray(spotMeta?.universe) ||
+      !Array.isArray(spotCtx)) throw new Error("Market metadata is unavailable");
+  const tokenMap = new Map<number, string>();
+  for (const token of spotMeta.tokens) {
+    if (typeof token?.index === "number" && typeof token?.name === "string")
+      tokenMap.set(token.index, token.name);
+  }
+  const perps: SourceMarketRow[] = perpMeta.universe.map((u: {name?: string}, i: number) => {
+    const ctx = perpCtx[i];
+    return { type: "Perpetual", symbol: String(u?.name ?? "Unknown") + "-PERP", marketId: String(u?.name ?? i),
+      price: sourceNumber(ctx?.markPx ?? ctx?.midPx), volume: sourceNumber(ctx?.dayNtlVlm) };
+  });
+  const spots: SourceMarketRow[] = spotMeta.universe.map((u: {name?: string; tokens?: number[]}, i: number) => {
+    const ctx = spotCtx[i];
+    const symbol = Array.isArray(u?.tokens) ?
+      u.tokens.map(t => tokenMap.get(t) ?? ("Token #" + t)).join("/") :
+      String(u?.name ?? "Unknown");
+    return { type: "Spot", symbol, marketId: String(u?.name ?? i),
+      price: sourceNumber(ctx?.midPx ?? ctx?.markPx), volume: sourceNumber(ctx?.dayNtlVlm) };
+  });
+  return [...perps, ...spots].sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1));
+}
+function PublicProtocolMarketTable() {
+  const [rows, setRows] = useState<SourceMarketRow[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [textFilter, setTextFilter] = useState("");
+  const [marketType, setMarketType] = useState<"All" | "Spot" | "Perpetual">("All");
+  const [expanded, setExpanded] = useState(false);
+  const [refreshIndex, setRefreshIndex] = useState(0);
+  const [fetchedTime, setFetchedTime] = useState("");
+  useEffect(() => {
+    const abort = new AbortController();
+    setLoading(true);
+    setError("");
+    Promise.all([
+      requestPublicContext("metaAndAssetCtxs", abort.signal),
+      requestPublicContext("spotMetaAndAssetCtxs", abort.signal)
+    ]).then(([perp, spot]) => {
+      if (abort.signal.aborted) return;
+      setRows(parseSourceMarkets(perp, spot));
+      setFetchedTime(new Date().toLocaleString());
+      setLoading(false);
+    }).catch((reason: unknown) => {
+      if (abort.signal.aborted) return;
+      setError(reason instanceof Error ? reason.message : "Unknown upstream request error");
+      setLoading(false);
+    });
+    return () => abort.abort();
+  }, [refreshIndex]);
+  const filtered = useMemo(() => {
+    const q = textFilter.trim().toLowerCase();
+    return rows.filter(r => (marketType === "All" || marketType === r.type) &&
+      (!q || r.symbol.toLowerCase().includes(q) || r.marketId.toLowerCase().includes(q)));
+  }, [rows, textFilter, marketType]);
+  return (
+    <div className="rounded-xl border border-[#cee0f1] bg-[#f4f9fe] p-3 sm:p-4 space-y-3">
+      <p className="font-bold text-[#12375c]">Live underlying Hyperliquid market data</p>
+      <p className="text-xs">Raw protocol identifiers, mark/mid price, and Hyperliquid's 24h reported notional volume. <strong>These values are not HideDex's own trading volume</strong>. Additional HIP-3 perp markets may exist outside the default-dex feed.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input aria-label="Filter market symbols" value={textFilter}
+          onChange={e => { setTextFilter(e.target.value); setExpanded(false); }}
+          placeholder="Search pairs" className="p-2 rounded-lg border border-[#b7cddd] flex-1 min-w-0 text-sm" />
+        <select aria-label="Market type filter" value={marketType}
+          onChange={e => { setMarketType(e.target.value as "All" | "Spot" | "Perpetual"); setExpanded(false); }}
+          className="p-2 rounded-lg border border-[#b7cddd] text-sm">
+          <option>All</option><option>Spot</option><option>Perpetual</option>
+        </select>
+        <button type="button" disabled={loading} onClick={() => setRefreshIndex(i => i + 1)}
+          className="p-2 px-3 rounded-lg bg-[#1d5ba8] text-white text-sm font-bold disabled:opacity-50">Refresh</button>
+      </div>
+      {loading && <p role="status">Loading Hyperliquid public data…</p>}
+      {!!error && <p role="alert" className="text-sm text-[#a3333b]">Live data unavailable: {error}. No synthetic prices or volumes are shown; use the official protocol API links above.</p>}
+      {!loading && !error && <>
+        <p className="text-xs text-[#617b94]">{filtered.length} matching instruments. Fetched {fetchedTime} (device local time).</p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs sm:text-sm">
+            <thead><tr className="bg-[#e4f0fb]"><th className="p-2">Pair / ID</th><th className="p-2">Type</th><th className="p-2 text-right">Mark/Mid USD</th><th className="p-2 text-right">24h protocol notional (USD)</th></tr></thead>
+            <tbody>
+              {(expanded ? filtered : filtered.slice(0, 60)).map(row => <tr key={row.type + ":" + row.marketId} className="border-t border-[#d8e6f2]">
+                <td className="p-2 font-semibold">{row.symbol}<span className="block text-[10px] text-[#607d97]">ID: {row.marketId}</span></td>
+                <td className="p-2">{row.type}</td>
+                <td className="p-2 text-right whitespace-nowrap">{displaySourceNumber(row.price)}</td>
+                <td className="p-2 text-right whitespace-nowrap">{displaySourceNumber(row.volume)}</td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
+        {!expanded && filtered.length > 60 && <button type="button" onClick={() => setExpanded(true)}
+          className="text-[#145fbd] underline font-semibold text-sm">Show all {filtered.length} instruments</button>}
+      </>}
+    </div>
+  );
+}
 
 function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
   return (
@@ -168,6 +289,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>HideDex displays eligible Hyperliquid mainnet spot tokens and perpetual contracts. Native perpetual instruments, supported spot pairs and builder-deployed HIP-3 contracts may differ in account requirements, price/volume sources and quote assets. Trading is currently Early Access-gated. This informational page is publicly accessible.</p>
                 <p>The current coin and pair universe is dynamic, not a fixed list of token promises. To inspect live symbols, pricing and the underlying protocol's 24-hour notional volume, see the official Hyperliquid <a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals" target="_blank" rel="noopener noreferrer">perpetual market metadata</a> and <a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/spot" target="_blank" rel="noopener noreferrer">spot market metadata</a> endpoints, or the signed-in trading market selector after access approval.</p>
               </Section>
+              <Section title="Public spot/perpetual market snapshot"><PublicProtocolMarketTable /></Section>
               <Section title="Market data limitations">
                 <p><strong>Market identifiers:</strong> pair names and raw Hyperliquid token identifiers are resolved from the current protocol universe. <strong>Price:</strong> mark or mid price according to the market context. <strong>24-hour volume:</strong> protocol-provided day notional volume (USD-equivalent), where available. <strong>Margin and funding:</strong> depend on instrument and wallet state.</p>
                 <p><strong>Important:</strong> Underlying Hyperliquid total market volume must never be reported as volume generated exclusively by HideDex. HideDex does not publish an independently audited exchange-only ticker/volume feed on this page. See <a className="underline text-[#145fbd]" href="/exchange-api">API reference</a> and <a className="underline text-[#145fbd]" href="/docs#markets">markets guide</a>.</p>
