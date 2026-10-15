@@ -24,7 +24,7 @@ export const HideDexLogo: React.FC<HideDexLogoProps> = ({
     <div className={`flex items-center gap-2.5 select-none ${className}`}>
       {/* User-supplied original HideDex artwork, locally hosted (21.7 KB). */}
       <img
-        src="/hidedex-logo.png"
+        src="/hidedex-logo.webp"
         alt=""
         aria-hidden="true"
         width={size}
