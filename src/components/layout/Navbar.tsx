@@ -43,6 +43,8 @@ import { DRAWING_SEARCH_ITEMS } from "../trading/KLineChartPane";
 interface NavbarProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
+  selectedExchange?: "hyperliquid" | "lighter";
+  onSelectExchange?: (venue: "hyperliquid" | "lighter") => void;
   walletConnected: boolean;
   walletAddress: string;
   walletType: "MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom" | null;
@@ -69,6 +71,8 @@ interface NavbarProps {
 export default function Navbar({
   activeTab,
   setActiveTab,
+  selectedExchange = "hyperliquid",
+  onSelectExchange,
   walletConnected,
   walletAddress,
   walletType,
@@ -273,6 +277,22 @@ export default function Navbar({
           <HideDexLogo size={trustShieldMode === "ANONYMOUS" ? 28 : 32} showText={true} textSize={trustShieldMode === "ANONYMOUS" ? "text-xs sm:text-base" : "text-sm sm:text-base"} />
         </div>
 
+        {/* Exchange selector is isolated from Hyperliquid signing and account state.
+            Lighter execution is disabled until the official signer is verified. */}
+        {onSelectExchange && (activeTab === ActiveTab.Perp || activeTab === ActiveTab.Spot || activeTab === ActiveTab.Markets) && (
+          <label className="ml-2 flex items-center gap-1 shrink-0 text-[10px] text-brand-muted">
+            <span className="hidden sm:inline">Exchange</span>
+            <select
+              aria-label="Trading exchange"
+              value={selectedExchange}
+              onChange={event => onSelectExchange(event.target.value as "hyperliquid" | "lighter")}
+              className="max-w-[106px] sm:max-w-[133px] border border-brand-border rounded-lg bg-brand-surface text-brand-text px-1.5 py-2 text-[10px] sm:text-xs"
+            >
+              <option value="hyperliquid">Hyperliquid</option>
+              <option value="lighter">Lighter</option>
+            </select>
+          </label>
+        )}
         {/* Centered command search, using only wired website features. */}
         <div className="hidden md:block absolute left-1/2 -translate-x-1/2 w-[min(38vw,360px)] min-w-[190px] z-[60]" ref={searchRef}>
           <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all shadow-sm ${

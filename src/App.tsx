@@ -27,6 +27,7 @@ import BuilderFeePopup from "./components/trading/BuilderFeePopup";
 import TVChart from "./components/trading/TVChart";
 import OrderBook from "./components/trading/OrderBook";
 import RedesignedTerminal from "./components/trading/RedesignedTerminal";
+import LighterMarketPreview from "./components/trading/LighterMarketPreview";
 import RecentTrades from "./components/trading/RecentTrades";
 import PositionTable from "./components/trading/PositionTable";
 import PortfolioPanel from "./components/dashboard/PortfolioPanel";
@@ -447,6 +448,7 @@ export default function App() {
   // One verified, in-memory session per connected wallet. Never trust
   // localStorage, query strings or a public status GET to unlock the app.
   const [requestedTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
+  const [selectedExchange, setSelectedExchange] = useState<"hyperliquid" | "lighter">("hyperliquid");
   const [launchVerifiedWallet, setLaunchVerifiedWallet] = useState<string | null>(null);
   // Local storage remembers previously opened UX, never access authorization.
   const [lastTradingWallet, setLastTradingWallet] = useState<string>(() => {
@@ -479,6 +481,13 @@ export default function App() {
     && !!walletAddress
     && launchVerifiedWallet === walletAddress.trim().toLowerCase();
   // Every tab/route renderer uses the effective tab, so a URL or child
+  // Exchange choice only changes the isolated trading view. Never reuse HL orders for Lighter.
+  useEffect(() => {
+    if (requestedTab !== ActiveTab.Perp && requestedTab !== ActiveTab.Spot && requestedTab !== ActiveTab.Markets) {
+      setSelectedExchange("hyperliquid");
+    }
+  }, [requestedTab]);
+
   // setActiveTab cannot render trading screens before signed verification.
   const activeTab: ActiveTab = hasTradingAccess ? requestedTab : ActiveTab.Landing;
   const isPublicLanding = activeTab === ActiveTab.Landing;
@@ -3745,6 +3754,12 @@ export default function App() {
         <Navbar
           activeTab={activeTab}
           setActiveTab={setActiveTab}
+          selectedExchange={selectedExchange}
+          onSelectExchange={(venue) => {
+            // Exchange switch never executes any order, transfer, setup signature or funding action.
+            setSelectedExchange(venue);
+            setActiveTab(ActiveTab.Perp);
+          }}
           walletConnected={walletConnected}
           walletAddress={walletAddress}
           walletType={walletType}
@@ -3925,7 +3940,7 @@ export default function App() {
           )}
 
           {/* MARKETS TABLE SCREEN */}
-          {activeTab === ActiveTab.Markets && (
+          {activeTab === ActiveTab.Markets && selectedExchange === "hyperliquid" && (
             <MarketsPanel 
               tokens={tokens} 
               onSelectToken={(sym) => setSelectedSymbol(sym)} 
@@ -3965,7 +3980,7 @@ export default function App() {
           )}
 
           {/* SPOT & PERPETUAL TRADING VIEW TERMINAL */}
-          {(activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp) && currentToken && (
+          {(activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp) && selectedExchange === "hyperliquid" && currentToken && (
             <RedesignedTerminal
               key="trading-terminal"
               symbol={selectedSymbol}
@@ -4115,6 +4130,11 @@ export default function App() {
               onSelectToken={(sym) => setSelectedSymbol(sym)}
               setIsPerp={(val) => setActiveTab(val ? ActiveTab.Perp : ActiveTab.Spot)}
             />
+          )}
+
+          {selectedExchange === "lighter" &&
+            (activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp || activeTab === ActiveTab.Markets) && (
+              <LighterMarketPreview walletAddress={walletConnected ? walletAddress : ""} />
           )}
 
           {/* PORTFOLIO BALANCE SCREEN */}
@@ -4323,7 +4343,7 @@ export default function App() {
       {/* Hyperliquid Trading Setup & Builder Fee Approval Modal.
           No agent-key, builder-fee or account-mode approval before a wallet
           has been granted Early Access and has opened the trading app. */}
-      {isTradeTerminalActive && normalizedTradingAddress && (
+      {selectedExchange === "hyperliquid" && isTradeTerminalActive && normalizedTradingAddress && (
         <BuilderFeePopup
           isOpen={showTradingSetup}
           tradingAddress={
