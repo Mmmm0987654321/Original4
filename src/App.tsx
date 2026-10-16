@@ -594,7 +594,7 @@ export default function App() {
   const resumingTradingSession = restoringSavedWallet;
 
   const readOnlyHlAddress =
-    hasTradingAccess && walletConnected &&
+    selectedExchange === "hyperliquid" && hasTradingAccess && walletConnected &&
     /^0x[a-fA-F0-9]{40}$/.test(walletAddress)
       ? (walletAddress as `0x${string}`)
       : null;
@@ -606,7 +606,7 @@ export default function App() {
     );
 
   const normalizedTradingAddress =
-    hasTradingAccess && walletConnected && walletAddress
+    selectedExchange === "hyperliquid" && hasTradingAccess && walletConnected && walletAddress
       ? (() => {
           try {
             return getAddress(walletAddress);
