@@ -434,13 +434,19 @@ export default function Navbar({
                       <div className="fixed inset-0 z-40" onClick={() => setWalletDropdownOpen(false)} />
                       <div className="absolute right-0 mt-2 w-48 sm:w-56 rounded-xl sm:rounded-2xl bg-brand-bg p-1.5 sm:p-2 shadow-2xl border border-brand-border z-50 animate-in fade-in slide-in-from-top-3 duration-100">
                         <div className="px-2.5 py-1.5 sm:px-3 sm:py-2 border-b border-brand-border select-none">
-                          <p className="text-[8px] sm:text-[9px] text-gray-400 font-bold tracking-wider uppercase">Ledger Balance</p>
-                          <p className="text-xs sm:text-sm font-bold text-brand-text mt-0.5">
-                            <TrustShieldValue
-                              fieldKey="portfolio"
-                              value={`${balanceUSDC.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`}
-                            />
+                          <p className="text-[8px] sm:text-[9px] text-gray-400 font-bold tracking-wider uppercase">
+                            {selectedExchange === "lighter" ? "Lighter Account" : "Ledger Balance"}
                           </p>
+                          {selectedExchange === "lighter" ? (
+                            <p className="text-xs text-brand-muted mt-1">See Lighter view for verified balances</p>
+                          ) : (
+                            <p className="text-xs sm:text-sm font-bold text-brand-text mt-0.5">
+                              <TrustShieldValue
+                                fieldKey="portfolio"
+                                value={`${balanceUSDC.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`}
+                              />
+                            </p>
+                          )}
                           <span className="text-[8px] sm:text-[9px] text-cyan-400 font-mono mt-1 block">
                             Wallet: {walletType}
                           </span>

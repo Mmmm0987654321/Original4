@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  getLighterAccountIndexes, getLighterMarkets, subscribeLighterBook,
-  type LighterMarket, type LighterMarketFeed,
+  getLighterAccountIndexes, getLighterMarkets, getLighterPublicAccounts, subscribeLighterBook,
+  type LighterMarket, type LighterMarketFeed, type LighterPublicAccount,
 } from "../../lib/lighterMarketData";
 
 /**
@@ -20,6 +20,8 @@ export default function LighterMarketPreview({
   const [account, setAccount] = useState<{ status: "loading" | "ready" | "error"; indexes: number[] }>({
     status: "loading", indexes: [],
   });
+  const [publicAccounts, setPublicAccounts] = useState<LighterPublicAccount[] | null>(null);
+  const [accountError, setAccountError] = useState<string | null>(null);
   const [feed, setFeed] = useState<LighterMarketFeed>({
     status: "connecting", bids: [], asks: [], recentTradePrice: null,
   });
@@ -41,14 +43,21 @@ export default function LighterMarketPreview({
   useEffect(() => {
     const abort = new AbortController();
     setAccount({ status: "loading", indexes: [] });
+    setPublicAccounts(null);
+    setAccountError(null);
     if (!walletAddress) {
       setAccount({ status: "ready", indexes: [] });
       return () => abort.abort();
     }
-    getLighterAccountIndexes(walletAddress, abort.signal).then(indexes => {
-      if (!abort.signal.aborted) setAccount({ status: "ready", indexes });
-    }).catch(() => {
-      if (!abort.signal.aborted) setAccount({ status: "error", indexes: [] });
+    getLighterAccountIndexes(walletAddress, abort.signal).then(async indexes => {
+      if (abort.signal.aborted) return;
+      setAccount({ status: "ready", indexes });
+      const snapshots = await getLighterPublicAccounts(indexes, abort.signal);
+      if (!abort.signal.aborted) setPublicAccounts(snapshots);
+    }).catch(error => {
+      if (abort.signal.aborted) return;
+      setAccountError(error instanceof Error ? error.message : "Lighter public account lookup failed");
+      setAccount({ status: "error", indexes: [] });
     });
     return () => abort.abort();
   }, [walletAddress]);
@@ -110,6 +119,28 @@ export default function LighterMarketPreview({
             {account.status === "ready" && account.indexes.length > 0 &&
               `Lighter account indexes: ${account.indexes.join(", ")}. Private balances and positions require their own verified account integration.`}
           </div>
+          {accountError && <p role="alert" className="mt-2 text-xs text-red-400">{accountError}</p>}
+          {publicAccounts && publicAccounts.length > 0 && (
+            <div className="mt-5 border-t border-brand-border pt-4 space-y-3">
+              <h2 className="text-sm font-semibold">Lighter public account state</h2>
+              {publicAccounts.map(account => (
+                <div key={account.index} className="rounded-lg border border-brand-border p-3 text-xs">
+                  <div className="font-bold mb-2">Account #{account.index}</div>
+                  <div>Available balance: <strong>{account.availableBalance === null ? "Unavailable" : account.availableBalance.toLocaleString()} </strong></div>
+                  <div className="mt-1">Collateral: <strong>{account.collateral === null ? "Unavailable" : account.collateral.toLocaleString()}</strong></div>
+                  <div className="mt-2 font-semibold">Open positions</div>
+                  {!account.positions.length && <div className="text-brand-muted mt-1">No open positions reported</div>}
+                  {account.positions.map((p, i) => (
+                    <div key={i} className="mt-1 flex flex-wrap gap-2 justify-between border-t border-brand-border pt-1 font-mono text-[10px]">
+                      <span>{p.symbol} {p.signedSize > 0 ? "LONG" : "SHORT"} {Math.abs(p.signedSize)}</span>
+                      <span>Entry: {p.entryPrice ?? "—"}</span>
+                      <span>PnL: {p.unrealizedPnl ?? "—"}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
         <div className="rounded-xl border border-brand-border bg-brand-surface p-4">
           <h2 className="font-bold text-sm mb-3">Lighter Order Book</h2>

@@ -93,6 +93,56 @@ export async function getLighterAccountIndexes(walletAddress: string, signal?: A
   return [...found];
 }
 
+
+export type LighterPublicPosition = {
+  symbol: string;
+  signedSize: number;
+  entryPrice: number | null;
+  unrealizedPnl: number | null;
+};
+export type LighterPublicAccount = {
+  index: number;
+  availableBalance: number | null;
+  collateral: number | null;
+  positions: LighterPublicPosition[];
+};
+
+/** Public GET /api/v1/account, normalized from official DetailedAccount model.
+ * Authentication is not needed; no private state or arbitrary key material.
+ */
+export async function getLighterPublicAccounts(
+  indexes: number[], signal?: AbortSignal
+): Promise<LighterPublicAccount[]> {
+  if (!indexes.length) return [];
+  const responses = await Promise.all(indexes.map(async index => {
+    if (!Number.isSafeInteger(index) || index < 0) throw new Error("Invalid Lighter account index");
+    const data = await lighterPublicGet(`/api/v1/account?by=index&value=${index}`, signal);
+    const entries = list(data.accounts);
+    const account = entries.map(record).find(a => finite(a?.index ?? a?.account_index) === index);
+    if (!account) throw new Error(`Missing public Lighter account ${index}`);
+    const positions: LighterPublicPosition[] = [];
+    for (const raw of list(account.positions)) {
+      const o = record(raw); if (!o || typeof o.symbol !== "string") continue;
+      const size = finite(o.position);
+      const sign = finite(o.sign);
+      if (size === null || sign === null || size === 0 || sign === 0) continue;
+      const entry = finite(o.avg_entry_price), pnl = finite(o.unrealized_pnl);
+      positions.push({
+        symbol: o.symbol,
+        signedSize: Math.abs(size) * (sign < 0 ? -1 : 1),
+        entryPrice: entry, unrealizedPnl: pnl,
+      });
+    }
+    return {
+      index,
+      availableBalance: finite(account.available_balance),
+      collateral: finite(account.collateral),
+      positions,
+    };
+  }));
+  return responses;
+}
+
 function normalizedLevel(v: unknown): LighterLevel | null {
   const o = record(v);
   if (!o) return null;
