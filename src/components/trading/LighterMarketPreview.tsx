@@ -64,6 +64,17 @@ export default function LighterMarketPreview({
 
   const available = useMemo(() => markets.filter(x => x.kind === kind), [markets, kind]);
   const selected = markets.find(x => x.id === selectedMarketId && x.kind === kind) ?? available[0];
+  // Per Lighter: displayed price = wire price / multiplier,
+  // displayed size = wire size * multiplier. This is not Hyperliquid math.
+  const mul = selected?.multiplier && selected.multiplier > 0 ? selected.multiplier : 1;
+  const formatLighterPrice = (raw: string) => {
+    const n = Number(raw) / mul;
+    return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 12 }) : "—";
+  };
+  const formatLighterSize = (raw: string) => {
+    const n = Number(raw) * mul;
+    return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 12 }) : "—";
+  };
   useEffect(() => {
     if (!selected) return;
     setFeed({ status: "connecting", bids: [], asks: [], recentTradePrice: null });
@@ -98,7 +109,7 @@ export default function LighterMarketPreview({
           <div className="text-[11px] uppercase text-brand-muted">Selected market</div>
           <div className="mt-1 text-xl font-bold">{selected?.symbol ?? "—"} <span className="text-xs font-normal text-brand-muted">{kind === "perp" ? "Perpetual" : "Spot"}</span></div>
           <div className="mt-4 text-xs text-brand-muted">Latest Lighter trade price</div>
-          <div className="mt-1 text-2xl font-mono font-bold">{feed.recentTradePrice ?? "Waiting for live trades…"}</div>
+          <div className="mt-1 text-2xl font-mono font-bold">{feed.recentTradePrice ? formatLighterPrice(feed.recentTradePrice) : "Waiting for live trades…"}</div>
           <div className="border-t border-brand-border mt-6 pt-5">
             <h2 className="text-sm font-semibold">Trading authorization</h2>
             <p className="text-xs text-brand-muted leading-6 mt-2">
@@ -149,12 +160,12 @@ export default function LighterMarketPreview({
             <div><div className="text-xs text-green-400 mb-2">Bids</div>
               {feed.bids.length ? feed.bids.map((l,i) =>
                 <div key={i} className="flex justify-between gap-1 py-1 font-mono text-[10px]">
-                  <span>{l.price}</span><span className="text-brand-muted">{l.size}</span></div>
+                  <span>{formatLighterPrice(l.price)}</span><span className="text-brand-muted">{formatLighterSize(l.size)}</span></div>
               ) : <p className="text-xs text-brand-muted">Waiting for book…</p>}</div>
             <div><div className="text-xs text-red-400 mb-2">Asks</div>
               {feed.asks.length ? feed.asks.map((l,i) =>
                 <div key={i} className="flex justify-between gap-1 py-1 font-mono text-[10px]">
-                  <span>{l.price}</span><span className="text-brand-muted">{l.size}</span></div>
+                  <span>{formatLighterPrice(l.price)}</span><span className="text-brand-muted">{formatLighterSize(l.size)}</span></div>
               ) : <p className="text-xs text-brand-muted">Waiting for book…</p>}</div>
           </div>
         </div>

@@ -5,7 +5,7 @@
  * Reference: https://apidocs.lighter.xyz/docs/market-data
  */
 export const LIGHTER_MAINNET = "https://mainnet.zklighter.elliot.ai";
-export const LIGHTER_MAINNET_WS = "wss://mainnet.zklighter.elliot.ai/stream";
+export const LIGHTER_MAINNET_WS = "wss://mainnet.zklighter.elliot.ai/stream?readonly=true";
 
 export type LighterMarket = {
   id: number;
