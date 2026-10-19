@@ -613,16 +613,16 @@ export default function App() {
       undefined
     );
 
+  // Setup approval is wallet-specific, never exchange-switch-specific.
+  // Keep all Hyperliquid read/write queries scoped to the selected venue.
+  const hlSetupOwnerAddress = hasTradingAccess && walletConnected && walletAddress
+    ? (() => {
+        try { return getAddress(walletAddress); }
+        catch { return null; }
+      })()
+    : null;
   const normalizedTradingAddress =
-    selectedExchange === "hyperliquid" && hasTradingAccess && walletConnected && walletAddress
-      ? (() => {
-          try {
-            return getAddress(walletAddress);
-          } catch {
-            return null;
-          }
-        })()
-      : null;
+    selectedExchange === "hyperliquid" ? hlSetupOwnerAddress : null;
 
   const {
     data: hyperliquidTradingState,
@@ -763,13 +763,13 @@ export default function App() {
     setSetupRestoreCheckedAddress(null);
     setSetupVerifiedAddress(null);
     setTradingSetupComplete(false);
-    if (!walletConnected || !normalizedTradingAddress) return;
+    if (!walletConnected || !hlSetupOwnerAddress) return;
     let cancelled = false;
     void isTradingSetupComplete().catch(() => false).then(() => {
-      if (!cancelled) setSetupRestoreCheckedAddress(normalizedTradingAddress.toLowerCase());
+      if (!cancelled) setSetupRestoreCheckedAddress(hlSetupOwnerAddress.toLowerCase());
     });
     return () => { cancelled = true; };
-  }, [walletConnected, normalizedTradingAddress]);
+  }, [walletConnected, hlSetupOwnerAddress]);
 
   // Confirm agent, builder approval and account mode using real Hyperliquid state.
   // Only after confirmation may the setup modal automatically appear.
@@ -816,7 +816,7 @@ export default function App() {
     setTradingSetupDismissed(false);
     setTradingSetupBusy(false);
     setTradingSetupRequested(false);
-  }, [normalizedTradingAddress]);
+  }, [hlSetupOwnerAddress]);
 
   // Only offer Hyperliquid signing on the actual Spot/Perp terminal.
   // A zero-balance user may still configure trading permissions voluntarily.
@@ -828,12 +828,7 @@ export default function App() {
     !showTrustShieldPopup &&
     !tradingSetupComplete &&
     !tradingSetupDismissed &&
-    (
-      tradingSetupRequested ||
-      tradingSetupBusy ||
-      (setupRestoreCheckedAddress === normalizedTradingAddress.toLowerCase() &&
-       setupVerifiedAddress === normalizedTradingAddress.toLowerCase())
-    );
+    (tradingSetupRequested || tradingSetupBusy);
 
   const requestTradingSetup = useCallback(() => {
     setTradingSetupDismissed(false);

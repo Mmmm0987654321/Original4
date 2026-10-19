@@ -190,12 +190,6 @@ export default function LighterMarketPreview({
   const [orderType, setOrderType] = useState<"market" | "limit">("market");
   const [orderTypeOpen, setOrderTypeOpen] = useState(false);
   const [authSheetOpen, setAuthSheetOpen] = useState(false);
-  // One automatic prompt per wallet per mounted visit; a dismissed sheet
-  // only reopens on an explicit Place action with a valid order size.
-  const promptedWallets=useRef<Set<string>>(new Set());
-  const [signerRestore,setSignerRestore]=useState<{
-    wallet:string;complete:boolean;hasSaved:boolean;
-  }>({wallet:"",complete:false,hasSaved:false});
   const [isMarketInfoOpen, setIsMarketInfoOpen] = useState(false);
   const [performancePeriod, setPerformancePeriod] = useState<HideDexPerformancePeriod>("day");
   const [performanceMarket, setPerformanceMarket] = useState<HideDexPerformanceMarket>("all");
@@ -293,19 +287,15 @@ export default function LighterMarketPreview({
     setTradingIdentity(activeSigner);
     setRecoveryKey("");setLiveOrders(null);setLiveFills(null);
     setTradingNotice("");setAuthSheetOpen(false);
-    const normalizedWallet=walletAddress.toLowerCase();
-    setSignerRestore({wallet:normalizedWallet,complete:false,hasSaved:Boolean(activeSigner)});
     setRestoringSavedSigner(Boolean(walletAddress&&!activeSigner));
     if(!walletAddress || activeSigner){
       setRestoringSavedSigner(false);
-      setSignerRestore({wallet:normalizedWallet,complete:true,hasSaved:Boolean(activeSigner)});
       return;
     }
     // The device keeps only encrypted API-key ciphertext. Verify the decrypted
     // key with Lighter every time; do not open an authorization popup.
     readRememberedLighterSigner(walletAddress).then(async saved=>{
       if(stopped)return;
-      setSignerRestore({wallet:normalizedWallet,complete:false,hasSaved:Boolean(saved)});
       if(!saved)return;
       const identity=await reconnectLighterTradingKey({
         walletAddress,accountIndex:saved.accountIndex,apiKeyIndex:saved.apiKeyIndex,
@@ -320,25 +310,13 @@ export default function LighterMarketPreview({
     }).finally(()=>{
       if(!stopped){
         setRestoringSavedSigner(false);
-        setSignerRestore(previous=>previous.wallet===normalizedWallet?
-          {...previous,complete:true}:previous);
       }
     });
     return ()=>{stopped=true;};
   },[walletAddress]);
 
-  // Wait for the local signer lookup to finish before opening a sheet. A saved
-  // device key gets a silent verification attempt; never auto-register a new
-  // key just because the verification endpoint is temporarily unavailable.
-  useEffect(()=>{
-    if(section!=="trade"||!walletAddress||!signerRestore.complete||
-      signerRestore.wallet!==walletAddress.toLowerCase()||
-      signerRestore.hasSaved||restoringSavedSigner||tradingIdentity)return;
-    const key=walletAddress.toLowerCase();
-    if(promptedWallets.current.has(key))return;
-    promptedWallets.current.add(key);
-    setAuthSheetOpen(true);
-  },[section,walletAddress,signerRestore,restoringSavedSigner,tradingIdentity]);
+  // Signing sheet opens only for explicit trading/withdrawal actions.
+  // Previously encrypted Lighter credentials are restored silently.
 
   // Keep transaction/status feedback out of the Trade layout and dismiss
   // automatically; the modal retains registration/recovery instructions.
@@ -1033,6 +1011,15 @@ export default function LighterMarketPreview({
     }).finally(() => { if (!ac.signal.aborted) setAccountsLoading(false); });
     return () => ac.abort();
   }, [walletAddress, accountReload]);
+
+  // Deposits can credit/create a Lighter account asynchronously. Retry
+  // account discovery only while Funds is open and no account is confirmed.
+  // Never invent a balance or account while waiting.
+  useEffect(()=>{
+    if(section!=="funds"||!walletAddress||publicAccounts===null||publicAccounts.length>0)return;
+    const id=window.setInterval(()=>setAccountReload(n=>n+1),25_000);
+    return ()=>window.clearInterval(id);
+  },[section,walletAddress,publicAccounts?.length]);
 
   // Public volume and cumulative trade PnL need no trading authorization.
   // This is per verified L1-owned Lighter account, not exchange-wide volume.
