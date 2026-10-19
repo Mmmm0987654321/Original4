@@ -23,14 +23,14 @@ const queryClient = new QueryClient({
 // still synchronize later changes; they must never be responsible for the
 // first visible paint (which previously flashed the legacy green palette).
 if (typeof window !== 'undefined') {
-  let themeId = 'cosmic-slate';
+  let themeId = 'mono-dark';
   let fontSize = 100;
   let headersFont = 'Inter';
   let numbersFont = 'JetBrains Mono';
   try {
     const saved = localStorage.getItem('pref_theme_id');
     // A stored, valid theme represents the visitor's choice and must remain
-    // unchanged. For a fresh visitor or an unknown legacy ID, use dark.
+    // unchanged. For a fresh visitor or unknown legacy ID, use Mono Black.
     // Do not resurrect the earlier migration that forced Cosmic Slate -> Light.
     if (saved && THEME_PROFILES.some(profile => profile.id === saved)) {
       themeId = saved;

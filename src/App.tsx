@@ -2324,7 +2324,7 @@ export default function App() {
 
   // Load saved visual preferences on startup
   useEffect(() => {
-    const savedTheme = localStorage.getItem("pref_theme_id") || "cosmic-slate";
+    const savedTheme = localStorage.getItem("pref_theme_id") || "mono-dark";
     const savedSizeStr = localStorage.getItem("pref_font_size_percent");
     let savedSizeNum = 100;
     if (savedSizeStr) {
@@ -2353,7 +2353,7 @@ export default function App() {
   // Sync theme changes with the DOM and localStorage
   useEffect(() => {
     const isLight = userSettings.theme === "light";
-    const existingThemeId = localStorage.getItem("pref_theme_id") || "cosmic-slate";
+    const existingThemeId = localStorage.getItem("pref_theme_id") || "mono-dark";
     const existingIsLight = existingThemeId === "light" || existingThemeId === "mono-light";
     // Preserve the chosen exact profile when it belongs to the requested mode.
     // Only the navbar's explicit light/dark toggle changes the theme family.
@@ -2387,7 +2387,7 @@ export default function App() {
   // Keep the navbar light/dark state in sync without overwriting mono themes.
   useEffect(() => {
     const syncProfile = () => {
-      const themeId = localStorage.getItem("pref_theme_id") || "cosmic-slate";
+      const themeId = localStorage.getItem("pref_theme_id") || "mono-dark";
       const next = (themeId === "light" || themeId === "mono-light") ? "light" : "dark";
       setUserSettings(prev => prev.theme === next ? prev : { ...prev, theme: next });
     };

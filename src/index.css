@@ -4,28 +4,30 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root, :root.dark, .dark, html.dark {
-  /* Default: Dark Mode */
-  --bg-main: #040812;
-  --bg-secondary: #111827; /* Surface */
-  --bg-card: #162033; /* Card */
-  --bg-elevated: #162033;
-  --border-brand: #223247; /* Border */
-  --accent-primary: #00E878;
-  --accent-secondary: #003868;
-  --text-primary: #FFFFFF;
-  --text-secondary: #CBD5E1;
-  --text-muted: #94A3B8;
-  --divider-brand: #223247;
+  /* Unconfigured first paint: Mono Black (no green Cosmic Slate flash).
+     Explicit saved theme profiles override these values on initialization. */
+  --bg-main: #050505;
+  --bg-secondary: #0A0A0A;
+  --bg-card: #101010;
+  --bg-elevated: #191919;
+  --border-brand: #303030;
+  --accent-primary: #FAFAFA;
+  --accent-secondary: #262626;
+  --text-primary: #FAFAFA;
+  --text-secondary: #D6D6D6;
+  --text-muted: #9C9C9C;
+  --divider-brand: #303030;
 
-  --bg-overlay-subtle: rgba(255, 255, 255, 0.02);
-  --bg-overlay-normal: rgba(255, 255, 255, 0.05);
-  --bg-overlay-active: rgba(255, 255, 255, 0.1);
+  --bg-overlay-subtle: rgba(255,255,255,0.02);
+  --bg-overlay-normal: rgba(255,255,255,0.05);
+  --bg-overlay-active: rgba(255,255,255,0.10);
 
-  --color-profit: #00E878;
-  --color-loss: #FF5C7A;
+  --color-profit: #FAFAFA;
+  --color-loss: #989898;
 
-  --pnl-profit: #00E878;
-  --pnl-loss: #FF5C7A;
+  /* PnL follows the selected profile's profit/loss colors. */
+  --pnl-profit: var(--color-profit);
+  --pnl-loss: var(--color-loss);
 }
 
 :root.light, .light, html.light {
