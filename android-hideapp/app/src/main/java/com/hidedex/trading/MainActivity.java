@@ -35,8 +35,9 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        // Keep the system status bar for reliable resizing when trading inputs
+        // open the keyboard; there is no browser toolbar or address field.
+        getWindow().setStatusBarColor(Color.rgb(8, 11, 16));
         getWindow().setNavigationBarColor(Color.BLACK);
         WebView.setWebContentsDebuggingEnabled(false);
 
