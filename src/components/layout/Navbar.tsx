@@ -428,10 +428,10 @@ export default function Navbar({
               title={selectedExchange === "lighter" ? "Lighter" : "Hyperliquid"}
               aria-haspopup="menu" aria-expanded={exchangeMenuOpen}
               onClick={() => setExchangeMenuOpen(open => !open)}
-              className={`h-8 sm:h-10 inline-flex items-center justify-center gap-0.5 sm:gap-1 rounded-lg border px-1.5 sm:px-2 text-brand-text transition-colors hover:bg-brand-overlay-normal ${exchangeMenuOpen ? "border-accent bg-brand-overlay-normal" : "border-brand-border bg-brand-surface"}`}>
-              <span aria-hidden="true" className={`w-2 h-2 rounded-full ${selectedExchange === "lighter" ? "bg-sky-400" : "bg-emerald-400"}`}/>
-              <span className="hidden min-[430px]:inline text-[10px] sm:text-xs font-semibold">{selectedExchange === "lighter" ? "Lighter" : "Hyperliquid"}</span>
-              <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${exchangeMenuOpen ? "rotate-180" : ""}`} />
+              className={`h-10 w-10 sm:w-auto sm:h-10 inline-flex items-center justify-center gap-1 rounded-lg border px-2 sm:px-2 text-brand-text transition-colors hover:bg-brand-overlay-normal ${exchangeMenuOpen ? "border-accent bg-brand-overlay-normal" : "border-brand-border bg-brand-surface"}`}>
+              <img src={`https://www.google.com/s2/favicons?domain=${selectedExchange === "lighter" ? "lighter.exchange" : "hyperliquid.xyz"}&sz=64`} alt="" aria-hidden="true" width={22} height={22} className="w-[22px] h-[22px] shrink-0 rounded object-contain"/>
+              <span className="hidden sm:inline text-xs font-semibold">{selectedExchange === "lighter" ? "Lighter" : "Hyperliquid"}</span>
+              <ChevronDown className={`hidden sm:block w-3.5 h-3.5 shrink-0 transition-transform ${exchangeMenuOpen ? "rotate-180" : ""}`} />
             </button>
             {exchangeMenuOpen && typeof document !== "undefined" && createPortal(
               <div className="fixed inset-0 z-[300] flex items-start justify-center px-3 pt-[max(82px,env(safe-area-inset-top))]"
@@ -469,7 +469,7 @@ export default function Navbar({
                 <div className="relative shrink-0">
                   <button
                     onClick={() => setWalletDropdownOpen(!walletDropdownOpen)}
-                    className={`flex items-center gap-0.5 sm:gap-2 px-1 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl bg-accent/10 border border-accent/25 hover:border-accent text-[10px] sm:text-xs font-semibold transition-all cursor-pointer text-brand-text shadow-sm shrink-0`}
+                    className={`h-10 flex items-center gap-0.5 sm:gap-2 px-1 sm:px-3 rounded-lg sm:rounded-xl bg-accent/10 border border-accent/25 hover:border-accent text-[10px] sm:text-xs font-semibold transition-all cursor-pointer text-brand-text shadow-sm shrink-0`}
                     id="wallet-user-dropdown-btn"
                   >
                     <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-emerald-400 animate-pulse" />

@@ -127,6 +127,7 @@ type Section = "dashboard" | "markets" | "trade" | "funds" | "account" | "orders
 type Kind = "perp" | "spot";
 type Props = {
   walletAddress: string;
+  perpAccessGranted?:boolean;
   getWalletProvider: () => Promise<LighterWalletProvider>;
   onConnectWallet: () => void;
   section: Section;
@@ -155,7 +156,7 @@ function labelKind(kind: Kind) { return kind === "perp" ? "Perpetual" : "Spot"; 
  * per-wallet API-key registration can be verified end-to-end.
  */
 export default function LighterMarketPreview({
-  walletAddress, getWalletProvider, onConnectWallet, section, initialKind = "perp", onSelectSection,
+  walletAddress, perpAccessGranted=false, getWalletProvider, onConnectWallet, section, initialKind = "perp", onSelectSection,
   onMarketCatalog,watchlist=[],onToggleFavorite,sidebarMarketRequest,initialOrdersTab,
 }: Props) {
   const [markets, setMarkets] = useState<LighterMarket[]>([]);
@@ -379,6 +380,7 @@ export default function LighterMarketPreview({
     } finally { setTradingBusy(false); }
   };
   const submitTrade = async () => {
+    if(kind==="perp"&&!perpAccessGranted){setTradingNotice("Perpetual trading requires approved Early Access. Switch to Spot to trade.");return;}
     if (!walletAddress || !selected || tradingBusy) return;
     if(uncertainPosition){
       setNoticeKind("pending");
@@ -486,6 +488,7 @@ export default function LighterMarketPreview({
   };
 
   const closeLighterPosition = async (accountIndex: number, symbol: string, signedSize: number, closePercent: number) => {
+    if(!perpAccessGranted)throw new Error("Perpetual trading requires approved Early Access.");
     // The shared modal calls this only after the user's final approval.
     // If wallet or signer changes while it is open, fail visibly, never close it.
     if (!walletAddress || tradingBusy || !tradingIdentity)
@@ -572,6 +575,7 @@ export default function LighterMarketPreview({
    * exchange order. Ambiguous responses are reconciled with READS, not retried.
    */
   const closeAllLighterPositions=async():Promise<void>=>{
+    if(!perpAccessGranted)throw new Error("Perpetual trading requires approved Early Access.");
     if(!walletAddress||!tradingIdentity||tradingBusy||pendingBulkClose)
       throw new Error("A Lighter close is already processing. Wait for live position verification.");
     setTradingBusy(true);
@@ -665,6 +669,7 @@ export default function LighterMarketPreview({
    * active Lighter signer account. No other wallet or venue is affected.
    */
   const cancelAllLighterOrders = async ():Promise<void> => {
+    if(!perpAccessGranted)throw new Error("Early Access approval is required to cancel all Perpetual orders.");
     if(!walletAddress||!tradingIdentity||tradingBusy)
       throw new Error("Authorize the correct Lighter signer before cancelling orders.");
     setTradingBusy(true);
@@ -701,6 +706,7 @@ export default function LighterMarketPreview({
   };
 
   const requestLighterPositionClose = (accountIndex:number,symbol:string,signedSize:number) => {
+    if(!perpAccessGranted){setTradingNotice("Early Access approval required for Perpetual positions.");return;}
     if(!walletAddress||tradingBusy)return;
     if(!tradingIdentity){setTradingNotice("");setAuthSheetOpen(true);return;}
     if(tradingIdentity.accountIndex!==accountIndex){
@@ -716,6 +722,7 @@ export default function LighterMarketPreview({
 
   const cancelLighterOrder = async (marketId: number, orderIndex: number) => {
     const m = markets.find(row => row.id === marketId);
+    if(m?.kind==="perp"&&!perpAccessGranted)throw new Error("Early Access approval required for Perpetual orders.");
     if (!m || !Number.isSafeInteger(orderIndex) || orderIndex < 0 ||
         !walletAddress || !tradingIdentity || tradingBusy) return;
     // The row's explicit Cancel button uses the original HideDex action.
@@ -836,6 +843,7 @@ export default function LighterMarketPreview({
     ":"+marketId+":"+leverage+":"+mode;
 
   const queueMarginUpdate=(leverage:number,mode:"cross"|"isolated")=>{
+    if(!perpAccessGranted)return;
     if(kind!=="perp"||!selected||!selected.maxLeverage||
       !Number.isSafeInteger(leverage)||leverage<1||leverage>selected.maxLeverage)return;
     const request={key:marginKey(selected.id,leverage,mode),
@@ -850,6 +858,7 @@ export default function LighterMarketPreview({
   const applyLighterMargin=async(request:{
     key:string;marketId:number;leverage:number;mode:"cross"|"isolated";attempt:number;
   }):Promise<boolean>=>{
+    if(!perpAccessGranted)return false;
     if(acknowledgedMarginRef.current===request.key){
       // An accepted signed update may still be settling. Do not claim
       // leverage is active or send a second signed margin update.
@@ -1939,7 +1948,7 @@ export default function LighterMarketPreview({
           place={{
             type:"button",onClick:submitTrade,side:side==="buy"?"BUY":"SELL",
             busy:tradingBusy,
-            disabled:tradingBusy||!walletAddress||!selected||feed.status!=="live"||!(sizeInCoin>0),
+            disabled:(kind==="perp"&&!perpAccessGranted)||tradingBusy||!walletAddress||!selected||feed.status!=="live"||!(sizeInCoin>0),
             label:tradingBusy?"Processing…":"PLACE "+(side==="buy"?(kind==="perp"?"LONG":"BUY"):(kind==="perp"?"SHORT":"SELL")),
           }}
         />}
@@ -2307,6 +2316,7 @@ export default function LighterMarketPreview({
         onClose={()=>setTpSlTarget(null)} tradingEnabled={!!tradingIdentity}
         onSetupRequired={()=>setAuthSheetOpen(true)}
         onSave={async(tp,sl)=>{
+          if(!perpAccessGranted)throw new Error("Early Access approval required for Perpetual TP/SL.");
           if(!tradingIdentity||tradingIdentity.accountIndex!==tpSlTarget.accountIndex)
             throw new Error("Select the verified Lighter signer for this account.");
           try{

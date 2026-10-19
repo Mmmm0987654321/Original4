@@ -102,6 +102,7 @@ import TopTradesView, { LiveTradeItem } from "./TopTradesView";
 interface RedesignedTerminalProps {
   symbol: string;
   isPerp: boolean;
+  perpAccessGranted?: boolean;
   currentToken: TokenMetadata;
   tokens: TokenMetadata[];
   balanceUSDC: number;
@@ -259,6 +260,7 @@ function saveMarginTypeForWeb(
 export default function RedesignedTerminal({
   symbol,
   isPerp,
+  perpAccessGranted=false,
   currentToken,
   tokens,
   balanceUSDC,
@@ -3282,6 +3284,10 @@ export default function RedesignedTerminal({
     confirmationApproved = false
   ) => {
     e?.preventDefault();
+    if(isPerp && !perpAccessGranted){
+      setPlaceStatus({type:"error",message:"Early Access approval is required for Perpetual trading. Spot trading is available."});
+      return;
+    }
 
     setPlaceStatus({
       type: null,
@@ -4782,6 +4788,7 @@ export default function RedesignedTerminal({
           place={{
             type:"submit",onClick:showOrderButtonTap,
             disabled:((() => {
+                if(isPerp && !perpAccessGranted)return true;
                 if (isPlacingOrder) return true;
                 if (isPerp) {
                   if (sizeUsd <= 0) return true;

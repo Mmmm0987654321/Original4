@@ -484,15 +484,14 @@ export default function App() {
     const timer = window.setTimeout(() => setRestoreGraceElapsed(true), 5000);
     return () => window.clearTimeout(timer);
   }, [lastTradingWallet, refreshTradingWallet]);
-  const hasTradingAccess = walletConnected
-    && !!walletAddress
-    && launchVerifiedWallet === walletAddress.trim().toLowerCase();
+  // A connected wallet may trade Spot without Early Access approval.
+  const hasTradingAccess = walletConnected && /^0x[0-9a-fA-F]{40}$/.test(walletAddress);
   // Every tab/route renderer uses the effective tab, so a URL or child
   // Exchange selection persists across Market, Trade, Funds and Account tabs.
   // A tab change must never silently switch trading venues.
 
   // setActiveTab cannot render trading screens before signed verification.
-  const activeTab: ActiveTab = hasTradingAccess ? requestedTab : ActiveTab.Landing;
+  const activeTab: ActiveTab = requestedTab;
   const isPublicLanding = activeTab === ActiveTab.Landing;
   const mainContentRef = useRef<HTMLElement>(null);
 
@@ -512,10 +511,17 @@ export default function App() {
   } | null>(null);
   const [accessLookupState, setAccessLookupState] =
     useState<"idle" | "checking" | "ready" | "error">("idle");
+  const [accessCheckNonce,setAccessCheckNonce]=useState(0);
+  // A real backend "granted" status is the sole source for Perp permission.
+  const perpAccessGranted = walletConnected &&
+    connectedAccess?.wallet === walletAddress.trim().toLowerCase() &&
+    connectedAccess.status === "granted" && accessLookupState === "ready";
+  const earlyAccessPending = walletConnected &&
+    connectedAccess?.wallet === walletAddress.trim().toLowerCase() &&
+    connectedAccess.status === "pending";
   useEffect(() => {
     const wallet = walletAddress.trim().toLowerCase();
-    if (!refreshTradingWallet || wallet !== refreshTradingWallet ||
-        !walletConnected || !/^0x[0-9a-f]{40}$/.test(wallet)) {
+    if (!walletConnected || !/^0x[0-9a-f]{40}$/.test(wallet)) {
       setConnectedAccess(null);
       setAccessLookupState("idle");
       return;
@@ -545,7 +551,7 @@ export default function App() {
       }
     })();
     return () => { cancelled = true; };
-  }, [walletConnected, walletAddress, refreshTradingWallet]);
+  }, [walletConnected, walletAddress, accessCheckNonce]);
 
   // Resume only a previously opened trading workspace with a wallet that is
   // BOTH actually reconnected AND currently approved by the server.
@@ -595,7 +601,7 @@ export default function App() {
         (accessLookupState === "ready" &&
          connectedAccess?.wallet === lastTradingWallet &&
          connectedAccess.status === "granted"))));
-  const resumingTradingSession = restoringSavedWallet;
+  const resumingTradingSession = false; // Never hide public landing behind wallet restore.
 
   const readOnlyHlAddress =
     selectedExchange === "hyperliquid" && hasTradingAccess && walletConnected &&
@@ -817,7 +823,7 @@ export default function App() {
   // Only offer Hyperliquid signing on the actual Spot/Perp terminal.
   // A zero-balance user may still configure trading permissions voluntarily.
   const isTradeTerminalActive = hasTradingAccess &&
-    (activeTab === ActiveTab.Perp || activeTab === ActiveTab.Spot);
+    (activeTab === ActiveTab.Spot || (activeTab === ActiveTab.Perp && perpAccessGranted));
   const showTradingSetup =
     isTradeTerminalActive &&
     !!normalizedTradingAddress &&
@@ -912,7 +918,7 @@ export default function App() {
     // Even when switching between two still-connected accounts, discard the
     // old wallet's proof and require a fresh server-signed launch approval.
     setLaunchVerifiedWallet(null);
-    setActiveTab(ActiveTab.Landing);
+    setActiveTab(previous=>previous===ActiveTab.Landing?ActiveTab.Landing:ActiveTab.Spot);
   }, [walletConnected, walletAddress]);
 
   useEffect(() => {
@@ -3912,55 +3918,9 @@ export default function App() {
               }}
               onDisconnectWallet={handleDisconnectWallet}
               walletAddress={walletAddress}
-              onVerifyLaunchApp={async (wallet: string): Promise<void> => {
-                // Reown has already verified the connected wallet's address.
-                // Consult the *current* Supabase waitlist approval, not a local
-                // cache. No second wallet signature is requested at launch.
-                const activeWalletAddress = walletAddress.trim().toLowerCase();
-                if (!walletConnected || !/^0x[0-9a-f]{40}$/.test(activeWalletAddress) ||
-                    activeWalletAddress !== wallet.trim().toLowerCase()) {
-                  throw new Error("Connect the approved wallet to continue.");
-                }
-                // Reuse a fresh in-memory wallet-connect check; otherwise
-                // run ONE lightweight API lookup, never slow volume refresh.
-                let access = connectedAccess?.wallet === activeWalletAddress &&
-                  Date.now() - connectedAccess.checkedAt < 60_000
-                  ? connectedAccess.status : null;
-                if (!access) {
-                  const response = await fetch(HIDEDEX_EARLY_ACCESS_API, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ action: "access", wallet: activeWalletAddress }),
-                  });
-                  const status = await response.json().catch(() => ({}));
-                  if (!response.ok || status.wallet !== activeWalletAddress) {
-                    throw new Error(status.error || "Unable to check Early Access approval.");
-                  }
-                  access = status.access_status;
-                  if (access === "none" || access === "pending" || access === "granted") {
-                    setConnectedAccess({wallet:activeWalletAddress,status:access,checkedAt:Date.now()});
-                  }
-                }
-                if (access !== "granted") {
-                  throw new Error("This wallet is still on the waitlist.");
-                }
-                // Storage remembers UI history only. Trading access always
-                // requires the live server-granted status above.
-                try {
-                  localStorage.setItem("hidedex_last_trading_wallet", activeWalletAddress);
-                  localStorage.setItem("hidedex_last_trading_tab_" + activeWalletAddress, ActiveTab.Markets);
-                  localStorage.setItem("hidedex_last_access_checked_at", String(Date.now()));
-                } catch { /* Storage may be unavailable. */ }
-                // Session-scoped navigation hint: only refresh within this opened
-                // trading tab may restore the app without flashing the homepage.
-                try { sessionStorage.setItem("hidedex_active_trading_wallet", activeWalletAddress); }
-                catch { /* Storage may be unavailable: Launch App still works */ }
-                setLastTradingWallet(activeWalletAddress);
-                setLaunchVerifiedWallet(activeWalletAddress);
-                setActiveTab(ActiveTab.Markets);
-                // Trust Shield config is a TRADING preference: show only after
-                // this server-granted transition, never during wallet signup.
-                if (!popupSeen) setShowTrustShieldPopup(true);
+              onOpenPublicApp={() => {
+                setActiveTab(ActiveTab.Spot);
+                setAccessCheckNonce(n=>n+1);
               }}
               accountValueUsd={realAccountValueUsd}
               withdrawableUsd={realWithdrawableUsd}
@@ -4003,10 +3963,10 @@ export default function App() {
               tokenBalances={tokenBalances}
               walletAddress={walletAddress}
               onConnectWallet={() => setShowWalletModal(true)}
-              onCancelOrder={handleCancelOpenOrder}
-              onCancelAllOrders={handleCancelAllOpenOrders}
-              onClosePosition={handleClosePerpPosition}
-              onCloseAllPositions={handleCloseAllPerpPositions}
+              onCancelOrder={perpAccessGranted?handleCancelOpenOrder:undefined}
+              onCancelAllOrders={perpAccessGranted?handleCancelAllOpenOrders:undefined}
+              onClosePosition={perpAccessGranted?handleClosePerpPosition:undefined}
+              onCloseAllPositions={perpAccessGranted?handleCloseAllPerpPositions:undefined}
               spotAvailableBalances={spotAvailableBalances}
               onCloseSpotPosition={handleCloseSpotPosition}
               onCloseAllSpotPositions={handleCloseAllSpotPositions}
@@ -4025,12 +3985,28 @@ export default function App() {
             />
           )}
 
+          {/* Perpetual market tools remain visible but trade actions need approved access. */}
+          {activeTab === ActiveTab.Perp && !perpAccessGranted && (
+            <div role="status" className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-brand-text">
+              <div className="min-w-0">
+                <strong className="block text-sm font-bold">{accessLookupState==="checking"?"Checking Early Access…":earlyAccessPending?"Early Access Pending":"Early Access Not Allowed"}</strong>
+                <span>{earlyAccessPending?"Your application is under review. Perpetual orders remain locked.":accessLookupState==="checking"?"Checking this wallet against the current approval list.":"Perpetual trading requires approved Early Access. Spot trading is open to everyone."}</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={()=>setActiveTab(ActiveTab.Spot)} className="rounded-lg bg-emerald-600 px-3 py-2 font-semibold text-white">Trade Spot</button>
+                {walletConnected && <button type="button" onClick={()=>setAccessCheckNonce(n=>n+1)} className="rounded-lg border border-brand-border bg-brand-surface px-3 py-2 font-semibold">Refresh Status</button>}
+                {!earlyAccessPending && <button type="button" onClick={()=>{try{sessionStorage.setItem("hidedex_ea_wallet_return",String(Date.now()));}catch{}setActiveTab(ActiveTab.Landing);}} className="rounded-lg border border-amber-500/50 px-3 py-2 font-semibold">Apply for Early Access</button>}
+              </div>
+            </div>
+          )}
+
           {/* SPOT & PERPETUAL TRADING VIEW TERMINAL */}
           {(activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp) && selectedExchange === "hyperliquid" && currentToken && (
             <RedesignedTerminal
               key="trading-terminal"
               symbol={selectedSymbol}
               isPerp={activeTab === ActiveTab.Perp}
+              perpAccessGranted={perpAccessGranted}
               pricePreset={selectedPricePreset}
               onPricePresetConsumed={() => setSelectedPricePreset(undefined)}
               currentToken={currentToken}
@@ -4090,18 +4066,10 @@ export default function App() {
               onOrderSuccess={
                 handlePerpOrderSuccess
               }
-              onCancelOrder={
-                handleCancelOpenOrder
-              }
-              onCancelAllOrders={
-                handleCancelAllOpenOrders
-              }
-              onClosePosition={
-                handleClosePerpPosition
-              }
-              onCloseAllPositions={
-                handleCloseAllPerpPositions
-              }
+              onCancelOrder={activeTab===ActiveTab.Spot||perpAccessGranted?handleCancelOpenOrder:undefined}
+              onCancelAllOrders={activeTab===ActiveTab.Spot||perpAccessGranted?handleCancelAllOpenOrders:undefined}
+              onClosePosition={perpAccessGranted?handleClosePerpPosition:undefined}
+              onCloseAllPositions={perpAccessGranted?handleCloseAllPerpPositions:undefined}
               spotAvailableBalances={
                 spotAvailableBalances
               }
@@ -4111,9 +4079,7 @@ export default function App() {
               onCloseAllSpotPositions={
                 handleCloseAllSpotPositions
               }
-              onSavePositionTpSl={
-                handleSavePositionTpSl
-              }
+              onSavePositionTpSl={perpAccessGranted?handleSavePositionTpSl:undefined}
               withdrawableUsd={
                 hyperliquidTradingState
                   ?.withdrawableUsd ??
@@ -4185,6 +4151,7 @@ export default function App() {
             activeTab === ActiveTab.Orders || activeTab === ActiveTab.TradeHistory
           ) && (
             <LighterMarketPreview
+              perpAccessGranted={perpAccessGranted}
               onMarketCatalog={onLighterCatalog}
               watchlist={lighterWatchlist}
               onToggleFavorite={toggleLighterFavorite}
@@ -4286,10 +4253,10 @@ export default function App() {
                   openOrders={openOrders}
                   tradeHistory={tradeHistory}
                   initialTab="OPEN_ORDERS"
-                  onCancelOrder={handleCancelOpenOrder}
+                  onCancelOrder={perpAccessGranted?handleCancelOpenOrder:undefined}
                   onModifyOrder={handleModifyOpenOrder}
-                  onClosePosition={handleClosePerpPosition}
-                  onSavePositionTpSl={handleSavePositionTpSl}
+                  onClosePosition={perpAccessGranted?handleClosePerpPosition:undefined}
+                  onSavePositionTpSl={perpAccessGranted?handleSavePositionTpSl:undefined}
                 />
               </div>
             ) : (
@@ -4313,8 +4280,8 @@ export default function App() {
                   openOrders={openOrders}
                   tradeHistory={tradeHistory}
                   initialTab="HISTORY"
-                  onClosePosition={handleClosePerpPosition}
-                  onSavePositionTpSl={handleSavePositionTpSl}
+                  onClosePosition={perpAccessGranted?handleClosePerpPosition:undefined}
+                  onSavePositionTpSl={perpAccessGranted?handleSavePositionTpSl:undefined}
                 />
               </div>
             ) : (
