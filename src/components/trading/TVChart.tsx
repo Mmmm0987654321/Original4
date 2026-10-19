@@ -1,3 +1,4 @@
+import { getLighterCandles } from "../../lib/lighterMarketData";
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -94,6 +95,7 @@ interface TVChartProps {
   priceLines?: ChartPriceLine[];
   tradeHistory?: TradeHistoryItem[];
   toolbarHostId?: string;
+  lighterMarketId?: number;
 }
 
 interface Candle {
@@ -123,6 +125,7 @@ function TVChartComponent({
   priceLines,
   tradeHistory = [],
   toolbarHostId,
+  lighterMarketId,
 }: TVChartProps) {
   const [toolbarHost, setToolbarHost] = useState<HTMLElement | null>(null);
 
@@ -315,7 +318,7 @@ function TVChartComponent({
 
   const liveCandle =
     useLiveCandle(
-      marketCoin,
+      lighterMarketId !== undefined ? "" : marketCoin,
       hlInterval
     );
 
@@ -324,11 +327,14 @@ function TVChartComponent({
       candleData,
     isLoading:
       candlesLoading,
+    isError: candlesError,
+    error: candleFetchError,
   } =
     useQuery({
       queryKey: [
         "candles",
-        marketCoin,
+        lighterMarketId !== undefined ? "lighter" : "hyperliquid",
+        lighterMarketId ?? marketCoin,
         hlInterval,
         initialHistoryBars,
         historyLookbackMs,
@@ -343,20 +349,16 @@ function TVChartComponent({
             endTime -
             historyLookbackMs;
 
-          return fetchCandles(
-            marketCoin,
-            hlInterval,
-            initialHistoryBars,
-            startTime,
-            endTime
-          );
+          return lighterMarketId !== undefined
+            ? getLighterCandles(lighterMarketId, hlInterval, Math.max(startTime, endTime - 500 * intervalMsValue), endTime)
+            : fetchCandles(marketCoin, hlInterval, initialHistoryBars, startTime, endTime);
         },
 
       enabled:
-        !!marketCoin,
+        lighterMarketId !== undefined || !!marketCoin,
 
       refetchInterval:
-        false,
+        lighterMarketId !== undefined ? 15_000 : false,
 
       refetchIntervalInBackground:
         false,
@@ -504,7 +506,7 @@ function TVChartComponent({
           number
       ) => {
         if (
-          !marketCoin ||
+          (lighterMarketId === undefined && !marketCoin) ||
           !Number.isFinite(
             beforeTimestampMs
           )
@@ -558,13 +560,10 @@ function TVChartComponent({
         }
 
         const result =
-          await fetchCandles(
-            marketCoin,
-            hlInterval,
-            HISTORY_PAGE_BARS,
-            startTime,
-            endTime
-          );
+          lighterMarketId !== undefined
+            ? await getLighterCandles(lighterMarketId, hlInterval,
+                Math.max(startTime, endTime - 500 * intervalMsValue), endTime)
+            : await fetchCandles(marketCoin, hlInterval, HISTORY_PAGE_BARS, startTime, endTime);
 
         const page =
           mapApiCandles(
@@ -592,6 +591,7 @@ function TVChartComponent({
       },
       [
         marketCoin,
+        lighterMarketId,
         hlInterval,
         intervalMsValue,
       ]
@@ -1517,7 +1517,9 @@ function TVChartComponent({
           /* Neutral No-Candle Placeholder */
           <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-500 font-mono text-xs z-10">
             <Activity className="w-5 h-5 text-gray-600 mb-1 animate-pulse" />
-            <span>No live candle history available for this market</span>
+            <span className="text-center px-3">{candlesError
+              ? `Candle history unavailable: ${candleFetchError instanceof Error ? candleFetchError.message : "exchange API error"}`
+              : "No recent exchange candles available for this market and interval"}</span>
           </div>
         ) : (
           <div className="relative h-full w-full">
@@ -1525,7 +1527,7 @@ function TVChartComponent({
               candles={candles}
               interval={interval}
               symbol={displayTicker}
-              drawingStorageKey={symbol}
+              drawingStorageKey={lighterMarketId !== undefined ? `lighter:${lighterMarketId}:${symbol}` : symbol}
               timezone={timezone}
               chartMode={chartType}
               showHighLow={showHighLow}

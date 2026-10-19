@@ -27,6 +27,7 @@ import BuilderFeePopup from "./components/trading/BuilderFeePopup";
 import TVChart from "./components/trading/TVChart";
 import OrderBook from "./components/trading/OrderBook";
 import RedesignedTerminal from "./components/trading/RedesignedTerminal";
+import LighterMarketPreview from "./components/trading/LighterMarketPreview";
 import RecentTrades from "./components/trading/RecentTrades";
 import PositionTable from "./components/trading/PositionTable";
 import PortfolioPanel from "./components/dashboard/PortfolioPanel";
@@ -447,6 +448,13 @@ export default function App() {
   // One verified, in-memory session per connected wallet. Never trust
   // localStorage, query strings or a public status GET to unlock the app.
   const [requestedTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
+  const [selectedExchange, setSelectedExchange] = useState<"hyperliquid" | "lighter">(() => {
+    try { return sessionStorage.getItem("hidedex_exchange") === "lighter" ? "lighter" : "hyperliquid"; }
+    catch { return "hyperliquid"; }
+  });
+  useEffect(() => {
+    try { sessionStorage.setItem("hidedex_exchange", selectedExchange); } catch { /* Private browsing */ }
+  }, [selectedExchange]);
   const [launchVerifiedWallet, setLaunchVerifiedWallet] = useState<string | null>(null);
   // Local storage remembers previously opened UX, never access authorization.
   const [lastTradingWallet, setLastTradingWallet] = useState<string>(() => {
@@ -472,13 +480,17 @@ export default function App() {
       return;
     }
     setRestoreGraceElapsed(false);
-    const timer = window.setTimeout(() => setRestoreGraceElapsed(true), 9000);
+    // Prevent an indefinitely stalled restored wallet from blanking the landing page.
+    const timer = window.setTimeout(() => setRestoreGraceElapsed(true), 5000);
     return () => window.clearTimeout(timer);
   }, [lastTradingWallet, refreshTradingWallet]);
   const hasTradingAccess = walletConnected
     && !!walletAddress
     && launchVerifiedWallet === walletAddress.trim().toLowerCase();
   // Every tab/route renderer uses the effective tab, so a URL or child
+  // Exchange selection persists across Market, Trade, Funds and Account tabs.
+  // A tab change must never silently switch trading venues.
+
   // setActiveTab cannot render trading screens before signed verification.
   const activeTab: ActiveTab = hasTradingAccess ? requestedTab : ActiveTab.Landing;
   const isPublicLanding = activeTab === ActiveTab.Landing;
@@ -571,11 +583,12 @@ export default function App() {
   // Only a valid hasTradingAccess session may show app screens.
   const restoringSavedWallet =
     !!refreshTradingWallet && refreshTradingWallet === lastTradingWallet && !hasTradingAccess &&
+    !restoreGraceElapsed &&
     ((!walletConnected &&
-      (!restoreGraceElapsed ||
-       appKitStatus === "connecting" ||
+      (appKitStatus === "connecting" ||
        appKitConnected ||
-       appKitAddress?.toLowerCase() === lastTradingWallet)) ||
+       appKitAddress?.toLowerCase() === lastTradingWallet ||
+       !walletConnected)) ||
      (walletConnected && walletAddress.trim().toLowerCase() === lastTradingWallet &&
        (accessLookupState === "idle" ||
         accessLookupState === "checking" ||
@@ -585,7 +598,7 @@ export default function App() {
   const resumingTradingSession = restoringSavedWallet;
 
   const readOnlyHlAddress =
-    hasTradingAccess && walletConnected &&
+    selectedExchange === "hyperliquid" && hasTradingAccess && walletConnected &&
     /^0x[a-fA-F0-9]{40}$/.test(walletAddress)
       ? (walletAddress as `0x${string}`)
       : null;
@@ -597,7 +610,7 @@ export default function App() {
     );
 
   const normalizedTradingAddress =
-    hasTradingAccess && walletConnected && walletAddress
+    selectedExchange === "hyperliquid" && hasTradingAccess && walletConnected && walletAddress
       ? (() => {
           try {
             return getAddress(walletAddress);
@@ -1118,6 +1131,39 @@ export default function App() {
   }, []);
 
 
+
+  // One original Watchlist UI; market favorites remain exchange- and wallet-scoped.
+  const lighterFavoritesKey="favorites:lighter:"+favoritesOwner;
+  const readLighterFavorites=(key:string):string[]=>{
+    try{const x=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(x)?x.filter((v):v is string=>typeof v==="string"):[];}
+    catch{return [];}
+  };
+  const [lighterWatchlist,setLighterWatchlist]=useState<string[]>(()=>readLighterFavorites(lighterFavoritesKey));
+  const [lighterSidebarTokens,setLighterSidebarTokens]=useState<TokenMetadata[]>([]);
+  const [lighterMarketRequest,setLighterMarketRequest]=useState<{symbol:string;nonce:number}|null>(null);
+  const lighterOwnerRef=useRef(lighterFavoritesKey);
+  const skipLighterPersist=useRef(false);
+  useEffect(()=>{
+    if(lighterOwnerRef.current===lighterFavoritesKey)return;
+    lighterOwnerRef.current=lighterFavoritesKey;
+    skipLighterPersist.current=true;
+    setLighterWatchlist(readLighterFavorites(lighterFavoritesKey));
+  },[lighterFavoritesKey]);
+  useEffect(()=>{
+    if(lighterOwnerRef.current!==lighterFavoritesKey)return;
+    if(skipLighterPersist.current){skipLighterPersist.current=false;return;}
+    try{localStorage.setItem(lighterFavoritesKey,JSON.stringify(lighterWatchlist));}catch{}
+  },[lighterFavoritesKey,lighterWatchlist]);
+  const toggleLighterFavorite=useCallback((symbol:string)=>{
+    const id=String(symbol||"").toUpperCase();if(!id)return;
+    setLighterWatchlist(prev=>prev.includes(id)?prev.filter(s=>s!==id):[...prev,id]);
+  },[]);
+  const onLighterCatalog=useCallback((rows:TokenMetadata[])=>{
+    setLighterSidebarTokens(prev=>{
+      if(prev.length===rows.length&&prev.every((x,i)=>x.symbol===rows[i].symbol&&x.price===rows[i].price))return prev;
+      return rows;
+    });
+  },[]);
 
   // Settings State
   const [slippageTolerance, setSlippageTolerance] = useState<number>(() => {
@@ -3745,6 +3791,16 @@ export default function App() {
         <Navbar
           activeTab={activeTab}
           setActiveTab={setActiveTab}
+          selectedExchange={selectedExchange}
+          onSelectExchange={(venue) => {
+            // Exchange switch never executes any order, transfer, setup signature or funding action.
+            setSelectedExchange(venue);
+            if (activeTab !== ActiveTab.Markets && activeTab !== ActiveTab.Spot &&
+                activeTab !== ActiveTab.Perp && activeTab !== ActiveTab.Portfolio &&
+                activeTab !== ActiveTab.Profile && activeTab !== ActiveTab.Dashboard) {
+              setActiveTab(ActiveTab.Perp);
+            }
+          }}
           walletConnected={walletConnected}
           walletAddress={walletAddress}
           walletType={walletType}
@@ -3812,13 +3868,18 @@ export default function App() {
             onOpenSettings={() => setActiveTab(ActiveTab.Profile)}
             walletAddress={walletAddress}
             balanceUSDC={realAccountValueUsd}
+            selectedExchange={selectedExchange}
             onDisconnectWallet={handleDisconnectWallet}
             isMobileOpen={mobileSidebarOpen}
             onCloseMobile={() => setMobileSidebarOpen(false)}
-            watchlist={watchlist}
-            onToggleWatchlist={handleToggleWatchlist}
-            onSelectToken={(symbol) => setSelectedSymbol(symbol)}
-            tokens={tokens}
+            watchlist={selectedExchange === "lighter" ? lighterWatchlist : watchlist}
+            onToggleWatchlist={selectedExchange === "lighter" ? toggleLighterFavorite : handleToggleWatchlist}
+            onSelectToken={(symbol) => {
+              if(selectedExchange==="hyperliquid")setSelectedSymbol(symbol);
+              else if(lighterSidebarTokens.some(t=>t.symbol===symbol))
+                setLighterMarketRequest(prev=>({symbol,nonce:(prev?.nonce??0)+1}));
+            }}
+            tokens={selectedExchange === "lighter" ? lighterSidebarTokens : tokens}
           />
         )}
 
@@ -3909,7 +3970,7 @@ export default function App() {
           )}
 
           {/* GENERAL DASHBOARD PAGE */}
-          {activeTab === ActiveTab.Dashboard && (
+          {selectedExchange === "hyperliquid" && activeTab === ActiveTab.Dashboard && (
             walletConnected ? (
               <GeneralDashboard
                 tokens={tokens}
@@ -3925,7 +3986,7 @@ export default function App() {
           )}
 
           {/* MARKETS TABLE SCREEN */}
-          {activeTab === ActiveTab.Markets && (
+          {activeTab === ActiveTab.Markets && selectedExchange === "hyperliquid" && (
             <MarketsPanel 
               tokens={tokens} 
               onSelectToken={(sym) => setSelectedSymbol(sym)} 
@@ -3965,7 +4026,7 @@ export default function App() {
           )}
 
           {/* SPOT & PERPETUAL TRADING VIEW TERMINAL */}
-          {(activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp) && currentToken && (
+          {(activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp) && selectedExchange === "hyperliquid" && currentToken && (
             <RedesignedTerminal
               key="trading-terminal"
               symbol={selectedSymbol}
@@ -4117,8 +4178,42 @@ export default function App() {
             />
           )}
 
+          {selectedExchange === "lighter" && (
+            activeTab === ActiveTab.Markets || activeTab === ActiveTab.Dashboard ||
+            activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp ||
+            activeTab === ActiveTab.Portfolio ||
+            activeTab === ActiveTab.Orders || activeTab === ActiveTab.TradeHistory
+          ) && (
+            <LighterMarketPreview
+              onMarketCatalog={onLighterCatalog}
+              watchlist={lighterWatchlist}
+              onToggleFavorite={toggleLighterFavorite}
+              sidebarMarketRequest={lighterMarketRequest}
+              walletAddress={walletConnected ? walletAddress : ""}
+              getWalletProvider={getTradingSetupProvider}
+              onConnectWallet={() => setShowWalletModal(true)}
+              initialOrdersTab={activeTab===ActiveTab.TradeHistory?"TRADE_HISTORY":"OPEN_ORDERS"}
+              section={
+                activeTab === ActiveTab.Dashboard ? "dashboard" :
+                activeTab === ActiveTab.Markets ? "markets" :
+                activeTab === ActiveTab.Portfolio ? "funds" :
+                activeTab === ActiveTab.Profile ? "account" :
+                activeTab === ActiveTab.Orders || activeTab === ActiveTab.TradeHistory ? "orders" :
+                "trade"
+              }
+              initialKind={activeTab === ActiveTab.Spot ? "spot" : "perp"}
+              onSelectSection={(section, marketKind) => setActiveTab(
+                section === "dashboard" ? ActiveTab.Dashboard :
+                section === "markets" ? ActiveTab.Markets :
+                section === "funds" ? ActiveTab.Portfolio :
+                section === "account" ? ActiveTab.Profile :
+                marketKind === "spot" ? ActiveTab.Spot : ActiveTab.Perp
+              )}
+            />
+          )}
+
           {/* PORTFOLIO BALANCE SCREEN */}
-          {activeTab === ActiveTab.Portfolio && (
+          {selectedExchange === "hyperliquid" && activeTab === ActiveTab.Portfolio && (
             walletConnected ? (
               <PortfolioPanel
                 walletConnected={walletConnected}
@@ -4168,7 +4263,7 @@ export default function App() {
           )}
 
           {/* ACCOUNT & SETTINGS PAGE */}
-          {activeTab === ActiveTab.Profile && (
+          {(selectedExchange === "hyperliquid" || selectedExchange === "lighter") && activeTab === ActiveTab.Profile && (
             <AccountSettingsPanel
               walletConnected={walletConnected}
               onDisconnectWallet={handleDisconnectWallet}
@@ -4178,7 +4273,7 @@ export default function App() {
           )}
 
           {/* ORDERS MANAGER PAGE */}
-          {activeTab === ActiveTab.Orders && (
+          {selectedExchange === "hyperliquid" && activeTab === ActiveTab.Orders && (
             walletConnected ? (
               <div className="space-y-6 animate-in fade-in duration-200">
                 <div className="flex flex-col gap-1.5 border-b border-brand-border pb-4">
@@ -4203,7 +4298,7 @@ export default function App() {
           )}
 
           {/* TRADE HISTORY LEDGER PAGE */}
-          {activeTab === ActiveTab.TradeHistory && (
+          {selectedExchange === "hyperliquid" && activeTab === ActiveTab.TradeHistory && (
             mode === "PRIVATE" ? (
               <PrivateModeBlockedMessage />
             ) : walletConnected ? (
@@ -4323,7 +4418,7 @@ export default function App() {
       {/* Hyperliquid Trading Setup & Builder Fee Approval Modal.
           No agent-key, builder-fee or account-mode approval before a wallet
           has been granted Early Access and has opened the trading app. */}
-      {isTradeTerminalActive && normalizedTradingAddress && (
+      {selectedExchange === "hyperliquid" && isTradeTerminalActive && normalizedTradingAddress && (
         <BuilderFeePopup
           isOpen={showTradingSetup}
           tradingAddress={

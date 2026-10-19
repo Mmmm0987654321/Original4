@@ -6,7 +6,8 @@ interface TpSlModalProps {
   position: Position;
   openOrders: OpenOrder[];
   onClose: () => void;
-  onSave: (tpPrice: number | null, slPrice: number | null) => void;
+  onSave: (tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
+  priceOnly?:boolean;
   tradingEnabled?: boolean;
   onSetupRequired?: () => void;
   onCancelOrder?: (id: string) => Promise<void> | void;
@@ -19,12 +20,17 @@ export default function TpSlModal({
   onSave, 
   tradingEnabled = true,
   onSetupRequired,
-  onCancelOrder 
+  onCancelOrder,
+  priceOnly=false,
 }: TpSlModalProps) {
   const isLong = position.type === "LONG";
   const entryPrice = position.entryPrice;
   const size = position.size;
   const leverage = position.leverage;
+  // Missing venue leverage must not cause division by zero or fabricated ROI.
+  // When unavailable, percentage target refers to the entry-price movement.
+  const targetLeverage = Number.isFinite(leverage) && leverage > 0 ? leverage : 1;
+  const hasVerifiedLeverage = Number.isFinite(leverage) && leverage > 0;
 
   // Unit modes: "PRICE" | "PERCENT" | "PNL"
   const [tpMode, setTpMode] = useState<"PRICE" | "PERCENT" | "PNL">("PERCENT");
@@ -67,11 +73,14 @@ export default function TpSlModal({
     return "#FFFFFF";
   };
 
-  // Reset inputs blank when modal is opened / position changes (matching PRIMARY)
+  // The parent refreshes account/market data with new position objects.
+  // Only reset an editor when switching to a genuinely different position,
+  // never when Lighter quotes or account snapshots update.
   useEffect(() => {
     setTpInput("");
     setSlInput("");
-  }, [position]);
+    setSaveError("");
+  }, [position.id, position.symbol, position.type]);
 
   // Existing real position triggers derived from openOrders matching sourceCoin (PRIMARY PARITY)
   const existingPosTriggers = useMemo(() => {
@@ -93,7 +102,7 @@ export default function TpSlModal({
   const getTpMetricsForPrice = (priceVal: number) => {
     const diff = isLong ? priceVal - entryPrice : entryPrice - priceVal;
     const pnl = diff * size;
-    const percent = (diff / entryPrice) * 100 * leverage;
+    const percent = (entryPrice > 0 ? diff / entryPrice : 0) * 100 * targetLeverage;
     return { pnl, percent };
   };
 
@@ -101,7 +110,7 @@ export default function TpSlModal({
   const getSlMetricsForPrice = (priceVal: number) => {
     const diff = isLong ? entryPrice - priceVal : priceVal - entryPrice;
     const pnl = diff * size;
-    const percent = (diff / entryPrice) * 100 * leverage;
+    const percent = (entryPrice > 0 ? diff / entryPrice : 0) * 100 * targetLeverage;
     return { pnl, percent };
   };
 
@@ -113,7 +122,7 @@ export default function TpSlModal({
     if (tpMode === "PRICE") {
       return val;
     } else if (tpMode === "PERCENT") {
-      const change = (val / 100) / leverage;
+      const change = (val / 100) / targetLeverage;
       return isLong ? entryPrice * (1 + change) : entryPrice * (1 - change);
     } else { // PNL mode
       const diff = val / size;
@@ -129,7 +138,7 @@ export default function TpSlModal({
     if (slMode === "PRICE") {
       return val;
     } else if (slMode === "PERCENT") {
-      const change = (val / 100) / leverage;
+      const change = (val / 100) / targetLeverage;
       return isLong ? entryPrice * (1 - change) : entryPrice * (1 + change);
     } else { // PNL mode
       const diff = val / size;
@@ -182,7 +191,9 @@ export default function TpSlModal({
   };
 
   // Handle Save
-  const handleSave = () => {
+  const [saving,setSaving]=useState(false);
+  const [saveError,setSaveError]=useState("");
+  const handleSave = async () => {
     if (!tradingEnabled) {
       // Release the sheet so the real wallet setup modal can appear on top.
       onClose();
@@ -192,7 +203,15 @@ export default function TpSlModal({
     if (!tpInput.trim() && !slInput.trim()) return;
     const tpPrice = getCalculatedTpPrice();
     const slPrice = getCalculatedSlPrice();
-    onSave(tpPrice, slPrice);
+    if(saving)return;
+    if((tpInput.trim()&&(!Number.isFinite(tpPrice)||!tpPrice||tpPrice<=0))||
+       (slInput.trim()&&(!Number.isFinite(slPrice)||!slPrice||slPrice<=0))){
+      setSaveError("Enter a valid positive trigger price.");return;
+    }
+    setSaving(true);setSaveError("");
+    try{await onSave(tpPrice,slPrice);}catch(e){
+      setSaveError(e instanceof Error?e.message:"Lighter TP/SL was not accepted.");
+    }finally{setSaving(false);}
   };
 
   const currentTpPrice = getCalculatedTpPrice();
@@ -244,7 +263,7 @@ export default function TpSlModal({
             <span className={`px-1 py-0.2 rounded text-[8px] font-black tracking-wider ${isLong ? "bg-emerald-500/10 text-brand-profit border border-emerald-500/20" : "bg-rose-500/10 text-brand-loss border border-rose-500/20"}`}>
               {position.type}
             </span>
-            <span>{leverage}x</span>
+            {hasVerifiedLeverage&&<span>{leverage}x</span>}
           </span>
           <span className="font-semibold">Entry Price: ${entryPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}</span>
         </div>
@@ -470,13 +489,13 @@ export default function TpSlModal({
               <div className="flex justify-between">
                 <span className="text-brand-muted">Est. Profit:</span>
                 <span className="text-brand-profit font-bold">
-                  {tpMetrics ? `+$${tpMetrics.pnl.toFixed(2)}` : "--"}
+                  {tpMetrics && entryPrice>0 && size>0 ? `+$${tpMetrics.pnl.toFixed(2)}` : "--"}
                 </span>
               </div>
               <div className="flex justify-between border-l border-brand-divider/10 pl-2">
                 <span className="text-brand-muted">ROI:</span>
                 <span className="text-brand-profit font-bold">
-                  {tpMetrics ? `+${tpMetrics.percent.toFixed(1)}%` : "--"}
+                  {hasVerifiedLeverage && tpMetrics ? `+${tpMetrics.percent.toFixed(1)}%` : "--"}
                 </span>
               </div>
             </div>
@@ -494,13 +513,13 @@ export default function TpSlModal({
               <div className="flex justify-between">
                 <span className="text-brand-muted">Est. Loss:</span>
                 <span className="text-brand-loss font-bold">
-                  {slMetrics ? `-$${Math.abs(slMetrics.pnl).toFixed(2)}` : "--"}
+                  {slMetrics && entryPrice>0 && size>0 ? `-$${Math.abs(slMetrics.pnl).toFixed(2)}` : "--"}
                 </span>
               </div>
               <div className="flex justify-between border-l border-brand-divider/10 pl-2">
                 <span className="text-brand-muted">ROI:</span>
                 <span className="text-brand-loss font-bold">
-                  {slMetrics ? `-${Math.abs(slMetrics.percent).toFixed(1)}%` : "--"}
+                  {hasVerifiedLeverage && slMetrics ? `-${Math.abs(slMetrics.percent).toFixed(1)}%` : "--"}
                 </span>
               </div>
             </div>
@@ -546,6 +565,7 @@ export default function TpSlModal({
           </div>
         </div>
 
+        {saveError&&<p role="alert" className="text-xs text-brand-loss mt-2">{saveError}</p>}
         {!tradingEnabled && (
           <div className="mt-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-brand-text">
             Trading is not enabled. Use Enable Trading to complete wallet setup.
@@ -563,11 +583,11 @@ export default function TpSlModal({
           <button
             onClick={handleSave}
             type="button"
-            disabled={tradingEnabled && !tpInput.trim() && !slInput.trim()}
+            disabled={saving||(tradingEnabled && !tpInput.trim() && !slInput.trim())}
             className="flex-1 min-h-11 rounded-xl bg-brand-primary font-bold text-sm transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center select-none hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ color: "#101318" }}
           >
-            {tradingEnabled ? "Confirm TP / SL" : "Enable Trading"}
+            {saving?"Saving TP/SL…":tradingEnabled ? "Confirm TP / SL" : "Enable Trading"}
           </button>
         </div>
 

@@ -184,6 +184,7 @@ interface MarketSelectorProps {
   initialCategory?: MainCategory;
   favorites?: string[];
   onToggleFavorite?: (symbol: string) => void;
+  externalPricesOnly?: boolean;
 }
 
 export function getDisplaySymbol(
@@ -610,6 +611,7 @@ export default function MarketSelector({
   initialCategory,
   favorites = [],
   onToggleFavorite,
+  externalPricesOnly = false,
 }: MarketSelectorProps) {
   const pricesRef = usePricesRef();
   const [searchQuery, setSearchQuery] = useState("");
@@ -697,6 +699,7 @@ export default function MarketSelector({
   }, [tokens]);
 
   const getPrice = useCallback((tok: TokenMetadata): number | null => {
+    if (externalPricesOnly) return typeof tok.price === "number" && Number.isFinite(tok.price) && tok.price > 0 ? tok.price : null;
     if (activeCategory === "spot") {
       // Display the same exact Spot-pair midpoint as the trading terminal.
       // markPx is an index/mark estimate, not necessarily the current tradable price.
@@ -736,9 +739,10 @@ export default function MarketSelector({
         tok.price > 0
       ? tok.price
       : null;
-  }, [activeCategory, pricesRef]);
+  }, [activeCategory, pricesRef, externalPricesOnly]);
 
   const getVolume = useCallback((tok: TokenMetadata): number | null => {
+    if (externalPricesOnly) return typeof tok.volume24h === "number" && Number.isFinite(tok.volume24h) && tok.volume24h >= 0 ? tok.volume24h : null;
     if (activeCategory === "spot") {
       if (tok.spotCtx?.dayNtlVlm !== undefined && tok.spotCtx.dayNtlVlm !== null) {
         const parsed = parseFloat(String(tok.spotCtx.dayNtlVlm));
@@ -749,11 +753,12 @@ export default function MarketSelector({
     const v = tok.volume24h;
     if (typeof v === "number" && !isNaN(v) && v >= 0) return v;
     return null;
-  }, [activeCategory]);
+  }, [activeCategory, externalPricesOnly]);
 
   // Spot 24H change calculated from real current Spot price and prevDayPx (PART 11)
   const getChange24h = useCallback(
     (tok: TokenMetadata): number | null => {
+      if (externalPricesOnly) return typeof tok.change24h === "number" && Number.isFinite(tok.change24h) ? tok.change24h : null;
       if (activeCategory === "spot") {
         const current = getPrice(tok);
         const prevRaw = tok.spotCtx?.prevDayPx;
@@ -777,7 +782,7 @@ export default function MarketSelector({
         ? tok.change24h
         : null;
     },
-    [activeCategory, getPrice]
+    [activeCategory, getPrice, externalPricesOnly]
   );
 
   // Dynamic filtering & sorting using real raw numeric data (PART 6, 9)

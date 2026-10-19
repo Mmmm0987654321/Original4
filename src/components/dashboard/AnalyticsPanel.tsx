@@ -15,6 +15,18 @@ interface Props {
   loading: boolean;
   failed: boolean;
   sensitiveHidden?: boolean;
+  /** Optional venue-specific, already verified aggregates. The visual summary
+   * is identical for Hyperliquid and Lighter; neither exchange reads the other's data. */
+  venueStats?: {
+    pnl: number | null;
+    volume: number | null;
+    fees: number | null;
+    orders: number | null;
+    pnlLabel?: string;
+    volumeLabel?: string;
+    feesLabel?: string;
+    ordersLabel?: string;
+  };
 }
 const usd = (value: number) => "$" + Math.abs(value).toLocaleString(undefined, {
   minimumFractionDigits: 2, maximumFractionDigits: 2
@@ -23,7 +35,8 @@ const signedUsd = (value: number) => (value < 0 ? "-" : value > 0 ? "+" : "") + 
 
 export default function AnalyticsPanel({
   period, market, pnlTimeseries = null, portfolioPnl = null,
-  walletConnected, walletAddress, fills, loading, failed, sensitiveHidden = false
+  walletConnected, walletAddress, fills, loading, failed, sensitiveHidden = false,
+  venueStats
 }: Props) {
   const rawCombinedVolume = pnlTimeseries?.[period]?.vlm;
   const parsedCombinedVolume = rawCombinedVolume == null ? NaN : Number(rawCombinedVolume);
@@ -84,7 +97,12 @@ export default function AnalyticsPanel({
   const combined = market === "all";
   const displayVolume = combined ? combinedVolume : stats.volume;
   const displayPnl = combined ? combinedPnl : market === "perps" ? stats.pnl : null;
-  const cards = [
+  const cards = venueStats ? [
+    { title: venueStats.pnlLabel ?? "Trading PnL", value: venueStats.pnl === null ? "--" : signedUsd(venueStats.pnl), Icon: TrendingUp },
+    { title: venueStats.volumeLabel ?? "Total Volume", value: venueStats.volume === null ? "--" : usd(venueStats.volume), Icon: BarChart3 },
+    { title: venueStats.feesLabel ?? "Fees (USDC · loaded)", value: venueStats.fees === null ? "--" : usd(venueStats.fees), Icon: ReceiptText },
+    { title: venueStats.ordersLabel ?? "Executed orders (loaded)", value: venueStats.orders === null ? "--" : venueStats.orders.toLocaleString(), Icon: Activity }
+  ] : [
     { title: combined ? "Net PnL" : market === "spot" ? "Spot PnL (unavailable)" : "Closed PnL (loaded)",
       value: displayPnl === null ? "--" : signedUsd(displayPnl), Icon: TrendingUp },
     { title: combined ? "Total Volume" : "Volume (loaded)",
@@ -121,12 +139,14 @@ export default function AnalyticsPanel({
  * Respects the Funds period; never labels this sample as complete lifetime data.
  */
 export function DailyFillVolumeBars({
-  fills, period, walletConnected, sensitiveHidden = false
+  fills, period, walletConnected, sensitiveHidden = false, unavailableMessage, sourceLabel = "loaded fills"
 }: {
   fills: readonly unknown[];
   period: Period;
   walletConnected: boolean;
   sensitiveHidden?: boolean;
+  unavailableMessage?: string;
+  sourceLabel?: string;
 }) {
   const bars = useMemo(() => {
     const days = period === "day" ? 1 : period === "week" ? 7 : period === "month" ? 30 : null;
@@ -138,10 +158,13 @@ export function DailyFillVolumeBars({
       const timestamp = Number(f.time);
       const px = Number(f.px);
       const sz = Number(f.sz);
+      const reportedUsd = f.volumeUsd == null ? null : Number(f.volumeUsd);
+      const amount = reportedUsd!==null&&Number.isFinite(reportedUsd)&&reportedUsd>=0
+        ? reportedUsd : px * sz;
       if (!Number.isFinite(timestamp) || timestamp <= 0 || timestamp < cutoff ||
-          !Number.isFinite(px) || px <= 0 || !Number.isFinite(sz) || sz <= 0) continue;
+          !Number.isFinite(amount) || amount < 0) continue;
       const day = new Date(timestamp).toISOString().slice(0, 10);
-      byDay.set(day, (byDay.get(day) ?? 0) + px * sz);
+      byDay.set(day, (byDay.get(day) ?? 0) + amount);
     }
     return [...byDay].map(([day, amount]) => ({ day, amount }))
       .sort((a, b) => a.day.localeCompare(b.day));
@@ -150,10 +173,12 @@ export function DailyFillVolumeBars({
   return (
     <section id="funds-daily-volume" className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs space-y-3">
       <h3 className="text-brand-text text-[11px] sm:text-xs font-bold uppercase tracking-wider">
-        Daily Trading Volume <span className="text-brand-muted font-normal">(UTC · loaded fills)</span>
+        Daily Trading Volume <span className="text-brand-muted font-normal">(UTC · {sourceLabel})</span>
       </h3>
       {sensitiveHidden ? (
         <p className="text-xs text-brand-muted">Hidden by privacy settings.</p>
+      ) : unavailableMessage ? (
+        <p className="text-xs text-brand-muted">{unavailableMessage}</p>
       ) : !walletConnected ? (
         <p className="text-xs text-brand-muted">Connect your wallet to see daily volume.</p>
       ) : bars.length === 0 ? (

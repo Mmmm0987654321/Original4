@@ -8,9 +8,6 @@ import {
   ChevronDown, 
   Info, 
   HelpCircle, 
-  AlertCircle, 
-  CheckCircle2,
-  LoaderCircle,
   Trash2, 
   Edit2, 
   Check, 
@@ -73,6 +70,24 @@ import {
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import { useLanguage } from "../../lib/LanguageContext";
 import TradingDashboardTabs from "./TradingDashboardTabs";
+import HideDexTradingToast from "./HideDexTradingToast";
+import HideDexPlaceOrderButton from "./HideDexPlaceOrderButton";
+import HideDexTradeSelectors, { type TradeOrderType } from "./HideDexTradeSelectors";
+import HideDexUnifiedMarketHeader from "./HideDexUnifiedMarketHeader";
+import HideDexUnifiedTradeCanvas from "./HideDexUnifiedTradeCanvas";
+import HideDexUnifiedMarketView from "./HideDexUnifiedMarketView";
+import HideDexUnifiedOrderForm from "./HideDexUnifiedOrderForm";
+import HideDexOrderSummary from "./HideDexOrderSummary";
+import HideDexDisconnectedOverlay from "./HideDexDisconnectedOverlay";
+import HideDexOrderBookPanel from "./HideDexOrderBookPanel";
+import {HideDexTradeGrid,HideDexOrderForm,HideDexTopMarketPane} from "./HideDexTradeLayout";
+import {HideDexTradePercentPresets,HideDexTradeOptionToggle} from "./HideDexTradeOptions";
+import HideDexTradeTriggerPrice from "./HideDexTradeTriggerPrice";
+import HideDexTradeOutcomeInput from "./HideDexTradeOutcomeInput";
+import HideDexMobileMarketHeader from "./HideDexMobileMarketHeader";
+import HideDexDesktopMarketBar from "./HideDexDesktopMarketBar";
+import HideDexMarketInfoDropdown from "./HideDexMarketInfoDropdown";
+import { HideDexSideAndAvailability, HideDexBasicOrderInputs } from "./HideDexTradeEntry";
 import MarketSelector, {
   renderAssetLogo,
 } from "./MarketSelector";
@@ -1855,6 +1870,7 @@ export default function RedesignedTerminal({
   };
 
   // --- Order Book Centralized Subscription & Real-Time Hydration ---
+  // Visual order book shows exactly six authentic price levels per side on both venues.
   const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
   const limit = isMobile ? 8 : 14;
 
@@ -1873,7 +1889,9 @@ export default function RedesignedTerminal({
     let bidAccum = 0;
 
     const mappedBids =
-      rawBids
+      [...rawBids]
+        .filter(b => Number.isFinite(Number(b.px)) && Number(b.px)>0)
+        .sort((a,b)=>Number(b.px)-Number(a.px))
         .slice(0, limit)
         .map((b) => {
           const price =
@@ -1894,7 +1912,9 @@ export default function RedesignedTerminal({
     let askAccum = 0;
 
     const mappedAsks =
-      rawAsks
+      [...rawAsks]
+        .filter(a => Number.isFinite(Number(a.px)) && Number(a.px)>0)
+        .sort((a,b)=>Number(a.px)-Number(b.px))
         .slice(0, limit)
         .map((a) => {
           const price =
@@ -4401,371 +4421,56 @@ export default function RedesignedTerminal({
   return (
     <div className="flex flex-col w-full text-brand-text font-sans selection:bg-cyan-500/30 select-none pb-2.5" id="unified-trading-terminal">
       
-      {/* Existing non-blocking top notification: pending → exchange accepted/error. */}
-      {placeStatus.type && (
-        <div className="fixed top-4 left-3 right-3 sm:left-auto sm:right-4 z-[180] pointer-events-auto w-auto sm:w-[380px] max-w-[calc(100vw-24px)] shadow-2xl animate-in fade-in slide-in-from-top-4 duration-200" id="terminal-order-toast" role="status" aria-live="polite" aria-busy={placeStatus.type === "pending"}>
-          <div className="p-3.5 sm:p-4 rounded-2xl border border-brand-border bg-brand-card text-brand-text flex items-start gap-3 shadow-[0_12px_32px_rgba(0,0,0,0.24)]">
-            <span className={`mt-0.5 p-1.5 shrink-0 rounded-full ${
-              placeStatus.type === "pending"
-                ? "bg-brand-primary/10 text-brand-primary"
-                : placeStatus.type === "success"
-                ? "bg-brand-profit/10 text-brand-profit"
-                : "bg-brand-loss/10 text-brand-loss"
-            }`}>
-              {placeStatus.type === "pending"
-                ? <LoaderCircle className="w-[20px] h-[20px] animate-spin" aria-hidden="true" />
-                : placeStatus.type === "success"
-                ? <CheckCircle2 className="w-[20px] h-[20px]" aria-hidden="true" />
-                : <AlertCircle className="w-[18px] h-[18px]" aria-hidden="true" />}
-            </span>
-            <div className="flex-1 min-w-0 pr-1">
-              <div className="text-[10px] uppercase tracking-wide font-extrabold text-brand-muted mb-1">HideDex</div>
-              {placeStatus.title && (
-                <div className="text-[13px] sm:text-sm font-bold text-brand-text mb-1 leading-snug break-words">
-                  {placeStatus.title}
-                </div>
-              )}
-              <div className="text-[12px] sm:text-[13px] text-brand-sub break-words whitespace-pre-line leading-relaxed">
-                {placeStatus.message}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (placeStatusTimeoutRef.current) {
-                  clearTimeout(placeStatusTimeoutRef.current);
-                  placeStatusTimeoutRef.current = null;
-                }
-                setPlaceStatus({ type: null, title: "", message: "" });
-              }}
-              className="p-1.5 rounded-lg text-brand-muted hover:text-brand-text hover:bg-brand-overlay-normal transition-colors shrink-0 cursor-pointer"
-              title="Close"
-              id="terminal-toast-close-btn"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* MOBILE TRADE-ONLY COMPACT MARKET HEADER */}
-      <div
-        className="md:hidden bg-brand-bg border border-brand-border rounded-xl p-1.5 mb-1.5 flex items-center justify-between gap-1.5 shadow-xl relative"
-        id="terminal-mobile-trade-header"
-      >
-        {/* Coin + mode */}
-        <button
-          type="button"
-          data-terminal-token-trigger="true"
-          onClick={() =>
-            setShowTokenDropdown(
-              !showTokenDropdown
-            )
+      {/* Shared original HideDex trading toast, same markup for both venues. */}
+      {placeStatus.type && <HideDexTradingToast
+        type={placeStatus.type}
+        title={placeStatus.title}
+        message={placeStatus.message}
+        onClose={()=>{
+          if(placeStatusTimeoutRef.current){
+            clearTimeout(placeStatusTimeoutRef.current);
+            placeStatusTimeoutRef.current=null;
           }
-          className="flex items-center gap-2 min-w-0 cursor-pointer text-left"
-          id="mobile-trade-token-selector-trigger"
-        >
-          <div className="shrink-0">
-            {renderAssetLogo(
-              symbol,
-              currentToken?.displayBaseAsset,
-              currentToken?.sourceCoin,
-            )}
-          </div>
+          setPlaceStatus({type:null,title:"",message:""});
+        }}
+      />}
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-1">
-              <span className="font-display font-bold text-sm tracking-tight leading-none text-brand-text uppercase truncate">
-                {headerTicker}
-              </span>
-
-              <ChevronDown className="w-3.5 h-3.5 text-brand-muted shrink-0" />
-            </div>
-
-            <div className="mt-0.5 text-[9px] font-semibold tracking-wider leading-none">
-              {isPerp ? (
-                <span className="text-accent">
-                  {mobileTradeMarketLeverage} Perp
-                </span>
-              ) : (
-                <span className="text-accent">
-                  Spot
-                </span>
-              )}
-            </div>
-          </div>
-        </button>
-
-        {/* Live price + 24h */}
-        <div className="flex flex-col items-center justify-center min-w-0 px-1">
-          <span className="font-mono font-bold text-xs text-brand-text leading-none whitespace-nowrap">
-            {typeof realCurrentPrice ===
-              "number" &&
-            Number.isFinite(
-              realCurrentPrice
-            ) &&
-            realCurrentPrice > 0
-              ? realCurrentPrice.toLocaleString(
-                  undefined,
-                  {
-                    minimumFractionDigits:
-                      symbol === "PURR"
-                        ? 4
-                        : 2,
-                  }
-                )
-              : "--"}
-          </span>
-
-          <span
-            className={`text-[9px] font-mono font-semibold mt-0.5 leading-none ${
-              typeof effectiveChange24h ===
-                "number" &&
-              Number.isFinite(
-                effectiveChange24h
-              )
-                ? effectiveChange24h >= 0
-                  ? "text-success"
-                  : "text-danger"
-                : "text-brand-muted"
-            }`}
-          >
-            {typeof effectiveChange24h ===
-              "number" &&
-            Number.isFinite(
-              effectiveChange24h
-            )
-              ? `${
-                  effectiveChange24h >= 0
-                    ? "+"
-                    : ""
-                }${effectiveChange24h.toFixed(
-                  2
-                )}%`
-              : "--"}
-          </span>
-        </div>
-
-        {/* REAL Spot / Perp quick switch */}
-        {isSpotOnly ? (
-          <div className="shrink-0 px-2 py-1 rounded-full bg-accent/10 border border-accent/30 text-accent font-mono text-[9px] font-bold uppercase">
-            SPOT
-          </div>
-        ) : canToggleSpot ? (
-          <button
-            type="button"
-            id="mobile-trade-spot-perp-toggle"
-            title={
-              isPerp
-                ? "Switch to Spot Market"
-                : "Switch to Perpetual Market"
-            }
-            onClick={() => {
-              const nextPerp =
-                !isPerp;
-
-              setIsPerp(
-                nextPerp
-              );
-            }}
-            className={`shrink-0 w-9 h-5 rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
-              isPerp
-                ? "bg-accent"
-                : "bg-brand-overlay-active"
-            }`}
-          >
-            <div
-              className={`w-4 h-4 rounded-full bg-brand-bg shadow transform transition-transform duration-200 ${
-                isPerp
-                  ? "translate-x-4"
-                  : "translate-x-0"
-              }`}
-            />
-          </button>
-        ) : (
-          <div className="shrink-0 px-2 py-1 rounded-full bg-accent/10 border border-accent/30 text-accent font-mono text-[9px] font-bold uppercase">
-            {mobileTradeMarketLeverage} PERP
-          </div>
-        )}
-      </div>
-
-      {/* 1. TOP INTERACTIVE HEADER SECTION: ONE unified compact upper market panel */}
-      <div className="hidden md:block relative glass-panel rounded-xl border border-brand-border bg-brand-surface py-1.5 px-2 sm:px-2.5 select-none shadow-sm mb-1.5 md:mb-2" id="terminal-unified-market-header">
-        
-        {/* ROW 1: [ SELECTED COIN ] [ CHART | ORDER BOOK ] [ MARKET INFO ] */}
-        <div className="flex flex-nowrap items-stretch justify-between gap-1.5 sm:gap-2.5 overflow-x-auto scrollbar-none">
-          {/* Left Side: Selected Coin Display with Dropdown trigger */}
-          <div className="relative shrink-0 flex items-stretch" ref={tokenDropdownRef}>
-            <div 
-              data-terminal-token-trigger="true"
-              onClick={() => setShowTokenDropdown(!showTokenDropdown)}
-              className="h-11 sm:h-12 flex items-center gap-1.5 sm:gap-2.5 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border hover:border-brand-border px-2 sm:px-3 rounded-lg cursor-pointer transition-all select-none whitespace-nowrap"
-              id="token-selector-trigger"
-            >
-              {/* Logo */}
-              <div className="shrink-0">
-                {renderAssetLogo(
-                  symbol,
-                  currentToken?.displayBaseAsset,
-                  currentToken?.sourceCoin,
-                )}
-              </div>
-              
-              {/* Symbols */}
-              <div className="text-left">
-                <div className="flex items-center gap-1 sm:gap-1.5">
-                  <span className="font-display font-bold text-brand-text text-xs sm:text-sm tracking-tight uppercase leading-none">
-                    {headerTicker}
-                  </span>
-                  <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-gray-400" />
-                </div>
-                <span className="text-[7px] sm:text-[8px] text-accent font-mono font-bold uppercase tracking-wider block leading-none mt-0.5">
-                  {isPerp ? `${leverage}x Perpetual` : "Spot Asset"}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Middle: CHART | ORDER BOOK Segmented Control */}
-          <div className="h-11 sm:h-12 flex items-stretch bg-brand-surface p-0.5 sm:p-1 rounded-lg sm:rounded-xl border border-brand-border select-none shrink-0" id="trading-view-mode-tabs">
-            <button
-              type="button"
-              onClick={() => setTopViewMode("chart")}
-              className={`h-full flex items-center justify-center px-2.5 sm:px-4 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
-                topViewMode === "chart"
-                  ? "bg-accent text-brand-bg font-black shadow-sm"
-                  : "text-brand-text hover:text-brand-text hover:bg-brand-overlay-subtle"
-              }`}
-            >
-              CHART
-            </button>
-            <button
-              type="button"
-              onClick={() => setTopViewMode("orderbook")}
-              className={`h-full flex items-center justify-center px-2.5 sm:px-4 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
-                topViewMode === "orderbook"
-                  ? "bg-accent text-brand-bg font-black shadow-sm"
-                  : "text-brand-text hover:text-brand-text hover:bg-brand-overlay-subtle"
-              }`}
-            >
-              ORDER BOOK
-            </button>
-          </div>
-
-          {/* Right Side: Market Information with dropdown trigger */}
-          <div className="flex items-stretch gap-1.5 sm:gap-2 select-none shrink-0">
-            {/* Market Info Dropdown Button */}
-            <div className="relative flex items-stretch" ref={marketInfoRef}>
-              <button
-                type="button"
-                onClick={() => setIsMarketInfoOpen(!isMarketInfoOpen)}
-                className="h-11 sm:h-12 flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 text-[9px] sm:text-xs font-bold text-brand-text hover:text-brand-text bg-brand-surface hover:bg-brand-overlay-subtle rounded-lg border border-brand-border transition-all select-none uppercase tracking-wider cursor-pointer shadow-sm whitespace-nowrap"
-                id="market-info-toggle-btn"
-              >
-                <span>{isMarketInfoOpen ? "▲" : "▼"} {t("market_info")}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Market Info Dropdown Card */}
-        {isMarketInfoOpen && (
-          <div 
-            data-market-info-dropdown="true"
-            className="absolute top-full mt-2 left-2 right-2 sm:left-auto sm:right-2 sm:w-80 max-w-[calc(100vw-24px)] bg-brand-surface border border-brand-border rounded-xl shadow-2xl z-[80] p-3.5 space-y-3"
-            id="market-info-dropdown"
-          >
-            <div className="flex items-center justify-between border-b border-brand-border pb-1.5">
-              <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest font-sans">
-                {headerTicker || "--"} Market Metrics
-              </span>
-              {/* Spot/Perp control or badge */}
-              {isSpotOnly ? (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono text-[9px] font-bold uppercase">
-                  SPOT
-                </span>
-              ) : canToggleSpot ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextPerp = !isPerp;
-                    setIsPerp(nextPerp);
-                  }}
-                  className="px-2 py-0.5 rounded bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border text-[9px] font-mono font-bold text-brand-text transition-colors cursor-pointer"
-                >
-                  {isPerp ? "PERP → Switch Spot" : "SPOT → Switch Perp"}
-                </button>
-              ) : (
-                <span className="px-1.5 py-0.5 rounded bg-accent/10 text-accent font-mono text-[9px] font-bold uppercase">
-                  {leverage}x PERPETUAL
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-col items-start gap-3 font-mono text-xs">
-              {/* Mark Price / Real Price */}
-              <div className="border-b border-brand-border/20 pb-1.5">
-                <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Mark Price</span>
-                <span className="text-emerald-400 font-extrabold text-sm block mt-0.5">
-                  {typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 
-                    ? `$${realCurrentPrice.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}` 
-                    : "--"}
-                </span>
-              </div>
-
-              {/* 24H Change */}
-              <div className="border-b border-brand-border/20 pb-1.5">
-                <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Change</span>
-                <span className={`text-xs font-extrabold flex items-center gap-0.5 mt-1 leading-none ${
-                  typeof effectiveChange24h === "number" && Number.isFinite(effectiveChange24h)
-                    ? (effectiveChange24h >= 0 ? "text-emerald-400" : "text-rose-400") 
-                    : "text-gray-400"
-                }`}>
-                  {typeof effectiveChange24h === "number" && Number.isFinite(effectiveChange24h)
-                    ? `${effectiveChange24h >= 0 ? "+" : ""}${effectiveChange24h.toFixed(2)}%` 
-                    : "--"}
-                </span>
-              </div>
-
-              {/* Funding rate is only defined for perpetual markets. */}
-              {isPerp && (
-              <div>
-                <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Funding Rate</span>
-                <span className={`font-bold block mt-0.5 text-xs ${
-                  isPerp && typeof effectiveFundingRate === "number" && Number.isFinite(effectiveFundingRate)
-                    ? (effectiveFundingRate >= 0 ? "text-violet-400" : "text-rose-400")
-                    : "text-gray-400"
-                }`}>
-                  {isPerp && typeof effectiveFundingRate === "number" && Number.isFinite(effectiveFundingRate)
-                    ? `${effectiveFundingRate >= 0 ? "+" : ""}${effectiveFundingRate.toFixed(4)}%`
-                    : "--"}
-                </span>
-              </div>
-              )}
-
-              {/* Open Interest (if Perp) */}
-              {isPerp && (
-                <div className="w-full border-t border-brand-border/20 pt-2">
-                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Open Interest</span>
-                  <span className="text-indigo-400 font-bold block mt-0.5">
-                    {typeof effectiveOpenInterest === "number" && Number.isFinite(effectiveOpenInterest)
-                      ? `$${(effectiveOpenInterest / 1_000_000).toFixed(1)}M`
-                      : "--"}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Below ROW 1: thin divider and ROW 2 host for chart toolbar */}
-        {topViewMode === "chart" && (
-          <>
-            <div className="w-full h-px bg-brand-border/60 my-1 sm:my-1.5" />
-            <div id="market-chart-toolbar-host" className="w-full min-w-0 flex items-center min-h-[28px] border-b border-brand-border/40" />
-          </>
-        )}
-      </div>
+      <HideDexUnifiedMarketHeader
+        mobile={{
+          logo:renderAssetLogo(symbol,currentToken?.displayBaseAsset,currentToken?.sourceCoin),
+          ticker:headerTicker,
+          modeLabel:isPerp?mobileTradeMarketLeverage+" Perp":"Spot",
+          priceLabel:typeof realCurrentPrice==="number"&&Number.isFinite(realCurrentPrice)&&realCurrentPrice>0
+            ?realCurrentPrice.toLocaleString(undefined,{minimumFractionDigits:symbol==="PURR"?4:2}):"--",
+          change24h:effectiveChange24h,
+          onSelectMarket:()=>setShowTokenDropdown(v=>!v),
+          mode:isPerp?"perp":"spot",
+          switchMode:isSpotOnly?"spot-only":canToggleSpot?"toggle":"perp-only",
+          onSwitchMode:()=>setIsPerp(!isPerp),
+        }}
+        desktop={{
+          logo:renderAssetLogo(symbol,currentToken?.displayBaseAsset,currentToken?.sourceCoin),
+          ticker:headerTicker,
+          sublabel:isPerp?leverage+"x Perpetual":"Spot Asset",
+          onMarket:()=>setShowTokenDropdown(v=>!v),
+          view:topViewMode==="orderbook"?"orderbook":"chart",
+          onView:setTopViewMode,
+          marketInfoOpen:isMarketInfoOpen,
+          onMarketInfo:()=>setIsMarketInfoOpen(v=>!v),
+        }}
+        info={{
+          ticker:headerTicker,
+          mode:isPerp?"perp":"spot",
+          priceLabel:typeof realCurrentPrice==="number"&&Number.isFinite(realCurrentPrice)&&realCurrentPrice>0
+            ?"$"+realCurrentPrice.toLocaleString(undefined,{minimumFractionDigits:symbol==="PURR"?4:2}):"—",
+          change24h:effectiveChange24h,
+          fundingRate:isPerp?effectiveFundingRate:null,
+          openInterestUsd:isPerp?effectiveOpenInterest:null,
+          onSwitch:canToggleSpot?()=>setIsPerp(!isPerp):undefined,
+          badge:isSpotOnly?<span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono text-[9px] font-bold uppercase">SPOT</span>:undefined,
+        }}
+        showChartToolbar={topViewMode==="chart"}
+      />
 
       {/* SHARED TRADE MARKET SELECTOR — MOBILE + DESKTOP */}
       {showTokenDropdown && (
@@ -4792,383 +4497,59 @@ export default function RedesignedTerminal({
       )}
 
       {/* 2.5 FEATURED VIEW PANEL AT TOP (Matching laptop/desktop/tablet layout, hidden on mobile) */}
-      <div className="hidden md:block mb-1.5 md:mb-2 bg-brand-bg border border-brand-border rounded-xl p-1 md:p-2 shadow-xl overflow-visible" id="terminal-top-chart-panel">
-        {topViewMode === "chart" && (
-          <TVChart
-            symbol={symbol}
-            marketCoin={chartCandleCoin}
-            isSpot={!isPerp}
-            currentPrice={realCurrentPrice}
-            high24h={currentToken.high24h}
-            low24h={currentToken.low24h}
-            volume24h={effectiveVolume24h}
-            fundingRate={effectiveFundingRate}
-            openInterest={effectiveOpenInterest}
-            change24h={effectiveChange24h}
-            priceLines={chartPriceLines}
-            tradeHistory={tradeHistory}
-            toolbarHostId="market-chart-toolbar-host"
-          />
-        )}
-
-        {topViewMode === "orderbook" && (
-          <TopOrderBookView
-            symbol={symbol}
-            currentToken={{
-              ...currentToken,
-              price: realCurrentPrice,
-            }}
-            asks={asks}
-            bids={bids}
-            onSelectPrice={(p) => setPriceInput(p.toString())}
-          />
-        )}
-
-        {topViewMode === "trades" && (
-          <TopTradesView
-            symbol={symbol}
-            currentToken={currentToken}
-            liveTrades={liveTrades}
-          />
-        )}
-      </div>
-
-      {/* 3. TWO-COLUMN SPLIT PANEL LAYOUT (Order Form Left | Order Book Right - Side by Side even on Mobile!) */}
-      <div className="grid grid-cols-12 gap-1.5 md:gap-2 mb-1.5 items-stretch">
-        
-        {/* LEFT COLUMN: COMPACT ORDER PLACEMENT PANEL (7 of 12 cols) */}
-        <div
-          className="col-span-7 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col h-full shadow-lg relative"
-          id="terminal-order-form"
-        >
-          
-          {/* Locked Overlay: Wallet Not Connected */}
-          {!walletAddress && (
-            <div className="absolute inset-0 bg-brand-bg/95 backdrop-blur-md z-20 flex flex-col items-center justify-center p-2 text-center rounded-xl">
-              <div className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center mb-1.5">
-                <Wallet className="w-4 h-4 text-indigo-400" />
-              </div>
-              <h4 className="font-sans font-bold text-brand-text text-[10px] md:text-xs uppercase tracking-wider mb-0.5">{t("not_connected")}</h4>
-              <p className="text-[9px] md:text-[10px] text-gray-500 max-w-[180px] leading-snug mb-2.5">
-                Connect your wallet to trade.
-              </p>
-              <button
-                type="button"
-                onClick={onConnectWallet}
-                className="w-full max-w-[130px] py-1.5 text-[9px] md:text-[10px] font-bold uppercase tracking-wider rounded-lg bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-brand-text shadow-lg cursor-pointer transition-all active:scale-98"
-              >
-                Connect
-              </button>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmitOrder} className="flex flex-1 flex-col gap-2 md:gap-3">
-            
-            {/* Top row controls: Limit, Cross, 20x dropdowns */}
-            <div
-              className={`gap-1 md:gap-1.5 text-[10px] md:text-xs items-start ${
-                isPerp
-                  ? "grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.8fr)]"
-                  : "flex"
-              }`}
-            >
-              {/* Limit selector */}
-              <div
-                className={
-                  isPerp
-                    ? "relative min-w-0"
-                    : "relative shrink-0"
-                }
-                ref={orderTypeDropdownRef}
-              >
-                <button
-                  type="button"
-                  onClick={() => setShowOrderTypeDropdown(!showOrderTypeDropdown)}
-                  className={`flex items-center gap-1 px-1.5 py-1 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border rounded-lg text-gray-300 font-bold hover:text-brand-text transition-colors ${
-                    isPerp
-                      ? "w-full min-w-0 justify-between"
-                      : ""
-                  }`}
-                >
-                  <span className="text-[10px] truncate whitespace-nowrap">
-                    {orderType === "LIMIT" ? "Limit" :
-                     orderType === "MARKET" ? "Market" :
-                     orderType === "STOP_LIMIT" ? "Stop Limit" :
-                     orderType === "STOP_MARKET" ? "Stop Market" :
-                     orderType === "TAKE_LIMIT" ? "Take Limit" :
-                     orderType === "TAKE_MARKET" ? "Take Market" : "Limit"}
-                  </span>
-                  <ChevronDown className="w-3 h-3 text-gray-500 shrink-0" />
-                </button>
-                {showOrderTypeDropdown && (
-                  <div className="absolute left-0 mt-1 w-28 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-0.5">
-                    {(isPerp 
-                      ? ["LIMIT", "MARKET", "STOP_LIMIT", "STOP_MARKET", "TAKE_LIMIT", "TAKE_MARKET"] as const
-                      : ["LIMIT", "MARKET"] as const
-                    ).map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => {
-                          setOrderType(t);
-                          setShowOrderTypeDropdown(false);
-                        }}
-                        className={`w-full text-left px-2 py-1 text-[10px] rounded transition-colors font-bold ${
-                          orderType === t ? "text-cyan-400 bg-brand-overlay-normal" : "text-gray-400 hover:text-brand-text"
-                        }`}
-                      >
-                        {t === "LIMIT" ? "Limit" :
-                         t === "MARKET" ? "Market" :
-                         t === "STOP_LIMIT" ? "Stop Limit" :
-                         t === "STOP_MARKET" ? "Stop Market" :
-                         t === "TAKE_LIMIT" ? "Take Limit" :
-                         t === "TAKE_MARKET" ? "Take Market" : t}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
- 
-              {/* Margin mode selector (Only if Perp) */}
-              {isPerp && (
-                <div className="relative min-w-0" ref={marginDropdownRef}>
-                  <button
-                    type="button"
-                    onClick={() => setShowMarginDropdown(!showMarginDropdown)}
-                    className="w-full min-w-0 justify-between flex items-center gap-1 px-1.5 py-1 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border rounded-lg text-gray-300 font-bold hover:text-brand-text transition-colors"
-                  >
-                    <span className="capitalize text-[10px] truncate whitespace-nowrap">{marginMode}</span>
-                    <ChevronDown className="w-3 h-3 text-gray-500 shrink-0" />
-                  </button>
-                  {showMarginDropdown && (
-                    <div className="absolute left-0 mt-1 w-24 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-0.5">
-                      {(["CROSS", "ISOLATED"] as const).map((m) => {
-                        const crossUnavailable =
-                          m === "CROSS" &&
-                          !effectiveSupportsCross;
-
-                        const isOptionDisabled = !!(
-                          crossUnavailable ||
-                          (
-                            lockedMarginMode &&
-                            m !== lockedMarginMode
-                          )
-                        );
-                        return (
-                          <button
-                            key={m}
-                            type="button"
-                            disabled={isOptionDisabled}
-                            onClick={() => {
-                              if (isOptionDisabled) return;
-                              setMarginMode(m);
-                              saveMarginTypeForWeb(
-                                marginOwner,
-                                perpOrderCoin,
-                                m === "CROSS" ? "cross" : "isolated",
-                                effectiveSupportsCross
-                              );
-                              setShowMarginDropdown(false);
-                            }}
-                            className={`w-full text-left px-2 py-1 text-[10px] rounded transition-colors font-bold ${
-                              marginMode === m
-                                ? "text-cyan-400 bg-brand-overlay-normal"
-                                : isOptionDisabled
-                                ? "text-gray-600 cursor-not-allowed opacity-50"
-                                : "text-gray-400 hover:text-brand-text cursor-pointer"
-                            }`}
-                          >
-                            {m}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
- 
-              {/* Leverage selector (Only if Perp) */}
-              {isPerp && (
-                <div className="relative min-w-0" ref={leverageDropdownRef}>
-                  <button
-                    type="button"
-                    disabled={isLeverageLocked}
-                    onClick={() => {
-                      if (!isLeverageLocked) {
-                        setShowLeverageDropdown(!showLeverageDropdown);
-                      }
-                    }}
-                    className={`w-full min-w-0 justify-between flex items-center gap-1 px-1.5 py-1 bg-brand-overlay-subtle hover:bg-brand-overlay-normal border border-brand-border rounded-lg text-gray-300 font-bold hover:text-brand-text transition-colors ${
-                      isLeverageLocked ? "opacity-60 cursor-not-allowed" : ""
-                    }`}
-                  >
-                    <span className="text-[10px] whitespace-nowrap">{leverage}x</span>
-                    <ChevronDown className="w-3 h-3 text-gray-500 shrink-0" />
-                  </button>
-                  {showLeverageDropdown && !isLeverageLocked && (
-                    <div className="absolute left-0 mt-1 w-44 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-2.5 space-y-2">
-                      <div className="flex justify-between items-center text-[9px] font-bold text-gray-400 font-mono">
-                        <span>Leverage Factor</span>
-                        <span className="text-accent">{leverage}x</span>
-                      </div>
-                      <input
-                        type="range"
-                        min="1"
-                        max={maxLeverage}
-                        value={leverage}
-                        disabled={isLeverageLocked}
-                        onChange={(e) => {
-                          if (isLeverageLocked) return;
-                          const val = parseInt(e.target.value);
-                          setLeverage(val);
-                          localStorage.setItem(`leverage_${symbol}`, val.toString());
-                        }}
-                        className="w-full h-1 bg-brand-overlay-normal rounded cursor-pointer accent-accent disabled:opacity-50 disabled:cursor-not-allowed"
-                      />
-                      <div className="flex justify-between text-[8px] text-gray-500 font-mono">
-                        <span>1x</span>
-                        <span>{maxLeverage}x Max</span>
-                      </div>
-                      <div className="grid grid-cols-4 gap-1">
-                        {[2, 5, 10, maxLeverage].filter((v, i, self) => self.indexOf(v) === i && v <= maxLeverage).map((l) => (
-                          <button
-                            key={l}
-                            type="button"
-                            disabled={isLeverageLocked}
-                            onClick={() => {
-                              if (isLeverageLocked) return;
-                              setLeverage(l);
-                              localStorage.setItem(`leverage_${symbol}`, l.toString());
-                              setShowLeverageDropdown(false);
-                            }}
-                            className={`py-0.5 rounded text-[8px] text-center font-bold border disabled:opacity-50 disabled:cursor-not-allowed ${
-                              leverage === l 
-                                ? "bg-accent/10 border-accent text-accent" 
-                                : "bg-brand-overlay-subtle border-brand-border text-gray-400 hover:text-brand-text"
-                            }`}
-                          >
-                            {l === maxLeverage ? "Max" : `${l}x`}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
- 
-            {/* Buy / Long and Sell / Short Side Switcher (Compact Labels) */}
-            <div className="flex bg-brand-overlay-subtle rounded-lg p-0.5 border border-brand-border">
-              <button
-                type="button"
-                onClick={() => setOrderSide("BUY")}
-                className={`flex-1 py-1.5 rounded-md text-[10px] md:text-xs font-black tracking-wider uppercase transition-all duration-150 cursor-pointer ${
-                  orderSide === "BUY"
-                    ? "bg-[#18c29c] text-[#030610] shadow-md shadow-[#18c29c]/10"
-                    : "text-gray-400 hover:text-brand-text"
-                }`}
-              >
-                {isPerp ? "Long" : "Buy"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrderSide("SELL")}
-                className={`flex-1 py-1.5 rounded-md text-[10px] md:text-xs font-black tracking-wider uppercase transition-all duration-150 cursor-pointer ${
-                  orderSide === "SELL"
-                    ? "bg-[#f25c5c] text-brand-text shadow-md shadow-[#f25c5c]/10"
-                    : "text-gray-400 hover:text-brand-text"
-                }`}
-              >
-                {isPerp ? "Short" : "Sell"}
-              </button>
-            </div>
- 
-            {/* Available to Trade readout */}
-            <div className="flex justify-between items-center text-[9px] md:text-[10px] text-gray-500 font-bold px-1">
-              <span>Avail. to Trade</span>
-              <span className="font-mono text-gray-300">
-                {isFieldHidden("balance")
-                  ? `•••• ${availToTradeUnit}`
-                  : isPerp && !showOrderAvailableAmount
-                  ? "--"
-                  : !isPerp && !spotBalancesHydrated
-                  ? "--"
-                  : `${availToTradeVal.toLocaleString(undefined, { minimumFractionDigits: availToTradeUnit === "USDC" ? 2 : 2, maximumFractionDigits: availToTradeUnit === "USDC" ? 2 : 4 })} ${availToTradeUnit}`}
-              </span>
-            </div>
-                       {/* Conditional input panels based on selected orderType */}
-            {(orderType === "LIMIT" || orderType === "MARKET") && (
-              <>
-                {/* Price (USDC) Input Field */}
-                <div className="flex items-center bg-brand-bg border border-brand-border hover:border-brand-border rounded-lg px-2.5 py-1 md:py-1.5 focus-within:border-cyan-500/50 transition-all gap-1.5">
-                  <span className="text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider w-12 md:w-16 shrink-0 select-none">
-                    Price
-                  </span>
-                  {orderType === "MARKET" ? (
-                    <input
-                      type="text"
-                      disabled
-                      value="Market Price"
-                      className="bg-transparent text-right flex-grow font-mono font-bold outline-none text-gray-500 min-w-0 text-[11px] md:text-xs select-none cursor-not-allowed"
-                    />
-                  ) : (
-                    <input
-                      type="number"
-                      step="any"
-                      value={priceInput}
-                      onChange={(e) => {
-                        setPriceInput(e.target.value);
-                        setSelectedPercentage(0);
-                      }}
-                      className="bg-transparent text-right flex-grow font-mono font-bold outline-none text-brand-text min-w-0 text-[11px] md:text-xs"
-                      placeholder="0.00"
-                    />
-                  )}
-                  {orderType !== "MARKET" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0) {
-                          setPriceInput(realCurrentPrice.toString());
-                        }
-                      }}
-                      className="px-1.5 py-0.5 rounded bg-accent/10 text-accent text-[8px] md:text-[9px] font-black uppercase hover:bg-accent/20 transition-colors shrink-0 cursor-pointer"
-                    >
-                      Mid
-                    </button>
-                  )}
-                </div>
-
-                {/* Size Input Field with BTC/USDC suffix dropdown */}
-                <div className="flex items-center bg-brand-bg border border-brand-border hover:border-brand-border rounded-lg px-2.5 py-1 md:py-1.5 focus-within:border-cyan-500/50 transition-all gap-1.5">
-                  <span className="text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider shrink-0 select-none">
-                    Size ({sizeUnit})
-                  </span>
-                  <input
-                    type="number"
-                    step="any"
-                    value={sizeInput}
-                    onChange={(e) => {
-                      setSizeInput(e.target.value);
-                      setSelectedPercentage(0);
-                    }}
-                    className="bg-transparent text-right flex-grow font-mono font-bold outline-none text-brand-text min-w-0 text-[11px] md:text-xs"
-                    placeholder="0.00"
-                  />
-                  {/* Unit Switcher */}
-                  <div className="flex items-center select-none shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleToggleSizeUnit}
-                      className="text-[8px] md:text-[9px] font-black uppercase bg-brand-overlay-normal hover:bg-brand-overlay-active border border-brand-border px-1.5 py-0.5 rounded text-gray-300 transition-colors cursor-pointer"
-                    >
-                      {sizeUnit}
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
+      <HideDexUnifiedTradeCanvas
+        marketView={<HideDexUnifiedMarketView
+          view={topViewMode}
+          chart={<TVChart symbol={symbol} marketCoin={chartCandleCoin}
+            isSpot={!isPerp} currentPrice={realCurrentPrice}
+            high24h={currentToken.high24h} low24h={currentToken.low24h}
+            volume24h={effectiveVolume24h} fundingRate={effectiveFundingRate}
+            openInterest={effectiveOpenInterest} change24h={effectiveChange24h}
+            priceLines={chartPriceLines} tradeHistory={tradeHistory}
+            toolbarHostId="market-chart-toolbar-host"/>}
+          orderBook={<TopOrderBookView symbol={symbol}
+            currentToken={{...currentToken,price:realCurrentPrice}}
+            asks={asks} bids={bids}
+            onSelectPrice={p=>setPriceInput(p.toString())}/>}
+          trades={<TopTradesView symbol={symbol}
+            currentToken={currentToken} liveTrades={liveTrades}/>}
+        />}
+        orderForm={<HideDexUnifiedOrderForm
+          connected={!!walletAddress}
+          onConnect={onConnectWallet}
+          connectTitle={t("not_connected")}
+          onSubmit={handleSubmitOrder}
+          selectors={{
+            isPerp,orderType:orderType as TradeOrderType,onOrderType:next=>setOrderType(next),
+            marginMode,
+            onMarginMode:next=>{
+              setMarginMode(next);
+              saveMarginTypeForWeb(marginOwner,perpOrderCoin,
+                next==="CROSS"?"cross":"isolated",effectiveSupportsCross);
+            },
+            disabledMarginModes:[
+              ...(!effectiveSupportsCross?["CROSS" as const]:[]),
+              ...(lockedMarginMode?(["CROSS","ISOLATED"] as const).filter(m=>m!==lockedMarginMode):[]),
+            ],
+            leverage,maxLeverage,leverageDisabled:isLeverageLocked,
+            onLeverage:next=>{setLeverage(next);localStorage.setItem(`leverage_${symbol}`,String(next));},
+          }}
+          side={{
+            isPerp,side:orderSide,onSide:setOrderSide,
+            available:isFieldHidden("balance")?`•••• ${availToTradeUnit}`
+              :isPerp&&!showOrderAvailableAmount?"--"
+              :!isPerp&&!spotBalancesHydrated?"--"
+              :`${availToTradeVal.toLocaleString(undefined,{minimumFractionDigits:2,
+                maximumFractionDigits:availToTradeUnit==="USDC"?2:4})} ${availToTradeUnit}`,
+          }}
+          basic={orderType==="LIMIT"||orderType==="MARKET"?{
+            type:orderType,price:priceInput,
+            onPrice:v=>{setPriceInput(v);setSelectedPercentage(0);},
+            midPrice:realCurrentPrice,size:sizeInput,
+            onSize:v=>{setSizeInput(v);setSelectedPercentage(0);},
+            sizeUnit,onToggleUnit:handleToggleSizeUnit,
+          }:null}
+          advancedFields={<>
             {(orderType === "STOP_LIMIT" || orderType === "TAKE_LIMIT") && (
               <div className="space-y-1.5">
                 {/* Trigger Price */}
@@ -5314,364 +4695,93 @@ export default function RedesignedTerminal({
               </div>
             )}
 
-            {/* Dynamic Equivalent Size Helper */}
-            {sizeEquivalentText && (
-              <div className="text-right px-1 text-[8px] sm:text-[9px] font-mono text-gray-500 select-none">
-                {sizeEquivalentText}
-              </div>
-            )}
 
-            {/* Quick percentages pills */}
-            <div className="grid grid-cols-5 gap-1 pt-0.5">
-              {[10, 25, 50, 75, 100].map((pct) => (
-                <button
-                  key={pct}
-                  type="button"
-                  disabled={!canCalculatePercentageSize}
-                  onClick={() => {
-                    if (canCalculatePercentageSize) {
-                      handlePercentagePreset(pct);
+          </>}
+          equivalentText={sizeEquivalentText}
+          presets={{
+            disabled:!canCalculatePercentageSize,
+            selected:selectedPercentage,onSelect:handlePercentagePreset,
+          }}
+          options={{
+            visible:isAttachedTpSlParentOrder,
+            reduce:roAvailable?{checked:reduceOnly,onChange:setReduceOnly}:undefined,
+            reduceTooLarge:roTooLarge,
+            tifGtc:orderType==="LIMIT",
+            tpsl:{checked:isTpSlEnabled,onChange:setIsTpSlEnabled},
+            tp:{
+              price:{kind:"tp",value:tpPriceInput,
+                onChange:e=>{
+                  setTpPriceInput(e.target.value);
+                  const tpVal=parseFloat(e.target.value);
+                  if(!isNaN(tpVal)&&basePrice>0){
+                    if(tpUnit==="%"){
+                      const pct=orderSide==="BUY"?
+                        ((tpVal-basePrice)/basePrice)*100:
+                        ((basePrice-tpVal)/basePrice)*100;
+                      setTpGainInput(pct.toFixed(2));
+                    }else{
+                      const diff=orderSide==="BUY"?tpVal-basePrice:basePrice-tpVal;
+                      setTpGainInput(diff.toFixed(2));
                     }
-                  }}
-                  className={`py-1 text-center border rounded-lg text-[9px] md:text-[10px] font-mono font-bold transition-all ${
-                    !canCalculatePercentageSize
-                      ? "opacity-35 cursor-not-allowed bg-brand-overlay-subtle/50 border-brand-border/40 text-gray-600"
-                      : selectedPercentage === pct
-                      ? "bg-[#18c29c]/10 text-[#18c29c] border-[#18c29c] cursor-pointer"
-                      : "bg-brand-overlay-subtle border-brand-border text-gray-400 hover:text-brand-text hover:bg-brand-overlay-normal cursor-pointer"
-                  }`}
-                >
-                  {pct}%
-                </button>
-              ))}
-            </div>
-
-            {/* Options block (Reduce Only, Take Profit, Stop Loss, TIF) */}
-            {isAttachedTpSlParentOrder && (
-              <div className="space-y-2 pt-2 px-0.5 border-t border-brand-border/35">
-                <div className="flex items-start justify-between gap-2">
-                  {/* Reduce Only checkbox */}
-                  {roAvailable ? (
-                    <div className="flex flex-col gap-1 min-w-0">
-                      <label
-                        className={`min-h-[32px] px-2.5 rounded-lg border flex items-center justify-center gap-1.5 cursor-pointer select-none transition-all text-[10px] md:text-xs font-black ${
-                          reduceOnly
-                            ? "bg-[#18c29c] hover:bg-[#15b390] border-[#18c29c] text-[#030610] shadow-md shadow-[#18c29c]/10"
-                            : "bg-brand-surface hover:bg-brand-overlay-normal border-brand-border hover:border-[#18c29c]/60 text-brand-text"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={reduceOnly}
-                          onChange={(e) =>
-                            setReduceOnly(
-                              e.target.checked
-                            )
-                          }
-                          className="sr-only"
-                        />
-
-                        <span
-                          className={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center text-[10px] leading-none font-black ${
-                            reduceOnly
-                              ? "bg-[#030610]/10 border-[#030610]/30 text-[#030610]"
-                              : "bg-brand-bg border-brand-border text-transparent"
-                          }`}
-                          aria-hidden="true"
-                        >
-                          ✓
-                        </span>
-
-                        <span className="whitespace-nowrap">
-                          Reduce Only
-                        </span>
-                      </label>
-
-                      {roTooLarge && (
-                        <span className="text-[9px] text-pnl-loss font-mono font-bold">
-                          Reduce Only Too Large
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <div />
-                  )}
-
-                  {/* TIF (Fixed GTC) */}
-                  {orderType === "LIMIT" && (
-                    <div className="text-[9px] font-bold text-brand-muted uppercase tracking-wider select-none">
-                      TIF GTC
-                    </div>
-                  )}
-                </div>
-
-                {/* Premium Take Profit / Stop Loss Section */}
-                <div className="border-t border-brand-border/35 pt-2 space-y-2">
-                  <div 
-                    className="flex items-center gap-2.5 select-none cursor-pointer group py-0.5" 
-                    onClick={() => setIsTpSlEnabled(!isTpSlEnabled)}
-                  >
-                    {/* Custom Screenshot Styled Checkbox */}
-                    <div
-                      className={`w-[18px] h-[18px] rounded-[5px] border-[1.8px] transition-all flex items-center justify-center ${
-                        isTpSlEnabled
-                          ? "border-[#18c29c] bg-[#18c29c]/10"
-                          : "border-brand-border bg-brand-surface group-hover:border-[#18c29c]/60"
-                      }`}
-                    >
-                      {isTpSlEnabled && (
-                        <div className="w-[8px] h-[8px] rounded-[1.5px] bg-[#18c29c]" />
-                      )}
-                    </div>
-                    <span className="text-[11px] md:text-[12px] font-bold text-brand-text tracking-wide font-sans">
-                      Take Profit / Stop Loss
-                    </span>
-                  </div>
-
-                  {isTpSlEnabled && (
-                    <div className="grid grid-cols-2 gap-1.5 md:gap-2 animate-in fade-in slide-in-from-top-1 duration-150">
-                      {/* Take Profit Target Price */}
-                      <div className="relative">
-                        <input
-                          type="number"
-                          step="any"
-                          value={tpPriceInput}
-                          onChange={(e) => {
-                            setTpPriceInput(e.target.value);
-                            const tpVal = parseFloat(e.target.value);
-                            if (!isNaN(tpVal) && basePrice > 0) {
-                              if (tpUnit === "%") {
-                                const pct = orderSide === "BUY"
-                                  ? ((tpVal - basePrice) / basePrice) * 100
-                                  : ((basePrice - tpVal) / basePrice) * 100;
-                                setTpGainInput(pct.toFixed(2));
-                              } else {
-                                const diff = orderSide === "BUY"
-                                  ? tpVal - basePrice
-                                  : basePrice - tpVal;
-                                setTpGainInput(diff.toFixed(2));
-                              }
-                            } else {
-                              setTpGainInput("");
-                            }
-                          }}
-                          className="w-full h-[34px] md:h-[38px] bg-brand-surface border border-brand-border focus:border-[#18c29c]/60 px-3 rounded-[10px] text-xs text-brand-text font-mono focus:outline-none transition-all placeholder:text-brand-muted placeholder:font-semibold placeholder:font-sans"
-                          placeholder="TP Price"
-                        />
-                      </div>
-
-                      {/* Gain Percentage/Dollar Input with Dropdown */}
-                      <div className="relative">
-                        <div className="flex h-[34px] md:h-[38px] bg-brand-surface border border-brand-border focus-within:border-[#18c29c]/60 rounded-[10px] overflow-hidden transition-all px-3 items-center justify-between">
-                          <input
-                            type="number"
-                            step="any"
-                            value={tpGainInput}
-                            onChange={(e) => {
-                              setTpGainInput(e.target.value);
-                              const gainVal = parseFloat(e.target.value);
-                              if (!isNaN(gainVal) && basePrice > 0) {
-                                if (tpUnit === "%") {
-                                  const targetPrice = orderSide === "BUY"
-                                    ? basePrice * (1 + gainVal / 100)
-                                    : basePrice * (1 - gainVal / 100);
-                                  setTpPriceInput(targetPrice.toFixed(2));
-                                } else {
-                                  const targetPrice = orderSide === "BUY"
-                                    ? basePrice + gainVal
-                                    : basePrice - gainVal;
-                                  setTpPriceInput(targetPrice.toFixed(2));
-                                }
-                              } else {
-                                setTpPriceInput("");
-                              }
-                            }}
-                            className="w-full bg-transparent text-xs text-brand-text font-mono focus:outline-none placeholder:text-brand-muted placeholder:font-semibold placeholder:font-sans pr-1"
-                            placeholder={tpUnit === "%" ? "Gain %" : "Gain $"}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowTpUnitDropdown(!showTpUnitDropdown)}
-                            className="flex items-center gap-1 text-[10px] font-bold text-brand-sub hover:text-brand-text transition-colors cursor-pointer select-none"
-                          >
-                            <span className="text-xs font-semibold text-brand-sub">{tpUnit === "%" ? "%" : "$"}</span>
-                            <ChevronDown className={`w-3 h-3 text-brand-muted transition-transform ${showTpUnitDropdown ? "rotate-180" : ""}`} />
-                          </button>
-                        </div>
-
-                        {showTpUnitDropdown && (
-                          <>
-                            <div className="fixed inset-0 z-35" onClick={() => setShowTpUnitDropdown(false)} />
-                            <div className="absolute right-0 top-[40px] w-[50px] bg-brand-card border border-brand-border rounded-[10px] shadow-2xl z-50 flex flex-col py-1 divide-y divide-brand-border/50 animate-in fade-in duration-100">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleTpUnitChange("$");
-                                  setShowTpUnitDropdown(false);
-                                }}
-                                className={`w-full py-1.5 text-[10px] font-bold text-center cursor-pointer transition-colors ${
-                                  tpUnit === "$" ? "text-[#4bf2c6]" : "text-brand-sub hover:text-brand-text"
-                                }`}
-                              >
-                                $
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleTpUnitChange("%");
-                                  setShowTpUnitDropdown(false);
-                                }}
-                                className={`w-full py-1.5 text-[10px] font-bold text-center cursor-pointer transition-colors ${
-                                  tpUnit === "%" ? "text-[#4bf2c6]" : "text-brand-sub hover:text-brand-text"
-                                }`}
-                              >
-                                %
-                              </button>
-                            </div>
-                          </>
-                        )}
-                      </div>
-
-                      {/* Stop Loss Target Price */}
-                      <div className="relative">
-                        <input
-                          type="number"
-                          step="any"
-                          value={slPriceInput}
-                          onChange={(e) => {
-                            setSlPriceInput(e.target.value);
-                            const slVal = parseFloat(e.target.value);
-                            if (!isNaN(slVal) && basePrice > 0) {
-                              if (slUnit === "%") {
-                                const pct = orderSide === "BUY"
-                                  ? ((basePrice - slVal) / basePrice) * 100
-                                  : ((slVal - basePrice) / basePrice) * 100;
-                                setSlLossInput(pct.toFixed(2));
-                              } else {
-                                const diff = orderSide === "BUY"
-                                  ? basePrice - slVal
-                                  : slVal - basePrice;
-                                setSlLossInput(diff.toFixed(2));
-                              }
-                            } else {
-                              setSlLossInput("");
-                            }
-                          }}
-                          className="w-full h-[34px] md:h-[38px] bg-brand-surface border border-brand-border focus:border-rose-500/50 px-3 rounded-[10px] text-xs text-brand-text font-mono focus:outline-none transition-all placeholder:text-brand-muted placeholder:font-semibold placeholder:font-sans"
-                          placeholder="SL Price"
-                        />
-                      </div>
-
-                      {/* Loss Percentage/Dollar Input with Dropdown */}
-                      <div className="relative">
-                        <div className="flex h-[34px] md:h-[38px] bg-brand-surface border border-brand-border focus-within:border-rose-500/50 rounded-[10px] overflow-hidden transition-all px-3 items-center justify-between">
-                          <input
-                            type="number"
-                            step="any"
-                            value={slLossInput}
-                            onChange={(e) => {
-                              setSlLossInput(e.target.value);
-                              const lossVal = parseFloat(e.target.value);
-                              if (!isNaN(lossVal) && basePrice > 0) {
-                                if (slUnit === "%") {
-                                  const targetPrice = orderSide === "BUY"
-                                    ? basePrice * (1 - lossVal / 100)
-                                    : basePrice * (1 + lossVal / 100);
-                                  setSlPriceInput(targetPrice.toFixed(2));
-                                } else {
-                                  const targetPrice = orderSide === "BUY"
-                                    ? basePrice - lossVal
-                                    : basePrice + lossVal;
-                                  setSlPriceInput(targetPrice.toFixed(2));
-                                }
-                              } else {
-                                setSlPriceInput("");
-                              }
-                            }}
-                            className="w-full bg-transparent text-xs text-brand-text font-mono focus:outline-none placeholder:text-brand-muted placeholder:font-semibold placeholder:font-sans pr-1"
-                            placeholder={slUnit === "%" ? "Loss %" : "Loss $"}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowSlUnitDropdown(!showSlUnitDropdown)}
-                            className="flex items-center gap-1 text-[10px] font-bold text-brand-sub hover:text-brand-text transition-colors cursor-pointer select-none"
-                          >
-                            <span className="text-xs font-semibold text-brand-sub">{slUnit === "%" ? "%" : "$"}</span>
-                            <ChevronDown className={`w-3 h-3 text-brand-muted transition-transform ${showSlUnitDropdown ? "rotate-180" : ""}`} />
-                          </button>
-                        </div>
-
-                        {showSlUnitDropdown && (
-                          <>
-                            <div className="fixed inset-0 z-35" onClick={() => setShowSlUnitDropdown(false)} />
-                            <div className="absolute right-0 top-[40px] w-[50px] bg-brand-card border border-brand-border rounded-[10px] shadow-2xl z-50 flex flex-col py-1 divide-y divide-brand-border/50 animate-in fade-in duration-100">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleSlUnitChange("$");
-                                  setShowSlUnitDropdown(false);
-                                }}
-                                className={`w-full py-1.5 text-[10px] font-bold text-center cursor-pointer transition-colors ${
-                                  slUnit === "$" ? "text-[#18c29c]" : "text-brand-sub hover:text-brand-text"
-                                }`}
-                              >
-                                $
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleSlUnitChange("%");
-                                  setShowSlUnitDropdown(false);
-                                }}
-                                className={`w-full py-1.5 text-[10px] font-bold text-center cursor-pointer transition-colors ${
-                                  slUnit === "%" ? "text-[#18c29c]" : "text-brand-sub hover:text-brand-text"
-                                }`}
-                              >
-                                %
-                              </button>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Calculations and limits stats list */}
-            <div className="bg-brand-bg/50 border border-brand-border rounded-lg p-1.5 text-[9px] md:text-[10px] font-mono space-y-0.5 mt-auto">
-              {isPerp && (
-                <div className="flex justify-between text-gray-500 font-bold">
-                  <span>Liq. Price</span>
-                  <span className="text-gray-300 font-semibold">
-                    {liquidationPrice ? `$${liquidationPrice.toLocaleString(undefined, { minimumFractionDigits: 1 })}` : "N/A"}
-                  </span>
-                </div>
-              )}
-              <div className="flex justify-between text-gray-500 font-bold">
-                <span>Order Value</span>
-                <span className="text-gray-300 font-semibold">
-                  {typeof orderValue === "number" && Number.isFinite(orderValue) && orderValue > 0
-                    ? `$${orderValue.toLocaleString(undefined, { minimumFractionDigits: 1 })}`
-                    : "--"}
-                </span>
-              </div>
-              {isPerp && (
-                <div className="flex justify-between text-gray-500 font-bold">
-                  <span>Margin</span>
-                  <span className="text-gray-300 font-semibold">
-                    {marginRequired > 0 ? `$${marginRequired.toLocaleString(undefined, { minimumFractionDigits: 1 })}` : "N/A"}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Action Placement Button */}
-            <button
-              type="submit"
-              onClick={showOrderButtonTap}
-              disabled={(() => {
+                  }else setTpGainInput("");
+                }},
+              outcome:{kind:"tp",value:tpGainInput,unit:tpUnit,
+                open:showTpUnitDropdown,onToggle:()=>setShowTpUnitDropdown(v=>!v),
+                onUnit:unit=>{handleTpUnitChange(unit);setShowTpUnitDropdown(false);},
+                onChange:value=>{
+                  setTpGainInput(value);
+                  const gainVal=parseFloat(value);
+                  if(!isNaN(gainVal)&&basePrice>0){
+                    const targetPrice=tpUnit==="%"
+                      ?(orderSide==="BUY"?basePrice*(1+gainVal/100):basePrice*(1-gainVal/100))
+                      :(orderSide==="BUY"?basePrice+gainVal:basePrice-gainVal);
+                    setTpPriceInput(targetPrice.toFixed(2));
+                  }else setTpPriceInput("");
+                }},
+            },
+            sl:{
+              price:{kind:"sl",value:slPriceInput,
+                onChange:e=>{
+                  setSlPriceInput(e.target.value);
+                  const slVal=parseFloat(e.target.value);
+                  if(!isNaN(slVal)&&basePrice>0){
+                    if(slUnit==="%"){
+                      const pct=orderSide==="BUY"?
+                        ((basePrice-slVal)/basePrice)*100:
+                        ((slVal-basePrice)/basePrice)*100;
+                      setSlLossInput(pct.toFixed(2));
+                    }else{
+                      const diff=orderSide==="BUY"?basePrice-slVal:slVal-basePrice;
+                      setSlLossInput(diff.toFixed(2));
+                    }
+                  }else setSlLossInput("");
+                }},
+              outcome:{kind:"sl",value:slLossInput,unit:slUnit,
+                open:showSlUnitDropdown,onToggle:()=>setShowSlUnitDropdown(v=>!v),
+                onUnit:unit=>{handleSlUnitChange(unit);setShowSlUnitDropdown(false);},
+                onChange:value=>{
+                  setSlLossInput(value);
+                  const lossVal=parseFloat(value);
+                  if(!isNaN(lossVal)&&basePrice>0){
+                    const targetPrice=slUnit==="%"
+                      ?(orderSide==="BUY"?basePrice*(1-lossVal/100):basePrice*(1+lossVal/100))
+                      :(orderSide==="BUY"?basePrice-lossVal:basePrice+lossVal);
+                    setSlPriceInput(targetPrice.toFixed(2));
+                  }else setSlPriceInput("");
+                }},
+            },
+          }}
+          summary={{
+            isPerp,liquidation:liquidationPrice?
+              "$"+liquidationPrice.toLocaleString(undefined,{minimumFractionDigits:1}):"N/A",
+            orderValue:typeof orderValue==="number"&&Number.isFinite(orderValue)&&orderValue>0?
+              "$"+orderValue.toLocaleString(undefined,{minimumFractionDigits:1}):"--",
+            margin:marginRequired>0?
+              "$"+marginRequired.toLocaleString(undefined,{minimumFractionDigits:1}):"N/A",
+          }}
+          place={{
+            type:"submit",onClick:showOrderButtonTap,
+            disabled:((() => {
                 if (isPlacingOrder) return true;
                 if (isPerp) {
                   if (sizeUsd <= 0) return true;
@@ -5705,14 +4815,9 @@ export default function RedesignedTerminal({
                   }
                   return false;
                 }
-              })()}
-              className={`w-full py-2 rounded-lg text-[10px] md:text-xs font-display font-black uppercase tracking-wider transition-all duration-150 cursor-pointer ${orderButtonTapped ? "scale-[0.98] brightness-[0.92] ring-2 ring-inset ring-white/50" : ""} ${isPlacingOrder ? "disabled:opacity-100 disabled:cursor-default" : "disabled:opacity-50 disabled:cursor-not-allowed"} ${
-                orderSide === "BUY"
-                  ? "bg-[#18c29c] hover:bg-[#15b390] text-[#030610] shadow-md shadow-[#18c29c]/10"
-                  : "bg-[#f25c5c] hover:bg-[#e05252] text-brand-text shadow-md shadow-[#f25c5c]/10"
-              }`}
-            >
-              {isPlacingOrder
+              })()),
+            side:orderSide,busy:isPlacingOrder,tapped:orderButtonTapped,
+            label:(isPlacingOrder
                 ? `Place ${orderSide === "BUY" ? (isPerp ? "Long" : "Buy") : (isPerp ? "Short" : "Sell")}`
                 : isPerp && reduceOnly && currentRoDisabled
                 ? roTooLarge
@@ -5732,153 +4837,32 @@ export default function RedesignedTerminal({
                 ? "Not enough spot balance to sell"
                 : !isPerp && (orderValue !== null && orderValue > 0 && orderValue < 10)
                 ? "Min Order $10"
-                : `Place ${orderSide === "BUY" ? (isPerp ? "Long" : "Buy") : (isPerp ? "Short" : "Sell")}`}
-            </button>
-          </form>
-        </div>
+                : `Place ${orderSide === "BUY" ? (isPerp ? "Long" : "Buy") : (isPerp ? "Short" : "Sell")}`),
+          }}
+        />}
+        orderBook={<>
 
-        {/* RIGHT COLUMN: PROFESSIONAL COMPACT ORDER BOOK PANEL (5 of 12 cols - Side by Side even on Mobile!) */}
-        <div
-          className={`col-span-5 bg-brand-bg border border-brand-border rounded-xl p-1.5 md:p-2.5 flex flex-col justify-between shadow-lg relative ${
-            isTpSlEnabled
-              ? "self-start h-auto md:self-stretch md:h-full"
-              : "h-full"
-          }`}
-          id="terminal-order-book"
-        >
-          <div
-            className={`flex flex-col min-h-0 overflow-hidden ${
-              isTpSlEnabled
-                ? "h-auto md:flex-grow md:h-full"
-                : "flex-grow h-full"
-            }`}
-          >
-            {/* Header / Table labels */}
-            <div className="grid grid-cols-2 text-[8px] md:text-[10px] font-sans font-black uppercase tracking-wider text-gray-500 border-b border-brand-border pb-1 md:pb-1.5 mb-1 md:mb-1.5 flex-shrink-0 items-center">
-              <span>Price</span>
-              <button
-                type="button"
-                onClick={() => setOrderBookSizeUnit((prev) => (prev === "USD" ? "COIN" : "USD"))}
-                className="text-right hover:text-brand-text transition-colors flex items-center justify-end gap-0.5 cursor-pointer select-none"
-                title="Toggle Size in USD / Coins"
-              >
-                <span>Size</span>
-                <span className="text-[7px] md:text-[8px] font-mono text-cyan-400 bg-cyan-500/10 px-1 py-0.2 rounded border border-cyan-500/30">
-                  {orderBookSizeUnit === "USD" ? "$" : orderBookBaseLabel}
-                </span>
-              </button>
-            </div>
-
-            {/* ASKS (SELLS) - Red */}
-            <div className="flex-1 flex flex-col justify-end overflow-hidden min-h-0 pr-0.5" id="orderbook-asks-container" ref={terminalAsksRef}>
-              <div className="space-y-0.5 w-full">
-                {asks.map((ask, idx) => {
-                  const maxTotal = Math.max(asks[asks.length - 1]?.total || 1, bids[bids.length - 1]?.total || 1, 10);
-                  const depthPercent = Math.min(100, Math.max(8, (ask.total / maxTotal) * 100));
-                  const isFlashing = activeFlashingPrices[ask.price.toString()] === "SELL";
-                  return (
-                    <button
-                      key={`ask-${idx}`}
-                      type="button"
-                      onClick={() => handleOrderBookRowClick(ask.price)}
-                      className={`w-full grid grid-cols-2 text-[9px] md:text-[11px] font-mono py-0.5 hover:bg-rose-500/10 rounded transition-all text-left relative overflow-hidden group ${
-                        isFlashing ? "bg-rose-500/30 text-rose-300 font-extrabold ring-1 ring-rose-500/50" : ""
-                      }`}
-                    >
-                      {/* Depth Bar Background */}
-                      <div 
-                        className="absolute right-0 top-0 bottom-0 bg-[#e2445c]/25 border-l-2 border-[#e2445c]/40 group-hover:bg-[#e2445c]/35 transition-all pointer-events-none rounded-r"
-                        style={{ width: `${depthPercent}%` }}
-                      />
-                      <span className="text-[#ff4d4d] font-bold z-10 pl-0.5">{ask.price.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 3 : 1 })}</span>
-                      <span className="text-right text-gray-200 font-semibold z-10 pr-0.5 truncate">{formatTerminalOrderBookSize(ask.price, ask.size)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* SPREAD / LAST VALUED PRICE MIDDLE BLOCK */}
-            <div className="border-y border-brand-border py-1 my-0.5 text-center flex flex-col items-center justify-center bg-brand-bg/50 rounded-lg flex-shrink-0" id="orderbook-spread-row">
-              <span className="font-mono font-bold text-xs md:text-base text-[#18c29c] leading-none">
-                {typeof realCurrentPrice === "number" && Number.isFinite(realCurrentPrice) && realCurrentPrice > 0 
-                  ? `$${realCurrentPrice.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 4 : 2 })}`
-                  : "--"}
-              </span>
-              <span className="text-[7px] md:text-[9px] font-bold text-gray-500 uppercase tracking-widest mt-0.5">
-                Mark Price
-              </span>
-            </div>
-
-            {/* BIDS (BUYS) - Green */}
-            <div className="flex-1 flex flex-col justify-start overflow-hidden min-h-0 pr-0.5" id="orderbook-bids-container">
-              <div className="space-y-0.5 w-full">
-                {bids.map((bid, idx) => {
-                  const maxTotal = Math.max(asks[asks.length - 1]?.total || 1, bids[bids.length - 1]?.total || 1, 10);
-                  const depthPercent = Math.min(100, Math.max(8, (bid.total / maxTotal) * 100));
-                  const isFlashing = activeFlashingPrices[bid.price.toString()] === "BUY";
-                  return (
-                    <button
-                      key={`bid-${idx}`}
-                      type="button"
-                      onClick={() => handleOrderBookRowClick(bid.price)}
-                      className={`w-full grid grid-cols-2 text-[9px] md:text-[11px] font-mono py-0.5 hover:bg-emerald-500/10 rounded transition-all text-left relative overflow-hidden group ${
-                        isFlashing ? "bg-emerald-500/30 text-emerald-300 font-extrabold ring-1 ring-emerald-500/50" : ""
-                      }`}
-                    >
-                      {/* Depth Bar Background */}
-                      <div 
-                        className="absolute right-0 top-0 bottom-0 bg-[#18c29c]/25 border-l-2 border-[#18c29c]/40 group-hover:bg-[#18c29c]/35 transition-all pointer-events-none rounded-r"
-                        style={{ width: `${depthPercent}%` }}
-                      />
-                      <span className="text-[#18c29c] font-bold z-10 pl-0.5">{bid.price.toLocaleString(undefined, { minimumFractionDigits: symbol === "PURR" ? 3 : 1 })}</span>
-                      <span className="text-right text-gray-200 font-semibold z-10 pr-0.5 truncate">{formatTerminalOrderBookSize(bid.price, bid.size)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Aggregation Scale Dropdown Picker at bottom (Matches "1 v" at screenshot bottom) */}
-          <div className="border-t border-brand-border pt-1 md:pt-2 flex justify-between items-center text-[9px] md:text-xs">
-            <span className="text-gray-500 font-bold uppercase tracking-wider">Group</span>
-            <div className="relative shrink-0" ref={aggDropdownRef}>
-              <button
-                type="button"
-                onClick={() => setShowAggregationDropdown(!showAggregationDropdown)}
-                className="flex items-center gap-1 px-1.5 py-0.5 bg-brand-overlay-subtle border border-brand-border rounded text-gray-300 hover:text-brand-text transition-colors font-mono font-bold"
-              >
-                <span>{aggregation}</span>
-                <ChevronDown className="w-3 h-3 text-gray-500" />
-              </button>
-              {showAggregationDropdown && (
-                <div className="absolute right-0 bottom-full mb-1 w-20 bg-brand-bg border border-brand-border rounded-lg shadow-xl z-30 p-0.5">
-                  {["0.01", "0.1", "1", "2", "5", "10"].map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => {
-                        setAggregation(v);
-                        setShowAggregationDropdown(false);
-                      }}
-                      className={`w-full text-left px-1.5 py-1 text-[9px] rounded transition-colors font-mono font-bold ${
-                        aggregation === v ? "text-cyan-400 bg-brand-overlay-normal" : "text-gray-400 hover:text-brand-text"
-                      }`}
-                    >
-                      {v}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-        </div>
-      </div>
-
-      {/* 4. BOTTOM TABS: POSITIONS, OPEN ORDERS, BALANCES, TRADE HISTORY (Unified Component) */}
-      <TradingDashboardTabs
+        <HideDexOrderBookPanel
+          asks={asks}
+          bids={bids}
+          midPrice={realCurrentPrice}
+          midLabel="Mark Price"
+          sizeUnit={orderBookSizeUnit}
+          baseSymbol={orderBookBaseLabel}
+          onToggleSizeUnit={() => setOrderBookSizeUnit(v=>v==="USD"?"COIN":"USD")}
+          onSelectPrice={handleOrderBookRowClick}
+          formatPrice={p => p.toLocaleString(undefined,{minimumFractionDigits:symbol==="PURR"?3:1})}
+          formatSize={(p,size)=>formatTerminalOrderBookSize(p,size)}
+          formatMidPrice={p=>p.toLocaleString(undefined,{minimumFractionDigits:symbol==="PURR"?4:2})}
+          asksContainerRef={terminalAsksRef}
+          group={aggregation}
+          groupOptions={["0.01","0.1","1","2","5","10"]}
+          onGroup={setAggregation}
+          flashingPrices={activeFlashingPrices}
+          shrinkOnTpSl={isTpSlEnabled}
+        />
+</>}
+        account={<>      <TradingDashboardTabs
         symbol={symbol}
         currentToken={currentToken}
         tokens={tokens}
@@ -5901,7 +4885,8 @@ export default function RedesignedTerminal({
         setupComplete={setupComplete}
         onSetupRequired={onSetupRequired}
       />
-
+</>}
+      />
       {/* SHARE POSITION CARD MODAL */}
       {selectedSharePosition && (
         <ShareCardPopup

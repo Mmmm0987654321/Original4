@@ -12,12 +12,26 @@ interface ClosePositionModalProps {
   position: Position;
   onClose: () => void;
   onConfirmClose: (position: Position, closePercent: number) => Promise<void> | void;
+  lighterMode?: boolean;
+  verifiedUnrealizedPnl?: number | null;
+  verifiedMargin?: number | null;
+  /** Estimated initial-margin requirement released on cross partial close. Not a cash refund. */
+  estimatedMarginRequirement?: number | null;
+  verifiedMarkPrice?: boolean;
+  /** Exchange-specific errors remain visible through the common top toast. */
+  onError?: (message:string)=>void;
 }
 
 export default function ClosePositionModal({
   position,
   onClose,
   onConfirmClose,
+  lighterMode=false,
+  verifiedUnrealizedPnl=null,
+  verifiedMargin=null,
+  estimatedMarginRequirement=null,
+  verifiedMarkPrice=false,
+  onError,
 }: ClosePositionModalProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -31,6 +45,15 @@ export default function ClosePositionModal({
   const estimatedPnl = position.unrealizedPnl * closeFraction;
   const closedMargin = position.margin * closeFraction;
   const estReceive = Math.max(0, closedMargin + estimatedPnl);
+  const hasPnl = !lighterMode || verifiedUnrealizedPnl !== null;
+  // In CROSS mode Lighter returns allocated_margin: 0. This is not a $0
+  // payout; initial margin remains shared collateral, not a wallet refund.
+  const hasMargin = !lighterMode || (verifiedMargin !== null && verifiedMargin > 0);
+  const showReleasedInitialMargin = lighterMode && !hasMargin &&
+    estimatedMarginRequirement !== null &&
+    Number.isFinite(estimatedMarginRequirement) && estimatedMarginRequirement >= 0;
+  const hasRoi = (!lighterMode || (hasMargin && hasPnl)) &&
+    Number.isFinite(position.unrealizedPnlPercent) && position.leverage > 0;
 
   const cleanSym = (position.symbol || "").replace("-PERP", "").replace("-SPOT", "").replace("-USDC", "").toUpperCase();
   
@@ -59,7 +82,9 @@ export default function ClosePositionModal({
       await onConfirmClose(position, safeClosePercent);
       onClose();
     } catch (err: any) {
-      setErrorMsg(err?.message || "An unexpected error occurred.");
+      const message=err?.message || "An unexpected error occurred.";
+      // The original modal owns the one error surface; never raise a second Lighter toast.
+      setErrorMsg(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -119,9 +144,9 @@ export default function ClosePositionModal({
                 {tokenChar}
               </div>
               <span className="font-extrabold text-brand-text text-base tracking-tight">{cleanSym || position.symbol}</span>
-              <span className="bg-brand-overlay-normal border border-brand-border text-brand-sub text-[11px] font-semibold px-2 py-0.5 rounded-md">
-                {marginModeStr} {displayLeverage}
-              </span>
+              {(position.marginType || position.leverage > 0) && <span className="bg-brand-overlay-normal border border-brand-border text-brand-sub text-[11px] font-semibold px-2 py-0.5 rounded-md">
+                {position.marginType ? marginModeStr : "—"} {displayLeverage}
+              </span>}
             </div>
 
             <div className="flex items-center gap-2">
@@ -133,7 +158,7 @@ export default function ClosePositionModal({
                 {position.type}
               </span>
               <span className={`font-bold text-base font-mono ${position.unrealizedPnl >= 0 ? "text-pnl-profit" : "text-pnl-loss"}`}>
-                {position.unrealizedPnl >= 0 ? "+" : ""}{position.unrealizedPnlPercent.toFixed(1)}%
+                {hasRoi ? <>{position.unrealizedPnl >= 0 ? "+" : ""}{position.unrealizedPnlPercent.toFixed(1)}%</> : "—"}
               </span>
             </div>
           </div>
@@ -143,11 +168,11 @@ export default function ClosePositionModal({
             <div>
               <span className="text-brand-muted block text-[9px] font-bold uppercase tracking-wider">Entry Price</span>
               <span className="font-bold text-brand-text text-xs sm:text-[13px]">
-                ${position.entryPrice.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })}
+                {lighterMode&&position.entryPrice<=0?"—":"$"+position.entryPrice.toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:2})}
               </span>
             </div>
             <div>
-              <span className="text-brand-muted block text-[9px] font-bold uppercase tracking-wider">Mark Price (Live)</span>
+              <span className="text-brand-muted block text-[9px] font-bold uppercase tracking-wider">{lighterMode&&!verifiedMarkPrice?"Last Trade Price (reference)":"Mark Price (Live)"}</span>
               <span className="font-bold text-brand-text text-xs sm:text-[13px]">
                 {Number.isFinite(position.markPrice) && position.markPrice > 0
                   ? `$${position.markPrice.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })}`
@@ -157,7 +182,7 @@ export default function ClosePositionModal({
             <div className="text-right">
               <span className="text-brand-muted block text-[9px] font-bold uppercase tracking-wider">PnL</span>
               <span className={`font-bold text-xs sm:text-[13px] ${position.unrealizedPnl >= 0 ? "text-pnl-profit" : "text-pnl-loss"}`}>
-                {position.unrealizedPnl >= 0 ? "+$" : "-$"}{Math.abs(position.unrealizedPnl).toFixed(2)}
+                {hasPnl?<>{position.unrealizedPnl >= 0 ? "+$" : "-$"}{Math.abs(position.unrealizedPnl).toFixed(2)}</>:"—"}
               </span>
             </div>
           </div>
@@ -194,7 +219,7 @@ export default function ClosePositionModal({
             </span>
           </div>
 
-          {/* Interactive Range Control */}
+          <>{/* Interactive Range Control */}
           <div className="relative w-full flex items-center">
             <input
               type="range"
@@ -228,7 +253,7 @@ export default function ClosePositionModal({
                 {pct}%
               </button>
             ))}
-          </div>
+          </div></>
         </div>
 
         {/* Summary Metric Area */}
@@ -243,9 +268,10 @@ export default function ClosePositionModal({
           <div className="flex items-center justify-between text-brand-sub">
             <span>Unrealized PnL (estimate)</span>
             <span className={`font-bold ${estimatedPnl >= 0 ? "text-pnl-profit" : "text-pnl-loss"}`}>
-              {estimatedPnl >= 0 ? "+" : ""}${estimatedPnl.toFixed(2)}
+              {hasPnl ? (estimatedPnl >= 0 ? "+" : "")+"$"+estimatedPnl.toFixed(2) : "—"}
             </span>
           </div>
+
 
           <div className="flex items-center justify-between text-brand-muted">
             <span className="flex items-center gap-1">
@@ -255,14 +281,20 @@ export default function ClosePositionModal({
           </div>
 
           <div className="flex items-center justify-between pt-2 border-t border-brand-divider/30">
-            <span className="text-brand-sub">Est. Proceeds (before fees)</span>
+            <span className="text-brand-sub">{showReleasedInitialMargin?
+              "Est. Initial Margin Released":"Est. Proceeds (before fees)"}</span>
             <span className="font-bold text-brand-profit text-sm">
-              ${estReceive.toFixed(2)} USDC
+              {showReleasedInitialMargin ?
+                "≈$"+(estimatedMarginRequirement! * closeFraction).toFixed(2)+" USDC" :
+                hasMargin && hasPnl ? "$"+estReceive.toFixed(2)+" USDC" : "—"}
             </span>
           </div>
+
         </div>
 
-        <p className="text-[11px] text-brand-muted leading-snug">Estimates use current mark price; final fill price, fees and proceeds can differ.</p>
+        <p className="text-[11px] text-brand-muted leading-snug">{showReleasedInitialMargin
+          ? "Estimated margin requirement released is not a cash payout. Cross collateral stays pooled; available balance, PnL and fees reconcile after the real fill."
+          : "Estimates use current reference price and verified data when available; final fill price, fees and proceeds can differ."}</p>
 
         {/* Error Notification */}
         {errorMsg && (
