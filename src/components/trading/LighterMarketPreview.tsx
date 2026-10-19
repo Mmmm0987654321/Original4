@@ -989,13 +989,24 @@ export default function LighterMarketPreview({
       if (ac.signal.aborted) return;
       setMarkets(rows);
       setMarketError(null);
-      setSelectedMarketId(current =>
-        current !== null && rows.some(row => row.id === current && row.kind === kind)
-          ? current : kind === "perp"
-            ? (rows.find(row => row.kind === "perp" && row.symbol === "BTC")?.id
-              ?? rows.find(row => row.kind === "perp")?.id ?? null)
-            : null
-      );
+      const spotMarkets = rows.filter(row => row.kind === "spot");
+      const defaultPerp = rows.find(row => row.kind === "perp" && row.symbol.split("/")[0] === "BTC")
+        ?? rows.find(row => row.kind === "perp");
+      // Never display an empty or fabricated Lighter Spot order book.
+      // When this venue has no verified Spot market, select its actual BTC Perp.
+      if (kind === "spot" && spotMarkets.length === 0 && defaultPerp) {
+        setKind("perp");
+        setSelectedMarketId(defaultPerp.id);
+        setLastPerpMarketId(defaultPerp.id);
+        if (section === "trade") onSelectSection("trade", "perp");
+      } else {
+        setSelectedMarketId(current =>
+          current !== null && rows.some(row => row.id === current && row.kind === kind)
+            ? current : kind === "perp"
+              ? (defaultPerp?.id ?? null)
+              : (spotMarkets[0]?.id ?? null)
+        );
+      }
     }).catch(error => {
       if (!ac.signal.aborted) setMarketError(error instanceof Error ? error.message : "Lighter markets unavailable");
     }).finally(() => { if (!ac.signal.aborted) setLoading(false); });
@@ -1256,6 +1267,19 @@ export default function LighterMarketPreview({
   },[sidebarMarketRequest?.nonce,markets]);
   const switchKind = (next: Kind) => {
     if (next === kind) return;
+    // Spot selection must never strand the user in an unlisted Lighter market.
+    if (next === "spot" && !markets.some(m => m.kind === "spot")) {
+      const btcPerp = markets.find(m => m.kind === "perp" && m.symbol.split("/")[0] === "BTC")
+        ?? markets.find(m => m.kind === "perp");
+      if (btcPerp) {
+        setKind("perp");
+        setSelectedMarketId(btcPerp.id);
+        setLastPerpMarketId(btcPerp.id);
+        setMarketSelectorOpen(false);
+        if (section === "trade") onSelectSection("trade", "perp");
+      }
+      return;
+    }
     const current = selected;
     if (current) {
       if (kind === "spot") setLastSpotMarketId(current.id);
@@ -1802,8 +1826,10 @@ export default function LighterMarketPreview({
 
     {section === "trade" && <>
       {!selected && <p role="status" className="mb-2 rounded-lg border border-brand-border bg-brand-surface px-3 py-2 text-xs text-brand-muted">
-        No matching {kind === "spot" ? "Spot" : "Perp"} market is selected. Choose an actual Lighter market before trading.
-        <button type="button" onClick={() => setMarketSelectorOpen(true)} className="ml-2 underline text-accent">Select market</button>
+        {loading ? "Loading verified Lighter markets…" : marketError
+          ? "Lighter markets could not be loaded. Retry when the exchange API is available."
+          : "No verified market is selected. Choose an available Lighter market."}
+        {!loading && markets.length > 0 && <button type="button" onClick={() => setMarketSelectorOpen(true)} className="ml-2 underline text-accent">Select market</button>}
       </p>}
       <HideDexUnifiedMarketHeader
         mobile={{

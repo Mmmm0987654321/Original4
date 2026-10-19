@@ -447,7 +447,13 @@ export default function App() {
 
   // One verified, in-memory session per connected wallet. Never trust
   // localStorage, query strings or a public status GET to unlock the app.
-  const [requestedTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
+  // First visitor sees the landing once; later visits/reloads start in Markets.
+  // This flag is navigation-only and never grants Perpetual permissions.
+  const [requestedTab, setActiveTab] = useState<ActiveTab>(() => {
+    try { return localStorage.getItem("hidedex_public_workspace_entered") === "1" ? ActiveTab.Markets : ActiveTab.Landing; }
+    catch { return ActiveTab.Landing; }
+  });
+  const [showTradingEarlyAccess, setShowTradingEarlyAccess] = useState(false);
   const [selectedExchange, setSelectedExchange] = useState<"hyperliquid" | "lighter">(() => {
     try { return sessionStorage.getItem("hidedex_exchange") === "lighter" ? "lighter" : "hyperliquid"; }
     catch { return "hyperliquid"; }
@@ -560,16 +566,8 @@ export default function App() {
     const wallet = walletAddress.trim().toLowerCase();
     if (wallet !== refreshTradingWallet || wallet !== lastTradingWallet || connectedAccess?.wallet !== wallet ||
         connectedAccess.status !== "granted" || launchVerifiedWallet === wallet) return;
-    let preferredTab: ActiveTab = ActiveTab.Markets;
-    try {
-      const previousTab = localStorage.getItem("hidedex_last_trading_tab_" + wallet);
-      if (previousTab && previousTab !== ActiveTab.Landing &&
-          Object.values(ActiveTab).includes(previousTab as ActiveTab)) {
-        preferredTab = previousTab === ActiveTab.Analytics ? ActiveTab.Portfolio : previousTab as ActiveTab;
-      }
-    } catch { /* storage may be blocked */ }
     setLaunchVerifiedWallet(wallet);
-    setActiveTab(preferredTab);
+    setActiveTab(ActiveTab.Markets);
     // Refresh does not request trading signatures or reopen Trust Shield.
   }, [walletConnected, walletAddress, lastTradingWallet, refreshTradingWallet, connectedAccess, launchVerifiedWallet]);
 
@@ -918,79 +916,15 @@ export default function App() {
     // Even when switching between two still-connected accounts, discard the
     // old wallet's proof and require a fresh server-signed launch approval.
     setLaunchVerifiedWallet(null);
-    setActiveTab(previous=>previous===ActiveTab.Landing?ActiveTab.Landing:ActiveTab.Spot);
+    // A wallet change must not silently switch Markets to a Perpetual/Spot tab.
+    setActiveTab(previous=>previous===ActiveTab.Perp?ActiveTab.Markets:previous);
   }, [walletConnected, walletAddress]);
 
+  // Markets stays the default on both phones and desktops.
   useEffect(() => {
-    const checkAndRedirect = () => {
-      const isLargeScreen =
-        typeof window !== "undefined" &&
-        window.innerWidth >= 640;
-
-      if (
-        isLargeScreen &&
-        activeTab === ActiveTab.Markets
-      ) {
-        setActiveTab(ActiveTab.Perp);
-      }
-
-      if (
-        mode === "ANONYMOUS" &&
-        activeTab === ActiveTab.Profile
-      ) {
-        setActiveTab(ActiveTab.Perp);
-      }
-    };
-
-    checkAndRedirect();
-
-    if (typeof window !== "undefined") {
-      window.addEventListener(
-        "resize",
-        checkAndRedirect
-      );
-
-      const mediaQuery =
-        window.matchMedia(
-          "(min-width: 640px)"
-        );
-
-      const handleMediaChange = (
-        e: MediaQueryListEvent
-      ) => {
-        if (
-          e.matches &&
-          activeTab === ActiveTab.Markets
-        ) {
-          setActiveTab(ActiveTab.Perp);
-        }
-      };
-
-      if (mediaQuery.addEventListener) {
-        mediaQuery.addEventListener(
-          "change",
-          handleMediaChange
-        );
-      }
-
-      return () => {
-        window.removeEventListener(
-          "resize",
-          checkAndRedirect
-        );
-
-        if (mediaQuery.removeEventListener) {
-          mediaQuery.removeEventListener(
-            "change",
-            handleMediaChange
-          );
-        }
-      };
-    }
-  }, [
-    mode,
-    activeTab
-  ]);
+    if (mode === "ANONYMOUS" && activeTab === ActiveTab.Profile)
+      setActiveTab(ActiveTab.Markets);
+  }, [mode, activeTab]);
 
   // Handle URL direct routing checks for trade-history, leaderboard, analytics, referral, order-history, funding-history, twap-history
   useEffect(() => {
@@ -1061,7 +995,7 @@ export default function App() {
   });
 
   const [userSettings, setUserSettings] = useState<UserSettings>(() => {
-    let savedTheme: "dark" | "light" = "light";
+    let savedTheme: "dark" | "light" = "dark";
     if (typeof window !== "undefined") {
       // The full theme ID is authoritative; a monochrome profile must not
       // be collapsed back into Classic Light by stale anon_theme state.
@@ -2395,7 +2329,7 @@ export default function App() {
 
   // Load saved visual preferences on startup
   useEffect(() => {
-    const savedTheme = localStorage.getItem("pref_theme_id") || "light";
+    const savedTheme = localStorage.getItem("pref_theme_id") || "cosmic-slate";
     const savedSizeStr = localStorage.getItem("pref_font_size_percent");
     let savedSizeNum = 100;
     if (savedSizeStr) {
@@ -2424,7 +2358,7 @@ export default function App() {
   // Sync theme changes with the DOM and localStorage
   useEffect(() => {
     const isLight = userSettings.theme === "light";
-    const existingThemeId = localStorage.getItem("pref_theme_id") || "light";
+    const existingThemeId = localStorage.getItem("pref_theme_id") || "cosmic-slate";
     const existingIsLight = existingThemeId === "light" || existingThemeId === "mono-light";
     // Preserve the chosen exact profile when it belongs to the requested mode.
     // Only the navbar's explicit light/dark toggle changes the theme family.
@@ -2458,7 +2392,7 @@ export default function App() {
   // Keep the navbar light/dark state in sync without overwriting mono themes.
   useEffect(() => {
     const syncProfile = () => {
-      const themeId = localStorage.getItem("pref_theme_id") || "light";
+      const themeId = localStorage.getItem("pref_theme_id") || "cosmic-slate";
       const next = (themeId === "light" || themeId === "mono-light") ? "light" : "dark";
       setUserSettings(prev => prev.theme === next ? prev : { ...prev, theme: next });
     };
@@ -2710,7 +2644,7 @@ export default function App() {
     setWalletConnected(false);
     setWalletAddress("");
     setWalletType(null);
-    setActiveTab(ActiveTab.Landing);
+    setActiveTab(ActiveTab.Markets);
     setTradingSetupComplete(false);
     setSetupRestoreCheckedAddress(null);
     setSetupVerifiedAddress(null);
@@ -3919,7 +3853,8 @@ export default function App() {
               onDisconnectWallet={handleDisconnectWallet}
               walletAddress={walletAddress}
               onOpenPublicApp={() => {
-                setActiveTab(ActiveTab.Spot);
+                try { localStorage.setItem("hidedex_public_workspace_entered", "1"); } catch {}
+                setActiveTab(ActiveTab.Markets);
                 setAccessCheckNonce(n=>n+1);
               }}
               accountValueUsd={realAccountValueUsd}
@@ -3985,19 +3920,25 @@ export default function App() {
             />
           )}
 
-          {/* Perpetual market tools remain visible but trade actions need approved access. */}
+          {/* Centered, theme-aware Perp notice above the trading surface; no layout shift. */}
           {activeTab === ActiveTab.Perp && !perpAccessGranted && (
-            <div role="status" className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-brand-text">
-              <div className="min-w-0">
-                <strong className="block text-sm font-bold">{accessLookupState==="checking"?"Checking Early Access…":earlyAccessPending?"Early Access Pending":"Early Access Not Allowed"}</strong>
-                <span>{earlyAccessPending?"Your application is under review. Perpetual orders remain locked.":accessLookupState==="checking"?"Checking this wallet against the current approval list.":"Perpetual trading requires approved Early Access. Spot trading is open to everyone."}</span>
+            <>
+              <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[70] bg-brand-bg/25 backdrop-blur-[2px]" />
+              <div role="status" aria-live="polite"
+                className="pointer-events-auto fixed left-1/2 top-[max(90px,env(safe-area-inset-top))] z-[71] w-[calc(100%-32px)] max-w-[410px] -translate-x-1/2 rounded-2xl border border-brand-border bg-brand-surface/95 px-4 py-3 text-brand-text shadow-2xl backdrop-blur-xl">
+                <strong className="block text-center text-sm font-bold">
+                  {accessLookupState==="checking"?"Checking Early Access…":earlyAccessPending?"Early Access Pending":"Early Access Not Allowed"}
+                </strong>
+                <p className="mt-1 text-center text-xs leading-relaxed text-brand-muted">
+                  {earlyAccessPending?"Your application is under review. Perpetual orders remain locked.":accessLookupState==="checking"?"Checking your wallet's current approval status.":"Perpetual orders require approval. Markets, balances and Spot remain available."}
+                </p>
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  <button type="button" onClick={()=>setActiveTab(ActiveTab.Spot)} className="rounded-lg border border-brand-border bg-brand-overlay-normal px-3 py-2 text-xs font-semibold text-brand-text hover:bg-brand-overlay-active">Trade Spot</button>
+                  {walletConnected && <button type="button" onClick={()=>setAccessCheckNonce(n=>n+1)} className="rounded-lg border border-brand-border bg-brand-overlay-normal px-3 py-2 text-xs font-semibold text-brand-text hover:bg-brand-overlay-active">Refresh Status</button>}
+                  {!earlyAccessPending && <button type="button" onClick={()=>setShowTradingEarlyAccess(true)} className="rounded-lg border border-brand-border bg-brand-overlay-normal px-3 py-2 text-xs font-semibold text-brand-text hover:bg-brand-overlay-active">Apply for Early Access</button>}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={()=>setActiveTab(ActiveTab.Spot)} className="rounded-lg bg-emerald-600 px-3 py-2 font-semibold text-white">Trade Spot</button>
-                {walletConnected && <button type="button" onClick={()=>setAccessCheckNonce(n=>n+1)} className="rounded-lg border border-brand-border bg-brand-surface px-3 py-2 font-semibold">Refresh Status</button>}
-                {!earlyAccessPending && <button type="button" onClick={()=>{try{sessionStorage.setItem("hidedex_ea_wallet_return",String(Date.now()));}catch{}setActiveTab(ActiveTab.Landing);}} className="rounded-lg border border-amber-500/50 px-3 py-2 font-semibold">Apply for Early Access</button>}
-              </div>
-            </div>
+            </>
           )}
 
           {/* SPOT & PERPETUAL TRADING VIEW TERMINAL */}
@@ -4291,6 +4232,38 @@ export default function App() {
 
         </main>
       </div>
+
+      {/* Trading-only enrollment: closing returns to the existing trading screen. */}
+      {showTradingEarlyAccess && (
+        <div className="fixed inset-0 z-[150]">
+          <LandingPage
+            modalOnly
+            onCloseModal={() => { setShowTradingEarlyAccess(false); setAccessCheckNonce(n=>n+1); }}
+            tokens={tokens}
+            setActiveTab={setActiveTab}
+            walletConnected={walletConnected}
+            onConnectWallet={() => setShowWalletModal(true)}
+            onSignEarlyAccessMessage={async (message: string): Promise<string> => {
+              const ethereumProvider = await getTradingSetupProvider();
+              const provider = new BrowserProvider(ethereumProvider as any);
+              const signer = await provider.getSigner();
+              if (getAddress(await signer.getAddress()) !== getAddress(walletAddress))
+                throw new Error("Active wallet does not match signing wallet.");
+              return signer.signMessage(message);
+            }}
+            onDisconnectWallet={handleDisconnectWallet}
+            walletAddress={walletAddress}
+            onOpenPublicApp={() => {
+              setShowTradingEarlyAccess(false);
+              setAccessCheckNonce(n=>n+1);
+            }}
+            accountValueUsd={realAccountValueUsd}
+            withdrawableUsd={realWithdrawableUsd}
+            setSubLegalTab={setSelectedSubLegalTab}
+            onSelectToken={sym => setSelectedSymbol(sym)}
+          />
+        </div>
+      )}
 
       {/* Mobile Sticky Bottom Navigation (Hidden on Public Landing) */}
       {!isPublicLanding && (
