@@ -41,8 +41,10 @@ jobs:
         run: |
           ls -lh android-hideapp/app/build/outputs/apk/debug/app-debug.apk
           sha256sum android-hideapp/app/build/outputs/apk/debug/app-debug.apk
+          unzip -t android-hideapp/app/build/outputs/apk/debug/app-debug.apk >/dev/null
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging android-hideapp/app/build/outputs/apk/debug/app-debug.apk | head -n 2
       - uses: actions/upload-artifact@v4
         with:
-          name: HideDex-Android-v0.1.0-test-APK
+          name: HideDex-Android-v0.2.0-NoURLBar-test-APK
           path: android-hideapp/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
