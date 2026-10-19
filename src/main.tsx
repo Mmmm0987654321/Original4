@@ -23,27 +23,20 @@ const queryClient = new QueryClient({
 // still synchronize later changes; they must never be responsible for the
 // first visible paint (which previously flashed the legacy green palette).
 if (typeof window !== 'undefined') {
-  let themeId = 'light';
+  let themeId = 'cosmic-slate';
   let fontSize = 100;
   let headersFont = 'Inter';
   let numbersFont = 'JetBrains Mono';
   try {
     const saved = localStorage.getItem('pref_theme_id');
-    // Old installations persisted Cosmic Slate as their default dark theme.
-    // Migrate it ONCE to Classic Light; intentional future theme selections
-    // remain untouched, including a manually selected Cosmic Slate profile.
-    const migrationKey = 'hidedex_legacy_green_theme_migrated_v1';
-    const needsMigration = localStorage.getItem(migrationKey) !== '1';
-    if (needsMigration && saved === 'cosmic-slate') {
-      themeId = 'light';
-      localStorage.setItem('pref_theme_id', themeId);
-    } else if (saved && THEME_PROFILES.some(profile => profile.id === saved)) {
+    // A stored, valid theme represents the visitor's choice and must remain
+    // unchanged. For a fresh visitor or an unknown legacy ID, use dark.
+    // Do not resurrect the earlier migration that forced Cosmic Slate -> Light.
+    if (saved && THEME_PROFILES.some(profile => profile.id === saved)) {
       themeId = saved;
     } else {
-      // Unknown legacy IDs must not fall back to the old green default.
       localStorage.setItem('pref_theme_id', themeId);
     }
-    localStorage.setItem(migrationKey, '1');
     localStorage.setItem('anon_theme',
       themeId === 'light' || themeId === 'mono-light' ? 'light' : 'dark');
 
@@ -57,7 +50,7 @@ if (typeof window !== 'undefined') {
     headersFont = localStorage.getItem('pref_headers_font') || headersFont;
     numbersFont = localStorage.getItem('pref_numbers_font') || numbersFont;
   } catch {
-    // Storage may be unavailable in restricted browsers; default to light.
+    // Storage may be unavailable in restricted browsers; default to dark.
   }
   applyPreferencesToDOM(themeId, fontSize, headersFont, numbersFont);
 }
