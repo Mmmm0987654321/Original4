@@ -6,7 +6,10 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Message;
+import android.os.Build;
 import android.view.View;
+import android.view.WindowInsets;
+import android.graphics.Insets;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
@@ -17,7 +20,6 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.graphics.Color;
 import android.widget.FrameLayout;
-import java.net.URISyntaxException;
 
 /**
  * HideDex fullscreen Android shell.
@@ -35,18 +37,57 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        // Keep the system status bar for reliable resizing when trading inputs
-        // open the keyboard; there is no browser toolbar or address field.
+        // Explicit edge-to-edge drawing plus real Android system-bar insets.
+        // This is required on Android 15+ (targetSdk 35); otherwise the
+        // system clock overlays HideDex's header and Android navigation
+        // overlaps MARKET / TRADE / ACCOUNT at the bottom.
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
         getWindow().setStatusBarColor(Color.rgb(8, 11, 16));
         getWindow().setNavigationBarColor(Color.BLACK);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
         WebView.setWebContentsDebuggingEnabled(false);
 
         surface = new FrameLayout(this);
         surface.setBackgroundColor(Color.rgb(8, 11, 16));
+        surface.setOnApplyWindowInsetsListener((v, windowInsets) -> {
+            int top, bottom, left, right;
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets bars = windowInsets.getInsets(
+                        WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                Insets keyboard = windowInsets.getInsets(WindowInsets.Type.ime());
+                left = bars.left;
+                right = bars.right;
+                top = bars.top;
+                bottom = Math.max(bars.bottom, keyboard.bottom);
+            } else {
+                left = windowInsets.getSystemWindowInsetLeft();
+                right = windowInsets.getSystemWindowInsetRight();
+                top = windowInsets.getSystemWindowInsetTop();
+                bottom = windowInsets.getSystemWindowInsetBottom();
+            }
+            if (v.getPaddingTop() != top || v.getPaddingBottom() != bottom
+                    || v.getPaddingLeft() != left || v.getPaddingRight() != right) {
+                v.setPadding(left, top, right, bottom);
+            }
+            // Keep insets available to the system rather than consuming them.
+            return windowInsets;
+        });
         mainWebView = createWebView();
         surface.addView(mainWebView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(surface);
+        surface.requestApplyInsets();
         if (state == null) {
             mainWebView.loadUrl(HOME);
         } else {
@@ -64,7 +105,13 @@ public final class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setSupportMultipleWindows(true);
         s.setUseWideViewPort(true);
+        // Meta-viewport is respected, and modest initial zoom-out fits compact
+        // trading controls without changing the original website source.
         s.setLoadWithOverviewMode(true);
+        s.setTextZoom(100);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
+        view.setInitialScale(92);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
