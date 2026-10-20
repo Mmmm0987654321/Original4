@@ -45,6 +45,6 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging android-hideapp/app/build/outputs/apk/debug/app-debug.apk | head -n 2
       - uses: actions/upload-artifact@v4
         with:
-          name: HideDex-Android-v0.2.0-NoURLBar-test-APK
+          name: HideDex-Android-v0.3.0-SafeArea-test-APK
           path: android-hideapp/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
