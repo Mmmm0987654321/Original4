@@ -28,6 +28,7 @@ import TVChart from "./components/trading/TVChart";
 import OrderBook from "./components/trading/OrderBook";
 import RedesignedTerminal from "./components/trading/RedesignedTerminal";
 import LighterMarketPreview from "./components/trading/LighterMarketPreview";
+import AsterVenueAdapter from "./components/trading/AsterVenueAdapter";
 import RecentTrades from "./components/trading/RecentTrades";
 import PositionTable from "./components/trading/PositionTable";
 import PortfolioPanel from "./components/dashboard/PortfolioPanel";
@@ -76,6 +77,7 @@ import { useHyperliquidSpotStateStream } from "./hooks/useHyperliquidSpotStateSt
 import {
   arbitrum,
   mainnet,
+  bsc,
 } from "@reown/appkit/networks";
 import {
   useAppKit,
@@ -447,15 +449,9 @@ export default function App() {
 
   // One verified, in-memory session per connected wallet. Never trust
   // localStorage, query strings or a public status GET to unlock the app.
-  // First visitor sees the landing once; later visits/reloads start in Markets.
-  // This flag is navigation-only and never grants Perpetual permissions.
-  const [requestedTab, setActiveTab] = useState<ActiveTab>(() => {
-    try { return localStorage.getItem("hidedex_public_workspace_entered") === "1" ? ActiveTab.Markets : ActiveTab.Landing; }
-    catch { return ActiveTab.Landing; }
-  });
-  const [showTradingEarlyAccess, setShowTradingEarlyAccess] = useState(false);
-  const [selectedExchange, setSelectedExchange] = useState<"hyperliquid" | "lighter">(() => {
-    try { return sessionStorage.getItem("hidedex_exchange") === "lighter" ? "lighter" : "hyperliquid"; }
+  const [requestedTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
+  const [selectedExchange, setSelectedExchange] = useState<"hyperliquid" | "lighter" | "aster">(() => {
+    try { const s=sessionStorage.getItem("hidedex_exchange"); return s==="lighter"||s==="aster"?s:"hyperliquid"; }
     catch { return "hyperliquid"; }
   });
   useEffect(() => {
@@ -490,14 +486,15 @@ export default function App() {
     const timer = window.setTimeout(() => setRestoreGraceElapsed(true), 5000);
     return () => window.clearTimeout(timer);
   }, [lastTradingWallet, refreshTradingWallet]);
-  // A connected wallet may trade Spot without Early Access approval.
-  const hasTradingAccess = walletConnected && /^0x[0-9a-fA-F]{40}$/.test(walletAddress);
+  const hasTradingAccess = walletConnected
+    && !!walletAddress
+    && launchVerifiedWallet === walletAddress.trim().toLowerCase();
   // Every tab/route renderer uses the effective tab, so a URL or child
   // Exchange selection persists across Market, Trade, Funds and Account tabs.
   // A tab change must never silently switch trading venues.
 
   // setActiveTab cannot render trading screens before signed verification.
-  const activeTab: ActiveTab = requestedTab;
+  const activeTab: ActiveTab = hasTradingAccess ? requestedTab : ActiveTab.Landing;
   const isPublicLanding = activeTab === ActiveTab.Landing;
   const mainContentRef = useRef<HTMLElement>(null);
 
@@ -517,17 +514,10 @@ export default function App() {
   } | null>(null);
   const [accessLookupState, setAccessLookupState] =
     useState<"idle" | "checking" | "ready" | "error">("idle");
-  const [accessCheckNonce,setAccessCheckNonce]=useState(0);
-  // A real backend "granted" status is the sole source for Perp permission.
-  const perpAccessGranted = walletConnected &&
-    connectedAccess?.wallet === walletAddress.trim().toLowerCase() &&
-    connectedAccess.status === "granted" && accessLookupState === "ready";
-  const earlyAccessPending = walletConnected &&
-    connectedAccess?.wallet === walletAddress.trim().toLowerCase() &&
-    connectedAccess.status === "pending";
   useEffect(() => {
     const wallet = walletAddress.trim().toLowerCase();
-    if (!walletConnected || !/^0x[0-9a-f]{40}$/.test(wallet)) {
+    if (!refreshTradingWallet || wallet !== refreshTradingWallet ||
+        !walletConnected || !/^0x[0-9a-f]{40}$/.test(wallet)) {
       setConnectedAccess(null);
       setAccessLookupState("idle");
       return;
@@ -557,7 +547,7 @@ export default function App() {
       }
     })();
     return () => { cancelled = true; };
-  }, [walletConnected, walletAddress, accessCheckNonce]);
+  }, [walletConnected, walletAddress, refreshTradingWallet]);
 
   // Resume only a previously opened trading workspace with a wallet that is
   // BOTH actually reconnected AND currently approved by the server.
@@ -566,8 +556,16 @@ export default function App() {
     const wallet = walletAddress.trim().toLowerCase();
     if (wallet !== refreshTradingWallet || wallet !== lastTradingWallet || connectedAccess?.wallet !== wallet ||
         connectedAccess.status !== "granted" || launchVerifiedWallet === wallet) return;
+    let preferredTab: ActiveTab = ActiveTab.Markets;
+    try {
+      const previousTab = localStorage.getItem("hidedex_last_trading_tab_" + wallet);
+      if (previousTab && previousTab !== ActiveTab.Landing &&
+          Object.values(ActiveTab).includes(previousTab as ActiveTab)) {
+        preferredTab = previousTab === ActiveTab.Analytics ? ActiveTab.Portfolio : previousTab as ActiveTab;
+      }
+    } catch { /* storage may be blocked */ }
     setLaunchVerifiedWallet(wallet);
-    setActiveTab(ActiveTab.Markets);
+    setActiveTab(preferredTab);
     // Refresh does not request trading signatures or reopen Trust Shield.
   }, [walletConnected, walletAddress, lastTradingWallet, refreshTradingWallet, connectedAccess, launchVerifiedWallet]);
 
@@ -599,7 +597,7 @@ export default function App() {
         (accessLookupState === "ready" &&
          connectedAccess?.wallet === lastTradingWallet &&
          connectedAccess.status === "granted"))));
-  const resumingTradingSession = false; // Never hide public landing behind wallet restore.
+  const resumingTradingSession = restoringSavedWallet;
 
   const readOnlyHlAddress =
     selectedExchange === "hyperliquid" && hasTradingAccess && walletConnected &&
@@ -613,16 +611,16 @@ export default function App() {
       undefined
     );
 
-  // Setup approval is wallet-specific, never exchange-switch-specific.
-  // Keep all Hyperliquid read/write queries scoped to the selected venue.
-  const hlSetupOwnerAddress = hasTradingAccess && walletConnected && walletAddress
-    ? (() => {
-        try { return getAddress(walletAddress); }
-        catch { return null; }
-      })()
-    : null;
   const normalizedTradingAddress =
-    selectedExchange === "hyperliquid" ? hlSetupOwnerAddress : null;
+    selectedExchange === "hyperliquid" && hasTradingAccess && walletConnected && walletAddress
+      ? (() => {
+          try {
+            return getAddress(walletAddress);
+          } catch {
+            return null;
+          }
+        })()
+      : null;
 
   const {
     data: hyperliquidTradingState,
@@ -763,13 +761,13 @@ export default function App() {
     setSetupRestoreCheckedAddress(null);
     setSetupVerifiedAddress(null);
     setTradingSetupComplete(false);
-    if (!walletConnected || !hlSetupOwnerAddress) return;
+    if (!walletConnected || !normalizedTradingAddress) return;
     let cancelled = false;
     void isTradingSetupComplete().catch(() => false).then(() => {
-      if (!cancelled) setSetupRestoreCheckedAddress(hlSetupOwnerAddress.toLowerCase());
+      if (!cancelled) setSetupRestoreCheckedAddress(normalizedTradingAddress.toLowerCase());
     });
     return () => { cancelled = true; };
-  }, [walletConnected, hlSetupOwnerAddress]);
+  }, [walletConnected, normalizedTradingAddress]);
 
   // Confirm agent, builder approval and account mode using real Hyperliquid state.
   // Only after confirmation may the setup modal automatically appear.
@@ -816,19 +814,24 @@ export default function App() {
     setTradingSetupDismissed(false);
     setTradingSetupBusy(false);
     setTradingSetupRequested(false);
-  }, [hlSetupOwnerAddress]);
+  }, [normalizedTradingAddress]);
 
   // Only offer Hyperliquid signing on the actual Spot/Perp terminal.
   // A zero-balance user may still configure trading permissions voluntarily.
   const isTradeTerminalActive = hasTradingAccess &&
-    (activeTab === ActiveTab.Spot || (activeTab === ActiveTab.Perp && perpAccessGranted));
+    (activeTab === ActiveTab.Perp || activeTab === ActiveTab.Spot);
   const showTradingSetup =
     isTradeTerminalActive &&
     !!normalizedTradingAddress &&
     !showTrustShieldPopup &&
     !tradingSetupComplete &&
     !tradingSetupDismissed &&
-    (tradingSetupRequested || tradingSetupBusy);
+    (
+      tradingSetupRequested ||
+      tradingSetupBusy ||
+      (setupRestoreCheckedAddress === normalizedTradingAddress.toLowerCase() &&
+       setupVerifiedAddress === normalizedTradingAddress.toLowerCase())
+    );
 
   const requestTradingSetup = useCallback(() => {
     setTradingSetupDismissed(false);
@@ -838,6 +841,73 @@ export default function App() {
   const getTradingSetupProvider = useCallback(async (): Promise<Eip1193Provider> => {
     return activeWallet.getProvider();
   }, [activeWallet]);
+
+  // Aster-only bridge: Reown WalletConnect can switch an approved network through
+  // useAppKitNetwork.switchNetwork while its EIP-1193 provider may NOT expose
+  // wallet_switchEthereumChain. Never change Hyperliquid/Lighter providers.
+  // Authenticate the owner again and verify the actual provider chain before
+  // authorizing any Aster signature, deposit, or withdrawal.
+  const getAsterWalletProvider = useCallback(async () => {
+    await getTradingSetupProvider(); // Reject a disconnected or changed wallet.
+    const expectedOwner = activeWallet.address?.toLowerCase();
+    if (!expectedOwner) throw new Error("Reconnect your wallet before enabling Aster trading.");
+    return {
+      request: async ({ method, params }: { method: string; params?: unknown[] }): Promise<unknown> => {
+        if (method !== "wallet_switchEthereumChain") {
+          const provider = await getTradingSetupProvider();
+          return provider.request({ method, ...(params ? { params } : {}) });
+        }
+
+        const rawTarget = (params?.[0] as { chainId?: unknown } | undefined)?.chainId;
+        if (typeof rawTarget !== "string") throw new Error("Aster requested an invalid wallet chain.");
+        let targetId: bigint;
+        try { targetId = BigInt(rawTarget); }
+        catch { throw new Error("Aster requested an invalid wallet chain."); }
+        const targetNetwork =
+          targetId === 56n ? bsc :
+          targetId === 42161n ? arbitrum :
+          targetId === 1n ? mainnet : null;
+        if (!targetNetwork) throw new Error("Unsupported Aster funding network.");
+
+        const verifiedChain = async (): Promise<boolean> => {
+          const provider = await getTradingSetupProvider();
+          const chainId = await provider.request({ method: "eth_chainId" });
+          const accounts = await provider.request({ method: "eth_accounts" }) as string[] | undefined;
+          if (!Array.isArray(accounts) || typeof accounts[0] !== "string" ||
+              accounts[0].toLowerCase() !== expectedOwner) {
+            throw new Error("Connected wallet changed. Reconnect before authorizing Aster.");
+          }
+          return BigInt(String(chainId)) === targetId;
+        };
+        if (await verifiedChain()) return null;
+        try {
+          await switchNetwork(targetNetwork);
+        } catch {
+          throw new Error(
+            "WalletConnect could not switch networks. Open your wallet, select " +
+            (targetId === 56n ? "BNB Smart Chain" : targetNetwork.name) +
+            ", then try again."
+          );
+        }
+
+        // Some WalletConnect wallets apply a network change asynchronously.
+        // Verify on-chain wallet provider state, not just Reown's UI selection.
+        for (let i = 0; i < 16; i++) {
+          try {
+            if (await verifiedChain()) return null;
+          } catch (e) {
+            if (String(e).includes("Connected wallet changed")) throw e;
+          }
+          await new Promise<void>(resolve => setTimeout(resolve, 350));
+        }
+        throw new Error(
+          "Your wallet did not confirm the network switch. Select " +
+          (targetId === 56n ? "BNB Smart Chain (56)" : targetNetwork.name) +
+          " in your wallet, then retry Enable Trading."
+        );
+      },
+    };
+  }, [activeWallet.address, getTradingSetupProvider, switchNetwork]);
 
   const HL_SIGNING_CHAIN_ALIGN_TIMEOUT_MS = 6_000;
   const HL_SIGNING_CHAIN_SETTLE_MS = 750;
@@ -911,15 +981,79 @@ export default function App() {
     // Even when switching between two still-connected accounts, discard the
     // old wallet's proof and require a fresh server-signed launch approval.
     setLaunchVerifiedWallet(null);
-    // A wallet change must not silently switch Markets to a Perpetual/Spot tab.
-    setActiveTab(previous=>previous===ActiveTab.Perp?ActiveTab.Markets:previous);
+    setActiveTab(ActiveTab.Landing);
   }, [walletConnected, walletAddress]);
 
-  // Markets stays the default on both phones and desktops.
   useEffect(() => {
-    if (mode === "ANONYMOUS" && activeTab === ActiveTab.Profile)
-      setActiveTab(ActiveTab.Markets);
-  }, [mode, activeTab]);
+    const checkAndRedirect = () => {
+      const isLargeScreen =
+        typeof window !== "undefined" &&
+        window.innerWidth >= 640;
+
+      if (
+        isLargeScreen &&
+        activeTab === ActiveTab.Markets
+      ) {
+        setActiveTab(ActiveTab.Perp);
+      }
+
+      if (
+        mode === "ANONYMOUS" &&
+        activeTab === ActiveTab.Profile
+      ) {
+        setActiveTab(ActiveTab.Perp);
+      }
+    };
+
+    checkAndRedirect();
+
+    if (typeof window !== "undefined") {
+      window.addEventListener(
+        "resize",
+        checkAndRedirect
+      );
+
+      const mediaQuery =
+        window.matchMedia(
+          "(min-width: 640px)"
+        );
+
+      const handleMediaChange = (
+        e: MediaQueryListEvent
+      ) => {
+        if (
+          e.matches &&
+          activeTab === ActiveTab.Markets
+        ) {
+          setActiveTab(ActiveTab.Perp);
+        }
+      };
+
+      if (mediaQuery.addEventListener) {
+        mediaQuery.addEventListener(
+          "change",
+          handleMediaChange
+        );
+      }
+
+      return () => {
+        window.removeEventListener(
+          "resize",
+          checkAndRedirect
+        );
+
+        if (mediaQuery.removeEventListener) {
+          mediaQuery.removeEventListener(
+            "change",
+            handleMediaChange
+          );
+        }
+      };
+    }
+  }, [
+    mode,
+    activeTab
+  ]);
 
   // Handle URL direct routing checks for trade-history, leaderboard, analytics, referral, order-history, funding-history, twap-history
   useEffect(() => {
@@ -990,7 +1124,7 @@ export default function App() {
   });
 
   const [userSettings, setUserSettings] = useState<UserSettings>(() => {
-    let savedTheme: "dark" | "light" = "dark";
+    let savedTheme: "dark" | "light" = "light";
     if (typeof window !== "undefined") {
       // The full theme ID is authoritative; a monochrome profile must not
       // be collapsed back into Classic Light by stale anon_theme state.
@@ -2324,7 +2458,7 @@ export default function App() {
 
   // Load saved visual preferences on startup
   useEffect(() => {
-    const savedTheme = localStorage.getItem("pref_theme_id") || "mono-dark";
+    const savedTheme = localStorage.getItem("pref_theme_id") || "light";
     const savedSizeStr = localStorage.getItem("pref_font_size_percent");
     let savedSizeNum = 100;
     if (savedSizeStr) {
@@ -2353,7 +2487,7 @@ export default function App() {
   // Sync theme changes with the DOM and localStorage
   useEffect(() => {
     const isLight = userSettings.theme === "light";
-    const existingThemeId = localStorage.getItem("pref_theme_id") || "mono-dark";
+    const existingThemeId = localStorage.getItem("pref_theme_id") || "light";
     const existingIsLight = existingThemeId === "light" || existingThemeId === "mono-light";
     // Preserve the chosen exact profile when it belongs to the requested mode.
     // Only the navbar's explicit light/dark toggle changes the theme family.
@@ -2387,7 +2521,7 @@ export default function App() {
   // Keep the navbar light/dark state in sync without overwriting mono themes.
   useEffect(() => {
     const syncProfile = () => {
-      const themeId = localStorage.getItem("pref_theme_id") || "mono-dark";
+      const themeId = localStorage.getItem("pref_theme_id") || "light";
       const next = (themeId === "light" || themeId === "mono-light") ? "light" : "dark";
       setUserSettings(prev => prev.theme === next ? prev : { ...prev, theme: next });
     };
@@ -2639,7 +2773,7 @@ export default function App() {
     setWalletConnected(false);
     setWalletAddress("");
     setWalletType(null);
-    setActiveTab(ActiveTab.Markets);
+    setActiveTab(ActiveTab.Landing);
     setTradingSetupComplete(false);
     setSetupRestoreCheckedAddress(null);
     setSetupVerifiedAddress(null);
@@ -3807,14 +3941,14 @@ export default function App() {
             onDisconnectWallet={handleDisconnectWallet}
             isMobileOpen={mobileSidebarOpen}
             onCloseMobile={() => setMobileSidebarOpen(false)}
-            watchlist={selectedExchange === "lighter" ? lighterWatchlist : watchlist}
-            onToggleWatchlist={selectedExchange === "lighter" ? toggleLighterFavorite : handleToggleWatchlist}
+            watchlist={selectedExchange === "lighter" ? lighterWatchlist : selectedExchange === "aster" ? [] : watchlist}
+            onToggleWatchlist={selectedExchange === "lighter" ? toggleLighterFavorite : selectedExchange === "aster" ? ()=>{} : handleToggleWatchlist}
             onSelectToken={(symbol) => {
               if(selectedExchange==="hyperliquid")setSelectedSymbol(symbol);
-              else if(lighterSidebarTokens.some(t=>t.symbol===symbol))
+              else if(selectedExchange==="lighter"&&lighterSidebarTokens.some(t=>t.symbol===symbol))
                 setLighterMarketRequest(prev=>({symbol,nonce:(prev?.nonce??0)+1}));
             }}
-            tokens={selectedExchange === "lighter" ? lighterSidebarTokens : tokens}
+            tokens={selectedExchange === "lighter" ? lighterSidebarTokens : selectedExchange === "aster" ? [] : tokens}
           />
         )}
 
@@ -3847,10 +3981,55 @@ export default function App() {
               }}
               onDisconnectWallet={handleDisconnectWallet}
               walletAddress={walletAddress}
-              onOpenPublicApp={() => {
-                try { localStorage.setItem("hidedex_public_workspace_entered", "1"); } catch {}
+              onVerifyLaunchApp={async (wallet: string): Promise<void> => {
+                // Reown has already verified the connected wallet's address.
+                // Consult the *current* Supabase waitlist approval, not a local
+                // cache. No second wallet signature is requested at launch.
+                const activeWalletAddress = walletAddress.trim().toLowerCase();
+                if (!walletConnected || !/^0x[0-9a-f]{40}$/.test(activeWalletAddress) ||
+                    activeWalletAddress !== wallet.trim().toLowerCase()) {
+                  throw new Error("Connect the approved wallet to continue.");
+                }
+                // Reuse a fresh in-memory wallet-connect check; otherwise
+                // run ONE lightweight API lookup, never slow volume refresh.
+                let access = connectedAccess?.wallet === activeWalletAddress &&
+                  Date.now() - connectedAccess.checkedAt < 60_000
+                  ? connectedAccess.status : null;
+                if (!access) {
+                  const response = await fetch(HIDEDEX_EARLY_ACCESS_API, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "access", wallet: activeWalletAddress }),
+                  });
+                  const status = await response.json().catch(() => ({}));
+                  if (!response.ok || status.wallet !== activeWalletAddress) {
+                    throw new Error(status.error || "Unable to check Early Access approval.");
+                  }
+                  access = status.access_status;
+                  if (access === "none" || access === "pending" || access === "granted") {
+                    setConnectedAccess({wallet:activeWalletAddress,status:access,checkedAt:Date.now()});
+                  }
+                }
+                if (access !== "granted") {
+                  throw new Error("This wallet is still on the waitlist.");
+                }
+                // Storage remembers UI history only. Trading access always
+                // requires the live server-granted status above.
+                try {
+                  localStorage.setItem("hidedex_last_trading_wallet", activeWalletAddress);
+                  localStorage.setItem("hidedex_last_trading_tab_" + activeWalletAddress, ActiveTab.Markets);
+                  localStorage.setItem("hidedex_last_access_checked_at", String(Date.now()));
+                } catch { /* Storage may be unavailable. */ }
+                // Session-scoped navigation hint: only refresh within this opened
+                // trading tab may restore the app without flashing the homepage.
+                try { sessionStorage.setItem("hidedex_active_trading_wallet", activeWalletAddress); }
+                catch { /* Storage may be unavailable: Launch App still works */ }
+                setLastTradingWallet(activeWalletAddress);
+                setLaunchVerifiedWallet(activeWalletAddress);
                 setActiveTab(ActiveTab.Markets);
-                setAccessCheckNonce(n=>n+1);
+                // Trust Shield config is a TRADING preference: show only after
+                // this server-granted transition, never during wallet signup.
+                if (!popupSeen) setShowTrustShieldPopup(true);
               }}
               accountValueUsd={realAccountValueUsd}
               withdrawableUsd={realWithdrawableUsd}
@@ -3893,10 +4072,10 @@ export default function App() {
               tokenBalances={tokenBalances}
               walletAddress={walletAddress}
               onConnectWallet={() => setShowWalletModal(true)}
-              onCancelOrder={perpAccessGranted?handleCancelOpenOrder:undefined}
-              onCancelAllOrders={perpAccessGranted?handleCancelAllOpenOrders:undefined}
-              onClosePosition={perpAccessGranted?handleClosePerpPosition:undefined}
-              onCloseAllPositions={perpAccessGranted?handleCloseAllPerpPositions:undefined}
+              onCancelOrder={handleCancelOpenOrder}
+              onCancelAllOrders={handleCancelAllOpenOrders}
+              onClosePosition={handleClosePerpPosition}
+              onCloseAllPositions={handleCloseAllPerpPositions}
               spotAvailableBalances={spotAvailableBalances}
               onCloseSpotPosition={handleCloseSpotPosition}
               onCloseAllSpotPositions={handleCloseAllSpotPositions}
@@ -3915,34 +4094,12 @@ export default function App() {
             />
           )}
 
-          {/* Centered, theme-aware Perp notice above the trading surface; no layout shift. */}
-          {activeTab === ActiveTab.Perp && !perpAccessGranted && (
-            <>
-              <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[70] bg-brand-bg/25 backdrop-blur-[2px]" />
-              <div role="status" aria-live="polite"
-                className="pointer-events-auto fixed left-1/2 top-[max(90px,env(safe-area-inset-top))] z-[71] w-[calc(100%-32px)] max-w-[410px] -translate-x-1/2 rounded-2xl border border-brand-border bg-brand-surface/95 px-4 py-3 text-brand-text shadow-2xl backdrop-blur-xl">
-                <strong className="block text-center text-sm font-bold">
-                  {accessLookupState==="checking"?"Checking Early Access…":earlyAccessPending?"Early Access Pending":"Early Access Not Allowed"}
-                </strong>
-                <p className="mt-1 text-center text-xs leading-relaxed text-brand-muted">
-                  {earlyAccessPending?"Your application is under review. Perpetual orders remain locked.":accessLookupState==="checking"?"Checking your wallet's current approval status.":"Perpetual orders require approval. Markets, balances and Spot remain available."}
-                </p>
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                  <button type="button" onClick={()=>setActiveTab(ActiveTab.Spot)} className="rounded-lg border border-brand-border bg-brand-overlay-normal px-3 py-2 text-xs font-semibold text-brand-text hover:bg-brand-overlay-active">Trade Spot</button>
-                  {walletConnected && <button type="button" onClick={()=>setAccessCheckNonce(n=>n+1)} className="rounded-lg border border-brand-border bg-brand-overlay-normal px-3 py-2 text-xs font-semibold text-brand-text hover:bg-brand-overlay-active">Refresh Status</button>}
-                  {!earlyAccessPending && <button type="button" onClick={()=>setShowTradingEarlyAccess(true)} className="rounded-lg border border-brand-border bg-brand-overlay-normal px-3 py-2 text-xs font-semibold text-brand-text hover:bg-brand-overlay-active">Apply for Early Access</button>}
-                </div>
-              </div>
-            </>
-          )}
-
           {/* SPOT & PERPETUAL TRADING VIEW TERMINAL */}
           {(activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp) && selectedExchange === "hyperliquid" && currentToken && (
             <RedesignedTerminal
               key="trading-terminal"
               symbol={selectedSymbol}
               isPerp={activeTab === ActiveTab.Perp}
-              perpAccessGranted={perpAccessGranted}
               pricePreset={selectedPricePreset}
               onPricePresetConsumed={() => setSelectedPricePreset(undefined)}
               currentToken={currentToken}
@@ -4002,10 +4159,18 @@ export default function App() {
               onOrderSuccess={
                 handlePerpOrderSuccess
               }
-              onCancelOrder={activeTab===ActiveTab.Spot||perpAccessGranted?handleCancelOpenOrder:undefined}
-              onCancelAllOrders={activeTab===ActiveTab.Spot||perpAccessGranted?handleCancelAllOpenOrders:undefined}
-              onClosePosition={perpAccessGranted?handleClosePerpPosition:undefined}
-              onCloseAllPositions={perpAccessGranted?handleCloseAllPerpPositions:undefined}
+              onCancelOrder={
+                handleCancelOpenOrder
+              }
+              onCancelAllOrders={
+                handleCancelAllOpenOrders
+              }
+              onClosePosition={
+                handleClosePerpPosition
+              }
+              onCloseAllPositions={
+                handleCloseAllPerpPositions
+              }
               spotAvailableBalances={
                 spotAvailableBalances
               }
@@ -4015,7 +4180,9 @@ export default function App() {
               onCloseAllSpotPositions={
                 handleCloseAllSpotPositions
               }
-              onSavePositionTpSl={perpAccessGranted?handleSavePositionTpSl:undefined}
+              onSavePositionTpSl={
+                handleSavePositionTpSl
+              }
               withdrawableUsd={
                 hyperliquidTradingState
                   ?.withdrawableUsd ??
@@ -4087,7 +4254,6 @@ export default function App() {
             activeTab === ActiveTab.Orders || activeTab === ActiveTab.TradeHistory
           ) && (
             <LighterMarketPreview
-              perpAccessGranted={perpAccessGranted}
               onMarketCatalog={onLighterCatalog}
               watchlist={lighterWatchlist}
               onToggleFavorite={toggleLighterFavorite}
@@ -4114,6 +4280,29 @@ export default function App() {
               )}
             />
           )}
+
+          {selectedExchange==="aster" && (
+            activeTab===ActiveTab.Markets||activeTab===ActiveTab.Dashboard||
+            activeTab===ActiveTab.Spot||activeTab===ActiveTab.Perp||
+            activeTab===ActiveTab.Portfolio||activeTab===ActiveTab.Orders||
+            activeTab===ActiveTab.TradeHistory
+          ) && <AsterVenueAdapter
+            walletAddress={walletConnected?walletAddress:""}
+            getWalletProvider={getAsterWalletProvider}
+            onConnectWallet={()=>setShowWalletModal(true)}
+            initialKind={activeTab===ActiveTab.Spot?"spot":"perp"}
+            section={activeTab===ActiveTab.Dashboard?"dashboard":
+              activeTab===ActiveTab.Markets?"markets":
+              activeTab===ActiveTab.Portfolio?"funds":
+              activeTab===ActiveTab.Orders||activeTab===ActiveTab.TradeHistory?"orders":"trade"}
+            initialOrdersTab={activeTab===ActiveTab.TradeHistory?"TRADE_HISTORY":"OPEN_ORDERS"}
+            onSelectSection={(section,mode)=>setActiveTab(
+              section==="markets"?ActiveTab.Markets:
+              section==="funds"?ActiveTab.Portfolio:
+              section==="dashboard"?ActiveTab.Dashboard:
+              section==="orders"?ActiveTab.Orders:
+              mode==="spot"?ActiveTab.Spot:ActiveTab.Perp)}
+          />}
 
           {/* PORTFOLIO BALANCE SCREEN */}
           {selectedExchange === "hyperliquid" && activeTab === ActiveTab.Portfolio && (
@@ -4166,7 +4355,7 @@ export default function App() {
           )}
 
           {/* ACCOUNT & SETTINGS PAGE */}
-          {(selectedExchange === "hyperliquid" || selectedExchange === "lighter") && activeTab === ActiveTab.Profile && (
+          {(selectedExchange === "hyperliquid" || selectedExchange === "lighter" || selectedExchange === "aster") && activeTab === ActiveTab.Profile && (
             <AccountSettingsPanel
               walletConnected={walletConnected}
               onDisconnectWallet={handleDisconnectWallet}
@@ -4189,10 +4378,10 @@ export default function App() {
                   openOrders={openOrders}
                   tradeHistory={tradeHistory}
                   initialTab="OPEN_ORDERS"
-                  onCancelOrder={perpAccessGranted?handleCancelOpenOrder:undefined}
+                  onCancelOrder={handleCancelOpenOrder}
                   onModifyOrder={handleModifyOpenOrder}
-                  onClosePosition={perpAccessGranted?handleClosePerpPosition:undefined}
-                  onSavePositionTpSl={perpAccessGranted?handleSavePositionTpSl:undefined}
+                  onClosePosition={handleClosePerpPosition}
+                  onSavePositionTpSl={handleSavePositionTpSl}
                 />
               </div>
             ) : (
@@ -4216,8 +4405,8 @@ export default function App() {
                   openOrders={openOrders}
                   tradeHistory={tradeHistory}
                   initialTab="HISTORY"
-                  onClosePosition={perpAccessGranted?handleClosePerpPosition:undefined}
-                  onSavePositionTpSl={perpAccessGranted?handleSavePositionTpSl:undefined}
+                  onClosePosition={handleClosePerpPosition}
+                  onSavePositionTpSl={handleSavePositionTpSl}
                 />
               </div>
             ) : (
@@ -4227,38 +4416,6 @@ export default function App() {
 
         </main>
       </div>
-
-      {/* Trading-only enrollment: closing returns to the existing trading screen. */}
-      {showTradingEarlyAccess && (
-        <div className="fixed inset-0 z-[150]">
-          <LandingPage
-            modalOnly
-            onCloseModal={() => { setShowTradingEarlyAccess(false); setAccessCheckNonce(n=>n+1); }}
-            tokens={tokens}
-            setActiveTab={setActiveTab}
-            walletConnected={walletConnected}
-            onConnectWallet={() => setShowWalletModal(true)}
-            onSignEarlyAccessMessage={async (message: string): Promise<string> => {
-              const ethereumProvider = await getTradingSetupProvider();
-              const provider = new BrowserProvider(ethereumProvider as any);
-              const signer = await provider.getSigner();
-              if (getAddress(await signer.getAddress()) !== getAddress(walletAddress))
-                throw new Error("Active wallet does not match signing wallet.");
-              return signer.signMessage(message);
-            }}
-            onDisconnectWallet={handleDisconnectWallet}
-            walletAddress={walletAddress}
-            onOpenPublicApp={() => {
-              setShowTradingEarlyAccess(false);
-              setAccessCheckNonce(n=>n+1);
-            }}
-            accountValueUsd={realAccountValueUsd}
-            withdrawableUsd={realWithdrawableUsd}
-            setSubLegalTab={setSelectedSubLegalTab}
-            onSelectToken={sym => setSelectedSymbol(sym)}
-          />
-        </div>
-      )}
 
       {/* Mobile Sticky Bottom Navigation (Hidden on Public Landing) */}
       {!isPublicLanding && (

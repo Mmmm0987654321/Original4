@@ -151,9 +151,7 @@ interface LandingPageProps {
   walletConnected: boolean;
   onConnectWallet: () => void;
   onSignEarlyAccessMessage: (message: string) => Promise<string>;
-  onOpenPublicApp: () => void;
-  modalOnly?: boolean;
-  onCloseModal?: () => void;
+  onVerifyLaunchApp: (wallet: string) => Promise<void>;
   onDisconnectWallet?: () => void;
   walletAddress: string;
   accountValueUsd: number;
@@ -168,9 +166,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   walletConnected,
   onConnectWallet,
   onSignEarlyAccessMessage,
-  onOpenPublicApp,
-  modalOnly = false,
-  onCloseModal,
+  onVerifyLaunchApp,
   onDisconnectWallet,
   walletAddress,
   accountValueUsd,
@@ -187,7 +183,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   // Ephemeral wallet-app roundtrip flag. No Gmail, X handle or permission is stored.
   const earlyAccessReturnKey = "hidedex_ea_wallet_return";
   const [isEarlyAccessOpen, setIsEarlyAccessOpen] = useState(() => {
-    if (modalOnly) return true;
     try {
       const requestedAt = Number(sessionStorage.getItem(earlyAccessReturnKey));
       return Number.isFinite(requestedAt) && requestedAt > 0 &&
@@ -197,7 +192,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const closeEarlyAccess = () => {
     try { sessionStorage.removeItem(earlyAccessReturnKey); } catch {}
     setIsEarlyAccessOpen(false);
-    onCloseModal?.();
   };
   const handleEarlyAccessConnect = () => {
     try { sessionStorage.setItem(earlyAccessReturnKey, String(Date.now())); } catch {}
@@ -545,10 +539,25 @@ Go fill  X  Gamil wallet and wait for your total volume and point ${code}`;
     }
   ];
 
-  // Public Spot workspace is available independently of Early Access approval.
-  const handleLaunchApp = () => {
-    closeEarlyAccess();
-    onOpenPublicApp();
+  // One lightweight, authoritative server check in onVerifyLaunchApp.
+  const handleLaunchApp = async () => {
+    if (earlyAccessBusy) return;
+    setEarlyAccessError("");
+    if (!walletConnected || !walletAddress) {
+      setIsEarlyAccessOpen(true);
+      return;
+    }
+    setEarlyAccessBusy(true);
+    try {
+      await onVerifyLaunchApp(walletAddress);
+      setEarlyAccessState("granted");
+      setIsEarlyAccessOpen(false);
+    } catch (err: unknown) {
+      setEarlyAccessError(err instanceof Error ? err.message : "Unable to confirm access.");
+      setIsEarlyAccessOpen(true);
+    } finally {
+      setEarlyAccessBusy(false);
+    }
   };
 
   // Public pages are readable without the trading/early-access authorization gate.
@@ -565,10 +574,10 @@ Go fill  X  Gamil wallet and wait for your total volume and point ${code}`;
   return (
     <div className="relative min-h-screen bg-[#08090D] text-gray-100 font-sans selection:bg-[#F5D061]/30 selection:text-white overflow-x-hidden">
       
-      {!modalOnly && <HideDexLandingPage
+      <HideDexLandingPage
         onEarlyAccess={() => setIsEarlyAccessOpen(true)}
         onLaunchApp={handleLaunchApp}
-      />}
+      />
 
       {/* EARLY ACCESS FULLSCREEN (MOBILE) / MODAL (DESKTOP) */}
       {isEarlyAccessOpen && (
@@ -652,8 +661,8 @@ Go fill  X  Gamil wallet and wait for your total volume and point ${code}`;
                   <div className="grid grid-cols-3 gap-2">
                     {/* Hyperliquid */}
                     <div className="hidedex-ea-stat rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
-                      <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider leading-tight whitespace-normal break-words min-h-[28px]">
-                        HYPERLIQUID VOLUME
+                      <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                        HL VOLUME
                       </div>
                       <div className="mt-1 text-xs font-mono font-bold text-white dark:text-white truncate">
                         {!walletConnected
@@ -666,8 +675,8 @@ Go fill  X  Gamil wallet and wait for your total volume and point ${code}`;
 
                     {/* Lighter */}
                     <div className="hidedex-ea-stat rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
-                      <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider leading-tight whitespace-normal break-words min-h-[28px]">
-                        LIGHTER VOLUME
+                      <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
+                        LIGHTER
                       </div>
                       <div className="mt-1 text-xs font-mono font-bold text-white dark:text-white truncate">
                         {!walletConnected
@@ -680,7 +689,7 @@ Go fill  X  Gamil wallet and wait for your total volume and point ${code}`;
 
                     {/* Total Volume */}
                     <div className="hidedex-ea-stat rounded-lg bg-[#0B0D10] p-2.5 border border-gray-800/80 dark:bg-[#0B0D10] dark:border-gray-800/80 text-left">
-                      <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider leading-tight whitespace-normal break-words min-h-[28px]">
+                      <div className="hidedex-ea-stat-title text-[9px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate">
                         TOTAL VOLUME
                       </div>
                       <div className="hidedex-ea-total mt-1 text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 truncate">

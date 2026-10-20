@@ -401,7 +401,7 @@ export const applyPreferencesToDOM = (
   doc.style.setProperty("--font-mono", `"${numbersFont}", ui-monospace, SFMono-Regular, monospace`);
 
   // 3. Theme CSS Properties
-  const selectedTheme = THEME_PROFILES.find((t) => t.id === themeId) || THEME_PROFILES.find((t) => t.id === "mono-dark")!;
+  const selectedTheme = THEME_PROFILES.find((t) => t.id === themeId) || THEME_PROFILES.find((t) => t.id === "light")!;
   Object.entries(selectedTheme.variables).forEach(([key, value]) => {
     doc.style.setProperty(key, value);
   });
@@ -579,7 +579,7 @@ export default function TradingPreferencesModal({
 
   // 3. Theme selection state
   const [selectedThemeId, setSelectedThemeId] = useState<string>(() => {
-    return localStorage.getItem("pref_theme_id") || "mono-dark";
+    return localStorage.getItem("pref_theme_id") || "light";
   });
 
   const handleSelectTheme = (themeId: string) => {
@@ -841,9 +841,9 @@ export default function TradingPreferencesModal({
       feedbackStr = "Shield Reset! ✓";
       descriptionStr = "Trust Shield privacy mode reset to Standard.";
     } else if (activeTab === "THEME") {
-      setSelectedThemeId("mono-dark");
+      setSelectedThemeId("light");
       feedbackStr = "Theme Reset! ✓";
-      descriptionStr = "Color scheme reverted to Mono Black theme.";
+      descriptionStr = "Color scheme reverted to Cosmic Slate theme.";
     } else if (activeTab === "TEXT_STYLE") {
       setFontSizePercent(100);
       setHeadersFont("Inter");

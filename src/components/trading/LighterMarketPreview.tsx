@@ -127,7 +127,6 @@ type Section = "dashboard" | "markets" | "trade" | "funds" | "account" | "orders
 type Kind = "perp" | "spot";
 type Props = {
   walletAddress: string;
-  perpAccessGranted?:boolean;
   getWalletProvider: () => Promise<LighterWalletProvider>;
   onConnectWallet: () => void;
   section: Section;
@@ -156,7 +155,7 @@ function labelKind(kind: Kind) { return kind === "perp" ? "Perpetual" : "Spot"; 
  * per-wallet API-key registration can be verified end-to-end.
  */
 export default function LighterMarketPreview({
-  walletAddress, perpAccessGranted=false, getWalletProvider, onConnectWallet, section, initialKind = "perp", onSelectSection,
+  walletAddress, getWalletProvider, onConnectWallet, section, initialKind = "perp", onSelectSection,
   onMarketCatalog,watchlist=[],onToggleFavorite,sidebarMarketRequest,initialOrdersTab,
 }: Props) {
   const [markets, setMarkets] = useState<LighterMarket[]>([]);
@@ -190,6 +189,12 @@ export default function LighterMarketPreview({
   const [orderType, setOrderType] = useState<"market" | "limit">("market");
   const [orderTypeOpen, setOrderTypeOpen] = useState(false);
   const [authSheetOpen, setAuthSheetOpen] = useState(false);
+  // One automatic prompt per wallet per mounted visit; a dismissed sheet
+  // only reopens on an explicit Place action with a valid order size.
+  const promptedWallets=useRef<Set<string>>(new Set());
+  const [signerRestore,setSignerRestore]=useState<{
+    wallet:string;complete:boolean;hasSaved:boolean;
+  }>({wallet:"",complete:false,hasSaved:false});
   const [isMarketInfoOpen, setIsMarketInfoOpen] = useState(false);
   const [performancePeriod, setPerformancePeriod] = useState<HideDexPerformancePeriod>("day");
   const [performanceMarket, setPerformanceMarket] = useState<HideDexPerformanceMarket>("all");
@@ -287,15 +292,19 @@ export default function LighterMarketPreview({
     setTradingIdentity(activeSigner);
     setRecoveryKey("");setLiveOrders(null);setLiveFills(null);
     setTradingNotice("");setAuthSheetOpen(false);
+    const normalizedWallet=walletAddress.toLowerCase();
+    setSignerRestore({wallet:normalizedWallet,complete:false,hasSaved:Boolean(activeSigner)});
     setRestoringSavedSigner(Boolean(walletAddress&&!activeSigner));
     if(!walletAddress || activeSigner){
       setRestoringSavedSigner(false);
+      setSignerRestore({wallet:normalizedWallet,complete:true,hasSaved:Boolean(activeSigner)});
       return;
     }
     // The device keeps only encrypted API-key ciphertext. Verify the decrypted
     // key with Lighter every time; do not open an authorization popup.
     readRememberedLighterSigner(walletAddress).then(async saved=>{
       if(stopped)return;
+      setSignerRestore({wallet:normalizedWallet,complete:false,hasSaved:Boolean(saved)});
       if(!saved)return;
       const identity=await reconnectLighterTradingKey({
         walletAddress,accountIndex:saved.accountIndex,apiKeyIndex:saved.apiKeyIndex,
@@ -310,13 +319,25 @@ export default function LighterMarketPreview({
     }).finally(()=>{
       if(!stopped){
         setRestoringSavedSigner(false);
+        setSignerRestore(previous=>previous.wallet===normalizedWallet?
+          {...previous,complete:true}:previous);
       }
     });
     return ()=>{stopped=true;};
   },[walletAddress]);
 
-  // Signing sheet opens only for explicit trading/withdrawal actions.
-  // Previously encrypted Lighter credentials are restored silently.
+  // Wait for the local signer lookup to finish before opening a sheet. A saved
+  // device key gets a silent verification attempt; never auto-register a new
+  // key just because the verification endpoint is temporarily unavailable.
+  useEffect(()=>{
+    if(section!=="trade"||!walletAddress||!signerRestore.complete||
+      signerRestore.wallet!==walletAddress.toLowerCase()||
+      signerRestore.hasSaved||restoringSavedSigner||tradingIdentity)return;
+    const key=walletAddress.toLowerCase();
+    if(promptedWallets.current.has(key))return;
+    promptedWallets.current.add(key);
+    setAuthSheetOpen(true);
+  },[section,walletAddress,signerRestore,restoringSavedSigner,tradingIdentity]);
 
   // Keep transaction/status feedback out of the Trade layout and dismiss
   // automatically; the modal retains registration/recovery instructions.
@@ -358,7 +379,6 @@ export default function LighterMarketPreview({
     } finally { setTradingBusy(false); }
   };
   const submitTrade = async () => {
-    if(kind==="perp"&&!perpAccessGranted){setTradingNotice("Perpetual trading requires approved Early Access. Switch to Spot to trade.");return;}
     if (!walletAddress || !selected || tradingBusy) return;
     if(uncertainPosition){
       setNoticeKind("pending");
@@ -466,7 +486,6 @@ export default function LighterMarketPreview({
   };
 
   const closeLighterPosition = async (accountIndex: number, symbol: string, signedSize: number, closePercent: number) => {
-    if(!perpAccessGranted)throw new Error("Perpetual trading requires approved Early Access.");
     // The shared modal calls this only after the user's final approval.
     // If wallet or signer changes while it is open, fail visibly, never close it.
     if (!walletAddress || tradingBusy || !tradingIdentity)
@@ -553,7 +572,6 @@ export default function LighterMarketPreview({
    * exchange order. Ambiguous responses are reconciled with READS, not retried.
    */
   const closeAllLighterPositions=async():Promise<void>=>{
-    if(!perpAccessGranted)throw new Error("Perpetual trading requires approved Early Access.");
     if(!walletAddress||!tradingIdentity||tradingBusy||pendingBulkClose)
       throw new Error("A Lighter close is already processing. Wait for live position verification.");
     setTradingBusy(true);
@@ -647,7 +665,6 @@ export default function LighterMarketPreview({
    * active Lighter signer account. No other wallet or venue is affected.
    */
   const cancelAllLighterOrders = async ():Promise<void> => {
-    if(!perpAccessGranted)throw new Error("Early Access approval is required to cancel all Perpetual orders.");
     if(!walletAddress||!tradingIdentity||tradingBusy)
       throw new Error("Authorize the correct Lighter signer before cancelling orders.");
     setTradingBusy(true);
@@ -684,7 +701,6 @@ export default function LighterMarketPreview({
   };
 
   const requestLighterPositionClose = (accountIndex:number,symbol:string,signedSize:number) => {
-    if(!perpAccessGranted){setTradingNotice("Early Access approval required for Perpetual positions.");return;}
     if(!walletAddress||tradingBusy)return;
     if(!tradingIdentity){setTradingNotice("");setAuthSheetOpen(true);return;}
     if(tradingIdentity.accountIndex!==accountIndex){
@@ -700,7 +716,6 @@ export default function LighterMarketPreview({
 
   const cancelLighterOrder = async (marketId: number, orderIndex: number) => {
     const m = markets.find(row => row.id === marketId);
-    if(m?.kind==="perp"&&!perpAccessGranted)throw new Error("Early Access approval required for Perpetual orders.");
     if (!m || !Number.isSafeInteger(orderIndex) || orderIndex < 0 ||
         !walletAddress || !tradingIdentity || tradingBusy) return;
     // The row's explicit Cancel button uses the original HideDex action.
@@ -821,7 +836,6 @@ export default function LighterMarketPreview({
     ":"+marketId+":"+leverage+":"+mode;
 
   const queueMarginUpdate=(leverage:number,mode:"cross"|"isolated")=>{
-    if(!perpAccessGranted)return;
     if(kind!=="perp"||!selected||!selected.maxLeverage||
       !Number.isSafeInteger(leverage)||leverage<1||leverage>selected.maxLeverage)return;
     const request={key:marginKey(selected.id,leverage,mode),
@@ -836,7 +850,6 @@ export default function LighterMarketPreview({
   const applyLighterMargin=async(request:{
     key:string;marketId:number;leverage:number;mode:"cross"|"isolated";attempt:number;
   }):Promise<boolean>=>{
-    if(!perpAccessGranted)return false;
     if(acknowledgedMarginRef.current===request.key){
       // An accepted signed update may still be settling. Do not claim
       // leverage is active or send a second signed margin update.
@@ -967,24 +980,13 @@ export default function LighterMarketPreview({
       if (ac.signal.aborted) return;
       setMarkets(rows);
       setMarketError(null);
-      const spotMarkets = rows.filter(row => row.kind === "spot");
-      const defaultPerp = rows.find(row => row.kind === "perp" && row.symbol.split("/")[0] === "BTC")
-        ?? rows.find(row => row.kind === "perp");
-      // Never display an empty or fabricated Lighter Spot order book.
-      // When this venue has no verified Spot market, select its actual BTC Perp.
-      if (kind === "spot" && spotMarkets.length === 0 && defaultPerp) {
-        setKind("perp");
-        setSelectedMarketId(defaultPerp.id);
-        setLastPerpMarketId(defaultPerp.id);
-        if (section === "trade") onSelectSection("trade", "perp");
-      } else {
-        setSelectedMarketId(current =>
-          current !== null && rows.some(row => row.id === current && row.kind === kind)
-            ? current : kind === "perp"
-              ? (defaultPerp?.id ?? null)
-              : (spotMarkets[0]?.id ?? null)
-        );
-      }
+      setSelectedMarketId(current =>
+        current !== null && rows.some(row => row.id === current && row.kind === kind)
+          ? current : kind === "perp"
+            ? (rows.find(row => row.kind === "perp" && row.symbol === "BTC")?.id
+              ?? rows.find(row => row.kind === "perp")?.id ?? null)
+            : null
+      );
     }).catch(error => {
       if (!ac.signal.aborted) setMarketError(error instanceof Error ? error.message : "Lighter markets unavailable");
     }).finally(() => { if (!ac.signal.aborted) setLoading(false); });
@@ -1011,15 +1013,6 @@ export default function LighterMarketPreview({
     }).finally(() => { if (!ac.signal.aborted) setAccountsLoading(false); });
     return () => ac.abort();
   }, [walletAddress, accountReload]);
-
-  // Deposits can credit/create a Lighter account asynchronously. Retry
-  // account discovery only while Funds is open and no account is confirmed.
-  // Never invent a balance or account while waiting.
-  useEffect(()=>{
-    if(section!=="funds"||!walletAddress||publicAccounts===null||publicAccounts.length>0)return;
-    const id=window.setInterval(()=>setAccountReload(n=>n+1),25_000);
-    return ()=>window.clearInterval(id);
-  },[section,walletAddress,publicAccounts?.length]);
 
   // Public volume and cumulative trade PnL need no trading authorization.
   // This is per verified L1-owned Lighter account, not exchange-wide volume.
@@ -1254,19 +1247,6 @@ export default function LighterMarketPreview({
   },[sidebarMarketRequest?.nonce,markets]);
   const switchKind = (next: Kind) => {
     if (next === kind) return;
-    // Spot selection must never strand the user in an unlisted Lighter market.
-    if (next === "spot" && !markets.some(m => m.kind === "spot")) {
-      const btcPerp = markets.find(m => m.kind === "perp" && m.symbol.split("/")[0] === "BTC")
-        ?? markets.find(m => m.kind === "perp");
-      if (btcPerp) {
-        setKind("perp");
-        setSelectedMarketId(btcPerp.id);
-        setLastPerpMarketId(btcPerp.id);
-        setMarketSelectorOpen(false);
-        if (section === "trade") onSelectSection("trade", "perp");
-      }
-      return;
-    }
     const current = selected;
     if (current) {
       if (kind === "spot") setLastSpotMarketId(current.id);
@@ -1813,10 +1793,8 @@ export default function LighterMarketPreview({
 
     {section === "trade" && <>
       {!selected && <p role="status" className="mb-2 rounded-lg border border-brand-border bg-brand-surface px-3 py-2 text-xs text-brand-muted">
-        {loading ? "Loading verified Lighter markets…" : marketError
-          ? "Lighter markets could not be loaded. Retry when the exchange API is available."
-          : "No verified market is selected. Choose an available Lighter market."}
-        {!loading && markets.length > 0 && <button type="button" onClick={() => setMarketSelectorOpen(true)} className="ml-2 underline text-accent">Select market</button>}
+        No matching {kind === "spot" ? "Spot" : "Perp"} market is selected. Choose an actual Lighter market before trading.
+        <button type="button" onClick={() => setMarketSelectorOpen(true)} className="ml-2 underline text-accent">Select market</button>
       </p>}
       <HideDexUnifiedMarketHeader
         mobile={{
@@ -1961,7 +1939,7 @@ export default function LighterMarketPreview({
           place={{
             type:"button",onClick:submitTrade,side:side==="buy"?"BUY":"SELL",
             busy:tradingBusy,
-            disabled:(kind==="perp"&&!perpAccessGranted)||tradingBusy||!walletAddress||!selected||feed.status!=="live"||!(sizeInCoin>0),
+            disabled:tradingBusy||!walletAddress||!selected||feed.status!=="live"||!(sizeInCoin>0),
             label:tradingBusy?"Processing…":"PLACE "+(side==="buy"?(kind==="perp"?"LONG":"BUY"):(kind==="perp"?"SHORT":"SELL")),
           }}
         />}
@@ -2329,7 +2307,6 @@ export default function LighterMarketPreview({
         onClose={()=>setTpSlTarget(null)} tradingEnabled={!!tradingIdentity}
         onSetupRequired={()=>setAuthSheetOpen(true)}
         onSave={async(tp,sl)=>{
-          if(!perpAccessGranted)throw new Error("Early Access approval required for Perpetual TP/SL.");
           if(!tradingIdentity||tradingIdentity.accountIndex!==tpSlTarget.accountIndex)
             throw new Error("Select the verified Lighter signer for this account.");
           try{

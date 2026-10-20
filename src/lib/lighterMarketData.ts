@@ -183,12 +183,10 @@ export async function getLighterAccountIndexes(walletAddress: string, signal?: A
     { signal, headers: { Accept: "application/json" } }
   );
   if (r.status === 404) return [];
-  // HTTP 400 is only a missing account when Lighter explicitly reports
-  // code 21100; other HTTP 400 responses represent genuine API failures.
-  const d = record(await r.json().catch(() => null));
-  if (d?.code === 21100) return [];
   if (!r.ok) throw new Error(`Lighter accounts lookup HTTP ${r.status}`);
+  const d = record(await r.json());
   if (!d) throw new Error("Invalid Lighter account response");
+  if (d.code === 21100) return [];
   if (typeof d.code === "number" && d.code !== 200)
     throw new Error(`Lighter account lookup failed: ${d.code}`);
   const found = new Set<number>();
