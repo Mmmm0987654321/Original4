@@ -584,15 +584,19 @@ export default function App() {
     // Refresh does not request trading signatures or reopen Trust Shield.
   }, [walletConnected, walletAddress, lastTradingWallet, refreshTradingWallet, connectedAccess, launchVerifiedWallet]);
 
-  // Remember the current screen while the user is in the verified app.
+  // Remember user-selected screens for a future public entry. This is only
+  // navigation history; it cannot unlock Perpetual or authorize a trade.
   useEffect(() => {
     if (!hasTradingAccess || requestedTab === ActiveTab.Landing) return;
-    const wallet = walletAddress.trim().toLowerCase();
     try {
-      localStorage.setItem("hidedex_last_trading_wallet", wallet);
-      localStorage.setItem("hidedex_last_trading_tab_" + wallet, requestedTab);
+      sessionStorage.setItem("hidedex_last_public_trading_tab", requestedTab);
+      const wallet = walletAddress.trim().toLowerCase();
+      if (walletConnected && /^0x[0-9a-f]{40}$/.test(wallet)) {
+        localStorage.setItem("hidedex_last_trading_wallet", wallet);
+        localStorage.setItem("hidedex_last_trading_tab_" + wallet, requestedTab);
+      }
     } catch { /* nonessential UX cache */ }
-  }, [hasTradingAccess, requestedTab, walletAddress]);
+  }, [hasTradingAccess, requestedTab, walletConnected, walletAddress]);
 
   // Treat saved wallet as a UI-only restore hint, never as access authorization.
   // Keep the neutral boot shell visible throughout Reown/provider restoration and
@@ -1145,7 +1149,7 @@ export default function App() {
   });
 
   const [userSettings, setUserSettings] = useState<UserSettings>(() => {
-    let savedTheme: "dark" | "light" = "light";
+    let savedTheme: "dark" | "light" = "dark";
     if (typeof window !== "undefined") {
       // The full theme ID is authoritative; a monochrome profile must not
       // be collapsed back into Classic Light by stale anon_theme state.
@@ -2479,7 +2483,7 @@ export default function App() {
 
   // Load saved visual preferences on startup
   useEffect(() => {
-    const savedTheme = localStorage.getItem("pref_theme_id") || "light";
+    const savedTheme = localStorage.getItem("pref_theme_id") || "mono-dark";
     const savedSizeStr = localStorage.getItem("pref_font_size_percent");
     let savedSizeNum = 100;
     if (savedSizeStr) {
@@ -2508,7 +2512,7 @@ export default function App() {
   // Sync theme changes with the DOM and localStorage
   useEffect(() => {
     const isLight = userSettings.theme === "light";
-    const existingThemeId = localStorage.getItem("pref_theme_id") || "light";
+    const existingThemeId = localStorage.getItem("pref_theme_id") || "mono-dark";
     const existingIsLight = existingThemeId === "light" || existingThemeId === "mono-light";
     // Preserve the chosen exact profile when it belongs to the requested mode.
     // Only the navbar's explicit light/dark toggle changes the theme family.
@@ -2542,7 +2546,7 @@ export default function App() {
   // Keep the navbar light/dark state in sync without overwriting mono themes.
   useEffect(() => {
     const syncProfile = () => {
-      const themeId = localStorage.getItem("pref_theme_id") || "light";
+      const themeId = localStorage.getItem("pref_theme_id") || "mono-dark";
       const next = (themeId === "light" || themeId === "mono-light") ? "light" : "dark";
       setUserSettings(prev => prev.theme === next ? prev : { ...prev, theme: next });
     };
@@ -4014,13 +4018,36 @@ export default function App() {
                     wallet.trim().toLowerCase() !== currentWallet) {
                   throw new Error("Connected wallet mismatch. Please reconnect.");
                 }
+                // First visit opens the Spot market terminal with a live chart.
+                // Returning visitors keep their last screen if it is safe to
+                // reopen; Perpetual still requires a fresh server grant.
+                let entryTab = ActiveTab.Spot;
+                try {
+                  const walletIsValid = walletConnected && /^0x[0-9a-f]{40}$/.test(currentWallet);
+                  const previous = walletIsValid
+                    ? localStorage.getItem("hidedex_last_trading_tab_" + currentWallet)
+                    : sessionStorage.getItem("hidedex_last_public_trading_tab");
+                  if (previous && previous !== ActiveTab.Landing &&
+                      Object.values(ActiveTab).includes(previous as ActiveTab)) {
+                    const next = previous as ActiveTab;
+                    if (next !== ActiveTab.Perp ||
+                        (hasPerpApproval && connectedAccess?.wallet === currentWallet &&
+                         Date.now() - connectedAccess.checkedAt < 60_000)) {
+                      entryTab = next;
+                    }
+                  }
+                } catch { /* Default to visible Spot chart when storage is blocked. */ }
                 setPublicWorkspaceOpened(true);
                 setEarlyAccessRequestedFromPerp(false);
-                setActiveTab(ActiveTab.Spot);
+                setActiveTab(entryTab);
                 if (walletConnected && /^0x[0-9a-f]{40}$/.test(currentWallet)) {
                   try {
                     localStorage.setItem("hidedex_last_trading_wallet", currentWallet);
-                    localStorage.setItem("hidedex_last_trading_tab_" + currentWallet, ActiveTab.Spot);
+                    if (entryTab === ActiveTab.Spot) {
+                      // Do not erase an existing user's remembered screen.
+                      const key = "hidedex_last_trading_tab_" + currentWallet;
+                      if (!localStorage.getItem(key)) localStorage.setItem(key, entryTab);
+                    }
                     sessionStorage.setItem("hidedex_active_trading_wallet", currentWallet);
                   } catch { /* UX restore hints are optional; never permission. */ }
                   setLastTradingWallet(currentWallet);
