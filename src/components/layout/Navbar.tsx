@@ -4,7 +4,6 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { createPortal } from "react-dom";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import { TrustShieldValue } from "../common/TrustShieldValue";
 import { applyPreferencesToDOM } from "../trading/TradingPreferencesModal";
@@ -25,7 +24,6 @@ import {
   Activity,
   LogOut,
   HelpCircle,
-  Check,
   AlertCircle,
   Search,
   Sun,
@@ -45,7 +43,6 @@ interface NavbarProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
   selectedExchange?: "hyperliquid" | "lighter" | "aster";
-  onSelectExchange?: (venue: "hyperliquid" | "lighter" | "aster") => void;
   walletConnected: boolean;
   walletAddress: string;
   walletType: "MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom" | null;
@@ -73,7 +70,6 @@ export default function Navbar({
   activeTab,
   setActiveTab,
   selectedExchange = "hyperliquid",
-  onSelectExchange,
   walletConnected,
   walletAddress,
   walletType,
@@ -99,33 +95,12 @@ export default function Navbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [walletDropdownOpen, setWalletDropdownOpen] = useState(false);
   const [networkDropdownOpen, setNetworkDropdownOpen] = useState(false);
-  const [exchangeMenuOpen, setExchangeMenuOpen] = useState(false);
-  const exchangeMenuRef = useRef<HTMLDivElement>(null);
-  const exchangePopupRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const currentTheme = userSettings?.theme || "dark";
   const searchRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const { t } = useLanguage();
-
-  // Hide the compact exchange chooser when the user clicks away or presses Escape.
-  useEffect(() => {
-    if (!exchangeMenuOpen) return;
-    const outside = (event: MouseEvent) => {
-      if (!exchangeMenuRef.current?.contains(event.target as Node) &&
-          !exchangePopupRef.current?.contains(event.target as Node)) setExchangeMenuOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setExchangeMenuOpen(false);
-    };
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [exchangeMenuOpen]);
 
   // Handle outside click for dropdowns
   useEffect(() => {
@@ -417,66 +392,8 @@ export default function Navbar({
             </button>
           </div>
 
-          {/* Right Navigation Controls: exchange beside wallet, never beside HideDex brand. */}
+          {/* Primary HideDex wallet controls. Venue selector is not rendered. */}
           <div className="flex items-center gap-0.5 sm:gap-2.5">
-        {/* Compact header venue switcher. Keep name/logo/wallet room on narrow phones.
-            Venue switch is navigation only; never sign or send an order. */}
-        {onSelectExchange && activeTab !== ActiveTab.Landing && (
-          <div ref={exchangeMenuRef} className="relative shrink-0 z-[75]" data-exchange-menu>
-            <button type="button"
-              aria-label={`Exchange: ${selectedExchange === "lighter" ? "Lighter" : selectedExchange === "aster" ? "Aster" : "Hyperliquid"}. Change exchange`}
-              title={selectedExchange === "lighter" ? "Lighter" : selectedExchange === "aster" ? "Aster" : "Hyperliquid"}
-              aria-haspopup="menu" aria-expanded={exchangeMenuOpen}
-              onClick={() => setExchangeMenuOpen(open => !open)}
-              className={`h-8 sm:h-10 inline-flex items-center justify-center gap-0.5 sm:gap-1 rounded-lg border px-1.5 sm:px-2 text-brand-text transition-colors hover:bg-brand-overlay-normal ${exchangeMenuOpen ? "border-accent bg-brand-overlay-normal" : "border-brand-border bg-brand-surface"}`}>
-              <img src={`https://www.google.com/s2/favicons?domain=${selectedExchange==="lighter"?"lighter.exchange":selectedExchange==="aster"?"asterdex.com":"hyperliquid.xyz"}&sz=64`} alt="" aria-hidden="true" width={22} height={22} className="w-[22px] h-[22px] rounded object-contain shrink-0"/>
-              <span className="hidden min-[430px]:inline text-[10px] sm:text-xs font-semibold">{selectedExchange === "lighter" ? "Lighter" : selectedExchange === "aster" ? "Aster" : "Hyperliquid"}</span>
-              <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${exchangeMenuOpen ? "rotate-180" : ""}`} />
-            </button>
-            {exchangeMenuOpen && typeof document !== "undefined" && createPortal(
-              <div className="fixed inset-0 z-[300] flex items-start justify-center px-3 pt-[max(82px,env(safe-area-inset-top))]"
-                data-exchange-picker-portal="true">
-                <button type="button" aria-label="Close exchange selector"
-                  className="absolute inset-0 bg-black/30" onClick={()=>setExchangeMenuOpen(false)}/>
-                <div ref={exchangePopupRef} role="menu" aria-label="Select trading exchange"
-                  className="relative w-full max-w-[280px] rounded-2xl border border-brand-border bg-brand-surface shadow-2xl p-2.5 text-brand-text">
-                  {([
-                    { id: "hyperliquid", label: "Hyperliquid", domain: "hyperliquid.xyz" },
-                    { id: "lighter", label: "Lighter", domain: "lighter.exchange" },
-                    { id: "aster", label: "Aster", domain: "asterdex.com" },
-                  ] as const).map(venue=>(
-                    <button type="button" role="menuitemradio" key={venue.id}
-                      aria-checked={selectedExchange===venue.id}
-                      onClick={()=>{setExchangeMenuOpen(false);if(venue.id!==selectedExchange)onSelectExchange(venue.id);}}
-                      className={`w-full flex items-center justify-between gap-3 rounded-xl px-3 py-3 text-left hover:bg-brand-overlay-normal ${selectedExchange===venue.id?"bg-brand-overlay-subtle":""}`}>
-                      <span className="flex min-w-0 items-center gap-3">
-                        <img src={`https://www.google.com/s2/favicons?domain=${venue.domain}&sz=64`}
-                          alt="" aria-hidden="true" width={30} height={30}
-                          className="w-7 h-7 rounded-md object-contain shrink-0"/>
-                        <span className="text-sm font-bold text-brand-text">{venue.label}</span>
-                      </span>
-                      {selectedExchange===venue.id&&<Check className="w-4 h-4 shrink-0 text-accent"/>}
-                    </button>
-                  ))}
-                  <div className="mt-1.5 border-t border-brand-border pt-2">
-                    <button type="button" disabled aria-disabled="true" aria-label="HideDex exchange upcoming"
-                      className="w-full flex items-center justify-between gap-3 rounded-xl px-3 py-3 text-left cursor-not-allowed"
-                      title="HideDex trading venue is coming soon">
-                      <span className="flex min-w-0 items-center gap-3">
-                        <img src="/hidedex-logo.webp" alt="" aria-hidden="true" width={30} height={30}
-                          decoding="async" draggable={false}
-                          className="w-[30px] h-[30px] rounded-md object-contain shrink-0"/>
-                        <span className="text-sm font-bold text-brand-text">HideDex</span>
-                      </span>
-                      <span className="shrink-0 rounded-md border border-brand-border bg-brand-overlay-subtle px-2 py-0.5 text-[10px] font-semibold text-brand-muted">Upcoming</span>
-                    </button>
-                  </div>
-                </div>
-              </div>,document.body
-            )}
-          </div>
-        )}
-
             {/* 1. Wallet Button */}
             {walletConnected ? (
               <div className="flex items-center gap-1 sm:gap-1.5">

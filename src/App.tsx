@@ -450,13 +450,12 @@ export default function App() {
   // One verified, in-memory session per connected wallet. Never trust
   // localStorage, query strings or a public status GET to unlock the app.
   const [requestedTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
-  const [selectedExchange, setSelectedExchange] = useState<"hyperliquid" | "lighter" | "aster">(() => {
-    try { const s=sessionStorage.getItem("hidedex_exchange"); return s==="lighter"||s==="aster"?s:"hyperliquid"; }
-    catch { return "hyperliquid"; }
-  });
+  // Original4 serves a single trading venue. No URL, storage, menu, or user callback
+  // can change the active routing venue. Preserve the existing execution code.
+  const [selectedExchange] = useState<"hyperliquid" | "lighter" | "aster">("hyperliquid");
   useEffect(() => {
-    try { sessionStorage.setItem("hidedex_exchange", selectedExchange); } catch { /* Private browsing */ }
-  }, [selectedExchange]);
+    try { sessionStorage.removeItem("hidedex_exchange"); } catch { /* Private browsing */ }
+  }, []);
   const [launchVerifiedWallet, setLaunchVerifiedWallet] = useState<string | null>(null);
   // Public terminal access is UI navigation, never Early Access approval.
   const [publicWorkspaceOpened, setPublicWorkspaceOpened] = useState(false);
@@ -3871,15 +3870,6 @@ export default function App() {
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           selectedExchange={selectedExchange}
-          onSelectExchange={(venue) => {
-            // Exchange switch never executes any order, transfer, setup signature or funding action.
-            setSelectedExchange(venue);
-            if (activeTab !== ActiveTab.Markets && activeTab !== ActiveTab.Spot &&
-                activeTab !== ActiveTab.Perp && activeTab !== ActiveTab.Portfolio &&
-                activeTab !== ActiveTab.Profile && activeTab !== ActiveTab.Dashboard) {
-              setActiveTab(ActiveTab.Perp);
-            }
-          }}
           walletConnected={walletConnected}
           walletAddress={walletAddress}
           walletType={walletType}
