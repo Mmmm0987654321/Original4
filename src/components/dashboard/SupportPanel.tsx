@@ -127,7 +127,10 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
     // A draft is prepared in the user's email client, never sent by this site.
     // Browser and Gmail compose URLs cannot carry a local File object as an attachment.
     const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${OFFICIAL_EMAIL}&su=${subject}&body=${bodyText}`;
-    const compose = window.open(gmailUrl, "_blank", "noopener,noreferrer");
+    const compose = window.open(gmailUrl, "_blank");
+    if (compose) {
+      try { compose.opener = null; } catch { /* Cross-origin email clients may restrict this. */ }
+    }
     if (!compose) {
       window.location.href = `mailto:${OFFICIAL_EMAIL}?subject=${subject}&body=${bodyText}`;
     }
