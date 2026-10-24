@@ -120,9 +120,9 @@ export default function AnalyticsPanel({
     <div className="space-y-2.5" id="analytics-panel-root">
       {!walletConnected || !walletAddress ? (
         <p className="text-xs text-brand-muted">Connect your wallet to view analytics.</p>
-      ) : <div className="grid grid-cols-2 gap-2 sm:gap-3">
+      ) : <div className="grid grid-cols-2 gap-0">
         {cards.map(({ title, value, Icon }) => (
-          <div key={title} className="bg-brand-overlay-subtle border border-brand-border/50 rounded-xl p-2.5 sm:p-3 min-w-0">
+          <div key={title} className="bg-brand-bg border-r border-b border-brand-border rounded-none p-2.5 sm:p-3 min-w-0">
             <div className="flex items-center gap-1 text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-brand-muted">
               <Icon size={12} className="shrink-0"/>
               <span className="truncate">{title}</span>

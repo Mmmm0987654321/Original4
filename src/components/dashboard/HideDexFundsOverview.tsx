@@ -62,8 +62,8 @@ export default function HideDexFundsOverview(props: HideDexFundsOverviewProps) {
        <div className="text-2xl sm:text-4xl md:text-5xl font-black font-mono tracking-tight text-brand-text">{props.totalValue}</div>
        <div className="text-[11px] sm:text-sm font-mono font-medium text-brand-muted mt-0.5 sm:mt-1">{props.approximateValue}</div>
      </div>
-     <div className="relative grid grid-cols-2 max-[359px]:grid-cols-1 gap-2 mt-3 sm:mt-4">
-       <div className="flex items-center gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-xl bg-brand-overlay-subtle border border-brand-border/50 min-w-0">
+     <div className="relative grid grid-cols-2 gap-0 mt-3 sm:mt-4">
+       <div className="flex items-center gap-2 p-2 sm:p-2.5 rounded-none bg-brand-bg border-y border-r border-brand-border min-w-0">
          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent shrink-0">
            <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4"/>
          </div>
@@ -78,7 +78,7 @@ export default function HideDexFundsOverview(props: HideDexFundsOverviewProps) {
            </div>
          </div>
        </div>
-       <div className="flex items-center gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-xl bg-brand-overlay-subtle border border-brand-border/50 min-w-0">
+       <div className="flex items-center gap-2 p-2 sm:p-2.5 rounded-none bg-brand-bg border-y border-r border-brand-border min-w-0">
          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent shrink-0">
            <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4"/>
          </div>
