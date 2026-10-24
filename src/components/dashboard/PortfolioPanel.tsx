@@ -1232,7 +1232,7 @@ export default function PortfolioPanel({
                     {isDeposit ? (
                       /* DEPOSIT FORM */
                       <form onSubmit={handleDepositSubmit} className="space-y-3" id="hl-deposit-form">
-                        <HideDexFundingNetworkAsset network="Arbitrum One" chainId={42161}/>
+                        <HideDexFundingNetworkAsset network="Arbitrum One" chainId={42161} showUsdcLogo/>
 
                         <HideDexFundingAmount id="hl-deposit-amount" amount={amount}
                           onAmount={v=>{setAmount(v);setTxErrorMessage("");}}
@@ -1255,7 +1255,7 @@ export default function PortfolioPanel({
                     ) : (
                       /* WITHDRAW FORM */
                       <form onSubmit={handleWithdrawalSubmit} className="space-y-3" id="hl-withdrawal-form">
-                        <HideDexFundingNetworkAsset network="Arbitrum One" chainId={42161}/>
+                        <HideDexFundingNetworkAsset network="Arbitrum One" chainId={42161} showUsdcLogo/>
 
                         <HideDexFundingDestination address={walletAddress}/>
 

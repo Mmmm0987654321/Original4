@@ -14,7 +14,7 @@ export default function HideDexFundsModalHeader(p:{
        {p.deposit?"Deposit":"Withdraw"}
      </h3>
      <p className="mt-0.5 truncate text-[11px] leading-tight text-brand-muted">
-       {p.subtitle??(p.deposit?"Add USDC to your trading account.":"Send USDC to your connected wallet.")}
+       {p.subtitle??(p.deposit?"Add USDC":"Send USDC to your wallet")}
      </p>
    </div>
    <button type="button" onClick={p.onClose} disabled={p.disabled}

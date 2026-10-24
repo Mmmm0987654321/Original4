@@ -62,8 +62,8 @@ export default function HideDexFundsOverview(props: HideDexFundsOverviewProps) {
        <div className="text-2xl sm:text-4xl md:text-5xl font-black font-mono tracking-tight text-brand-text">{props.totalValue}</div>
        <div className="text-[11px] sm:text-sm font-mono font-medium text-brand-muted mt-0.5 sm:mt-1">{props.approximateValue}</div>
      </div>
-     <div className="relative grid grid-cols-2 gap-0 mt-3 sm:mt-4">
-       <div className="flex items-center gap-2 p-2 sm:p-2.5 rounded-none bg-brand-bg border-y border-r border-brand-border min-w-0">
+     <div className="relative grid grid-cols-2 gap-0 mt-3 sm:mt-4 border border-brand-border">
+       <div className="flex items-center gap-2 p-2 sm:p-2.5 rounded-none bg-brand-bg border-r border-brand-border min-w-0">
          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent shrink-0">
            <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4"/>
          </div>
@@ -78,7 +78,7 @@ export default function HideDexFundsOverview(props: HideDexFundsOverviewProps) {
            </div>
          </div>
        </div>
-       <div className="flex items-center gap-2 p-2 sm:p-2.5 rounded-none bg-brand-bg border-y border-r border-brand-border min-w-0">
+       <div className="flex items-center gap-2 p-2 sm:p-2.5 rounded-none bg-brand-bg border-0 border-brand-border min-w-0">
          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-brand-overlay-normal border border-brand-border/60 flex items-center justify-center text-accent shrink-0">
            <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4"/>
          </div>
@@ -95,11 +95,11 @@ export default function HideDexFundsOverview(props: HideDexFundsOverviewProps) {
    </div>
    <div className="grid grid-cols-2 gap-0 border-b border-brand-border" id="funds-action-buttons-row">
      <button type="button" onClick={props.onDeposit}
-       className="p-3 sm:p-3.5 rounded-none bg-brand-bg text-brand-text border-r border-brand-border font-extrabold flex items-center justify-between transition-colors hover:bg-brand-overlay-subtle cursor-pointer text-left group min-w-0"
+       className="p-3 sm:p-3.5 rounded-none bg-brand-text text-brand-bg border-r border-brand-border font-extrabold flex items-center justify-between transition-opacity hover:opacity-90 cursor-pointer text-left group min-w-0"
        id="deposit-modal-trigger-btn">
        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-         <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-md bg-brand-surface border border-brand-border flex items-center justify-center shrink-0">
-           <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-text"/>
+         <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-md bg-brand-bg/10 border border-brand-bg/20 flex items-center justify-center shrink-0">
+           <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-bg"/>
          </div>
          <div className="min-w-0">
            <span className="text-xs sm:text-sm font-black tracking-wider uppercase block truncate">{props.depositLabel}</span>

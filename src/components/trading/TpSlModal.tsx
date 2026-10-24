@@ -572,11 +572,11 @@ export default function TpSlModal({
           </div>
         )}
         {/* Actions stay visible above phone navigation */}
-        <div className="flex gap-2.5 mt-3.5 border-t border-brand-divider/10 pt-3 sticky bottom-0 z-20 bg-brand-card pb-1">
+        <div className="grid grid-cols-2 gap-2 mt-3.5 border-t border-brand-divider/10 pt-3 sticky bottom-0 z-20 bg-brand-bg pb-1">
           <button
             onClick={onClose}
             type="button"
-            className="flex-1 py-1.5 h-8.5 rounded-xl border border-brand-border bg-brand-overlay-subtle text-brand-sub hover:text-brand-text hover:bg-brand-overlay-normal font-bold text-xs transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center select-none"
+            className="w-full min-w-0 h-11 rounded-md border border-brand-border bg-brand-surface text-brand-text hover:bg-brand-overlay-normal font-bold text-xs transition-colors cursor-pointer text-center flex items-center justify-center select-none"
           >
             Cancel
           </button>
@@ -584,8 +584,7 @@ export default function TpSlModal({
             onClick={handleSave}
             type="button"
             disabled={saving||(tradingEnabled && !tpInput.trim() && !slInput.trim())}
-            className="flex-1 min-h-11 rounded-xl bg-brand-primary font-bold text-sm transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center select-none hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
-            style={{ color: "#101318" }}
+            className="w-full min-w-0 h-11 rounded-md bg-brand-text text-brand-bg font-bold text-xs sm:text-sm transition-opacity cursor-pointer text-center flex items-center justify-center select-none hover:opacity-90 disabled:bg-brand-surface disabled:text-brand-muted disabled:border disabled:border-brand-border disabled:cursor-not-allowed"
           >
             {saving?"Saving TP/SL…":tradingEnabled ? "Confirm TP / SL" : "Enable Trading"}
           </button>

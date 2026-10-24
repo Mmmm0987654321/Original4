@@ -115,7 +115,7 @@ export default function ClosePositionModal({
         exit={{ opacity: 0, y: "100%" }}
         transition={{ type: "spring", damping: 26, stiffness: 360 }}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full h-auto max-h-full sm:max-h-[92vh] sm:max-w-[480px] bg-brand-bg border-t border-brand-border sm:border sm:rounded-md rounded-none px-4 pt-4 pb-4 sm:p-6 shadow-2xl z-10 flex flex-col gap-3 sm:gap-4 text-brand-text overflow-y-auto overscroll-contain scrollbar-none"
+        className="relative w-full h-auto max-h-[min(78dvh,620px)] sm:max-h-[min(86dvh,620px)] sm:max-w-[480px] bg-brand-bg border-t border-brand-border sm:border sm:rounded-md rounded-none px-4 pt-4 pb-4 sm:p-6 shadow-2xl z-10 flex flex-col gap-3 sm:gap-4 text-brand-text overflow-y-auto overscroll-contain scrollbar-none"
       >
         {/* Drag handle */}
         <div className="w-12 h-1 rounded-full bg-brand-border mx-auto -mt-1" />
@@ -305,7 +305,7 @@ export default function ClosePositionModal({
         )}
 
         {/* Bottom Actions */}
-        <div className="grid grid-cols-2 gap-3 pt-3 sticky bottom-0 z-20 bg-brand-bg border-t border-brand-border/50 -mx-4 px-4 pb-[max(12px,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 sm:pb-3">
+        <div className="grid grid-cols-2 gap-3 pt-3 sticky bottom-0 z-20 bg-brand-bg border-t border-brand-border/50 -mx-4 px-4 pb-3 sm:-mx-6 sm:px-6 sm:pb-3">
           <button
             type="button"
             onClick={onClose}

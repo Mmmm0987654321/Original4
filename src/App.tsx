@@ -4579,8 +4579,8 @@ export default function App() {
             id="mobile-nav-markets"
             className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
               activeTab === ActiveTab.Markets 
-                ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
-                : "text-gray-400 hover:text-gray-200"
+                ? "text-brand-text bg-brand-overlay-normal font-bold" 
+                : "text-brand-muted hover:text-brand-text"
             }`}
           >
             <Compass className="w-4 h-4" />
@@ -4593,8 +4593,8 @@ export default function App() {
             id="mobile-nav-trade"
             className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
               activeTab === ActiveTab.Perp || activeTab === ActiveTab.Spot
-                ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
-                : "text-gray-400 hover:text-gray-200"
+                ? "text-brand-text bg-brand-overlay-normal font-bold" 
+                : "text-brand-muted hover:text-brand-text"
             }`}
           >
             <Activity className="w-4 h-4" />
@@ -4608,8 +4608,8 @@ export default function App() {
               id="mobile-nav-funds"
               className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
                 activeTab === ActiveTab.Portfolio
-                  ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
-                  : "text-gray-400 hover:text-gray-200"
+                  ? "text-brand-text bg-brand-overlay-normal font-bold" 
+                  : "text-brand-muted hover:text-brand-text"
               }`}
             >
               <Briefcase className="w-4 h-4" />
@@ -4624,8 +4624,8 @@ export default function App() {
               id="mobile-nav-account"
               className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
                 activeTab === ActiveTab.Profile 
-                  ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
-                  : "text-gray-400 hover:text-gray-200"
+                  ? "text-brand-text bg-brand-overlay-normal font-bold" 
+                  : "text-brand-muted hover:text-brand-text"
               }`}
             >
               <User className="w-4 h-4" />
