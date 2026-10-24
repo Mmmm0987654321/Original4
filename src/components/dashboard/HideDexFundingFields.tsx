@@ -174,7 +174,7 @@ export function HideDexFundingSubmit({deposit,busy=false,disabled=false,onClick,
 export function HideDexFundingFeeCard(p:{
  deposit:boolean;fee?:string|null;receive?:string|null;receiveLabel?:string;feeLabel?:string;
 }){
- return <div className="rounded-md border border-brand-border/60 bg-brand-surface px-3 py-2 space-y-1.5 font-mono text-[11px]>
+ return <div className="rounded-md border border-brand-border/60 bg-brand-surface px-3 py-2 space-y-1.5 font-mono text-[11px]">
    <div className="flex items-center justify-between text-brand-sub">
      <div className="flex items-center gap-1.5">
        <Coins className="w-3.5 h-3.5 text-brand-muted"/>
