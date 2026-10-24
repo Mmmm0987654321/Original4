@@ -35,20 +35,20 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
 
   const faqItems = [
     {
-      q: "HideDex kya hai aur yeh kaise kaam karta hai?",
-      a: "HideDex (hidedex.com) spot aur perpetual trading ke liye ek wallet-connected interface hai. Saari liquidity aur order settlement real decentralized network par hoti hai jabki aapko custom luxury branding aur ultra-low latency terminal support milta hai.",
+      q: "What is HideDex, and how does it work?",
+      a: "HideDex (hidedex.com) is a wallet-connected interface for Spot and Perpetual trading. Market liquidity and order settlement come from underlying decentralized trading protocols, while HideDex provides the trading workspace and tools.",
     },
     {
-      q: "Kya trading shuru karne ke liye gas fees ki zaroorat hai?",
-      a: "Nahi. HideDex completely off-chain gasless cryptographic signatures par chalta hai. Aapko sirf initial clearing fund deposit karne ke waqt normal gas lagti hai, uske baad trading contracts execute karna bilkul free aur instant hai.",
+      q: "Do I need to pay gas fees to trade?",
+      a: "Supported trading orders can use cryptographic signatures instead of requiring a separate on-chain gas transaction for every order. Deposits, withdrawals and transfers may still have network or protocol fees, and normal trading fees may apply.",
     },
     {
-      q: "Wallet Signature verify karna kyun zaroorat hai?",
-      a: "HideDex network gasless operations aur instant settlement enable karne ke liye aapke wallet se cryptographic ownership verify karta hai via EIP-712. Yeh signature completely gasless aur safe hai, jisse trading orders secure aur authorize ho jate hain.",
+      q: "Why do I need to sign a wallet request?",
+      a: "Wallet signatures verify control of your connected address and authorize specific supported actions. Some flows use EIP-712 typed-data signatures. Always review the details in your wallet before signing.",
     },
     {
-      q: "Mere funds kahan store hote hain? Kya platform custodial hai?",
-      a: "Bilkul nahi. HideDex poori tarah non-custodial hai. Aapka fund hamesha smart-contracts and decentralized vault chains par securely locked rehta hai. Kisi bhi point par platform moderators ya servers aapke funds control nahi kar sakte.",
+      q: "Where are my funds held? Is HideDex custodial?",
+      a: "HideDex is a wallet-connected trading interface. Funds used for trading are managed through the underlying venues and smart contracts rather than a HideDex-hosted wallet. Review each protocol's custody model and risks before transferring funds.",
     },
   ];
 
