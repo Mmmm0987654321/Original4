@@ -4521,7 +4521,7 @@ export default function RedesignedTerminal({
             high24h={currentToken.high24h} low24h={currentToken.low24h}
             volume24h={effectiveVolume24h} fundingRate={effectiveFundingRate}
             openInterest={effectiveOpenInterest} change24h={effectiveChange24h}
-            priceLines={chartPriceLines} tradeHistory={tradeHistory}
+            priceLines={chartPriceLines.filter(line => line.kind !== "entry" && line.kind !== "liq")} tradeHistory={tradeHistory}
             toolbarHostId="market-chart-toolbar-host"/>}
           orderBook={<TopOrderBookView symbol={symbol}
             currentToken={{...currentToken,price:realCurrentPrice}}
