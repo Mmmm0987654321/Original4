@@ -1212,7 +1212,7 @@ export default function PortfolioPanel({
                 : 0;
 
             return (
-              <HideDexFundsDialogShell deposit={isDeposit} onClose={()=>setActiveModal(null)}>
+              <HideDexFundsDialogShell deposit={isDeposit} busy={isDepositing || isWithdrawing} onClose={()=>setActiveModal(null)}>
                     {/* Disconnected Notice if applicable */}
                     {(!walletConnected || !walletAddress) && (
                       <div className="bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs p-3 rounded-xl flex items-center gap-2 font-mono">
@@ -1231,14 +1231,14 @@ export default function PortfolioPanel({
 
                     {isDeposit ? (
                       /* DEPOSIT FORM */
-                      <form onSubmit={handleDepositSubmit} className="space-y-4" id="hl-deposit-form">
+                      <form onSubmit={handleDepositSubmit} className="space-y-3" id="hl-deposit-form">
                         <HideDexFundingNetworkAsset network="Arbitrum One" chainId={42161}/>
 
                         <HideDexFundingAmount id="hl-deposit-amount" amount={amount}
                           onAmount={v=>{setAmount(v);setTxErrorMessage("");}}
                           balanceLabel="Wallet Balance"
                           balance={walletConnected?displayWalletUsdc.toFixed(2)+" USDC":"—"}
-                          minLabel={`Minimum deposit is ${MIN_DEPOSIT_USDC} USDC.`} placeholder="Min 6 USDC" autoFocus/>
+                          minLabel={`Minimum deposit is ${MIN_DEPOSIT_USDC} USDC.`} placeholder="Min 6 USDC"/>
 
                         <HideDexFundingPresets available={walletConnected?displayWalletUsdc:null}
                           onPercent={pct=>{
@@ -1254,7 +1254,7 @@ export default function PortfolioPanel({
                       </form>
                     ) : (
                       /* WITHDRAW FORM */
-                      <form onSubmit={handleWithdrawalSubmit} className="space-y-4" id="hl-withdrawal-form">
+                      <form onSubmit={handleWithdrawalSubmit} className="space-y-3" id="hl-withdrawal-form">
                         <HideDexFundingNetworkAsset network="Arbitrum One" chainId={42161}/>
 
                         <HideDexFundingDestination address={walletAddress}/>
