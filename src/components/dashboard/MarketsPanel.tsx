@@ -42,7 +42,6 @@ import MarketSelector, {
   renderAssetLogo,
 } from "../trading/MarketSelector";
 import ClosePositionModal from "../trading/ClosePositionModal";
-import TpSlModal from "../trading/TpSlModal";
 
 interface MarketsPanelProps {
   tokens: TokenMetadata[];
@@ -62,7 +61,6 @@ interface MarketsPanelProps {
   onCancelAllOrders?: () => Promise<void> | void;
   onClosePosition?: (position: Position, closePercent: number) => Promise<void> | void;
   onCloseAllPositions?: () => Promise<void> | void;
-  onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   spotAvailableBalances?: Record<string, number>;
   onCloseSpotPosition?: (baseSymbol: string) => Promise<void> | void;
   onCloseAllSpotPositions?: () => Promise<void> | void;
@@ -103,7 +101,6 @@ export default function MarketsPanel({
   onCancelAllOrders = () => {},
   onClosePosition = () => {},
   onCloseAllPositions = () => {},
-  onSavePositionTpSl,
   spotAvailableBalances,
   onCloseSpotPosition,
   onCloseAllSpotPositions,
@@ -130,7 +127,6 @@ export default function MarketsPanel({
 
   // Close Position Modal state
   const [selectedClosePosition, setSelectedClosePosition] = useState<Position | null>(null);
-  const [selectedChartTpSl, setSelectedChartTpSl] = useState<Position | null>(null);
 
   // Coin selection dropdown state
   const [isSelectorOpen, setIsSelectorOpen] = useState(false);
@@ -495,11 +491,6 @@ export default function MarketsPanel({
     onSelectToken(symbol, mode);
   };
 
-  // Actions target the actual connected, matching perp position only.
-  const chartPosition = !chartIsSpot && !asterMarket && lighterMarketId === undefined && walletConnected
-    ? positions.find(p => String(p.sourceCoin || p.symbol).toUpperCase() === String(chartCandleCoin).toUpperCase() && Number(p.size) !== 0)
-    : undefined;
-
   return (
     <div className="w-full space-y-0 bg-brand-bg" id="trading-terminal-markets-container">
       {/* 1. TOP INTERACTIVE HEADER SECTION: ONE compact upper market panel */}
@@ -687,14 +678,7 @@ export default function MarketsPanel({
       {activeCenterTab === "CHART" && (
         <div className="w-full space-y-0">
           {/* Full Width Trading Chart - Max available area with no extra gap */}
-          <div className="relative w-full bg-brand-bg border-b border-brand-border rounded-none p-0 shadow-none overflow-hidden" id="desktop-main-chart">
-            {chartPosition && (
-              <div className="absolute left-2 top-[60px] z-30 flex items-center gap-1 rounded-md bg-brand-bg/85 border border-brand-border/70 px-1.5 py-1 text-[10px] shadow-sm" aria-label="Current position chart actions">
-                <span className={chartPosition.type === "LONG" ? "text-emerald-400 font-bold" : "text-rose-400 font-bold"}>{chartPosition.type} · {Math.abs(Number(chartPosition.size)).toLocaleString()}</span>
-                <button type="button" className="rounded bg-brand-surface border border-brand-border px-2 py-1 font-bold text-brand-text" onClick={() => setSelectedClosePosition(chartPosition)}>Close</button>
-                {onSavePositionTpSl && <button type="button" className="rounded bg-brand-surface border border-brand-border px-2 py-1 font-bold text-brand-text" onClick={() => setSelectedChartTpSl(chartPosition)}>TP/SL</button>}
-              </div>
-            )}
+          <div className="w-full bg-brand-bg border-b border-brand-border rounded-none p-0 shadow-none overflow-hidden" id="desktop-main-chart">
             <TVChart
               key={asterMarket ? `aster-market-${asterMarket.kind}-${asterMarket.symbol}` : lighterMarketId !== undefined ? `lighter-${lighterMarketId}` : undefined}
               symbol={asterMarket ? String(currentToken?.name ?? selectedSymbol).replace(/-SPOT$/,"") : lighterMarketId !== undefined
@@ -798,9 +782,6 @@ export default function MarketsPanel({
         </div>
       )}
 
-      {selectedChartTpSl && onSavePositionTpSl && (
-        <TpSlModal position={positions.find(p => p.id === selectedChartTpSl.id) || selectedChartTpSl} openOrders={openOrders} onClose={() => setSelectedChartTpSl(null)} onSave={async (tp, sl) => { await onSavePositionTpSl(selectedChartTpSl, tp, sl); setSelectedChartTpSl(null); }} tradingEnabled={walletConnected && setupComplete} onSetupRequired={onSetupRequired} onCancelOrder={onCancelOrder} />
-      )}
       {selectedClosePosition && (
         <ClosePositionModal
           position={positions.find(p => p.id === selectedClosePosition.id) || selectedClosePosition}

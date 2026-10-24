@@ -1622,22 +1622,19 @@ function AverageEditor({
           on={
             visible
           }
-          onClick={() =>
+          onClick={() => {
+            const nextVisible = !visible;
+            const nextRows = nextVisible && !rows.some((r) => r.enabled)
+              ? rows.map((r, i) => ({ ...r, enabled: i < 3 }))
+              : rows;
             onChange({
               ...prefs,
-
-              ...(kind ===
-              'ema'
-                ? {
-                    emaVisible:
-                      !prefs.emaVisible,
-                  }
-                : {
-                    maVisible:
-                      !prefs.maVisible,
-                  }),
-            })
-          }
+              [rowKey]: nextRows,
+              ...(kind === 'ema'
+                ? { emaVisible: nextVisible }
+                : { maVisible: nextVisible }),
+            });
+          }}
         />
       </div>
 
