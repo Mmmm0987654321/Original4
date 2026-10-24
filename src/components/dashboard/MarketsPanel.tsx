@@ -33,6 +33,7 @@ import { getSpotAssetData } from "../../lib/hyperliquid";
 import { useLiveAssetCtxs, useLivePrices } from "../../providers/WebSocketProvider";
 
 import TVChart from "../trading/TVChart";
+import { buildChartLines } from "../../lib/chartLines";
 import OrderBook from "../trading/OrderBook";
 import TopOrderBookView from "../trading/TopOrderBookView";
 import type { LighterMarketFeed } from "../../lib/lighterMarketData";
@@ -688,6 +689,7 @@ export default function MarketsPanel({
               asterMarketKind={asterMarket?.kind}
               lighterMarketId={lighterMarketId}
               isSpot={chartIsSpot}
+              priceLines={!chartIsSpot && !asterMarket && lighterMarketId === undefined ? buildChartLines({ coin: chartCandleCoin, positions, orders: openOrders, mark: marketsCurrentPrice }) : []}
               currentPrice={marketsCurrentPrice}
               high24h={currentToken?.high24h ?? null}
               low24h={currentToken?.low24h ?? null}

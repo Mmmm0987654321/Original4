@@ -1506,7 +1506,7 @@ function TVChartComponent({
       <div className="relative w-full flex-grow flex items-center justify-center bg-black/10 rounded-none overflow-hidden" style={{ height: `${chartHeight}px` }}>
         
         {/* Top-Left Market Badge: BTC/USDC + 24H Percentage Change */}
-        <div className="absolute top-11 sm:top-12 left-2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-brand-surface/85 border border-brand-border/50 pointer-events-none select-none" id="tvchart-top-left-market-label">
+        <div className="absolute top-11 sm:top-12 left-2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-transparent border border-transparent pointer-events-none select-none" id="tvchart-top-left-market-label">
           <span className="text-[10px] sm:text-[11px] font-mono font-bold text-brand-text">
             {displayTicker}/USDC
           </span>
