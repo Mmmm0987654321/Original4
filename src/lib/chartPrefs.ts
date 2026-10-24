@@ -48,7 +48,7 @@ export function intervalLabel(
 const KEY = 'builderpad:chartPrefs';
 
 const DEFAULT_INTERVAL:
-  CandleInterval = '15m';
+  CandleInterval = '5m';
 
 export type ChartEngine =
   | 'tv'
