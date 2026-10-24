@@ -1200,16 +1200,16 @@ export default function PortfolioPanel({
 
           if (isFundsActionModal) {
             const isDeposit = activeModal === "DEPOSIT";
-            const parsedAmount = parseFloat(amount);
-            const estimatedDepositReceive =
-              Number.isFinite(parsedAmount) && parsedAmount >= MIN_DEPOSIT_USDC
-                ? parsedAmount
-                : 0;
-            const parsedWithdrawAmount = Number(amount);
-            const estimatedWithdrawalReceive =
-              Number.isFinite(parsedWithdrawAmount) && parsedWithdrawAmount >= MIN_WITHDRAWAL_USDC
-                ? Math.max(0, parsedWithdrawAmount - WITHDRAWAL_FEE_USDC)
-                : 0;
+            // Live estimate: the minimum limit is only for submitting, not previewing.
+            // Deposit receives all USDC sent; source wallet pays network gas separately.
+            const previewAmount = Number(amount);
+            const validPreviewAmount =
+              Number.isFinite(previewAmount) && previewAmount > 0 ? previewAmount : 0;
+            const estimatedDepositReceive = validPreviewAmount;
+            // Withdraw displays amount after the existing 1 USDC fee.
+            const estimatedWithdrawalReceive = Math.max(
+              0, validPreviewAmount - WITHDRAWAL_FEE_USDC
+            );
 
             return (
               <HideDexFundsDialogShell deposit={isDeposit} busy={isDepositing || isWithdrawing} onClose={()=>setActiveModal(null)}>
