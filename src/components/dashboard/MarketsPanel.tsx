@@ -493,7 +493,7 @@ export default function MarketsPanel({
   return (
     <div className="w-full space-y-0 bg-brand-bg" id="trading-terminal-markets-container">
       {/* 1. TOP INTERACTIVE HEADER SECTION: ONE compact upper market panel */}
-      <div className="relative bg-brand-bg border-b border-brand-border py-1 px-1.5 sm:px-2.5 select-none" id="trading-terminal-markets-container-header">
+      <div className="relative bg-brand-bg border-b border-brand-border py-1 px-0 sm:px-0 select-none" id="trading-terminal-markets-container-header">
         
         {/* ROW 1: [ BTC ] [ CHART ] [ ORDER BOOK ] [ MARKET INFO ] */}
         <div className="flex flex-nowrap items-stretch justify-between gap-1.5 sm:gap-2.5 overflow-x-auto scrollbar-none">

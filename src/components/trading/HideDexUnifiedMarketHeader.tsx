@@ -15,7 +15,7 @@ export default function HideDexUnifiedMarketHeader(p:{
 }){
   return <>
     <HideDexMobileMarketHeader {...p.mobile}/>
-    <div className="hidden md:block relative glass-panel rounded-xl border border-brand-border bg-brand-surface py-1.5 px-2 sm:px-2.5 select-none shadow-sm mb-1.5 md:mb-2" id="terminal-unified-market-header">
+    <div className="hidden md:block relative border-b border-brand-border bg-brand-bg py-1 px-1 sm:px-2 select-none shadow-none mb-0" id="terminal-unified-market-header">
       <HideDexDesktopMarketBar {...p.desktop}/>
       {p.desktop.marketInfoOpen && <HideDexMarketInfoDropdown {...p.info}/>}
       {p.showChartToolbar && <>

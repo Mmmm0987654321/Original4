@@ -18,7 +18,7 @@ export interface HideDexMobileMarketHeaderProps {
 export default function HideDexMobileMarketHeader(p:HideDexMobileMarketHeaderProps) {
  const change=p.change24h;
  return <div
-   className="md:hidden bg-brand-bg border border-brand-border rounded-xl p-1.5 mb-1.5 flex items-center justify-between gap-1.5 shadow-xl relative"
+   className="md:hidden bg-brand-bg border-b border-brand-border rounded-none px-2 py-1.5 mb-0 flex items-center justify-between gap-1.5 shadow-none relative"
    id="terminal-mobile-trade-header">
    <button type="button" data-terminal-token-trigger="true" onClick={p.onSelectMarket}
      className="flex items-center gap-2 min-w-0 cursor-pointer text-left" id="mobile-trade-token-selector-trigger"
