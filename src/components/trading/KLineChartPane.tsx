@@ -934,16 +934,25 @@ function applyResponsiveIndicatorPaneLayout(
     totalRequestedSubHeight += h;
   }
 
-  let candleHeight = availableHeight - totalRequestedSubHeight;
-  if (candleHeight < candleMin) {
-    const maxSubTotal = Math.max(availableHeight - candleMin, count * subMin);
-    candleHeight = Math.max(availableHeight - maxSubTotal, 100);
-    const scale = totalRequestedSubHeight > 0 ? maxSubTotal / totalRequestedSubHeight : 1;
-    for (const entry of subPaneEntries) {
-      const current = targetHeights.get(entry.paneId) ?? defaultSubTarget;
-      targetHeights.set(entry.paneId, Math.max(Math.floor(current * scale), subMin));
-    }
+  // Never allocate more height than the chart host actually has.
+  // The previous minimum-size calculation could overflow on short mobile screens.
+  const candleReserve = Math.min(candleMin, Math.max(100, Math.floor(availableHeight * 0.55)));
+  const subBudget = Math.max(0, availableHeight - candleReserve);
+  if (totalRequestedSubHeight > subBudget) {
+    const scale = totalRequestedSubHeight > 0 ? subBudget / totalRequestedSubHeight : 0;
+    let remaining = subBudget;
+    subPaneEntries.forEach((entry, index) => {
+      const requested = targetHeights.get(entry.paneId) ?? defaultSubTarget;
+      const desired = index === count - 1 ? remaining : Math.floor(requested * scale);
+      const allocated = Math.max(0, Math.min(remaining, desired));
+      targetHeights.set(entry.paneId, allocated);
+      remaining -= allocated;
+    });
   }
+  const allocatedSubHeight = subPaneEntries.reduce(
+    (total, entry) => total + (targetHeights.get(entry.paneId) ?? 0), 0
+  );
+  const candleHeight = Math.max(0, availableHeight - allocatedSubHeight);
 
   chart.setPaneOptions({
     id: 'candle_pane',
