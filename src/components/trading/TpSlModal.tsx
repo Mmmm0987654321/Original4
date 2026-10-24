@@ -232,10 +232,10 @@ export default function TpSlModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[170] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[3px] font-sans p-0 sm:p-4">
+    <div className="fixed inset-x-0 top-0 bottom-[calc(3rem+env(safe-area-inset-bottom,0px))] sm:inset-0 z-[170] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[3px] font-sans p-0 sm:p-4">
       {/* Premium highly compact popup wrapper */}
       <div role="dialog" aria-modal="true" aria-labelledby="tpsl-sheet-title"
-      className="bg-brand-card border border-brand-border/80 rounded-t-2xl rounded-b-none sm:rounded-2xl w-full max-w-none sm:max-w-[520px] max-h-[72dvh] sm:max-h-[85dvh] p-4 pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5 shadow-2xl relative animate-in slide-in-from-bottom-4 duration-200 text-brand-text overflow-y-auto overscroll-contain">
+      className="bg-brand-bg border-t border-brand-border rounded-none sm:rounded-md sm:border w-full max-w-none sm:max-w-[520px] max-h-full sm:max-h-[85dvh] p-4 pb-4 sm:p-5 shadow-2xl relative animate-in slide-in-from-bottom-4 duration-200 text-brand-text overflow-y-auto overscroll-contain">
         
         {/* Close Button */}
         <button 

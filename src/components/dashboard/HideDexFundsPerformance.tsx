@@ -13,7 +13,7 @@ interface Props {
  * Source data and its verification remain completely venue-specific.
  */
 export default function HideDexFundsPerformance(p:Props){
- return <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="performance-section">
+ return <div className="bg-brand-bg border-b border-brand-border rounded-none p-3 sm:p-4 shadow-none" id="performance-section">
    <h2 className="text-brand-text text-xs sm:text-sm font-bold uppercase tracking-wider mb-2">Performance Analytics &amp; Fees</h2>
    <div className="flex items-center gap-1 mb-3 w-full min-w-0">
      <div className="flex flex-1 min-w-0 items-center justify-between gap-0.5 bg-brand-overlay-subtle p-0.5 rounded-lg border border-brand-border/40">

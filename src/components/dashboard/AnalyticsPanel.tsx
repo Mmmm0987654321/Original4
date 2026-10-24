@@ -178,7 +178,7 @@ export function DailyFillVolumeBars({
   }, [fills, period, resetActive]);
   const max = Math.max(1, ...bars.map(x => x.amount));
   return (
-    <section id="funds-daily-volume" className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs space-y-3">
+    <section id="funds-daily-volume" className="bg-brand-bg border-b border-brand-border rounded-none p-3 sm:p-4 shadow-none space-y-3">
       <h3 className="text-brand-text text-[11px] sm:text-xs font-bold uppercase tracking-wider">
         Daily Trading Volume <span className="text-brand-muted font-normal">({resetActive ? "IST" : "UTC"} · {sourceLabel})</span>
       </h3>

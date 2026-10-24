@@ -95,14 +95,14 @@ export default function ClosePositionModal({
   const marginModeStr = position.marginType === 'isolated' ? 'Isolated' : 'Cross';
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-6 select-none">
+    <div className="fixed inset-x-0 top-0 bottom-[calc(3rem+env(safe-area-inset-bottom,0px))] sm:inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-6 select-none">
       {/* Backdrop */}
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={onClose}
-        className="fixed inset-0 bg-[#070b14]/75 backdrop-blur-sm"
+        className="absolute inset-0 bg-[#070b14]/75 backdrop-blur-sm"
       />
 
       {/* Main Content Modal Container */}
@@ -115,7 +115,7 @@ export default function ClosePositionModal({
         exit={{ opacity: 0, y: "100%" }}
         transition={{ type: "spring", damping: 26, stiffness: 360 }}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full h-[100dvh] max-h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:max-w-[480px] bg-brand-bg border border-brand-border/70 rounded-none sm:rounded-3xl px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl z-10 flex flex-col gap-3 sm:gap-4 text-brand-text overflow-y-auto overscroll-contain scrollbar-none"
+        className="relative w-full h-auto max-h-full sm:max-h-[92vh] sm:max-w-[480px] bg-brand-bg border-t border-brand-border sm:border sm:rounded-md rounded-none px-4 pt-4 pb-4 sm:p-6 shadow-2xl z-10 flex flex-col gap-3 sm:gap-4 text-brand-text overflow-y-auto overscroll-contain scrollbar-none"
       >
         {/* Drag handle */}
         <div className="w-12 h-1 rounded-full bg-brand-border mx-auto -mt-1" />

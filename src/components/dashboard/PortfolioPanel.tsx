@@ -896,7 +896,7 @@ export default function PortfolioPanel({
   }, [selectedPerformanceEntry, fundsCutoffActive]);
 
   return (
-    <div className="space-y-3 sm:space-y-4 text-brand-text font-sans bg-brand-bg px-3 pt-2 pb-2 sm:p-4 sm:pb-8 rounded-3xl max-w-4xl mx-auto w-full" id="funds-dashboard-master">
+    <div className="space-y-0 text-brand-text font-sans bg-brand-bg p-0 pb-2 sm:pb-6 rounded-none max-w-none w-full" id="funds-dashboard-master">
       
       <AnimatePresence mode="wait">
         {isLocked ? (
@@ -944,7 +944,7 @@ export default function PortfolioPanel({
             key="dashboard-body"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="space-y-3 sm:space-y-4"
+            className="space-y-0"
           >
             <HideDexFundsOverview
               totalLabel={t("total_funds")}
@@ -1287,7 +1287,7 @@ export default function PortfolioPanel({
 
           /* TRANSFER MODAL (Unchanged) */
           return (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs">
+            <div className="fixed inset-x-0 top-0 bottom-[calc(3rem+env(safe-area-inset-bottom,0px))] sm:inset-0 z-[150] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-xs">
               <motion.div 
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -1300,7 +1300,7 @@ export default function PortfolioPanel({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.97, y: 10 }}
                 transition={{ type: "spring", duration: 0.25 }}
-                className="relative bg-brand-surface border border-brand-border rounded-2xl max-w-[390px] sm:max-w-[520px] md:max-w-[620px] lg:max-w-[700px] w-full p-4 sm:p-7 shadow-2xl flex flex-col max-h-[88vh] md:max-h-[92vh] overflow-hidden"
+                className="relative bg-brand-bg border border-brand-border border-x-0 border-b-0 sm:border-x sm:border-b rounded-none sm:rounded-md max-w-none sm:max-w-[520px] md:max-w-[620px] lg:max-w-[700px] w-full p-4 sm:p-6 shadow-2xl flex flex-col max-h-full sm:max-h-[92vh] overflow-hidden"
               >
                 <button 
                   onClick={() => setActiveModal(null)}

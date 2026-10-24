@@ -38,7 +38,7 @@ export interface HideDexFundsOverviewProps {
  */
 export default function HideDexFundsOverview(props: HideDexFundsOverviewProps) {
  return <>
-   <div className="relative bg-brand-surface border border-brand-border/70 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 overflow-hidden shadow-sm" id="funds-hero-card">
+   <div className="relative bg-brand-bg border-b border-brand-border rounded-none p-3 sm:p-4 overflow-hidden shadow-none" id="funds-hero-card">
      <div className="absolute top-0 right-0 w-80 h-80 bg-accent/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20"/>
      <div className="relative flex items-center justify-between gap-2">
        <div className="flex items-center gap-1.5 sm:gap-2">
@@ -93,13 +93,13 @@ export default function HideDexFundsOverview(props: HideDexFundsOverviewProps) {
        <span className="truncate" title={props.accountError}>{props.accountError}</span>
      </div>}
    </div>
-   <div className="grid grid-cols-2 max-[359px]:grid-cols-1 gap-2 sm:gap-3" id="funds-action-buttons-row">
+   <div className="grid grid-cols-2 gap-0 border-b border-brand-border" id="funds-action-buttons-row">
      <button type="button" onClick={props.onDeposit}
-       className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-accent text-brand-bg font-extrabold flex items-center justify-between transition-all hover:opacity-95 active:scale-[0.99] shadow-md cursor-pointer text-left group min-w-0"
+       className="p-3 sm:p-3.5 rounded-none bg-brand-bg text-brand-text border-r border-brand-border font-extrabold flex items-center justify-between transition-colors hover:bg-brand-overlay-subtle cursor-pointer text-left group min-w-0"
        id="deposit-modal-trigger-btn">
        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-         <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-brand-bg/15 border border-brand-bg/25 flex items-center justify-center shrink-0">
-           <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-bg"/>
+         <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-md bg-brand-surface border border-brand-border flex items-center justify-center shrink-0">
+           <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-text"/>
          </div>
          <div className="min-w-0">
            <span className="text-xs sm:text-sm font-black tracking-wider uppercase block truncate">{props.depositLabel}</span>
@@ -109,10 +109,10 @@ export default function HideDexFundsOverview(props: HideDexFundsOverviewProps) {
        <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 opacity-75 shrink-0 transition-transform group-hover:translate-x-0.5 ml-1"/>
      </button>
      <button type="button" onClick={props.onWithdraw}
-       className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-brand-surface border border-brand-border hover:bg-brand-overlay-normal text-brand-text font-extrabold flex items-center justify-between transition-all active:scale-[0.99] shadow-sm cursor-pointer text-left group min-w-0"
+       className="p-3 sm:p-3.5 rounded-none bg-brand-bg hover:bg-brand-overlay-subtle text-brand-text font-extrabold flex items-center justify-between transition-colors cursor-pointer text-left group min-w-0"
        id="withdraw-modal-trigger-btn">
        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-         <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-accent/10 border border-accent/25 flex items-center justify-center text-accent shrink-0">
+         <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-md bg-brand-surface border border-brand-border flex items-center justify-center text-brand-text shrink-0">
            <ArrowDownRight className="w-3.5 h-3.5 sm:w-4 sm:h-4"/>
          </div>
          <div className="min-w-0">
@@ -131,10 +131,10 @@ export default function HideDexFundsOverview(props: HideDexFundsOverviewProps) {
        <span className="leading-tight">{props.transferLabel ?? "Transfer Spot / Perps"}</span>
      </button>
    </div>}
-   <div className="grid grid-cols-2 max-[359px]:grid-cols-1 gap-2 sm:gap-3" id="balances-grid-display">
+   <div className="grid grid-cols-2 gap-0" id="balances-grid-display">
      {props.cards.map((c,i) =>
        <div key={c.label+"-"+i}
-         className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-2.5 sm:p-3.5 flex flex-col justify-between hover:border-brand-border transition-colors shadow-xs min-w-0">
+         className="bg-brand-bg border-r border-b border-brand-border rounded-none p-3 sm:p-3.5 flex flex-col justify-between transition-colors shadow-none min-w-0">
          <div className="flex items-center gap-2 mb-2">
            <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0 ${c.iconTone || "text-accent"}`}>
              {c.icon}
