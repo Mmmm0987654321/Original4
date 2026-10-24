@@ -478,7 +478,8 @@ export default function App() {
   // One verified, in-memory session per connected wallet. Never trust
   // localStorage, query strings or a public status GET to unlock the app.
   const [requestedTab, setActiveTab] = useState<ActiveTab>(
-    () => isWorkspaceReload() ? safeReloadWorkspaceTab() : ActiveTab.Landing
+    // Default website entry opens the public Markets workspace, not the introduction.
+    () => isWorkspaceReload() ? safeReloadWorkspaceTab() : ActiveTab.Markets
   );
   // Original4 serves a single trading venue. No URL, storage, menu, or user callback
   // can change the active routing venue. Preserve the existing execution code.
@@ -488,7 +489,7 @@ export default function App() {
   }, []);
   const [launchVerifiedWallet, setLaunchVerifiedWallet] = useState<string | null>(null);
   // Public terminal access is UI navigation, never Early Access approval.
-  const [publicWorkspaceOpened, setPublicWorkspaceOpened] = useState(isWorkspaceReload);
+  const [publicWorkspaceOpened, setPublicWorkspaceOpened] = useState(true);
   // One non-authorizing overview lookup is shared between wallet connection and
   // the Referral page. No wallet signature, token approval or modal is opened.
   // Wallet connection alone never creates permanent signed referral attribution.

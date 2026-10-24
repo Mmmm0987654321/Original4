@@ -155,6 +155,7 @@ export default function Navbar({
   const query = searchQuery.trim().toLowerCase();
   const searchResults = useMemo<SearchResult[]>(() => {
     const pages: SearchResult[] = [
+      { key: "page-introduction", title: "Introduction", detail: "HideDex overview and early access", kind: "Page", tab: ActiveTab.Landing },
       { key: "page-markets", title: "Markets", detail: "Browse all Spot & Perpetual assets", kind: "Page", tab: ActiveTab.Markets },
       { key: "page-trade", title: "Trade", detail: "Open trading terminal", kind: "Page", tab: ActiveTab.Perp },
       { key: "page-funds", title: "Funds", detail: "Balances, portfolio and analytics", kind: "Page", tab: ActiveTab.Portfolio },
@@ -564,6 +565,7 @@ export default function Navbar({
         <div className="lg:hidden fixed inset-x-0 top-14 bg-brand-bg/95 backdrop-blur-lg border-b border-brand-border h-[calc(100vh-3.5rem)] z-40 overflow-y-auto p-4 flex flex-col justify-between">
           <div className="space-y-2">
             {[
+              { id: ActiveTab.Landing, label: "Introduction", icon: Info },
               { id: ActiveTab.Dashboard, label: t("dashboard"), icon: LayoutGrid },
               { id: ActiveTab.Markets, label: t("markets"), icon: Compass },
               { id: ActiveTab.Perp, label: t("trade"), icon: Activity },
