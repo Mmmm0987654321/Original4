@@ -161,7 +161,7 @@ export function HideDexFundingSubmit({deposit,busy=false,disabled=false,onClick,
  deposit:boolean;busy?:boolean;disabled?:boolean;onClick?:()=>void;submit?:boolean;label?:string;
 }){
  return <button type={submit?"submit":"button"} onClick={onClick} disabled={busy||disabled}
-   className="w-full py-2.5 px-3 rounded-md bg-accent hover:opacity-90 active:scale-[0.99] text-brand-bg font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none">
+   className="w-full py-2.5 px-3 rounded-md border border-transparent bg-brand-text text-brand-bg hover:opacity-90 active:scale-[0.99] font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer disabled:bg-brand-surface disabled:text-brand-muted disabled:border-brand-border disabled:opacity-100 disabled:cursor-not-allowed disabled:pointer-events-none">
    {busy ? <><Loader2 className="w-4 h-4 animate-spin"/><span>Submitting...</span></>
      : <>{deposit?<ArrowDownRight className="w-4 h-4"/>:<ArrowUpRight className="w-4 h-4"/>}
        <span>{label??(deposit?"Deposit Collateral":"Withdraw Assets")}</span>
