@@ -4572,7 +4572,7 @@ export default function App() {
 
       {/* Mobile Sticky Bottom Navigation (Hidden on Public Landing) */}
       {!isPublicLanding && (
-        <div className="md:hidden fixed bottom-[max(6px,env(safe-area-inset-bottom,0px))] left-1.5 right-1.5 z-40 h-12 bg-brand-bg/95 backdrop-blur-lg border border-brand-border rounded-lg px-2 flex items-center justify-between shadow-[0_4px_20px_rgb(0,0,0,0.6)]">
+        <div className="md:hidden fixed bottom-[env(safe-area-inset-bottom,0px)] left-0 right-0 z-40 h-12 bg-brand-bg/95 backdrop-blur-lg border-t border-brand-border rounded-none px-1 flex items-center justify-between shadow-none">
           {/* Market */}
           <button
             onClick={() => setActiveTab(ActiveTab.Markets)}
