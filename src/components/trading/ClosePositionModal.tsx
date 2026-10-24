@@ -115,16 +115,16 @@ export default function ClosePositionModal({
         exit={{ opacity: 0, y: "100%" }}
         transition={{ type: "spring", damping: 26, stiffness: 360 }}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full h-auto max-h-[min(78dvh,620px)] sm:max-h-[min(86dvh,620px)] sm:max-w-[480px] bg-brand-bg border-t border-brand-border sm:border sm:rounded-md rounded-none px-4 pt-4 pb-4 sm:p-6 shadow-2xl z-10 flex flex-col gap-3 sm:gap-4 text-brand-text overflow-y-auto overscroll-contain scrollbar-none"
+        className="relative w-full h-auto max-h-[min(76dvh,560px)] sm:max-h-[min(86dvh,620px)] sm:max-w-[480px] bg-brand-bg border-t border-brand-border sm:border sm:rounded-md rounded-none px-3 pt-2.5 pb-0 sm:p-5 shadow-2xl z-10 flex flex-col gap-2 text-brand-text overflow-hidden"
       >
         {/* Drag handle */}
-        <div className="w-12 h-1 rounded-full bg-brand-border mx-auto -mt-1" />
+        <div className="w-10 h-1 rounded-full bg-brand-border mx-auto mb-0.5 shrink-0" />
 
         {/* Top Header */}
-        <div className="flex items-start justify-between">
+        <div className="flex shrink-0 items-start justify-between">
           <div>
-            <h3 id="close-position-title" className="text-lg sm:text-xl font-bold text-brand-text tracking-tight">Close Position</h3>
-            <p className="text-xs text-brand-sub mt-0.5 font-normal">Market close · Final fill price may differ.</p>
+            <h3 id="close-position-title" className="text-base sm:text-lg font-bold text-brand-text tracking-tight">Close Position</h3>
+            <p className="text-[11px] text-brand-sub mt-0.5 font-normal">Market fill price may differ.</p>
           </div>
           <button
             onClick={onClose}
@@ -135,15 +135,16 @@ export default function ClosePositionModal({
           </button>
         </div>
 
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain flex flex-col gap-2 scrollbar-none">
         {/* Position Summary Card */}
-        <div className="bg-brand-surface border border-brand-profit/25 rounded-2xl p-4 flex flex-col gap-3 shadow-sm">
+        <div className="bg-brand-surface border border-brand-border rounded-md p-2.5 flex flex-col gap-2 shadow-none">
           {/* Top Row of Card */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm shadow-md shrink-0 ${tokenBg}`}>
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${tokenBg}`}>
                 {tokenChar}
               </div>
-              <span className="font-extrabold text-brand-text text-base tracking-tight">{cleanSym || position.symbol}</span>
+              <span className="font-extrabold text-brand-text text-sm tracking-tight">{cleanSym || position.symbol}</span>
               {(position.marginType || position.leverage > 0) && <span className="bg-brand-overlay-normal border border-brand-border text-brand-sub text-[11px] font-semibold px-2 py-0.5 rounded-md">
                 {position.marginType ? marginModeStr : "—"} {displayLeverage}
               </span>}
@@ -164,7 +165,7 @@ export default function ClosePositionModal({
           </div>
 
           {/* Bottom 3-Col Stats in Card */}
-          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-brand-divider/30 font-mono">
+          <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-brand-divider/30 font-mono">
             <div>
               <span className="text-brand-muted block text-[9px] font-bold uppercase tracking-wider">Entry Price</span>
               <span className="font-bold text-brand-text text-xs sm:text-[13px]">
@@ -189,27 +190,27 @@ export default function ClosePositionModal({
         </div>
 
         {/* Brief execution details; final fill is confirmed by the market. */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1">
             <label className="text-[10px] text-brand-muted font-bold uppercase tracking-wider block">
               Order Type
             </label>
-            <div className="bg-brand-surface border border-brand-border rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold text-brand-text">
+            <div className="bg-brand-surface border border-brand-border rounded-md py-1.5 px-2.5 text-xs sm:text-sm font-bold text-brand-text">
               Market
             </div>
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <label className="text-[10px] text-brand-muted font-bold uppercase tracking-wider block">
               Fill Price
             </label>
-            <div className="bg-brand-surface border border-brand-border rounded-xl py-2.5 px-3 text-xs sm:text-sm font-medium text-brand-sub truncate shadow-inner">
+            <div className="bg-brand-surface border border-brand-border rounded-md py-1.5 px-2.5 text-xs sm:text-sm font-medium text-brand-sub truncate">
               At market fill
             </div>
           </div>
         </div>
 
         {/* Closing Size UI with Interactive Slider & Quick Percent Buttons */}
-        <div className="space-y-2.5">
+        <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="text-[10px] text-brand-muted font-bold uppercase tracking-wider">
               Closing Size
@@ -237,14 +238,14 @@ export default function ClosePositionModal({
           </div>
 
           {/* Quick Selection Buttons */}
-          <div className="grid grid-cols-5 gap-1.5 pt-0.5">
+          <div className="grid grid-cols-5 gap-1 pt-0.5">
             {[10, 20, 50, 75, 100].map((pct) => (
               <button
                 key={pct}
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setClosePercent(pct)}
-                className={`py-1 px-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-bold transition-all cursor-pointer text-center ${
+                className={`py-1 px-1 rounded-md text-[10px] sm:text-[11px] font-mono font-bold transition-all cursor-pointer text-center ${
                   safeClosePercent === pct
                     ? "bg-brand-primary/15 text-brand-primary border border-brand-primary/40 shadow-xs"
                     : "bg-brand-surface border border-brand-border text-brand-sub hover:text-brand-text hover:bg-brand-overlay-normal"
@@ -257,7 +258,7 @@ export default function ClosePositionModal({
         </div>
 
         {/* Summary Metric Area */}
-        <div className="bg-brand-surface border border-brand-border rounded-2xl p-3.5 sm:p-4 space-y-2 text-xs font-sans text-brand-sub">
+        <div className="bg-brand-surface border border-brand-border rounded-md p-2.5 space-y-1.5 text-xs font-sans text-brand-sub">
           <div className="flex items-center justify-between text-brand-sub">
             <span>Closing Amount</span>
             <span className="font-bold text-brand-text">
@@ -280,7 +281,7 @@ export default function ClosePositionModal({
             <span className="text-brand-muted">Confirmed after fill</span>
           </div>
 
-          <div className="flex items-center justify-between pt-2 border-t border-brand-divider/30">
+          <div className="flex items-center justify-between pt-1.5 border-t border-brand-divider/30">
             <span className="text-brand-sub">{showReleasedInitialMargin?
               "Margin requirement released (est.)":"Estimated close value*"}</span>
             <span className="font-bold text-brand-text text-sm">
@@ -292,7 +293,7 @@ export default function ClosePositionModal({
 
         </div>
 
-        <p className="text-[11px] text-brand-muted leading-snug">{showReleasedInitialMargin
+        <p className="text-[10px] text-brand-muted leading-snug">{showReleasedInitialMargin
           ? "*Margin requirement released is not a cash payout. Final balances settle after fill."
           : "*Estimate only, not guaranteed cash proceeds. Actual PnL, released collateral and fees settle after the fill."}</p>
 
@@ -304,13 +305,15 @@ export default function ClosePositionModal({
           </div>
         )}
 
+        </div>
+
         {/* Bottom Actions */}
-        <div className="grid grid-cols-2 gap-3 pt-3 sticky bottom-0 z-20 bg-brand-bg border-t border-brand-border/50 -mx-4 px-4 pb-3 sm:-mx-6 sm:px-6 sm:pb-3">
+        <div className="grid grid-cols-2 gap-2 pt-2 shrink-0 z-20 bg-brand-bg border-t border-brand-border/50 -mx-3 px-3 pb-2 sm:-mx-5 sm:px-5 sm:pb-2">
           <button
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="py-3.5 px-4 rounded-2xl border border-brand-border bg-brand-surface hover:bg-brand-overlay-normal text-brand-text font-bold text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer text-center active:scale-[0.99]"
+            className="h-10 px-3 rounded-md border border-brand-border bg-brand-surface hover:bg-brand-overlay-normal text-brand-text font-bold text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer text-center active:scale-[0.99]"
           >
             Cancel
           </button>
@@ -318,7 +321,7 @@ export default function ClosePositionModal({
             type="button"
             onClick={handleConfirmClose}
             disabled={isSubmitting}
-            className="py-3.5 px-4 bg-brand-loss/15 hover:bg-brand-loss/25 border border-brand-loss/50 text-brand-loss font-bold text-xs sm:text-sm uppercase tracking-wider rounded-xl transition-colors cursor-pointer text-center disabled:opacity-50 flex items-center justify-center gap-1.5"
+            className="h-10 px-3 bg-brand-loss/15 hover:bg-brand-loss/25 border border-brand-loss/50 text-brand-loss font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md transition-colors cursor-pointer text-center disabled:opacity-50 flex items-center justify-center gap-1.5"
           >
             {isSubmitting ? (
               <>

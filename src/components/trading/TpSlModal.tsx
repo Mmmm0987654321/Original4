@@ -311,7 +311,7 @@ export default function TpSlModal({
                       onClick={() => handleTpModeChange("PERCENT")}
                       className={`w-full px-2.5 py-2 text-left text-[11px] font-semibold transition-colors block cursor-pointer ${
                         tpMode === "PERCENT"
-                          ? "bg-brand-primary/10 text-brand-primary font-bold"
+                          ? "bg-brand-text text-brand-bg font-bold"
                           : "hover:bg-brand-overlay-normal text-brand-sub hover:text-brand-text"
                       }`}
                     >
@@ -322,7 +322,7 @@ export default function TpSlModal({
                       onClick={() => handleTpModeChange("PNL")}
                       className={`w-full px-2.5 py-2 text-left text-[11px] font-semibold transition-colors block cursor-pointer ${
                         tpMode === "PNL"
-                          ? "bg-brand-primary/10 text-brand-primary font-bold"
+                          ? "bg-brand-text text-brand-bg font-bold"
                           : "hover:bg-brand-overlay-normal text-brand-sub hover:text-brand-text"
                       }`}
                     >
@@ -333,7 +333,7 @@ export default function TpSlModal({
                       onClick={() => handleTpModeChange("PRICE")}
                       className={`w-full px-2.5 py-2 text-left text-[11px] font-semibold transition-colors block cursor-pointer ${
                         tpMode === "PRICE"
-                          ? "bg-brand-primary/10 text-brand-primary font-bold"
+                          ? "bg-brand-text text-brand-bg font-bold"
                           : "hover:bg-brand-overlay-normal text-brand-sub hover:text-brand-text"
                       }`}
                     >
@@ -385,7 +385,7 @@ export default function TpSlModal({
                       onClick={() => handleSlModeChange("PERCENT")}
                       className={`w-full px-2.5 py-2 text-left text-[11px] font-semibold transition-colors block cursor-pointer ${
                         slMode === "PERCENT"
-                          ? "bg-brand-primary/10 text-brand-primary font-bold"
+                          ? "bg-brand-text text-brand-bg font-bold"
                           : "hover:bg-brand-overlay-normal text-brand-sub hover:text-brand-text"
                       }`}
                     >
@@ -396,7 +396,7 @@ export default function TpSlModal({
                       onClick={() => handleSlModeChange("PNL")}
                       className={`w-full px-2.5 py-2 text-left text-[11px] font-semibold transition-colors block cursor-pointer ${
                         slMode === "PNL"
-                          ? "bg-brand-primary/10 text-brand-primary font-bold"
+                          ? "bg-brand-text text-brand-bg font-bold"
                           : "hover:bg-brand-overlay-normal text-brand-sub hover:text-brand-text"
                       }`}
                     >
@@ -407,7 +407,7 @@ export default function TpSlModal({
                       onClick={() => handleSlModeChange("PRICE")}
                       className={`w-full px-2.5 py-2 text-left text-[11px] font-semibold transition-colors block cursor-pointer ${
                         slMode === "PRICE"
-                          ? "bg-brand-primary/10 text-brand-primary font-bold"
+                          ? "bg-brand-text text-brand-bg font-bold"
                           : "hover:bg-brand-overlay-normal text-brand-sub hover:text-brand-text"
                       }`}
                     >
@@ -539,7 +539,8 @@ export default function TpSlModal({
                   key={p}
                   type="button"
                   onClick={() => applyTpPreset(p)}
-                  className="py-0.5 bg-brand-overlay-subtle border border-brand-profit/20 hover:border-brand-profit hover:bg-brand-profit/10 text-brand-profit rounded text-[9px] font-bold transition-all cursor-pointer text-center"
+                  aria-pressed={tpMode === "PERCENT" && Number(tpInput) === p}
+                  className={`py-1 min-w-0 rounded border text-[10px] font-bold transition-colors cursor-pointer text-center ${tpMode === "PERCENT" && Number(tpInput) === p ? "bg-brand-text text-brand-bg border-brand-text" : "bg-brand-overlay-subtle text-brand-text border-brand-border hover:bg-brand-overlay-normal"}`}
                 >
                   +{p}%
                 </button>
@@ -556,7 +557,8 @@ export default function TpSlModal({
                   key={p}
                   type="button"
                   onClick={() => applySlPreset(p)}
-                  className="py-0.5 bg-brand-overlay-subtle border border-brand-loss/20 hover:border-brand-loss hover:bg-brand-loss/10 text-brand-loss rounded text-[9px] font-bold transition-all cursor-pointer text-center"
+                  aria-pressed={slMode === "PERCENT" && Number(slInput) === p}
+                  className={`py-1 min-w-0 rounded border text-[10px] font-bold transition-colors cursor-pointer text-center ${slMode === "PERCENT" && Number(slInput) === p ? "bg-brand-text text-brand-bg border-brand-text" : "bg-brand-overlay-subtle text-brand-text border-brand-border hover:bg-brand-overlay-normal"}`}
                 >
                   -{p}%
                 </button>
