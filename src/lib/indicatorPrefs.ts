@@ -94,7 +94,7 @@ const MA_DEFAULT_COLORS = [
   '#76808F',
 ];
 
-const RSI_SLOT_PERIODS = [14, 7, 21];
+const RSI_SLOT_PERIODS = [6, 12, 24];
 const RSI_DEFAULT_COLORS = ['#ec4899', '#a78bfa', '#facc15'];
 
 export const DEFAULT_RSI_ROWS: RsiBandRow[] = RSI_SLOT_PERIODS.map((period, i) => ({
