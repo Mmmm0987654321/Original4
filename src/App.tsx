@@ -432,8 +432,13 @@ export default function App() {
           pendingUserConnectRef.current = false;
           setWalletConnectPending(false);
           appKitModalSeenRef.current = false;
-          // Connecting a wallet on Early Access must never open Trust Shield.
-          // The user's first approved Start Trading entry handles this prompt.
+          // Market now opens publicly, so no approved Start Trading transition
+          // remains to show this existing privacy selector. Restore its original
+          // one-time prompt after an explicit, verified wallet connection.
+          // Reown's passive wallet restore never enters this user-action branch.
+          if (!popupSeen) {
+            setShowTrustShieldPopup(true);
+          }
         }
       } catch (err: any) {
         if (!isSubscribed) return;
