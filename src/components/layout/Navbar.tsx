@@ -24,6 +24,7 @@ import {
   Activity,
   LogOut,
   HelpCircle,
+  Info,
   AlertCircle,
   Search,
   Sun,
