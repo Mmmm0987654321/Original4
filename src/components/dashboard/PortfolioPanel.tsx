@@ -1200,16 +1200,16 @@ export default function PortfolioPanel({
 
           if (isFundsActionModal) {
             const isDeposit = activeModal === "DEPOSIT";
-            const parsedAmount = parseFloat(amount);
-            const estimatedDepositReceive =
-              Number.isFinite(parsedAmount) && parsedAmount >= MIN_DEPOSIT_USDC
-                ? parsedAmount
-                : 0;
-            const parsedWithdrawAmount = Number(amount);
-            const estimatedWithdrawalReceive =
-              Number.isFinite(parsedWithdrawAmount) && parsedWithdrawAmount >= MIN_WITHDRAWAL_USDC
-                ? Math.max(0, parsedWithdrawAmount - WITHDRAWAL_FEE_USDC)
-                : 0;
+            // Live receive previews are independent of the minimum submit limits.
+            const previewAmount = Number(amount);
+            const validPreviewAmount = Number.isFinite(previewAmount) && previewAmount > 0
+              ? previewAmount : 0;
+            // Deposit credits the full sent USDC; the source wallet pays ETH gas.
+            const estimatedDepositReceive = validPreviewAmount;
+            // The configured withdrawal fee is deducted from requested USDC.
+            const estimatedWithdrawalReceive = Math.max(
+              0, validPreviewAmount - WITHDRAWAL_FEE_USDC
+            );
 
             return (
               <HideDexFundsDialogShell deposit={isDeposit} busy={isDepositing || isWithdrawing} onClose={()=>setActiveModal(null)}>
@@ -1246,11 +1246,12 @@ export default function PortfolioPanel({
                             setTxErrorMessage("");
                           }}/>
 
-                        <HideDexFundingFeeCard deposit fee="0.00 USDC"
+                        <HideDexFundingFeeCard deposit fee="0.00 USDC" feeLabel="USDC Fee"
                           receive={estimatedDepositReceive.toFixed(2)+" USDC"}/>
                         
                         <HideDexFundingSubmit deposit submit busy={isDepositing}
-                          disabled={!amount||!Number.isFinite(parseFloat(amount))||parseFloat(amount)<MIN_DEPOSIT_USDC}/>
+                          disabled={!walletConnected || !walletAddress || !Number.isFinite(Number(amount)) ||
+                            Number(amount) < MIN_DEPOSIT_USDC || Number(amount) > displayWalletUsdc + 1e-6}/>
                       </form>
                     ) : (
                       /* WITHDRAW FORM */
@@ -1277,7 +1278,7 @@ export default function PortfolioPanel({
                           receive={estimatedWithdrawalReceive.toFixed(2)+" USDC"}/>
 
                         <HideDexFundingSubmit deposit={false} submit busy={isWithdrawing}
-                          disabled={!tradingStateReady||!amount||!Number.isFinite(Number(amount))||
+                          disabled={!walletConnected || !walletAddress || !tradingStateReady || !amount || !Number.isFinite(Number(amount))||
                             Number(amount)<MIN_WITHDRAWAL_USDC||Number(amount)>withdrawableUsd+0.01}/>
                       </form>
                     )}
