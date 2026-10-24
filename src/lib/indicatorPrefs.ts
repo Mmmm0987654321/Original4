@@ -114,7 +114,7 @@ export const DEFAULT_EMA_ROWS: MaBandRow[] = EMA_SLOT_PERIODS.map((period, i) =>
 }));
 
 export const DEFAULT_MA_ROWS: MaBandRow[] = MA_SLOT_PERIODS.map((period, i) => ({
-  enabled: i < 3,
+  enabled: i < 2,
   period,
   source: 'close',
   color: MA_DEFAULT_COLORS[i] ?? '#94a3b8',
