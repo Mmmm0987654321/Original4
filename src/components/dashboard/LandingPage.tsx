@@ -656,7 +656,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     return <PublicInfoPage section={infoPath.slice(1) as PublicInfoSection} />;
   }
   if (infoPath === "/docs" || infoPath === "/whitepaper" || infoPath === "/resources" || infoPath === "/terms" || infoPath === "/risk" || infoPath === "/privacy" || infoPath === "/about" || infoPath === "/contact" ||
-      infoPath === "/faq" || infoPath === "/markets" || infoPath === "/early-access") {
+      infoPath === "/faq" || infoPath === "/markets") {
     return <PublicInfoPage section={infoPath.slice(1) as PublicInfoSection} />;
   }
 

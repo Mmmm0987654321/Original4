@@ -496,10 +496,59 @@ export default function App() {
   // One verified, in-memory session per connected wallet. Never trust
   // localStorage, query strings or a public status GET to unlock the app.
   const [requestedTab, setActiveTab] = useState<ActiveTab>(
-    () => isPublicInformationPath()
-      ? ActiveTab.Landing
-      : (isWorkspaceReload() ? safeReloadWorkspaceTab() : ActiveTab.Markets)
+    () => (typeof window !== "undefined" &&
+      window.location.pathname.toLowerCase().replace(/\/+$/, "") === "/early-access")
+      ? ActiveTab.EarlyAccess
+      : isPublicInformationPath()
+        ? ActiveTab.Landing
+        : (isWorkspaceReload() ? safeReloadWorkspaceTab() : ActiveTab.Markets)
   );
+  // Keep the two sitemap destinations aligned with the sidebar navigation.
+  // Navigation here is UI-only and cannot grant any wallet trading approval.
+  useEffect(() => {
+    const currentPath = window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
+    if (!["/", "/introduction", "/early-access"].includes(currentPath)) return;
+    const targetPath = requestedTab === ActiveTab.Landing ? "/introduction"
+      : requestedTab === ActiveTab.EarlyAccess ? "/early-access" : "/";
+    if (currentPath !== targetPath) {
+      window.history.pushState(window.history.state, "", targetPath + window.location.search);
+    }
+    const pages: Record<string, [string, string]> = {
+      "/": ["HideDex", "HideDex is a Spot and Perpetual trading workspace with live market charts, order books, trading tools and wallet-connected access. Trade freely and stay in control."],
+      "/introduction": ["HideDex Introduction | HideDex", "Explore HideDex, a wallet-connected Spot and Perpetual trading workspace, its features, resources and Early Access."],
+      "/early-access": ["HideDex Early Access | HideDex", "How to join the HideDex Early Access waitlist, connect your wallet, and understand registration, verification and trading approval."]
+    };
+    const [title, description] = pages[targetPath];
+    const canonical = "https://www.hidedex.com" + targetPath;
+    document.title = title;
+    const canonicalTag = document.head.querySelector('link[rel="canonical"]');
+    if (canonicalTag) canonicalTag.setAttribute("href", canonical);
+    const setMeta = (selector: string, value: string) => {
+      const tag = document.head.querySelector(selector);
+      if (tag) tag.setAttribute("content", value);
+    };
+    setMeta('meta[name="description"]', description);
+    setMeta('meta[property="og:title"]', title);
+    setMeta('meta[property="og:description"]', description);
+    setMeta('meta[property="og:url"]', canonical);
+    setMeta('meta[name="twitter:title"]', title);
+    setMeta('meta[name="twitter:description"]', description);
+    setMeta('meta[name="twitter:url"]', canonical);
+    const jsonLd = document.getElementById("hidedex-site-structured-data");
+    if (jsonLd?.textContent) {
+      try {
+        const data = JSON.parse(jsonLd.textContent);
+        const page = data["@graph"]?.find((item: { "@type"?: string }) => item["@type"] === "WebPage");
+        if (page) {
+          page["@id"] = canonical + "#webpage";
+          page.url = canonical;
+          page.name = title;
+          page.description = description;
+          jsonLd.textContent = JSON.stringify(data);
+        }
+      } catch { /* Metadata must never block trading navigation. */ }
+    }
+  }, [requestedTab]);
   // Original4 serves a single trading venue. No URL, storage, menu, or user callback
   // can change the active routing venue. Preserve the existing execution code.
   const [selectedExchange] = useState<"hyperliquid" | "lighter" | "aster">("hyperliquid");
@@ -1171,10 +1220,23 @@ export default function App() {
 
   // Handle URL direct routing checks for trade-history, leaderboard, analytics, referral, order-history, funding-history, twap-history
   useEffect(() => {
-    const checkUrl = () => {
+    const checkUrl = (event?: Event) => {
       if (typeof window === "undefined") return;
+      const publicPath = window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
+      if (publicPath === "/early-access") {
+        setActiveTab(ActiveTab.EarlyAccess);
+        return;
+      }
+      if (publicPath === "/introduction") {
+        setActiveTab(ActiveTab.Landing);
+        return;
+      }
+      if (publicPath === "/" && event?.type === "popstate") {
+        setActiveTab(ActiveTab.Markets);
+        return;
+      }
       if (isPublicInformationPath()) {
-        // Respect canonical public pages instead of drawing Market on these URLs.
+        // Respect other public content pages without altering their URLs.
         setActiveTab(ActiveTab.Landing);
         return;
       }
