@@ -221,7 +221,7 @@ function safeReloadWorkspaceTab(): ActiveTab {
 const PUBLIC_INFORMATION_PATHS = new Set([
   "/docs", "/exchange-info", "/exchange-api", "/market-info", "/fees",
   "/resources", "/whitepaper", "/terms", "/risk", "/privacy",
-  "/about", "/contact", "/markets", "/early-access", "/faq"
+  "/about", "/contact", "/markets", "/early-access", "/faq", "/introduction"
 ]);
 function isPublicInformationPath(): boolean {
   if (typeof window === "undefined") return false;
