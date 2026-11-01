@@ -651,7 +651,7 @@ export default function ProfilePanel({
             {/* List all available tokens with star triggers */}
             {tokens.filter((t) => watchlist.includes(t.symbol)).length === 0 ? (
               <div className="text-center py-12 text-gray-500 text-xs font-mono">
-                Your watchlist is empty. To add an asset, select the star icon next to it in the market list.
+                Aapka watchlist khali hai. Kisi asset ko watchlist mein jodne ke liye market list mein star icon par click karein.
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">

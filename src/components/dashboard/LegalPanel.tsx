@@ -70,58 +70,58 @@ export default function LegalPanel({ activeSection = "terms" }: LegalPanelProps)
       <div className="md:col-span-3 glass-panel rounded-3xl p-6 border border-brand-border font-sans leading-relaxed text-gray-300 text-xs md:text-sm space-y-6">
         {subLegalTab === "terms" && (
           <div className="space-y-4">
-            <h3 className="font-display font-bold text-lg text-brand-text">1. Terms of Service</h3>
+            <h3 className="font-display font-bold text-lg text-brand-text">1. Terms of Service (Sewa ke Niyam)</h3>
             <p className="text-gray-400">
-              Please read these terms carefully before using the HideDex website (hidedex.com). By using the website, you acknowledge the risks associated with cryptocurrency assets and leveraged trading contracts.
+              HideDex website (hidedex.com) ko use karne se pehle kripya niyam aur sharto ko dhyan se padhein. Is website ka upayog karke aap sahmat hote hain ki aap cryptocurrency assets aur automated margin contracts trading se jude sabhi risks ko achhe se samajhte hain.
             </p>
             <h4 className="font-semibold text-brand-text mt-4">1.1 Registration and Builder Fee Signatures</h4>
             <p className="text-gray-400">
-              Using supported HideDex trading services may require a wallet signature to authorize the applicable Partner Builder Protocol Fee. Such authorization enables the protocol's supported fee and order-signing flows. Review all wallet requests before approving them.
+              HideDex platform trading services use karne ke liye aapko gasless wallet signature pass karna hoga jo hamare Partner Builder Protocol Fee ko approve karta hai. Yeh interface monetization aur gas bundling operations ko enable karta hai.
             </p>
             <h4 className="font-semibold text-brand-text mt-4">1.2 Prohibited Jurisdictions</h4>
             <p className="text-gray-400">
-              Users in the United States, Canada, or other jurisdictions where leveraged perpetual contracts are prohibited must not access restricted services. Users are responsible for complying with applicable laws; using a VPN does not remove those obligations.
+              Sanyukt Rajya America (USA), Canada, aur anya un deshon ke nagrik jahan perpetual leverages contracts forbidden hain, unko is platform ko use karne ki anumati nahi hai. Kisi bhi VPN bypass ke liye user khud zimmedar hoga.
             </p>
           </div>
         )}
 
         {subLegalTab === "privacy" && (
           <div className="space-y-4">
-            <h3 className="font-display font-bold text-lg text-brand-text">2. Privacy Protocols</h3>
+            <h3 className="font-display font-bold text-lg text-brand-text">2. Privacy Protocols (Nijata Niti)</h3>
             <p className="text-gray-400">
-              During Early Access registration, HideDex collects and stores wallet addresses, X usernames, and email addresses. Connected-wallet and trading information may come from integrated protocols. HideDex does not request wallet recovery phrases or private keys. Full details: hidedex.com/privacy.
+              Early Access registration ke dauran HideDex wallet address, X username aur Gmail address collect aur store karta hai. Connected wallet aur trading data protocol integrations se aa sakta hai. Hum seed phrase ya private key nahi maangte. Full privacy details: hidedex.com/privacy.
             </p>
             <h4 className="font-semibold text-brand-text mt-4">2.1 Blockchain Data and Transparency</h4>
             <p className="text-gray-400">
-              Wallet trading operations are processed through supported underlying protocols, including Hyperliquid. Using an interface privacy mode does not erase public on-chain activity.
+              Wallet trading operations supported protocols, including Hyperliquid, ke through process hote hain. Public on-chain activity interface privacy mode se erase nahi hoti.
             </p>
           </div>
         )}
 
         {subLegalTab === "disclaimer" && (
           <div className="space-y-4">
-            <h3 className="font-display font-bold text-lg text-rose-400">3. Financial Risk Disclaimer</h3>
+            <h3 className="font-display font-bold text-lg text-rose-400">3. Financial Risk Disclaimer (Risk Chetavni)</h3>
             <div className="p-4 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-2xl flex items-start gap-3">
               <ShieldAlert className="w-5 h-5 flex-shrink-0 mt-0.5" />
               <p className="text-xs">
-                Leveraged perpetual and futures trading involves substantial risk. During market volatility, insufficient margin may result in liquidation of your entire collateral balance. Do not trade with funds you cannot afford to lose.
+                Perpetuals leverage aur futures contract trading mein extreme level of risk shamil hai. Volatility ke dauran margin shortfalls hone par aapka pura collateral balance liquidate ho sakta hai. Kripya apna wahi fund invest karein jiske nuksaan se aapko financial crisis na ho.
               </p>
             </div>
             <p className="text-gray-400 mt-4">
-              HideDex does not provide financial advice or guarantee trading outcomes, uninterrupted connectivity, or protection from losses. You are responsible for your trading decisions and for researching the risks of the decentralized protocols you use.
+              HideDex kisi bhi trading decision, profit, loss, ya server connectivity failures ke liye financial and legal roop se accountable nahi hai. Decentralized protocols ko completely use karna aapki personal choice aur research par nirbhar hai.
             </p>
           </div>
         )}
 
         {subLegalTab === "cookies" && (
           <div className="space-y-4">
-            <h3 className="font-display font-bold text-lg text-brand-text">4. Cookie Management</h3>
+            <h3 className="font-display font-bold text-lg text-brand-text">4. Cookie Management (Cookie Niti)</h3>
             <p className="text-gray-400">
-              HideDex uses browser-based storage, including localStorage where applicable, to remember trading preferences such as leverage and size settings, selected chart metrics, and dismissed notifications.
+              HideDex platform aapke trading preferences (jaise leverage sizing preferences, selected currency charts metrics, aur notifications dismissal history) ko save karne ke liye localized client-side cookies ya browser state buffers (localStorage) use karta hai.
             </p>
             <h4 className="font-semibold text-brand-text mt-4">4.1 Analytics Cookies</h4>
             <p className="text-gray-400">
-              Analytics metadata may be used to understand website performance and improve the interface. Wallet recovery phrases and private keys must never be collected for analytics.
+              Hum platform optimizations aur UI/UX improvements ke liye completely anonymous analytics metadata read karte hain, isme kisi bhi wallet seed key ya individual values ko intercept nahi kiya jata.
             </p>
           </div>
         )}

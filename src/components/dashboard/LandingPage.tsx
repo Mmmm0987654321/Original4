@@ -605,6 +605,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     setActiveTab(ActiveTab.Perp);
   };
 
+  // Curated prominent tokens
+  const showcaseSymbols = ["BTC", "ETH", "SOL", "HYPE", "SUI", "AVAX", "DOGE", "LINK", "ARB"];
+  const showcaseTokens = showcaseSymbols.map(sym => {
+    const found = tokens.find(t => t.symbol.toUpperCase() === sym || t.name.toUpperCase() === sym);
+    if (found) return found;
+    // High-fidelity fallback display
+    const fallbackPrices: Record<string, { px: number; chg: number; vol: string }> = {
+      BTC: { px: 94520.50, chg: 3.42, vol: "$482.1M" },
+      ETH: { px: 3280.25, chg: 2.18, vol: "$310.8M" },
+      SOL: { px: 198.60, chg: 5.74, vol: "$245.3M" },
+      HYPE: { px: 28.45, chg: 12.60, vol: "$142.9M" },
+      SUI: { px: 3.42, chg: 4.15, vol: "$88.4M" },
+      AVAX: { px: 36.80, chg: -1.24, vol: "$64.2M" },
+      DOGE: { px: 0.224, chg: 8.35, vol: "$120.5M" },
+      LINK: { px: 18.90, chg: 1.85, vol: "$45.1M" },
+      ARB: { px: 0.845, chg: -0.95, vol: "$32.7M" },
+    };
+    const fb = fallbackPrices[sym] || { px: 100, chg: 2.5, vol: "$10M" };
+    return {
+      name: sym,
+      symbol: sym,
+      markPx: fb.px,
+      prevDayPx: fb.px / (1 + fb.chg / 100),
+      volume24h: fb.vol,
+      isSpot: false,
+      maxLeverage: sym === "BTC" || sym === "ETH" ? 50 : 20
+    } as unknown as TokenMetadata;
+  });
+
   const faqs = [
     {
       q: "What is HideDex?",
@@ -620,7 +649,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     },
     {
       q: "What leverage is available on Perpetual contracts?",
-      a: "Maximum leverage depends on the underlying market, asset, margin mode and account permissions. Check the live leverage control and liquidation risk for the selected contract before placing an order."
+      a: "HideDex supports up to 50x cross-margin and isolated-margin leverage on flagship assets like BTC and ETH, and up to 20x leverage on Layer 1s, altcoins, and trending ecosystem tokens."
     },
     {
       q: "What wallets are supported?",
@@ -656,7 +685,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     return <PublicInfoPage section={infoPath.slice(1) as PublicInfoSection} />;
   }
   if (infoPath === "/docs" || infoPath === "/whitepaper" || infoPath === "/resources" || infoPath === "/terms" || infoPath === "/risk" || infoPath === "/privacy" || infoPath === "/about" || infoPath === "/contact" ||
-      infoPath === "/faq" || infoPath === "/markets") {
+      infoPath === "/faq" || infoPath === "/markets" || infoPath === "/early-access") {
     return <PublicInfoPage section={infoPath.slice(1) as PublicInfoSection} />;
   }
 

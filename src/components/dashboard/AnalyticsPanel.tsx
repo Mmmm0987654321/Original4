@@ -120,12 +120,12 @@ export default function AnalyticsPanel({
     <div className="space-y-2.5" id="analytics-panel-root">
       {!walletConnected || !walletAddress ? (
         <p className="text-xs text-brand-muted">Connect your wallet to view analytics.</p>
-      ) : <div className="grid grid-cols-2 gap-px border border-brand-border bg-brand-border rounded-none overflow-hidden">
+      ) : <div className="grid grid-cols-2 gap-0">
         {cards.map(({ title, value, Icon }) => (
-          <div key={title} className="bg-brand-bg rounded-none p-2.5 sm:p-3 min-w-0 min-h-[86px] flex flex-col justify-center">
+          <div key={title} className="bg-brand-bg border-r border-b border-brand-border rounded-none p-2.5 sm:p-3 min-w-0">
             <div className="flex items-center gap-1 text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-brand-muted">
               <Icon size={12} className="shrink-0"/>
-              <span className="min-w-0 leading-tight break-words">{title}</span>
+              <span className="truncate">{title}</span>
             </div>
             <span className="text-sm sm:text-lg font-mono font-bold block mt-1 text-brand-text truncate">
               {sensitiveHidden ? "••••••" : loading && !fills.length && title.includes("loaded") ? "…" : value}
