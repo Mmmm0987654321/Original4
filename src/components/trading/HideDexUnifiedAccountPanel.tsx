@@ -9,11 +9,11 @@ export default function HideDexUnifiedAccountPanel(p:{
  children:React.ReactNode;
  modals?:React.ReactNode;
 }){
- return <div className="bg-brand-bg border-t border-brand-border rounded-none overflow-hidden shadow-none"
+ return <div className="bg-brand-bg border border-brand-border rounded-xl overflow-hidden shadow-xl"
    id="terminal-dashboard-panel-unified">
    {p.tabs}
    {p.actions}
-   <div className="p-1 md:p-2 min-h-[110px] overflow-y-auto overflow-x-hidden relative">
+   <div className="p-2 md:p-3 min-h-[110px] overflow-y-auto overflow-x-hidden relative">
      {p.children}
    </div>
    {p.modals}

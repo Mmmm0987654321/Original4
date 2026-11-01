@@ -36,12 +36,6 @@ import MarketsPanel from "./components/dashboard/MarketsPanel";
 import SupportPanel from "./components/dashboard/SupportPanel";
 import LegalPanel from "./components/dashboard/LegalPanel";
 import LandingPage from "./components/dashboard/LandingPage";
-import HideDexPointsHub from "./components/dashboard/HideDexPointsHub";
-import HideDexReferralPage from "./components/dashboard/HideDexReferralPage";
-import {
-  HIDEDEX_INVITE_CODE,hidedexReferralOverview,hidedexReferralCall,
-  hidedexReferralExpire,hidedexReferralSession
-} from "./lib/hidedexReferralClient";
 import AccountSettingsPanel from "./components/dashboard/AccountSettingsPanel";
 import { applyPreferencesToDOM } from "./components/trading/TradingPreferencesModal";
 import { WalletConnectModal } from "./components/common/WalletConnectModal";
@@ -192,28 +186,6 @@ const SUPABASE_URL = "https://nqlzjregtvjspescfqcn.supabase.co";
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 
 const HIDEDEX_EARLY_ACCESS_API = `${SUPABASE_URL}/functions/v1/hidedex-early-access`;
-// On a refresh of an active workspace, restore PUBLIC navigation immediately.
-// Never use this UI preference as wallet authentication or Early Access approval.
-function isWorkspaceReload(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const nav = window.performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-    return nav?.type === "reload" && (
-      sessionStorage.getItem("hidedex_workspace_opened") === "1" ||
-      !!sessionStorage.getItem("hidedex_active_trading_wallet") ||
-      !!sessionStorage.getItem("hidedex_last_public_trading_tab")
-    );
-  } catch { return false; }
-}
-function safeReloadWorkspaceTab(): ActiveTab {
-  try {
-    const tab = sessionStorage.getItem("hidedex_last_public_trading_tab");
-    if (tab && Object.values(ActiveTab).includes(tab as ActiveTab) &&
-        tab !== ActiveTab.Landing && tab !== ActiveTab.Perp &&
-        tab !== ActiveTab.Points && tab !== ActiveTab.Analytics) return tab as ActiveTab;
-  } catch { /* ignored optional UI preference */ }
-  return ActiveTab.Markets;
-}
 
 
 function loadOwnerFavoritesWithMigration(owner: string): string[] {
@@ -477,71 +449,17 @@ export default function App() {
 
   // One verified, in-memory session per connected wallet. Never trust
   // localStorage, query strings or a public status GET to unlock the app.
-  const [requestedTab, setActiveTab] = useState<ActiveTab>(
-    () => isWorkspaceReload() ? safeReloadWorkspaceTab() : ActiveTab.Landing
-  );
-  // Original4 serves a single trading venue. No URL, storage, menu, or user callback
-  // can change the active routing venue. Preserve the existing execution code.
-  const [selectedExchange] = useState<"hyperliquid" | "lighter" | "aster">("hyperliquid");
+  const [requestedTab, setActiveTab] = useState<ActiveTab>(ActiveTab.Landing);
+  const [selectedExchange, setSelectedExchange] = useState<"hyperliquid" | "lighter" | "aster">(() => {
+    try { const s=sessionStorage.getItem("hidedex_exchange"); return s==="lighter"||s==="aster"?s:"hyperliquid"; }
+    catch { return "hyperliquid"; }
+  });
   useEffect(() => {
-    try { sessionStorage.removeItem("hidedex_exchange"); } catch { /* Private browsing */ }
-  }, []);
+    try { sessionStorage.setItem("hidedex_exchange", selectedExchange); } catch { /* Private browsing */ }
+  }, [selectedExchange]);
   const [launchVerifiedWallet, setLaunchVerifiedWallet] = useState<string | null>(null);
   // Public terminal access is UI navigation, never Early Access approval.
-  const [publicWorkspaceOpened, setPublicWorkspaceOpened] = useState(isWorkspaceReload);
-  // One non-authorizing overview lookup is shared between wallet connection and
-  // the Referral page. No wallet signature, token approval or modal is opened.
-  // Wallet connection alone never creates permanent signed referral attribution.
-  useEffect(() => {
-    if(!walletConnected)return;
-    const wallet=walletAddress.trim().toLowerCase();
-    if(!/^0x[a-f0-9]{40}$/.test(wallet))return;
-    void hidedexReferralOverview(wallet).catch(()=>{ /* Referral UI handles outages. */ });
-    // A previously signed wallet-scoped session allows genuinely automatic
-    // referral attribution. Without proof the code remains pending until signup
-    // or a user-initiated signed Apply; don't attribute by wallet string alone.
-    const token=hidedexReferralSession(wallet);
-    let code="";
-    try {
-      // The referral-link URL is read even if Reown finishes connecting before
-      // the separate initial URL-capture effect. No consent prompt here.
-      const fromUrl=new URLSearchParams(window.location.search).get("ref")||"";
-      const pending=sessionStorage.getItem("hidedex_pending_invite_code")||"";
-      const durable=localStorage.getItem("hidedex_referral_pending_wallet_"+wallet)||"";
-      code=(fromUrl||pending||durable).trim().toUpperCase();
-      if(HIDEDEX_INVITE_CODE.test(code)){
-        sessionStorage.setItem("hidedex_pending_invite_code",code);
-        if(!token)localStorage.setItem("hidedex_referral_pending_wallet_"+wallet,code);
-      }
-    }catch{}
-    if(!token||!HIDEDEX_INVITE_CODE.test(code))return;
-    let cancelled=false;
-    void hidedexReferralCall({action:"apply",wallet,token,referral_code:code}).then(()=>{
-      if(cancelled)return;
-      try{
-        sessionStorage.removeItem("hidedex_pending_invite_code");
-        localStorage.removeItem("hidedex_referral_pending_wallet_"+wallet);
-      }catch{}
-      hidedexReferralExpire(wallet);
-    }).catch(()=>{ /* Keep the code for explicit Apply if another code exists. */ });
-    return ()=>{cancelled=true;};
-  },[walletConnected,walletAddress]);
-
-  const [pointsNotice, setPointsNotice] = useState("");
-  // A referral URL does not automatically credit anyone. It only remembers the
-  // invited code until the registered wallet explicitly verifies and applies it.
-  useEffect(() => {
-    try {
-      const code=(new URLSearchParams(window.location.search).get("ref")||"").trim().toUpperCase();
-      if (HIDEDEX_INVITE_CODE.test(code)) sessionStorage.setItem("hidedex_pending_invite_code",code);
-    } catch { /* Browsers without session storage can still type a code. */ }
-  }, []);
-  const [pointsChecking, setPointsChecking] = useState(false);
-  useEffect(() => {
-    if (!pointsNotice) return;
-    const timer = window.setTimeout(() => setPointsNotice(""), 5500);
-    return () => window.clearTimeout(timer);
-  }, [pointsNotice]);
+  const [publicWorkspaceOpened, setPublicWorkspaceOpened] = useState(false);
   const [showPerpAccessSheet, setShowPerpAccessSheet] = useState(false);
   const [earlyAccessRequestedFromPerp, setEarlyAccessRequestedFromPerp] = useState(false);
   // Local storage remembers previously opened UX, never access authorization.
@@ -666,18 +584,12 @@ export default function App() {
     // Refresh does not request trading signatures or reopen Trust Shield.
   }, [walletConnected, walletAddress, lastTradingWallet, refreshTradingWallet, connectedAccess, launchVerifiedWallet]);
 
-  useEffect(() => {
-    if (requestedTab !== ActiveTab.Landing || !hasTradingAccess) return;
-    try { sessionStorage.removeItem("hidedex_workspace_opened"); } catch {}
-  }, [requestedTab, hasTradingAccess]);
-
   // Remember user-selected screens for a future public entry. This is only
   // navigation history; it cannot unlock Perpetual or authorize a trade.
   useEffect(() => {
     if (!hasTradingAccess || requestedTab === ActiveTab.Landing) return;
     try {
       sessionStorage.setItem("hidedex_last_public_trading_tab", requestedTab);
-      sessionStorage.setItem("hidedex_workspace_opened", "1");
       const wallet = walletAddress.trim().toLowerCase();
       if (walletConnected && /^0x[0-9a-f]{40}$/.test(wallet)) {
         localStorage.setItem("hidedex_last_trading_wallet", wallet);
@@ -933,8 +845,12 @@ export default function App() {
     !showTrustShieldPopup &&
     !tradingSetupComplete &&
     !tradingSetupDismissed &&
-    // Show authorisation only on an explicit button click, not automatically at startup.
-    (tradingSetupRequested || tradingSetupBusy);
+    (
+      tradingSetupRequested ||
+      tradingSetupBusy ||
+      (setupRestoreCheckedAddress === normalizedTradingAddress.toLowerCase() &&
+       setupVerifiedAddress === normalizedTradingAddress.toLowerCase())
+    );
 
   const requestTradingSetup = useCallback(() => {
     setTradingSetupDismissed(false);
@@ -1087,7 +1003,7 @@ export default function App() {
     setConnectedAccess(null);
     setActiveTab(tab => publicWorkspaceOpened
       ? (tab === ActiveTab.Perp ? ActiveTab.Spot : tab)
-      : (tab === ActiveTab.Points ? ActiveTab.Points : ActiveTab.Landing));
+      : ActiveTab.Landing);
   }, [walletConnected, walletAddress]);
 
   useEffect(() => {
@@ -1196,19 +1112,6 @@ export default function App() {
     setActiveTab(mode === "spot" ? ActiveTab.Spot : ActiveTab.Perp);
   };
 
-  // Markets keeps its compact preview on narrow phones. Tablet, desktop and
-  // browser Desktop Site use the original complete order-entry terminal.
-  // Match the CSS md (768px) breakpoint and mount ONE renderer, not both.
-  const [wideTradingViewport, setWideTradingViewport] = useState(
-    () => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches
-  );
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
-    const sync = () => setWideTradingViewport(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showWalletModal, setShowWalletModal] = useState(false);
   const [customAddressInput, setCustomAddressInput] = useState("");
@@ -2874,11 +2777,7 @@ export default function App() {
     }
 
     // Explicit disconnect ends this tab's trading-resume intent.
-    try {
-      sessionStorage.removeItem("hidedex_active_trading_wallet");
-      sessionStorage.removeItem("hidedex_workspace_opened");
-      sessionStorage.removeItem("hidedex_last_public_trading_tab");
-    } catch { /* optional UI hints */ }
+    try { sessionStorage.removeItem("hidedex_active_trading_wallet"); } catch { /* optional UI hint */ }
     setRefreshTradingWallet("");
     setLaunchVerifiedWallet(null);
     setWalletConnected(false);
@@ -3964,30 +3863,23 @@ export default function App() {
     setActiveTab(mode === "perp" ? ActiveTab.Perp : ActiveTab.Spot);
   };
 
-  // Airdrop Points is read-only and accessible to all wallets, even pending
-  // or unregistered users. No approval lookup or additional API call here.
-  const openPointsHub = async () => {
-    setPointsNotice("");
-    setPublicWorkspaceOpened(true);
-    setActiveTab(ActiveTab.Points);
-  };
-
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-brand-bg text-gray-100 flex flex-col justify-between selection:bg-[#F5D061]/20">
-      {pointsNotice && (
-        <div role="status" aria-live="polite"
-          className="fixed z-[310] top-[72px] left-3 right-3 sm:left-auto sm:right-5 sm:max-w-sm rounded-xl border border-brand-border bg-brand-surface px-4 py-3 shadow-xl text-brand-text text-xs font-semibold flex items-start gap-3">
-          <span className="flex-1">{pointsNotice}</span>
-          <button type="button" onClick={() => setPointsNotice("")}
-            aria-label="Dismiss notice" className="text-brand-muted hover:text-brand-text">✕</button>
-        </div>
-      )}
+    <div className="min-h-screen bg-brand-bg text-gray-100 flex flex-col justify-between selection:bg-[#F5D061]/20">
       {/* Header bar navigation (Hidden on Public Landing) */}
       {!isPublicLanding && (
         <Navbar
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           selectedExchange={selectedExchange}
+          onSelectExchange={(venue) => {
+            // Exchange switch never executes any order, transfer, setup signature or funding action.
+            setSelectedExchange(venue);
+            if (activeTab !== ActiveTab.Markets && activeTab !== ActiveTab.Spot &&
+                activeTab !== ActiveTab.Perp && activeTab !== ActiveTab.Portfolio &&
+                activeTab !== ActiveTab.Profile && activeTab !== ActiveTab.Dashboard) {
+              setActiveTab(ActiveTab.Perp);
+            }
+          }}
           walletConnected={walletConnected}
           walletAddress={walletAddress}
           walletType={walletType}
@@ -3996,7 +3888,6 @@ export default function App() {
           onDisconnectWallet={handleDisconnectWallet}
           topTokens={tokens.slice(0, 4)}
           onOpenSettings={() => setActiveTab(ActiveTab.Profile)}
-          onRequestPoints={() => { void openPointsHub(); }}
           onOpenPrivacyMode={() => setShowTrustShieldPopup(true)}
           notificationsCount={notifications.length}
           onOpenNotifications={() => setShowNotificationsDropdown(!showNotificationsDropdown)}
@@ -4054,11 +3945,6 @@ export default function App() {
             activeTab={activeTab}
             setActiveTab={setActiveTab}
             onOpenSettings={() => setActiveTab(ActiveTab.Profile)}
-            onRequestPoints={() => { void openPointsHub(); }}
-            onRequestEarlyAccess={() => {
-              setEarlyAccessRequestedFromPerp(false);
-              setActiveTab(ActiveTab.EarlyAccess);
-            }}
             walletAddress={walletAddress}
             balanceUSDC={realAccountValueUsd}
             selectedExchange={selectedExchange}
@@ -4078,7 +3964,7 @@ export default function App() {
 
 
         {/* Main Panel content viewport */}
-        <main ref={mainContentRef} className={`flex-grow w-full overflow-y-auto ${isPublicLanding ? "p-0 pb-0" : "p-0 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-16"} bg-brand-bg`}>
+        <main ref={mainContentRef} className={`flex-grow w-full overflow-y-auto ${isPublicLanding ? "p-0 pb-0" : "p-1.5 pb-16"} bg-brand-bg`}>
           
           {/* LANDING / HOME DASHBOARD PAGE */}
           {activeTab === ActiveTab.Landing && resumingTradingSession && (
@@ -4088,7 +3974,7 @@ export default function App() {
               </div>
             </div>
           )}
-          {(activeTab === ActiveTab.EarlyAccess || (activeTab === ActiveTab.Landing && !resumingTradingSession)) && (
+          {activeTab === ActiveTab.Landing && !resumingTradingSession && (
             <LandingPage
               tokens={tokens}
               setActiveTab={setActiveTab}
@@ -4106,8 +3992,6 @@ export default function App() {
               onDisconnectWallet={handleDisconnectWallet}
               walletAddress={walletAddress}
               showEarlyAccessOnMount={earlyAccessRequestedFromPerp}
-              embeddedEarlyAccessPage={activeTab === ActiveTab.EarlyAccess}
-              onCloseEarlyAccessPage={() => setActiveTab(ActiveTab.Markets)}
               onClosePerpEarlyAccess={() => {
                 setEarlyAccessRequestedFromPerp(false);
                 setActiveTab(ActiveTab.Markets);
@@ -4139,7 +4023,6 @@ export default function App() {
                   }
                 } catch { /* Default to Markets when storage is blocked. */ }
                 setPublicWorkspaceOpened(true);
-                try { sessionStorage.setItem("hidedex_workspace_opened", "1"); } catch {}
                 setEarlyAccessRequestedFromPerp(false);
                 setActiveTab(entryTab);
                 if (walletConnected && /^0x[0-9a-f]{40}$/.test(currentWallet)) {
@@ -4180,7 +4063,7 @@ export default function App() {
           )}
 
           {/* MARKETS TABLE SCREEN */}
-          {activeTab === ActiveTab.Markets && selectedExchange === "hyperliquid" && !wideTradingViewport && (
+          {activeTab === ActiveTab.Markets && selectedExchange === "hyperliquid" && (
             <MarketsPanel 
               tokens={tokens} 
               onSelectToken={(sym) => setSelectedSymbol(sym)} 
@@ -4220,13 +4103,11 @@ export default function App() {
           )}
 
           {/* SPOT & PERPETUAL TRADING VIEW TERMINAL */}
-          {(activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp ||
-              (activeTab === ActiveTab.Markets && wideTradingViewport)) &&
-              selectedExchange === "hyperliquid" && currentToken && (
+          {(activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp) && selectedExchange === "hyperliquid" && currentToken && (
             <RedesignedTerminal
               key="trading-terminal"
               symbol={selectedSymbol}
-              isPerp={activeTab === ActiveTab.Perp || (activeTab === ActiveTab.Markets && hasPerpApproval)}
+              isPerp={activeTab === ActiveTab.Perp}
               perpTradingApproved={hasPerpApproval}
               pricePreset={selectedPricePreset}
               onPricePresetConsumed={() => setSelectedPricePreset(undefined)}
@@ -4484,29 +4365,6 @@ export default function App() {
             <LegalPanel activeSection={selectedSubLegalTab} />
           )}
 
-          {/* Open to everyone: no Early Access approval gate or preflight request. */}
-          {activeTab === ActiveTab.Points && (
-            <HideDexPointsHub walletAddress={walletConnected ? walletAddress : ""}
-              apiUrl={HIDEDEX_EARLY_ACCESS_API}
-              onConnectWallet={() => setShowWalletModal(true)}
-              onEarlyAccess={() => setActiveTab(ActiveTab.EarlyAccess)}
-              onBack={() => setActiveTab(ActiveTab.Markets)}/>
-          )}
-
-          {/* Wallet-signed referral attribution and post-enrollment referral application. */}
-          {activeTab === ActiveTab.Referral && (
-            <HideDexReferralPage key={walletAddress.trim().toLowerCase()}
-              walletAddress={walletAddress}
-              walletConnected={walletConnected}
-              onConnectWallet={() => setShowWalletModal(true)}
-              onEarlyAccess={() => {
-                setEarlyAccessRequestedFromPerp(false);
-                setActiveTab(ActiveTab.EarlyAccess);
-              }}
-              onBack={() => setActiveTab(ActiveTab.Markets)}
-            />
-          )}
-
           {/* ACCOUNT & SETTINGS PAGE */}
           {(selectedExchange === "hyperliquid" || selectedExchange === "lighter" || selectedExchange === "aster") && activeTab === ActiveTab.Profile && (
             <AccountSettingsPanel
@@ -4572,15 +4430,15 @@ export default function App() {
 
       {/* Mobile Sticky Bottom Navigation (Hidden on Public Landing) */}
       {!isPublicLanding && (
-        <div className="md:hidden fixed bottom-[env(safe-area-inset-bottom,0px)] left-0 right-0 z-40 h-12 bg-brand-bg/95 backdrop-blur-lg border-t border-brand-border rounded-none px-1 flex items-center justify-between shadow-none">
+        <div className="md:hidden fixed bottom-1.5 left-1.5 right-1.5 z-40 h-12 bg-brand-bg/95 backdrop-blur-lg border border-brand-border rounded-lg px-2 flex items-center justify-between shadow-[0_4px_20px_rgb(0,0,0,0.6)]">
           {/* Market */}
           <button
             onClick={() => setActiveTab(ActiveTab.Markets)}
             id="mobile-nav-markets"
             className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
               activeTab === ActiveTab.Markets 
-                ? "text-brand-text bg-brand-overlay-normal font-bold" 
-                : "text-brand-muted hover:text-brand-text"
+                ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
+                : "text-gray-400 hover:text-gray-200"
             }`}
           >
             <Compass className="w-4 h-4" />
@@ -4593,8 +4451,8 @@ export default function App() {
             id="mobile-nav-trade"
             className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
               activeTab === ActiveTab.Perp || activeTab === ActiveTab.Spot
-                ? "text-brand-text bg-brand-overlay-normal font-bold" 
-                : "text-brand-muted hover:text-brand-text"
+                ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
+                : "text-gray-400 hover:text-gray-200"
             }`}
           >
             <Activity className="w-4 h-4" />
@@ -4608,8 +4466,8 @@ export default function App() {
               id="mobile-nav-funds"
               className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
                 activeTab === ActiveTab.Portfolio
-                  ? "text-brand-text bg-brand-overlay-normal font-bold" 
-                  : "text-brand-muted hover:text-brand-text"
+                  ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
+                  : "text-gray-400 hover:text-gray-200"
               }`}
             >
               <Briefcase className="w-4 h-4" />
@@ -4624,8 +4482,8 @@ export default function App() {
               id="mobile-nav-account"
               className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
                 activeTab === ActiveTab.Profile 
-                  ? "text-brand-text bg-brand-overlay-normal font-bold" 
-                  : "text-brand-muted hover:text-brand-text"
+                  ? "text-[#38bcfc] font-bold shadow-[0_-10px_20px_rgba(0,56,104,0.15)]" 
+                  : "text-gray-400 hover:text-gray-200"
               }`}
             >
               <User className="w-4 h-4" />
@@ -4655,8 +4513,8 @@ export default function App() {
             </p>
             <button type="button" onClick={() => {
               setShowPerpAccessSheet(false);
-              setEarlyAccessRequestedFromPerp(false);
-              setActiveTab(ActiveTab.EarlyAccess);
+              setEarlyAccessRequestedFromPerp(true);
+              setActiveTab(ActiveTab.Landing);
             }} className="mt-5 w-full rounded-xl bg-accent py-3 text-sm font-extrabold text-brand-bg">
               Join Early Access
             </button>
@@ -4721,10 +4579,6 @@ export default function App() {
           onRunningChange={
             setTradingSetupBusy
           }
-          onOpenFunds={() => {
-            handleTradingSetupClose();
-            setActiveTab(ActiveTab.Portfolio);
-          }}
         />
       )}
 

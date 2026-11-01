@@ -232,10 +232,10 @@ export default function TpSlModal({
   };
 
   return (
-    <div className="fixed inset-x-0 top-0 bottom-[calc(3rem+env(safe-area-inset-bottom,0px))] sm:inset-0 z-[170] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[3px] font-sans p-0 sm:p-4">
+    <div className="fixed inset-0 z-[170] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[3px] font-sans p-0 sm:p-4">
       {/* Premium highly compact popup wrapper */}
       <div role="dialog" aria-modal="true" aria-labelledby="tpsl-sheet-title"
-      className="bg-brand-bg border-t border-brand-border rounded-none sm:rounded-md sm:border w-full max-w-none sm:max-w-[520px] max-h-full sm:max-h-[85dvh] p-4 pb-4 sm:p-5 shadow-2xl relative animate-in slide-in-from-bottom-4 duration-200 text-brand-text overflow-y-auto overscroll-contain">
+      className="bg-brand-card border border-brand-border/80 rounded-t-2xl rounded-b-none sm:rounded-2xl w-full max-w-none sm:max-w-[520px] max-h-[72dvh] sm:max-h-[85dvh] p-4 pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5 shadow-2xl relative animate-in slide-in-from-bottom-4 duration-200 text-brand-text overflow-y-auto overscroll-contain">
         
         {/* Close Button */}
         <button 
@@ -311,7 +311,7 @@ export default function TpSlModal({
                       onClick={() => handleTpModeChange("PERCENT")}
                       className={`w-full px-2.5 py-2 text-left text-[11px] font-semibold transition-colors block cursor-pointer ${
                         tpMode === "PERCENT"
-                          ? "bg-brand-text text-brand-bg font-bold"
+                          ? "bg-brand-primary/10 text-brand-primary font-bold"
                           : "hover:bg-brand-overlay-normal text-brand-sub hover:text-brand-text"
                       }`}
                     >
@@ -322,7 +322,7 @@ export default function TpSlModal({
                       onClick={() => handleTpModeChange("PNL")}
                       className={`w-full px-2.5 py-2 text-left text-[11px] font-semibold transition-colors block cursor-pointer ${
                         tpMode === "PNL"
-                          ? "bg-brand-text text-brand-bg font-bold"
+                          ? "bg-brand-primary/10 text-brand-primary font-bold"
                           : "hover:bg-brand-overlay-normal text-brand-sub hover:text-brand-text"
                       }`}
                     >
@@ -333,7 +333,7 @@ export default function TpSlModal({
                       onClick={() => handleTpModeChange("PRICE")}
                       className={`w-full px-2.5 py-2 text-left text-[11px] font-semibold transition-colors block cursor-pointer ${
                         tpMode === "PRICE"
-                          ? "bg-brand-text text-brand-bg font-bold"
+                          ? "bg-brand-primary/10 text-brand-primary font-bold"
                           : "hover:bg-brand-overlay-normal text-brand-sub hover:text-brand-text"
                       }`}
                     >
@@ -385,7 +385,7 @@ export default function TpSlModal({
                       onClick={() => handleSlModeChange("PERCENT")}
                       className={`w-full px-2.5 py-2 text-left text-[11px] font-semibold transition-colors block cursor-pointer ${
                         slMode === "PERCENT"
-                          ? "bg-brand-text text-brand-bg font-bold"
+                          ? "bg-brand-primary/10 text-brand-primary font-bold"
                           : "hover:bg-brand-overlay-normal text-brand-sub hover:text-brand-text"
                       }`}
                     >
@@ -396,7 +396,7 @@ export default function TpSlModal({
                       onClick={() => handleSlModeChange("PNL")}
                       className={`w-full px-2.5 py-2 text-left text-[11px] font-semibold transition-colors block cursor-pointer ${
                         slMode === "PNL"
-                          ? "bg-brand-text text-brand-bg font-bold"
+                          ? "bg-brand-primary/10 text-brand-primary font-bold"
                           : "hover:bg-brand-overlay-normal text-brand-sub hover:text-brand-text"
                       }`}
                     >
@@ -407,7 +407,7 @@ export default function TpSlModal({
                       onClick={() => handleSlModeChange("PRICE")}
                       className={`w-full px-2.5 py-2 text-left text-[11px] font-semibold transition-colors block cursor-pointer ${
                         slMode === "PRICE"
-                          ? "bg-brand-text text-brand-bg font-bold"
+                          ? "bg-brand-primary/10 text-brand-primary font-bold"
                           : "hover:bg-brand-overlay-normal text-brand-sub hover:text-brand-text"
                       }`}
                     >
@@ -539,8 +539,7 @@ export default function TpSlModal({
                   key={p}
                   type="button"
                   onClick={() => applyTpPreset(p)}
-                  aria-pressed={tpMode === "PERCENT" && Number(tpInput) === p}
-                  className={`py-1 min-w-0 rounded border text-[10px] font-bold transition-colors cursor-pointer text-center ${tpMode === "PERCENT" && Number(tpInput) === p ? "bg-brand-text text-brand-bg border-brand-text" : "bg-brand-overlay-subtle text-brand-text border-brand-border hover:bg-brand-overlay-normal"}`}
+                  className="py-0.5 bg-brand-overlay-subtle border border-brand-profit/20 hover:border-brand-profit hover:bg-brand-profit/10 text-brand-profit rounded text-[9px] font-bold transition-all cursor-pointer text-center"
                 >
                   +{p}%
                 </button>
@@ -557,8 +556,7 @@ export default function TpSlModal({
                   key={p}
                   type="button"
                   onClick={() => applySlPreset(p)}
-                  aria-pressed={slMode === "PERCENT" && Number(slInput) === p}
-                  className={`py-1 min-w-0 rounded border text-[10px] font-bold transition-colors cursor-pointer text-center ${slMode === "PERCENT" && Number(slInput) === p ? "bg-brand-text text-brand-bg border-brand-text" : "bg-brand-overlay-subtle text-brand-text border-brand-border hover:bg-brand-overlay-normal"}`}
+                  className="py-0.5 bg-brand-overlay-subtle border border-brand-loss/20 hover:border-brand-loss hover:bg-brand-loss/10 text-brand-loss rounded text-[9px] font-bold transition-all cursor-pointer text-center"
                 >
                   -{p}%
                 </button>
@@ -574,11 +572,11 @@ export default function TpSlModal({
           </div>
         )}
         {/* Actions stay visible above phone navigation */}
-        <div className="grid grid-cols-2 gap-2 mt-3.5 border-t border-brand-divider/10 pt-3 sticky bottom-0 z-20 bg-brand-bg pb-1">
+        <div className="flex gap-2.5 mt-3.5 border-t border-brand-divider/10 pt-3 sticky bottom-0 z-20 bg-brand-card pb-1">
           <button
             onClick={onClose}
             type="button"
-            className="w-full min-w-0 h-11 rounded-md border border-brand-border bg-brand-surface text-brand-text hover:bg-brand-overlay-normal font-bold text-xs transition-colors cursor-pointer text-center flex items-center justify-center select-none"
+            className="flex-1 py-1.5 h-8.5 rounded-xl border border-brand-border bg-brand-overlay-subtle text-brand-sub hover:text-brand-text hover:bg-brand-overlay-normal font-bold text-xs transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center select-none"
           >
             Cancel
           </button>
@@ -586,7 +584,8 @@ export default function TpSlModal({
             onClick={handleSave}
             type="button"
             disabled={saving||(tradingEnabled && !tpInput.trim() && !slInput.trim())}
-            className="w-full min-w-0 h-11 rounded-md bg-brand-text text-brand-bg font-bold text-xs sm:text-sm transition-opacity cursor-pointer text-center flex items-center justify-center select-none hover:opacity-90 disabled:bg-brand-surface disabled:text-brand-muted disabled:border disabled:border-brand-border disabled:cursor-not-allowed"
+            className="flex-1 min-h-11 rounded-xl bg-brand-primary font-bold text-sm transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center select-none hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
+            style={{ color: "#101318" }}
           >
             {saving?"Saving TP/SL…":tradingEnabled ? "Confirm TP / SL" : "Enable Trading"}
           </button>

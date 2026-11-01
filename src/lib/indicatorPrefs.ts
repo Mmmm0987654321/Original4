@@ -74,7 +74,7 @@ export const CHART_COLOR_PRESETS = [
 ];
 
 const EMA_SLOT_PERIODS = [9, 21, 50, 100, 200, 400];
-/** MA price-overlay slots; use the three established HideDex default averages (20/50/200). */
+/** Available slots; show one standard Simple Moving Average (SMA 20) by default. */
 const MA_SLOT_PERIODS = [20, 50, 200, 9, 100, 300];
 
 const EMA_DEFAULT_COLORS = [
@@ -94,7 +94,7 @@ const MA_DEFAULT_COLORS = [
   '#76808F',
 ];
 
-const RSI_SLOT_PERIODS = [6, 12, 24];
+const RSI_SLOT_PERIODS = [14, 7, 21];
 const RSI_DEFAULT_COLORS = ['#ec4899', '#a78bfa', '#facc15'];
 
 export const DEFAULT_RSI_ROWS: RsiBandRow[] = RSI_SLOT_PERIODS.map((period, i) => ({
@@ -114,7 +114,7 @@ export const DEFAULT_EMA_ROWS: MaBandRow[] = EMA_SLOT_PERIODS.map((period, i) =>
 }));
 
 export const DEFAULT_MA_ROWS: MaBandRow[] = MA_SLOT_PERIODS.map((period, i) => ({
-  enabled: i < 3,
+  enabled: i === 0,
   period,
   source: 'close',
   color: MA_DEFAULT_COLORS[i] ?? '#94a3b8',
@@ -152,20 +152,20 @@ export const EXTRA_INDICATOR_SPECS: ExtraIndicatorSpec[] = [
   {
     name: 'SMA',
     label: 'SMA',
-    defaultParams: [12, 2],
+    defaultParams: [20, 50],
     overlay: true,
-    defaultColors: ['#FF9600'],
-    paramLabels: ['Period', 'Smoothing'],
-    colorLabels: ['SMA'],
+    defaultColors: ['#FF9600', '#935EBD'],
+    paramLabels: ['Period 1', 'Period 2'],
+    colorLabels: ['SMA 1', 'SMA 2'],
   },
   {
     name: 'BBI',
     label: 'BBI',
     defaultParams: [3, 6, 12, 24],
     overlay: true,
-    defaultColors: ['#FF9600'],
+    defaultColors: ['#FF9600', '#935EBD', '#1677FF', '#E11D74'],
     paramLabels: ['Period 1', 'Period 2', 'Period 3', 'Period 4'],
-    colorLabels: ['BBI'],
+    colorLabels: ['BBI 1', 'BBI 2', 'BBI 3', 'BBI 4'],
   },
   {
     name: 'KDJ',
@@ -1461,37 +1461,6 @@ function migratePristineEmaToSma(prefs: WebIndicatorPrefs, hadSaved: boolean): W
   }
 }
 
-
-/** Restore the established three-MA preset only for untouched single-SMA charts. */
-const THREE_MA_RESTORE_KEY = 'builderpad:threeMaDefaultRestore.v2';
-function restoreThreeMaPreset(prefs: WebIndicatorPrefs, hadSaved: boolean): WebIndicatorPrefs {
-  if (!hadSaved) return prefs;
-  try {
-    if (localStorage.getItem(THREE_MA_RESTORE_KEY) === '1') return prefs;
-    localStorage.setItem(THREE_MA_RESTORE_KEY, '1');
-    // Upgrade only untouched previous factory layouts (1 or 2 enabled MA rows).
-    // Never overwrite manually changed periods, colors, widths, or sources.
-    const isFactoryPattern = (enabledCount: number) =>
-      prefs.maRows.length === MA_SLOT_PERIODS.length &&
-      prefs.maRows.every((r, i) =>
-        r.period === MA_SLOT_PERIODS[i] &&
-        r.enabled === (i < enabledCount) &&
-        r.source === 'close' &&
-        r.color.toLowerCase() === MA_DEFAULT_COLORS[i].toLowerCase() &&
-        (r.lineWidth ?? 1) === 1);
-    const pristineFactory = prefs.maVisible && !prefs.emaVisible &&
-      (isFactoryPattern(1) || isFactoryPattern(2)) &&
-      !prefs.emaRows.some(r => r.enabled) &&
-      !prefs.vwap && !prefs.boll && !prefs.macd && !prefs.rsi &&
-      !prefs.cci && !prefs.supertrend &&
-      prefs.extraIndicators.length === 0 && prefs.customIndicators.length === 0;
-    if (!pristineFactory) return prefs;
-    const next = { ...prefs, maRows: prefs.maRows.map((r, i) => ({ ...r, enabled: i < 3 })) };
-    localStorage.setItem(KEY, JSON.stringify(next));
-    return next;
-  } catch { return prefs; }
-}
-
 export function loadIndicatorPrefs(): WebIndicatorPrefs {
   try {
     const raw = localStorage.getItem(KEY);
@@ -1872,10 +1841,10 @@ export function loadIndicatorPrefs(): WebIndicatorPrefs {
       indicatorSettings,
     };
     const volMigrated = migrateVolumeOff(loaded, true);
-    return restoreThreeMaPreset(migratePristineEmaToSma(
+    return migratePristineEmaToSma(
       migrateLegacyDefaultAverages(migrateLegacyIndicatorColors(volMigrated, true), true),
       true,
-    ), true);
+    );
   } catch {
     return freshPrefs();
   }

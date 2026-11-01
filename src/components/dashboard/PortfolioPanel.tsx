@@ -59,7 +59,6 @@ import AnalyticsPanel, { DailyFillVolumeBars } from "./AnalyticsPanel";
 import { hasPrivacyPassword, verifyPrivacyPassword, clearPrivacyPassword } from "../../lib/privacyPassword";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { useLanguage } from "../../lib/LanguageContext";
-import { HIDEDEX_FUNDS_ACTIVITY_START_MS, isHideDexFundsCutoffActive } from "../../lib/hidedexFundsActivityCutoff";
 import { 
   type PnlTimeseries,
   lastPnlHistoryValue,
@@ -251,14 +250,6 @@ export default function PortfolioPanel({
 }: PortfolioPanelProps) {
   
   const { t } = useLanguage();
-  // Display-only analytics cutoff activates at midnight IST even if the tab stays open.
-  const [fundsCutoffActive, setFundsCutoffActive] = useState(isHideDexFundsCutoffActive);
-  useEffect(() => {
-    if (isHideDexFundsCutoffActive()) { setFundsCutoffActive(true); return; }
-    const delayMs = Math.max(0, HIDEDEX_FUNDS_ACTIVITY_START_MS - Date.now());
-    const timer = window.setTimeout(() => setFundsCutoffActive(true), delayMs + 50);
-    return () => window.clearTimeout(timer);
-  }, []);
   const hyperliquidAccountModeLabel =
     !tradingStateReady || !accountModeKnown
       ? "--"
@@ -861,13 +852,12 @@ export default function PortfolioPanel({
   const selectedPerformanceEntry = pnlTimeseries?.[performancePeriod] ?? null;
 
   const selectedNetPnl = useMemo(() => {
-    // Exchange cumulative PnL includes the period before the requested reset.
-    if (fundsCutoffActive || !selectedPerformanceEntry?.pnlHistory) return null;
+    if (!selectedPerformanceEntry?.pnlHistory) return null;
     if (performancePeriod === "allTime") {
       return lastPnlHistoryValue(selectedPerformanceEntry.pnlHistory);
     }
     return windowPnlHistoryDelta(selectedPerformanceEntry.pnlHistory);
-  }, [selectedPerformanceEntry, performancePeriod, fundsCutoffActive]);
+  }, [selectedPerformanceEntry, performancePeriod]);
 
   const selectedPerformanceVolume = useMemo(() => {
     if (!selectedPerformanceEntry?.vlm) return null;
@@ -887,16 +877,15 @@ export default function PortfolioPanel({
       if (!Array.isArray(item) || item.length < 2) continue;
       const t = Number(item[0]);
       const v = Number(item[1]);
-      if (Number.isFinite(t) && Number.isFinite(v) &&
-          (!fundsCutoffActive || t >= HIDEDEX_FUNDS_ACTIVITY_START_MS)) {
+      if (Number.isFinite(t) && Number.isFinite(v)) {
         points.push({ timestamp: t, value: v });
       }
     }
     return points;
-  }, [selectedPerformanceEntry, fundsCutoffActive]);
+  }, [selectedPerformanceEntry]);
 
   return (
-    <div className="space-y-0 text-brand-text font-sans bg-brand-bg p-0 pb-2 sm:pb-6 rounded-none max-w-none w-full" id="funds-dashboard-master">
+    <div className="space-y-3 sm:space-y-4 text-brand-text font-sans bg-brand-bg px-3 pt-2 pb-2 sm:p-4 sm:pb-8 rounded-3xl max-w-4xl mx-auto w-full" id="funds-dashboard-master">
       
       <AnimatePresence mode="wait">
         {isLocked ? (
@@ -944,7 +933,7 @@ export default function PortfolioPanel({
             key="dashboard-body"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="space-y-0"
+            className="space-y-3 sm:space-y-4"
           >
             <HideDexFundsOverview
               totalLabel={t("total_funds")}
@@ -1042,12 +1031,11 @@ export default function PortfolioPanel({
                 sensitiveHidden={shouldHideBalances}
               /></>}
               chart={<HideDexPerformanceAreaChart
-                key={performancePeriod + (fundsCutoffActive ? "-reset" : "-normal")}
                 period={performancePeriod}
                 data={pnlTimeseries ? equityChartData : []}
                 label="Equity"
                 hidden={shouldHideBalances}
-                emptyMessage={fundsCutoffActive ? "No equity samples since 22 Oct 2026, 00:00 IST" : "No performance history yet"}
+                emptyMessage="No performance history yet"
               />}
             />
 
@@ -1200,19 +1188,19 @@ export default function PortfolioPanel({
 
           if (isFundsActionModal) {
             const isDeposit = activeModal === "DEPOSIT";
-            // Live estimate: the minimum limit is only for submitting, not previewing.
-            // Deposit receives all USDC sent; source wallet pays network gas separately.
-            const previewAmount = Number(amount);
-            const validPreviewAmount =
-              Number.isFinite(previewAmount) && previewAmount > 0 ? previewAmount : 0;
-            const estimatedDepositReceive = validPreviewAmount;
-            // Withdraw displays amount after the existing 1 USDC fee.
-            const estimatedWithdrawalReceive = Math.max(
-              0, validPreviewAmount - WITHDRAWAL_FEE_USDC
-            );
+            const parsedAmount = parseFloat(amount);
+            const estimatedDepositReceive =
+              Number.isFinite(parsedAmount) && parsedAmount >= MIN_DEPOSIT_USDC
+                ? parsedAmount
+                : 0;
+            const parsedWithdrawAmount = Number(amount);
+            const estimatedWithdrawalReceive =
+              Number.isFinite(parsedWithdrawAmount) && parsedWithdrawAmount >= MIN_WITHDRAWAL_USDC
+                ? Math.max(0, parsedWithdrawAmount - WITHDRAWAL_FEE_USDC)
+                : 0;
 
             return (
-              <HideDexFundsDialogShell deposit={isDeposit} busy={isDepositing || isWithdrawing} onClose={()=>setActiveModal(null)}>
+              <HideDexFundsDialogShell deposit={isDeposit} onClose={()=>setActiveModal(null)}>
                     {/* Disconnected Notice if applicable */}
                     {(!walletConnected || !walletAddress) && (
                       <div className="bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs p-3 rounded-xl flex items-center gap-2 font-mono">
@@ -1231,14 +1219,14 @@ export default function PortfolioPanel({
 
                     {isDeposit ? (
                       /* DEPOSIT FORM */
-                      <form onSubmit={handleDepositSubmit} className="space-y-3" id="hl-deposit-form">
-                        <HideDexFundingNetworkAsset network="Arbitrum One" chainId={42161} showUsdcLogo/>
+                      <form onSubmit={handleDepositSubmit} className="space-y-4" id="hl-deposit-form">
+                        <HideDexFundingNetworkAsset network="Arbitrum One" chainId={42161}/>
 
                         <HideDexFundingAmount id="hl-deposit-amount" amount={amount}
                           onAmount={v=>{setAmount(v);setTxErrorMessage("");}}
                           balanceLabel="Wallet Balance"
                           balance={walletConnected?displayWalletUsdc.toFixed(2)+" USDC":"—"}
-                          minLabel={`Minimum deposit is ${MIN_DEPOSIT_USDC} USDC.`} placeholder="Min 6 USDC"/>
+                          minLabel={`Minimum deposit is ${MIN_DEPOSIT_USDC} USDC.`} placeholder="Min 6 USDC" autoFocus/>
 
                         <HideDexFundingPresets available={walletConnected?displayWalletUsdc:null}
                           onPercent={pct=>{
@@ -1254,8 +1242,8 @@ export default function PortfolioPanel({
                       </form>
                     ) : (
                       /* WITHDRAW FORM */
-                      <form onSubmit={handleWithdrawalSubmit} className="space-y-3" id="hl-withdrawal-form">
-                        <HideDexFundingNetworkAsset network="Arbitrum One" chainId={42161} showUsdcLogo/>
+                      <form onSubmit={handleWithdrawalSubmit} className="space-y-4" id="hl-withdrawal-form">
+                        <HideDexFundingNetworkAsset network="Arbitrum One" chainId={42161}/>
 
                         <HideDexFundingDestination address={walletAddress}/>
 
@@ -1287,7 +1275,7 @@ export default function PortfolioPanel({
 
           /* TRANSFER MODAL (Unchanged) */
           return (
-            <div className="fixed inset-x-0 top-0 bottom-[calc(3rem+env(safe-area-inset-bottom,0px))] sm:inset-0 z-[150] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-xs">
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs">
               <motion.div 
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -1300,7 +1288,7 @@ export default function PortfolioPanel({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.97, y: 10 }}
                 transition={{ type: "spring", duration: 0.25 }}
-                className="relative bg-brand-bg border border-brand-border border-x-0 border-b-0 sm:border-x sm:border-b rounded-none sm:rounded-md max-w-none sm:max-w-[520px] md:max-w-[620px] lg:max-w-[700px] w-full p-4 sm:p-6 shadow-2xl flex flex-col max-h-full sm:max-h-[92vh] overflow-hidden"
+                className="relative bg-brand-surface border border-brand-border rounded-2xl max-w-[390px] sm:max-w-[520px] md:max-w-[620px] lg:max-w-[700px] w-full p-4 sm:p-7 shadow-2xl flex flex-col max-h-[88vh] md:max-h-[92vh] overflow-hidden"
               >
                 <button 
                   onClick={() => setActiveModal(null)}

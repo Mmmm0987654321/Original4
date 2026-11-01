@@ -33,7 +33,6 @@ import { getSpotAssetData } from "../../lib/hyperliquid";
 import { useLiveAssetCtxs, useLivePrices } from "../../providers/WebSocketProvider";
 
 import TVChart from "../trading/TVChart";
-import { buildChartLines } from "../../lib/chartLines";
 import OrderBook from "../trading/OrderBook";
 import TopOrderBookView from "../trading/TopOrderBookView";
 import type { LighterMarketFeed } from "../../lib/lighterMarketData";
@@ -492,9 +491,9 @@ export default function MarketsPanel({
   };
 
   return (
-    <div className="w-full space-y-0 bg-brand-bg" id="trading-terminal-markets-container">
+    <div className="w-full space-y-1.5" id="trading-terminal-markets-container">
       {/* 1. TOP INTERACTIVE HEADER SECTION: ONE compact upper market panel */}
-      <div className="relative bg-brand-bg border-b border-brand-border py-1 px-0 sm:px-0 select-none" id="trading-terminal-markets-container-header">
+      <div className="relative glass-panel rounded-xl border border-brand-border bg-brand-surface py-1.5 px-2 sm:px-2.5 select-none shadow-sm" id="trading-terminal-markets-container-header">
         
         {/* ROW 1: [ BTC ] [ CHART ] [ ORDER BOOK ] [ MARKET INFO ] */}
         <div className="flex flex-nowrap items-stretch justify-between gap-1.5 sm:gap-2.5 overflow-x-auto scrollbar-none">
@@ -665,7 +664,7 @@ export default function MarketsPanel({
         {/* Below ROW 1: thin divider and ROW 2 host for chart toolbar */}
         {activeCenterTab === "CHART" && (
           <>
-            <div className="w-full h-px bg-brand-border/60 my-0.5" />
+            <div className="w-full h-px bg-brand-border/60 my-1 sm:my-1.5" />
             <div id="market-chart-toolbar-host" className="w-full flex items-center min-h-[28px]" />
           </>
         )}
@@ -676,9 +675,9 @@ export default function MarketsPanel({
       
       {/* CASE A: CHART TAB (DEFAULT ACTIVE) */}
       {activeCenterTab === "CHART" && (
-        <div className="w-full space-y-0">
+        <div className="w-full space-y-2 sm:space-y-2.5">
           {/* Full Width Trading Chart - Max available area with no extra gap */}
-          <div className="w-full bg-brand-bg border-b border-brand-border rounded-none p-0 shadow-none overflow-hidden" id="desktop-main-chart">
+          <div className="w-full bg-brand-surface border border-brand-border rounded-xl p-0.5 shadow-xl overflow-hidden" id="desktop-main-chart">
             <TVChart
               key={asterMarket ? `aster-market-${asterMarket.kind}-${asterMarket.symbol}` : lighterMarketId !== undefined ? `lighter-${lighterMarketId}` : undefined}
               symbol={asterMarket ? String(currentToken?.name ?? selectedSymbol).replace(/-SPOT$/,"") : lighterMarketId !== undefined
@@ -689,7 +688,6 @@ export default function MarketsPanel({
               asterMarketKind={asterMarket?.kind}
               lighterMarketId={lighterMarketId}
               isSpot={chartIsSpot}
-              priceLines={!chartIsSpot && !asterMarket && lighterMarketId === undefined ? buildChartLines({ coin: chartCandleCoin, positions, orders: openOrders, mark: marketsCurrentPrice }).filter(line => line.kind !== "entry" && line.kind !== "liq") : []}
               currentPrice={marketsCurrentPrice}
               high24h={currentToken?.high24h ?? null}
               low24h={currentToken?.low24h ?? null}
@@ -703,7 +701,7 @@ export default function MarketsPanel({
           </div>
 
           {/* BOTTOM SECTION: POSITIONS / OPEN ORDERS / HISTORY TABS */}
-          <div className="w-full bg-brand-bg border-0 rounded-none p-0 shadow-none">
+          <div className="w-full bg-brand-surface border border-brand-border rounded-xl p-1.5 shadow-lg">
             {asterMarket ? asterMarket.accountSummary : lighterMarketId !== undefined ? (lighterAccountSummary ?? <p className="p-4 text-xs text-brand-muted">Lighter account unavailable.</p>) : (
             <TradingDashboardTabs
               symbol={selectedSymbol}
@@ -732,7 +730,7 @@ export default function MarketsPanel({
 
       {/* CASE B: ORDER BOOK TAB */}
       {activeCenterTab === "ORDER_BOOK" && (
-        <div className="w-full space-y-0">
+        <div className="w-full space-y-2 sm:space-y-2.5">
           <div className="grid grid-cols-12 gap-2.5">
             <div className="col-span-12 bg-brand-surface border border-brand-border rounded-xl p-3 shadow-lg">
               {asterMarket ? asterMarket.orderBook : lighterMarketId !== undefined && currentToken ? (
@@ -755,7 +753,7 @@ export default function MarketsPanel({
               )}
             </div>
           </div>
-          <div className="w-full bg-brand-bg border-0 rounded-none p-0 shadow-none">
+          <div className="w-full bg-brand-surface border border-brand-border rounded-xl p-1.5 shadow-lg">
             {asterMarket ? asterMarket.accountSummary : lighterMarketId !== undefined ? (lighterAccountSummary ?? <p className="p-4 text-xs text-brand-muted">Lighter account unavailable.</p>) : (
             <TradingDashboardTabs
               symbol={selectedSymbol}

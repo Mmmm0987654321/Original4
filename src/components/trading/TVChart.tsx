@@ -1485,7 +1485,7 @@ function TVChartComponent({
   return (
     <div 
       ref={containerRef}
-      className={`bg-brand-bg border-0 rounded-none p-0 overflow-visible flex flex-col justify-between transition-all duration-300 ${
+      className={`bg-brand-bg/80 border border-brand-border rounded-2xl p-1 sm:p-1.5 overflow-visible flex flex-col justify-between transition-all duration-300 ${
         isFullscreen 
           ? "fixed inset-2 z-50 bg-brand-bg/95 shadow-2xl border-[#003868]" 
           : "relative"
@@ -1503,10 +1503,10 @@ function TVChartComponent({
       {!isFullscreen && toolbarHost && createPortal(toolbarControls, toolbarHost)}
 
       {/* Main Chart Area */}
-      <div className="relative w-full flex-grow flex items-center justify-center bg-black/10 rounded-none overflow-hidden" style={{ height: `${chartHeight}px` }}>
+      <div className="relative w-full flex-grow flex items-center justify-center bg-black/10 rounded-2xl overflow-hidden" style={{ height: `${chartHeight}px` }}>
         
         {/* Top-Left Market Badge: BTC/USDC + 24H Percentage Change */}
-        <div className="absolute top-9 sm:top-10 left-0 z-10 flex items-center gap-1 px-1 py-0 rounded-md bg-transparent border border-transparent pointer-events-none select-none" id="tvchart-top-left-market-label">
+        <div className="absolute top-11 sm:top-12 left-2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-brand-surface/85 border border-brand-border/50 pointer-events-none select-none" id="tvchart-top-left-market-label">
           <span className="text-[10px] sm:text-[11px] font-mono font-bold text-brand-text">
             {displayTicker}/USDC
           </span>

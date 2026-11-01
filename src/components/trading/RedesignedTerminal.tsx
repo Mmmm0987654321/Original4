@@ -4430,10 +4430,6 @@ export default function RedesignedTerminal({
     );
   };
 
-  // Authorisation is an explicit action and must not depend on entering an order size.
-  // Early Access approval still takes precedence for Perpetuals.
-  const needsTradingSetup = !!walletAddress && !setupComplete && (!isPerp || perpTradingApproved);
-
   return (
     <div className="flex flex-col w-full text-brand-text font-sans selection:bg-cyan-500/30 select-none pb-2.5" id="unified-trading-terminal">
       
@@ -4521,7 +4517,7 @@ export default function RedesignedTerminal({
             high24h={currentToken.high24h} low24h={currentToken.low24h}
             volume24h={effectiveVolume24h} fundingRate={effectiveFundingRate}
             openInterest={effectiveOpenInterest} change24h={effectiveChange24h}
-            priceLines={chartPriceLines.filter(line => line.kind !== "entry" && line.kind !== "liq")} tradeHistory={tradeHistory}
+            priceLines={chartPriceLines} tradeHistory={tradeHistory}
             toolbarHostId="market-chart-toolbar-host"/>}
           orderBook={<TopOrderBookView symbol={symbol}
             currentToken={{...currentToken,price:realCurrentPrice}}
@@ -4801,8 +4797,8 @@ export default function RedesignedTerminal({
               "$"+marginRequired.toLocaleString(undefined,{minimumFractionDigits:1}):"N/A",
           }}
           place={{
-            type:needsTradingSetup?"button":"submit",onClick:needsTradingSetup?onSetupRequired:showOrderButtonTap,
-            disabled:!needsTradingSetup && ((() => {
+            type:"submit",onClick:showOrderButtonTap,
+            disabled:((() => {
                 if (isPlacingOrder) return true;
                 if (isPerp && !perpTradingApproved) return true;
                 if (isPerp) {
@@ -4839,7 +4835,7 @@ export default function RedesignedTerminal({
                 }
               })()),
             side:orderSide,busy:isPlacingOrder,tapped:orderButtonTapped,
-            label:(needsTradingSetup ? "ENABLE TRADING" : isPerp && !perpTradingApproved
+            label:(isPerp && !perpTradingApproved
                 ? "PERPETUAL LOCKED"
                 : isPlacingOrder
                 ? `Place ${orderSide === "BUY" ? (isPerp ? "Long" : "Buy") : (isPerp ? "Short" : "Sell")}`
