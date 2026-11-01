@@ -216,19 +216,6 @@ function safeReloadWorkspaceTab(): ActiveTab {
 }
 
 
-// Sitemap information routes must render their original public content,
-// even though the root URL now opens the public Markets workspace.
-const PUBLIC_INFORMATION_PATHS = new Set([
-  "/docs", "/exchange-info", "/exchange-api", "/market-info", "/fees",
-  "/resources", "/whitepaper", "/terms", "/risk", "/privacy",
-  "/about", "/contact", "/markets", "/early-access", "/faq"
-]);
-function isPublicInformationPath(): boolean {
-  if (typeof window === "undefined") return false;
-  const path = window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
-  return PUBLIC_INFORMATION_PATHS.has(path);
-}
-
 function loadOwnerFavoritesWithMigration(owner: string): string[] {
   if (typeof window === "undefined") {
     return ["BTC", "ETH", "SOL", "HYPE"];
@@ -491,9 +478,7 @@ export default function App() {
   // One verified, in-memory session per connected wallet. Never trust
   // localStorage, query strings or a public status GET to unlock the app.
   const [requestedTab, setActiveTab] = useState<ActiveTab>(
-    () => isPublicInformationPath()
-      ? ActiveTab.Landing
-      : (isWorkspaceReload() ? safeReloadWorkspaceTab() : ActiveTab.Markets)
+    () => isWorkspaceReload() ? safeReloadWorkspaceTab() : ActiveTab.Landing
   );
   // Original4 serves a single trading venue. No URL, storage, menu, or user callback
   // can change the active routing venue. Preserve the existing execution code.
@@ -503,7 +488,7 @@ export default function App() {
   }, []);
   const [launchVerifiedWallet, setLaunchVerifiedWallet] = useState<string | null>(null);
   // Public terminal access is UI navigation, never Early Access approval.
-  const [publicWorkspaceOpened, setPublicWorkspaceOpened] = useState(true);
+  const [publicWorkspaceOpened, setPublicWorkspaceOpened] = useState(isWorkspaceReload);
   // One non-authorizing overview lookup is shared between wallet connection and
   // the Referral page. No wallet signature, token approval or modal is opened.
   // Wallet connection alone never creates permanent signed referral attribution.
@@ -1168,11 +1153,6 @@ export default function App() {
   useEffect(() => {
     const checkUrl = () => {
       if (typeof window === "undefined") return;
-      if (isPublicInformationPath()) {
-        // Respect canonical public pages instead of drawing Market on these URLs.
-        setActiveTab(ActiveTab.Landing);
-        return;
-      }
       const path = window.location.pathname.toLowerCase().replace("/", "");
       const hash = window.location.hash.toLowerCase().replace("#", "");
       const search = window.location.search.toLowerCase();

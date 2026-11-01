@@ -71,7 +71,6 @@ export default function LeftSidebar({
   const { t } = useLanguage();
   
   const menuItems = [
-    { id: ActiveTab.Landing, label: "Introduction", icon: Info, desc: "About HideDex" },
     { id: ActiveTab.Profile, label: "Account", icon: User, desc: "Manage profile & alerts" },
     { id: ActiveTab.Portfolio, label: "Fund", icon: Briefcase, desc: "Wallet & portfolio balance" },
     { id: ActiveTab.Points, label: "Airdrop Points", icon: Trophy, desc: "Trading & referral rewards" },
