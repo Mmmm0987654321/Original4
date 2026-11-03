@@ -15,7 +15,7 @@ export interface HideDexAssetAllocationProps {
 /** Original Funds asset-allocation layout; never infers missing USD valuations. */
 export default function HideDexAssetAllocation(p:HideDexAssetAllocationProps){
  const chart=(p.chartValues??[]).filter(x=>Number.isFinite(x.value)&&x.value>0);
- return <div className="bg-brand-surface border border-brand-border/60 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs" id="asset-allocation-section">
+ return <div className="bg-brand-bg border-b border-brand-border rounded-none p-3 sm:p-4 shadow-none" id="asset-allocation-section">
    <div className="flex items-center justify-between mb-2.5 sm:mb-3">
      <h3 className="text-brand-text text-[11px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2">
        <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent"/>Asset Allocation

@@ -4,7 +4,6 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { createPortal } from "react-dom";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import { TrustShieldValue } from "../common/TrustShieldValue";
 import { applyPreferencesToDOM } from "../trading/TradingPreferencesModal";
@@ -25,7 +24,7 @@ import {
   Activity,
   LogOut,
   HelpCircle,
-  Check,
+  Info,
   AlertCircle,
   Search,
   Sun,
@@ -45,7 +44,6 @@ interface NavbarProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
   selectedExchange?: "hyperliquid" | "lighter" | "aster";
-  onSelectExchange?: (venue: "hyperliquid" | "lighter" | "aster") => void;
   walletConnected: boolean;
   walletAddress: string;
   walletType: "MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom" | null;
@@ -54,6 +52,7 @@ interface NavbarProps {
   onDisconnectWallet: () => void;
   topTokens: TokenMetadata[];
   onOpenSettings: () => void;
+  onRequestPoints: () => void;
   onOpenPrivacyMode: () => void;
   notificationsCount: number;
   onOpenNotifications: () => void;
@@ -73,7 +72,6 @@ export default function Navbar({
   activeTab,
   setActiveTab,
   selectedExchange = "hyperliquid",
-  onSelectExchange,
   walletConnected,
   walletAddress,
   walletType,
@@ -82,6 +80,7 @@ export default function Navbar({
   onDisconnectWallet,
   topTokens = [],
   onOpenSettings,
+  onRequestPoints,
   onOpenPrivacyMode,
   notificationsCount,
   onOpenNotifications,
@@ -99,33 +98,12 @@ export default function Navbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [walletDropdownOpen, setWalletDropdownOpen] = useState(false);
   const [networkDropdownOpen, setNetworkDropdownOpen] = useState(false);
-  const [exchangeMenuOpen, setExchangeMenuOpen] = useState(false);
-  const exchangeMenuRef = useRef<HTMLDivElement>(null);
-  const exchangePopupRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const currentTheme = userSettings?.theme || "dark";
   const searchRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const { t } = useLanguage();
-
-  // Hide the compact exchange chooser when the user clicks away or presses Escape.
-  useEffect(() => {
-    if (!exchangeMenuOpen) return;
-    const outside = (event: MouseEvent) => {
-      if (!exchangeMenuRef.current?.contains(event.target as Node) &&
-          !exchangePopupRef.current?.contains(event.target as Node)) setExchangeMenuOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setExchangeMenuOpen(false);
-    };
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [exchangeMenuOpen]);
 
   // Handle outside click for dropdowns
   useEffect(() => {
@@ -178,6 +156,7 @@ export default function Navbar({
   const query = searchQuery.trim().toLowerCase();
   const searchResults = useMemo<SearchResult[]>(() => {
     const pages: SearchResult[] = [
+      { key: "page-introduction", title: "Introduction", detail: "About HideDex", kind: "Page", tab: ActiveTab.Landing },
       { key: "page-markets", title: "Markets", detail: "Browse all Spot & Perpetual assets", kind: "Page", tab: ActiveTab.Markets },
       { key: "page-trade", title: "Trade", detail: "Open trading terminal", kind: "Page", tab: ActiveTab.Perp },
       { key: "page-funds", title: "Funds", detail: "Balances, portfolio and analytics", kind: "Page", tab: ActiveTab.Portfolio },
@@ -287,7 +266,7 @@ export default function Navbar({
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-brand-border bg-brand-bg/90 backdrop-blur-md">
+    <header className="sticky top-0 z-40 w-full border-b border-brand-border bg-brand-bg/90 backdrop-blur-md pt-[env(safe-area-inset-top,0px)]">
       <div className="relative w-full flex h-14 items-center justify-between px-1.5 md:px-2.5">
         
         {/* Keep the brand visible even when sensitive account details are hidden. */}
@@ -417,66 +396,8 @@ export default function Navbar({
             </button>
           </div>
 
-          {/* Right Navigation Controls: exchange beside wallet, never beside HideDex brand. */}
+          {/* Primary HideDex wallet controls. Venue selector is not rendered. */}
           <div className="flex items-center gap-0.5 sm:gap-2.5">
-        {/* Compact header venue switcher. Keep name/logo/wallet room on narrow phones.
-            Venue switch is navigation only; never sign or send an order. */}
-        {onSelectExchange && activeTab !== ActiveTab.Landing && (
-          <div ref={exchangeMenuRef} className="relative shrink-0 z-[75]" data-exchange-menu>
-            <button type="button"
-              aria-label={`Exchange: ${selectedExchange === "lighter" ? "Lighter" : selectedExchange === "aster" ? "Aster" : "Hyperliquid"}. Change exchange`}
-              title={selectedExchange === "lighter" ? "Lighter" : selectedExchange === "aster" ? "Aster" : "Hyperliquid"}
-              aria-haspopup="menu" aria-expanded={exchangeMenuOpen}
-              onClick={() => setExchangeMenuOpen(open => !open)}
-              className={`h-8 sm:h-10 inline-flex items-center justify-center gap-0.5 sm:gap-1 rounded-lg border px-1.5 sm:px-2 text-brand-text transition-colors hover:bg-brand-overlay-normal ${exchangeMenuOpen ? "border-accent bg-brand-overlay-normal" : "border-brand-border bg-brand-surface"}`}>
-              <img src={`https://www.google.com/s2/favicons?domain=${selectedExchange==="lighter"?"lighter.exchange":selectedExchange==="aster"?"asterdex.com":"hyperliquid.xyz"}&sz=64`} alt="" aria-hidden="true" width={22} height={22} className="w-[22px] h-[22px] rounded object-contain shrink-0"/>
-              <span className="hidden min-[430px]:inline text-[10px] sm:text-xs font-semibold">{selectedExchange === "lighter" ? "Lighter" : selectedExchange === "aster" ? "Aster" : "Hyperliquid"}</span>
-              <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${exchangeMenuOpen ? "rotate-180" : ""}`} />
-            </button>
-            {exchangeMenuOpen && typeof document !== "undefined" && createPortal(
-              <div className="fixed inset-0 z-[300] flex items-start justify-center px-3 pt-[max(82px,env(safe-area-inset-top))]"
-                data-exchange-picker-portal="true">
-                <button type="button" aria-label="Close exchange selector"
-                  className="absolute inset-0 bg-black/30" onClick={()=>setExchangeMenuOpen(false)}/>
-                <div ref={exchangePopupRef} role="menu" aria-label="Select trading exchange"
-                  className="relative w-full max-w-[280px] rounded-2xl border border-brand-border bg-brand-surface shadow-2xl p-2.5 text-brand-text">
-                  {([
-                    { id: "hyperliquid", label: "Hyperliquid", domain: "hyperliquid.xyz" },
-                    { id: "lighter", label: "Lighter", domain: "lighter.exchange" },
-                    { id: "aster", label: "Aster", domain: "asterdex.com" },
-                  ] as const).map(venue=>(
-                    <button type="button" role="menuitemradio" key={venue.id}
-                      aria-checked={selectedExchange===venue.id}
-                      onClick={()=>{setExchangeMenuOpen(false);if(venue.id!==selectedExchange)onSelectExchange(venue.id);}}
-                      className={`w-full flex items-center justify-between gap-3 rounded-xl px-3 py-3 text-left hover:bg-brand-overlay-normal ${selectedExchange===venue.id?"bg-brand-overlay-subtle":""}`}>
-                      <span className="flex min-w-0 items-center gap-3">
-                        <img src={`https://www.google.com/s2/favicons?domain=${venue.domain}&sz=64`}
-                          alt="" aria-hidden="true" width={30} height={30}
-                          className="w-7 h-7 rounded-md object-contain shrink-0"/>
-                        <span className="text-sm font-bold text-brand-text">{venue.label}</span>
-                      </span>
-                      {selectedExchange===venue.id&&<Check className="w-4 h-4 shrink-0 text-accent"/>}
-                    </button>
-                  ))}
-                  <div className="mt-1.5 border-t border-brand-border pt-2">
-                    <button type="button" disabled aria-disabled="true" aria-label="HideDex exchange upcoming"
-                      className="w-full flex items-center justify-between gap-3 rounded-xl px-3 py-3 text-left cursor-not-allowed"
-                      title="HideDex trading venue is coming soon">
-                      <span className="flex min-w-0 items-center gap-3">
-                        <img src="/hidedex-logo.webp" alt="" aria-hidden="true" width={30} height={30}
-                          decoding="async" draggable={false}
-                          className="w-[30px] h-[30px] rounded-md object-contain shrink-0"/>
-                        <span className="text-sm font-bold text-brand-text">HideDex</span>
-                      </span>
-                      <span className="shrink-0 rounded-md border border-brand-border bg-brand-overlay-subtle px-2 py-0.5 text-[10px] font-semibold text-brand-muted">Upcoming</span>
-                    </button>
-                  </div>
-                </div>
-              </div>,document.body
-            )}
-          </div>
-        )}
-
             {/* 1. Wallet Button */}
             {walletConnected ? (
               <div className="flex items-center gap-1 sm:gap-1.5">
@@ -527,17 +448,18 @@ export default function Navbar({
                         )}
 
                         <div className="py-1">
-                          <div
-                            className="flex w-full items-center justify-between px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs text-gray-300 font-semibold cursor-default select-none opacity-80"
+                          <button type="button"
+                            onClick={() => { onRequestPoints(); setWalletDropdownOpen(false); }}
+                            className="flex w-full items-center justify-between px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs text-gray-300 hover:text-brand-text hover:bg-brand-overlay-normal font-semibold cursor-pointer"
                           >
                             <div className="flex items-center gap-2">
                               <Trophy className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
-                              <span>Points Hub</span>
+                              <span>Airdrop Points</span>
                             </div>
-                            <span className="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/25">
-                              Upcoming
+                            <span className="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-brand-primary/10 text-brand-primary border border-brand-primary/25">
+                              Open
                             </span>
-                          </div>
+                          </button>
                         </div>
 
                         <div className="border-t border-brand-border pt-1">
@@ -644,6 +566,7 @@ export default function Navbar({
         <div className="lg:hidden fixed inset-x-0 top-14 bg-brand-bg/95 backdrop-blur-lg border-b border-brand-border h-[calc(100vh-3.5rem)] z-40 overflow-y-auto p-4 flex flex-col justify-between">
           <div className="space-y-2">
             {[
+              { id: ActiveTab.Landing, label: "Introduction", icon: Info },
               { id: ActiveTab.Dashboard, label: t("dashboard"), icon: LayoutGrid },
               { id: ActiveTab.Markets, label: t("markets"), icon: Compass },
               { id: ActiveTab.Perp, label: t("trade"), icon: Activity },

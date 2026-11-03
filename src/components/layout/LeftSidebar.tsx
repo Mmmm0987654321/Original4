@@ -21,7 +21,8 @@ import {
   User,
   Info,
   Star,
-  Trophy
+  Trophy,
+  Sparkles
 } from "lucide-react";
 import { ActiveTab } from "../../types";
 import { useLanguage } from "../../lib/LanguageContext";
@@ -33,6 +34,8 @@ interface LeftSidebarProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
   onOpenSettings: () => void;
+  onRequestPoints: () => void;
+  onRequestEarlyAccess: () => void;
   walletAddress: string;
   balanceUSDC: number;
   selectedExchange?: "hyperliquid" | "lighter" | "aster";
@@ -49,6 +52,8 @@ export default function LeftSidebar({
   activeTab,
   setActiveTab,
   onOpenSettings,
+  onRequestPoints,
+  onRequestEarlyAccess,
   walletAddress,
   balanceUSDC,
   selectedExchange = "hyperliquid",
@@ -66,16 +71,21 @@ export default function LeftSidebar({
   const { t } = useLanguage();
   
   const menuItems = [
+    { id: ActiveTab.Landing, label: "Introduction", icon: Info, desc: "About HideDex" },
     { id: ActiveTab.Profile, label: "Account", icon: User, desc: "Manage profile & alerts" },
     { id: ActiveTab.Portfolio, label: "Fund", icon: Briefcase, desc: "Wallet & portfolio balance" },
-    { id: ActiveTab.Points, label: "Points", badge: "Upcoming", icon: Trophy, desc: "Rewards program upcoming" },
+    { id: ActiveTab.Points, label: "Airdrop Points", icon: Trophy, desc: "Trading & referral rewards" },
+    { id: ActiveTab.EarlyAccess, label: "Early Access", icon: Sparkles, desc: "Join or check application" },
+    { id: ActiveTab.Referral, label: "Referrals", icon: UserPlus, desc: "Invite friends and apply a code" },
     { id: ActiveTab.Markets, label: "Market", icon: Compass, desc: "Global asset screener" },
     { id: ActiveTab.Perp, label: "Trade", icon: Activity, desc: "Leverage trading desk" },
   ].filter(item => !(item.id === ActiveTab.Profile && trustShieldMode === "ANONYMOUS"));
 
   const handleItemClick = (id: ActiveTab) => {
-    if (id === ActiveTab.Points) {
-      // Upcoming only - click does nothing
+    if (id === ActiveTab.Points || id === ActiveTab.EarlyAccess) {
+      if (id === ActiveTab.Points) onRequestPoints();
+      else onRequestEarlyAccess();
+      if (onCloseMobile) onCloseMobile();
       return;
     }
     setActiveTab(id);
@@ -91,7 +101,7 @@ export default function LeftSidebar({
     <div className={`h-full flex flex-col justify-between bg-brand-bg/95 backdrop-blur-md border-r border-brand-border text-brand-sub font-sans transition-all duration-300 ${
       isCollapsed ? "w-16 p-2" : "w-64 p-3.5"
     }`} id="left-exchange-sidebar">
-      <div className="flex flex-col flex-1 min-h-0 space-y-3">
+      <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3">
         
         {/* Brand Header */}
         <div className={`flex items-center gap-2 border-b border-brand-border pb-3 shrink-0 ${
@@ -147,8 +157,8 @@ export default function LeftSidebar({
               <button
                 key={idx}
                 onClick={() => handleItemClick(item.id)}
-                className={`w-full flex items-center rounded-lg text-left transition-all group relative ${
-                  item.id === ActiveTab.Points ? "cursor-default opacity-85" : "cursor-pointer"
+                className={`w-full items-center rounded-lg text-left transition-all group relative ${[ActiveTab.Profile,ActiveTab.Portfolio,ActiveTab.Markets,ActiveTab.Perp].includes(item.id)?"hidden md:flex":"flex"} ${
+                  "cursor-pointer"
                 } ${
                   isCollapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-1.5"
                 } ${
@@ -169,7 +179,7 @@ export default function LeftSidebar({
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-extrabold leading-none">{item.label}</span>
                       {item.badge && (
-                        <span className="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/25 ml-1">
+                        <span className="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-brand-primary/10 text-brand-primary border border-brand-primary/25 ml-1">
                           {item.badge}
                         </span>
                       )}
@@ -213,7 +223,7 @@ export default function LeftSidebar({
       </div>
 
       {/* Sidebar footers */}
-      <div className="space-y-1.5 pt-4 border-t border-brand-border">
+      <div className="shrink-0 space-y-1.5 pt-3 border-t border-brand-border">
         
         {/* Support & FAQ button */}
         <button

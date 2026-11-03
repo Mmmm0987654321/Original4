@@ -55,7 +55,7 @@ export default function CloseAllConfirmationModal({
     }
   };
   return (
-    <div className="fixed inset-0 z-[160] flex items-center justify-center p-3 sm:p-5 font-sans" role="presentation">
+    <div className="fixed inset-x-0 top-0 bottom-[calc(3rem+env(safe-area-inset-bottom,0px))] sm:inset-0 z-[160] flex items-end sm:items-center justify-center p-0 sm:p-5 font-sans" role="presentation">
       <motion.div
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         className="absolute inset-0 bg-black/65 backdrop-blur-[3px]"
@@ -69,7 +69,7 @@ export default function CloseAllConfirmationModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 12 }}
         transition={{ duration: 0.16 }}
-        className="relative w-full max-w-md rounded-2xl border border-brand-border bg-brand-surface p-4 sm:p-5 shadow-2xl text-brand-text"
+        className="relative w-full max-w-none sm:max-w-md rounded-none sm:rounded-md border-t border-brand-border sm:border bg-brand-bg p-4 sm:p-5 shadow-2xl text-brand-text"
       >
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">

@@ -24,31 +24,76 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
   const OFFICIAL_EMAIL = "hidedex.com@gmail.com";
 
   const ISSUE_REASONS = [
-    "Deposit / Withdrawal Issue",
-    "Order Execution / Trading Query",
+    "Deposit Issue",
+    "Withdrawal or Transfer Issue",
+    "Order Execution / Trade Status",
+    "TP/SL or Liquidation Question",
+    "Margin, Leverage or Trading Fees",
     "Wallet Connection / Signature Problem",
-    "Airdrop / Points Query",
-    "Security & Account Safety",
-    "Bug Report / Technical Glitch",
+    "Early Access Approval / Registration",
+    "Points, Rewards or Referral Question",
+    "Security / Suspicious Message Report",
+    "Privacy / Account Settings",
+    "Technical Bug / UI Problem",
     "Other General Inquiry",
   ];
 
   const faqItems = [
     {
-      q: "HideDex kya hai aur yeh kaise kaam karta hai?",
-      a: "HideDex (hidedex.com) spot aur perpetual trading ke liye ek wallet-connected interface hai. Saari liquidity aur order settlement real decentralized network par hoti hai jabki aapko custom luxury branding aur ultra-low latency terminal support milta hai.",
+      q: "What is HideDex?",
+      a: "HideDex is a wallet-connected interface for viewing markets and placing supported Spot and Perpetual orders through underlying trading protocols. It does not operate a separate matching engine or guarantee trade outcomes.",
     },
     {
-      q: "Kya trading shuru karne ke liye gas fees ki zaroorat hai?",
-      a: "Nahi. HideDex completely off-chain gasless cryptographic signatures par chalta hai. Aapko sirf initial clearing fund deposit karne ke waqt normal gas lagti hai, uske baad trading contracts execute karna bilkul free aur instant hai.",
+      q: "Can I explore markets without connecting a wallet?",
+      a: "Yes. Market information and the public workspace can be viewed without a wallet. Placing orders requires a connected wallet and any relevant trading authorization. Perpetual trading can also require approved Early Access.",
     },
     {
-      q: "Wallet Signature verify karna kyun zaroorat hai?",
-      a: "HideDex network gasless operations aur instant settlement enable karne ke liye aapke wallet se cryptographic ownership verify karta hai via EIP-712. Yeh signature completely gasless aur safe hai, jisse trading orders secure aur authorize ho jate hain.",
+      q: "Who holds trading funds?",
+      a: "HideDex does not host a deposit wallet for users. The underlying venues and their funding or smart-contract systems handle trading balances. Confirm the destination, network and protocol terms before transferring assets.",
     },
     {
-      q: "Mere funds kahan store hote hain? Kya platform custodial hai?",
-      a: "Bilkul nahi. HideDex poori tarah non-custodial hai. Aapka fund hamesha smart-contracts and decentralized vault chains par securely locked rehta hai. Kisi bhi point par platform moderators ya servers aapke funds control nahi kar sakte.",
+      q: "Are trades free, and will I pay gas fees?",
+      a: "Some orders are signed off-chain and do not require a separate network gas payment per order. Trading or builder fees may still apply. Deposits, withdrawals and transfers can incur additional network or protocol fees. Check the order and funding details before confirming.",
+    },
+    {
+      q: "Why does the app request a wallet signature?",
+      a: "Wallet signatures can verify account ownership or authorize an order or trading permission. Check the requesting site, wallet address, message and spending permissions before approving. Never sign a request you do not understand.",
+    },
+    {
+      q: "Is there a guaranteed profit or a guaranteed token airdrop?",
+      a: "No. Trading involves loss and liquidation risk. Early Access points are programme records, not transferable tokens or a guarantee of future token allocation, value or eligibility.",
+    },
+    {
+      q: "How do I verify deposit and withdrawal status?",
+      a: "Check the transaction in your wallet and the underlying protocol's official records. Network confirmation, fees, minimum amounts and processing times vary. Never send funds to an address shared only through an unsolicited message.",
+    },
+    {
+      q: "Why does my order, balance or trading history appear delayed?",
+      a: "Order status and balances depend on current protocol data and network connectivity. Refresh the relevant tab and check the underlying exchange's records. If there is a discrepancy, include the asset, approximate time and transaction or order ID in a support email.",
+    },
+    {
+      q: "Is Trust Shield the same as blockchain anonymity?",
+      a: "No. Trust Shield changes the display of selected information on your device. Wallet activity and transactions can remain visible on-chain. Never treat an interface privacy setting as protection from public blockchain tracing.",
+    },
+    {
+      q: "How much leverage can I use?",
+      a: "Leverage limits depend on the instrument, connected venue, margin mode and current account permissions. A displayed leverage option does not guarantee that a trade will be accepted. Review liquidation and margin risks first.",
+    },
+    {
+      q: "Who can access Perpetual trading?",
+      a: "The public Market and supported Spot workspace can be browsed without Early Access approval. Perpetual order entry may require an approved wallet and completed trading authorization. Approval is checked separately from wallet connection.",
+    },
+    {
+      q: "What should I do if someone claims to be HideDex support?",
+      a: "Do not reveal seed phrases, private keys, passwords or one-time codes. Verify all links from hidedex.com and contact the published support email directly. HideDex support does not need your wallet recovery phrase to investigate a problem.",
+    },
+    {
+      q: "Where can I read the fees and risks?",
+      a: "The public website includes /fees, /terms, /risk and /privacy pages. Read these before depositing or placing a trade; fees and available features may change by underlying protocol.",
+    },
+    {
+      q: "How can I contact support, and does the form send an email automatically?",
+      a: "Contact hidedex.com@gmail.com. The support form opens an email draft in your browser or mail app. You must review and send it yourself. Selected screenshots are not automatically uploaded or attached.",
     },
   ];
 
@@ -74,14 +119,21 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
     if (!ticketMsg) return;
 
     const subject = encodeURIComponent(`[HideDex Support] - ${ticketReason}`);
-    const imageInfo = attachedImage ? `\n\n[Attached Screenshot: ${attachedImage.name}]` : "";
+    const imageInfo = attachedImage ? `\n\nScreenshot selected (attach the actual file manually): ${attachedImage.name}` : "";
     const bodyText = encodeURIComponent(
       `Support Category: ${ticketReason}\n\nMessage:\n${ticketMsg}${imageInfo}\n\nSent from HideDex App Platform (hidedex.com)`
     );
 
-    // Open direct Gmail composer
+    // A draft is prepared in the user's email client, never sent by this site.
+    // Browser and Gmail compose URLs cannot carry a local File object as an attachment.
     const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${OFFICIAL_EMAIL}&su=${subject}&body=${bodyText}`;
-    window.open(gmailUrl, "_blank");
+    const compose = window.open(gmailUrl, "_blank");
+    if (compose) {
+      try { compose.opener = null; } catch { /* Cross-origin email clients may restrict this. */ }
+    }
+    if (!compose) {
+      window.location.href = `mailto:${OFFICIAL_EMAIL}?subject=${subject}&body=${bodyText}`;
+    }
 
     setTicketSuccess(true);
     setTimeout(() => {
@@ -142,17 +194,17 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
         {/* Support Tickets Form */}
         {activeSubTab === "support" && (
           <div className="glass-panel rounded-xl p-4 border border-brand-border">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
               <h3 className="font-display font-bold text-lg text-brand-text flex items-center gap-2">
                 <Mail className="w-5 h-5 text-violet-400" />
                 Direct Support Desk
               </h3>
-              <span className="text-[10px] font-mono text-cyan-400 font-bold bg-cyan-400/10 border border-cyan-400/20 px-2 py-0.5 rounded">
+              <span className="max-w-full break-all text-[10px] font-mono text-brand-muted font-bold bg-brand-overlay-subtle border border-brand-border px-2 py-0.5 rounded">
                 Official: {OFFICIAL_EMAIL}
               </span>
             </div>
             <p className="text-xs text-gray-400 mb-5 leading-relaxed">
-              Have a question or encounter an issue? Select your reason, write details, attach a screenshot, and send directly to our official support Gmail <span className="text-violet-400 font-mono font-bold">{OFFICIAL_EMAIL}</span>.
+              Have a question or encountered an issue? Choose a category, describe the problem and prepare an email draft to our published support address <span className="text-violet-400 font-mono font-bold">{OFFICIAL_EMAIL}</span>.
             </p>
 
             <form onSubmit={handleSupportSubmit} className="space-y-4">
@@ -192,13 +244,13 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
               {/* Image Attachment Upload */}
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-                  Attach Screenshot (Optional)
+                  Select Screenshot (Optional)
                 </label>
                 {!attachedImagePreview ? (
                   <label className="flex items-center justify-center gap-2 border border-dashed border-brand-border hover:border-violet-500/50 bg-brand-surface/50 p-3.5 rounded-xl cursor-pointer transition-colors group">
                     <Paperclip className="w-4 h-4 text-gray-400 group-hover:text-violet-400 transition-colors" />
                     <span className="text-xs text-gray-400 group-hover:text-brand-text font-medium">
-                      Upload Screenshot or Image File
+                      Choose Screenshot (Not Uploaded)
                     </span>
                     <input
                       type="file"
@@ -233,18 +285,21 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
                 )}
               </div>
 
+              <p className="text-[11px] leading-relaxed text-brand-muted">
+                This form only prepares an email draft. No message is sent until you send it in your email app. Selected screenshots stay on this device; attach the actual file manually before sending.
+              </p>
               {ticketSuccess && (
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs rounded-xl font-semibold flex items-center gap-2">
+                <div role="status" className="p-3 bg-brand-overlay-subtle border border-brand-border text-brand-text text-xs rounded-xl font-semibold flex items-center gap-2">
                   <CheckCircle className="w-4 h-4 flex-shrink-0" />
-                  <span>Redirecting to Gmail compose for {OFFICIAL_EMAIL}...</span>
+                  <span>Email draft requested. Review and send it yourself.</span>
                 </div>
               )}
 
               <button
                 type="submit"
-                className="w-full py-3 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-brand-text font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                className="w-full min-h-[46px] py-3 px-3 bg-brand-text hover:opacity-90 text-brand-bg font-extrabold text-xs sm:text-sm rounded-xl transition-opacity flex items-center justify-center gap-2 shadow-none cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-text"
               >
-                Send via Gmail ({OFFICIAL_EMAIL})
+                Open Email Draft ({OFFICIAL_EMAIL})
                 <ExternalLink className="w-4 h-4" />
               </button>
             </form>

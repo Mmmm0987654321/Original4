@@ -1,26 +1,26 @@
 import React from "react";
-import { ArrowUpRight, Coins, X } from "lucide-react";
-/** Original HideDex Deposit/Withdrawal modal heading for all exchanges. */
+import { ArrowDownRight, ArrowUpRight, X } from "lucide-react";
+
+/** Compact heading shared by the HideDex Deposit / Withdraw dialogs. */
 export default function HideDexFundsModalHeader(p:{
- deposit:boolean; onClose:()=>void; disabled?:boolean;
- subtitle?:string;
+ deposit:boolean; onClose:()=>void; disabled?:boolean; subtitle?:string;
 }){
- return <div className="p-4 sm:p-6 pb-2 sm:pb-3 shrink-0">
-   <div className="flex items-center justify-between">
-     <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/30 flex items-center justify-center text-accent shadow-xs">
-       {p.deposit?<Coins className="w-5 h-5"/>:<ArrowUpRight className="w-5 h-5"/>}
-     </div>
-     <button type="button" onClick={p.onClose} disabled={p.disabled}
-       className="w-9 h-9 rounded-full bg-brand-overlay-subtle hover:bg-brand-overlay-normal text-brand-muted hover:text-brand-text flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
-       id="modal-close-btn" aria-label="Close">
-       <X className="w-4 h-4"/>
-     </button>
+ return <div className="flex shrink-0 items-center gap-2.5 border-b border-brand-border/70 px-3.5 py-3 sm:px-4">
+   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-brand-border bg-brand-surface text-brand-text">
+     {p.deposit?<ArrowDownRight className="h-4 w-4"/>:<ArrowUpRight className="h-4 w-4"/>}
    </div>
-   <h3 className="text-xl sm:text-2xl font-bold text-brand-text tracking-tight mt-3">
-     {p.deposit?"Deposit Collateral":"Withdraw Assets"}
-   </h3>
-   <p className="text-xs sm:text-sm text-brand-sub mt-1">
-     {p.subtitle??(p.deposit?"Add funds to your HideDex trading account.":"Withdraw your assets to your connected wallet.")}
-   </p>
+   <div className="min-w-0 flex-1">
+     <h3 className="truncate text-base font-bold leading-tight tracking-tight text-brand-text">
+       {p.deposit?"Deposit":"Withdraw"}
+     </h3>
+     <p className="mt-0.5 truncate text-[11px] leading-tight text-brand-muted">
+       {p.subtitle??(p.deposit?"Add USDC":"Send USDC to your wallet")}
+     </p>
+   </div>
+   <button type="button" onClick={p.onClose} disabled={p.disabled}
+     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-brand-border bg-brand-surface text-brand-sub transition-colors hover:text-brand-text disabled:cursor-not-allowed disabled:opacity-40"
+     id="modal-close-btn" aria-label="Close">
+     <X className="h-4 w-4"/>
+   </button>
  </div>;
 }
