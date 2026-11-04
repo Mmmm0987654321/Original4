@@ -1,4 +1,4 @@
-import {StrictMode} from 'react';
+import {StrictMode, Suspense} from 'react';
 import {createRoot} from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import './lib/appKitConfig.ts';
@@ -68,7 +68,9 @@ createRoot(document.getElementById('root')!).render(
           <WebSocketProvider>
             <LanguageProvider>
               <TrustShieldProvider>
-                <App />
+                <Suspense fallback={<div role="status" style={{minHeight:'100vh',background:'#080b10',color:'#e4e9ef',padding:'32px',fontFamily:'Arial,sans-serif'}}>Loading HideDex…</div>}>
+                  <App />
+                </Suspense>
               </TrustShieldProvider>
             </LanguageProvider>
           </WebSocketProvider>

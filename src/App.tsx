@@ -22,27 +22,26 @@ import Navbar from "./components/layout/Navbar";
 import BrowserAlertsControl from "./components/common/BrowserAlertsControl";
 import { notifyBackgroundAccountEvent } from "./lib/browserNotifications";
 import LeftSidebar from "./components/layout/LeftSidebar";
-import GeneralDashboard from "./components/dashboard/GeneralDashboard";
+
 import BuilderFeePopup from "./components/trading/BuilderFeePopup";
-import TVChart from "./components/trading/TVChart";
 import OrderBook from "./components/trading/OrderBook";
 import RedesignedTerminal from "./components/trading/RedesignedTerminal";
-import LighterMarketPreview from "./components/trading/LighterMarketPreview";
-import AsterVenueAdapter from "./components/trading/AsterVenueAdapter";
+
+
 import RecentTrades from "./components/trading/RecentTrades";
 import PositionTable from "./components/trading/PositionTable";
-import PortfolioPanel from "./components/dashboard/PortfolioPanel";
+
 import MarketsPanel from "./components/dashboard/MarketsPanel";
-import SupportPanel from "./components/dashboard/SupportPanel";
-import LegalPanel from "./components/dashboard/LegalPanel";
-import LandingPage from "./components/dashboard/LandingPage";
-import HideDexPointsHub from "./components/dashboard/HideDexPointsHub";
-import HideDexReferralPage from "./components/dashboard/HideDexReferralPage";
+
+
+
+
+
 import {
   HIDEDEX_INVITE_CODE,hidedexReferralOverview,hidedexReferralCall,
   hidedexReferralExpire,hidedexReferralSession
 } from "./lib/hidedexReferralClient";
-import AccountSettingsPanel from "./components/dashboard/AccountSettingsPanel";
+
 import { applyPreferencesToDOM } from "./components/trading/TradingPreferencesModal";
 import { WalletConnectModal } from "./components/common/WalletConnectModal";
 
@@ -131,6 +130,17 @@ import {
   Cpu,
   LogOut
 } from "lucide-react";
+
+const GeneralDashboard = React.lazy(() => import("./components/dashboard/GeneralDashboard"));
+const LighterMarketPreview = React.lazy(() => import("./components/trading/LighterMarketPreview"));
+const AsterVenueAdapter = React.lazy(() => import("./components/trading/AsterVenueAdapter"));
+const PortfolioPanel = React.lazy(() => import("./components/dashboard/PortfolioPanel"));
+const SupportPanel = React.lazy(() => import("./components/dashboard/SupportPanel"));
+const LegalPanel = React.lazy(() => import("./components/dashboard/LegalPanel"));
+const LandingPage = React.lazy(() => import("./components/dashboard/LandingPage"));
+const HideDexPointsHub = React.lazy(() => import("./components/dashboard/HideDexPointsHub"));
+const HideDexReferralPage = React.lazy(() => import("./components/dashboard/HideDexReferralPage"));
+const AccountSettingsPanel = React.lazy(() => import("./components/dashboard/AccountSettingsPanel"));
 
 interface ConnectionRequiredProps {
   tabName: string;

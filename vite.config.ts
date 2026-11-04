@@ -6,6 +6,25 @@ import {defineConfig} from 'vite';
 export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
+    // Keep heavy wallet/chart libraries in independently cacheable chunks.
+    // Non-home sections are additionally loaded on demand by App.tsx.
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            const file = id.replace(/\\/g, '/');
+            if (!file.includes('/node_modules/')) return;
+            if (/\/node_modules\/(?:react|react-dom|scheduler)\//.test(file)) return 'react-runtime';
+            if (file.includes('/node_modules/lucide-react/')) return 'icon-library';
+            if (file.includes('/node_modules/klinecharts/')) return 'chart-engine';
+            if (file.includes('/node_modules/recharts/') || file.includes('/node_modules/d3-')) return 'analytics-charts';
+            if (file.includes('/node_modules/@reown/') || file.includes('/node_modules/@walletconnect/')) return 'wallet-connectors';
+            if (file.includes('/node_modules/@privy-io/')) return 'wallet-auth';
+            if (file.includes('/node_modules/viem/') || file.includes('/node_modules/ethers/')) return 'web3-core';
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

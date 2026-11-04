@@ -36,6 +36,7 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/hidedex-google-48x48.png" />
     <link rel="apple-touch-icon" sizes="32x32" href="/hidedex-browser-32x32.png?v=20261016" />
     <meta name="msapplication-TileImage" content="/hidedex-wallet-icon-20261013.png" />
+    <link rel="canonical" href="https://www.hidedex.com/" />
     <title>HideDex</title>
     <meta name="description" content="HideDex is a Spot and Perpetual trading workspace with live market charts, order books, trading tools and wallet-connected access. Trade freely and stay in control." />
     <meta name="robots" content="index, follow, max-image-preview:large" />
@@ -55,13 +56,6 @@
     <meta property="og:image:height" content="816" />
     <meta property="og:image:alt" content="HideDex official logo" />
 
-    <meta name="twitter:site" content="@HideDex_Com" />
-    <meta name="twitter:card" content="summary" />
-    <meta name="twitter:url" content="https://www.hidedex.com/" />
-    <meta name="twitter:title" content="HideDex" />
-    <meta name="twitter:description" content="HideDex is a Spot and Perpetual trading workspace with live market charts, order books, trading tools and wallet-connected access. Trade freely and stay in control." />
-    <meta name="twitter:image" content="https://www.hidedex.com/IMG_20261014_171156.png" />
-    <meta name="twitter:image:alt" content="HideDex official logo" />
 
     <!-- Explicit website name to help Google distinguish HideDex from similarly named terms. -->
     <script id="hidedex-site-structured-data" type="application/ld+json">
@@ -105,11 +99,18 @@
         var routeInfo = {"/introduction":["HideDex Introduction","Explore HideDex, a wallet-connected Spot and Perpetual trading workspace, its features, resources and Early Access."],"/exchange-info":["HideDex Exchange Listing Information","Verifiable public project details, community references and gaps for exchange listing reviews."],"/exchange-api":["HideDex API and Integration Reference","Underlying Hyperliquid public information endpoints; no independent HideDex exchange API is claimed."],"/market-info":["HideDex Spot & Perpetual Market Information","Public information on Hyperliquid spot and perpetual markets and the source of live market data."],"/fees":["HideDex Trading Fees","HideDex builder-fee disclosure, underlying protocol trading fees and payment-method limitations."],"/docs":["HideDex Documentation","Official user guides for wallet connection, Early Access, Spot and Perpetual trading, order controls, fees, safety and troubleshooting."],"/resources":["Partners & Resources","Independent crypto directories and other useful public references for HideDex."],"/whitepaper":["HideDex Whitepaper","Vision, Hyperliquid trading infrastructure, user control, HIDE token roadmap and planned airdrop."],"/terms":["Terms of Service","Terms for using HideDex, Early Access and its wallet-connected trading interface."],"/risk":["Trading Risk Disclosure","Risks of Spot and leveraged Perpetual trading through HideDex."],"/privacy":["Privacy Policy","How the HideDex website handles connected-wallet data, Early Access registration and browser preferences."],"/about":["About HideDex","Learn what HideDex does, how the trading interface works and what privacy controls can and cannot do."],"/contact":["Contact HideDex","How to reach the HideDex support team and report security issues safely."],"/markets":["HideDex Trading Markets","Learn how HideDex spot and perpetual markets work, what traders can review, and why Early Access approval is currently required."],"/early-access":["HideDex Early Access","How to join the HideDex Early Access waitlist, connect your wallet, and understand registration, verification and trading approval."],"/faq":["HideDex FAQ","Answers about the HideDex wallet connection, Early Access, trading access, trading fees, and display privacy features."]};
         var path = window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
         var info = Object.prototype.hasOwnProperty.call(routeInfo, path) ? routeInfo[path] : null;
+        // Nonexistent SPA paths must not become indexable copies of the homepage.
+        // Recognized wallet/trading deep links remain accessible unchanged.
+        var tradingDeepLink = /^\/(?:trade|spot|perp|dashboard|portfolio|funds|analytics|account|profile|settings|support|legal|referral|referrals|leaderboard|orders|order-history|order_history|trade-history|trade_history|funding-history|funding_history|twap-history|twap_history|positions|points|vaults)(?:\/|$)/.test(path);
+        if (path !== "/" && !info && !tradingDeepLink) {
+          var robotsTag = document.head.querySelector('meta[name="robots"]');
+          if (robotsTag) robotsTag.setAttribute("content", "noindex, follow");
+        }
         var canonical = "https://www.hidedex.com" + (info ? path : "/");
-        var link = document.createElement("link");
+        var link = document.head.querySelector('link[rel="canonical"]') || document.createElement("link");
         link.rel = "canonical";
         link.href = canonical;
-        document.head.appendChild(link);
+        if (!link.parentNode) document.head.appendChild(link);
 
         if (!info) return;
         document.title = info[0] + " | HideDex";
