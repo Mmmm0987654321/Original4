@@ -128,6 +128,7 @@ import {
   Compass,
   Briefcase,
   UserPlus,
+  History,
   Cpu,
   LogOut
 } from "lucide-react";
@@ -509,6 +510,9 @@ export default function App() {
   // localStorage, query strings or a public status GET to unlock the app.
   const [requestedTab, setActiveTab] = useState<ActiveTab>(
     () => (typeof window !== "undefined" &&
+      window.location.pathname.toLowerCase().replace(/\/+$/, "") === "/time-machine")
+      ? ActiveTab.TimeMachine
+      : (typeof window !== "undefined" &&
       window.location.pathname.toLowerCase().replace(/\/+$/, "") === "/early-access")
       ? ActiveTab.EarlyAccess
       : isPublicInformationPath()
@@ -519,8 +523,9 @@ export default function App() {
   // Navigation here is UI-only and cannot grant any wallet trading approval.
   useEffect(() => {
     const currentPath = window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
-    if (!["/", "/introduction", "/early-access"].includes(currentPath)) return;
-    const targetPath = requestedTab === ActiveTab.Landing ? "/introduction"
+    if (!["/", "/introduction", "/early-access", "/time-machine"].includes(currentPath)) return;
+    const targetPath = requestedTab === ActiveTab.TimeMachine ? "/time-machine"
+      : requestedTab === ActiveTab.Landing ? "/introduction"
       : requestedTab === ActiveTab.EarlyAccess ? "/early-access" : "/";
     if (currentPath !== targetPath) {
       window.history.pushState(window.history.state, "", targetPath + window.location.search);
@@ -528,7 +533,8 @@ export default function App() {
     const pages: Record<string, [string, string]> = {
       "/": ["HideDex", "HideDex is a Spot and Perpetual trading workspace with live market charts, order books, trading tools and wallet-connected access. Trade freely and stay in control."],
       "/introduction": ["HideDex Introduction | HideDex", "Explore HideDex, a wallet-connected Spot and Perpetual trading workspace, its features, resources and Early Access."],
-      "/early-access": ["HideDex Early Access | HideDex", "How to join the HideDex Early Access waitlist, connect your wallet, and understand registration, verification and trading approval."]
+      "/early-access": ["HideDex Early Access | HideDex", "How to join the HideDex Early Access waitlist, connect your wallet, and understand registration, verification and trading approval."],
+      "/time-machine": ["Trade Time Machine | HideDex", "Explore HideDex historical Spot and Perpetual trade simulations using completed crypto market candles. Educational, read-only research; not a future-price prediction."]
     };
     const [title, description] = pages[targetPath];
     const canonical = "https://www.hidedex.com" + targetPath;
@@ -1235,6 +1241,10 @@ export default function App() {
     const checkUrl = (event?: Event) => {
       if (typeof window === "undefined") return;
       const publicPath = window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
+      if (publicPath === "/time-machine") {
+        setActiveTab(ActiveTab.TimeMachine);
+        return;
+      }
       if (publicPath === "/early-access") {
         setActiveTab(ActiveTab.EarlyAccess);
         return;
@@ -4706,6 +4716,22 @@ export default function App() {
           >
             <Activity className="w-4 h-4" />
             <span className="text-[8px] font-bold uppercase tracking-wider">Trade</span>
+          </button>
+
+          {/* Read-only Time Machine is always reachable on mobile, no wallet needed. */}
+          <button
+            type="button"
+            onClick={() => setActiveTab(ActiveTab.TimeMachine)}
+            id="mobile-nav-time-machine"
+            aria-label="Open Trade Time Machine"
+            className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
+              activeTab === ActiveTab.TimeMachine
+                ? "text-brand-text bg-brand-overlay-normal font-bold"
+                : "text-brand-muted hover:text-brand-text"
+            }`}
+          >
+            <History className="w-4 h-4" />
+            <span className="text-[8px] font-bold whitespace-nowrap">Time Machine</span>
           </button>
 
           {/* Funds (Only visible after wallet connection) */}

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { analyzeTimeMachine,scoreHistoricalPath,validateHistoricalCandles,validateTimeMachineInputs,type HistoricalCandle,type TimeMachineInputs } from "../src/lib/timeMachine";
 
 const make=(i:number,o=100,h=101,l=99,c=100):HistoricalCandle=>
@@ -30,3 +31,12 @@ assert.ok(analyzeTimeMachine(gap,input,100).windows<summary.windows);
 const funded=scoreHistoricalPath(hist,0,4,{...input,fundingPctPer8h:0.8});
 assert.ok(funded.pnlUsd! < 18.8);
 console.log("Trade Time Machine: validated target, stop, ambiguous intrabar, short, fees, funding, gaps, insufficient data, 10k samples.");
+
+const read = (p: string) => fs.readFileSync(new URL("../" + p, import.meta.url), "utf8");
+const appSource = read("src/App.tsx");
+const sideSource = read("src/components/layout/LeftSidebar.tsx");
+assert.ok(appSource.includes('id="mobile-nav-time-machine"'), "Time Machine missing mobile bottom navigation");
+assert.ok(appSource.includes('window.location.pathname.toLowerCase().replace(/\\/+$/, "") === "/time-machine"'), "Time Machine direct URL missing");
+assert.ok(appSource.includes('activeTab === ActiveTab.TimeMachine && <TimeMachinePanel />'), "Time Machine panel mount missing");
+assert.ok(sideSource.includes('id={item.id === ActiveTab.TimeMachine ? "sidebar-time-machine-nav"'), "Time Machine sidebar entry missing");
+console.log("Time Machine navigation: mobile, sidebar, direct URL and panel route verified.");
