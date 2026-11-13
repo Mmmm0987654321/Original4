@@ -23,7 +23,7 @@ assert.equal(summary.stop,0);
 assert.equal(summary.neither,summary.windows);
 assert.equal(summary.targetPct+summary.stopPct+summary.neitherPct+summary.ambiguousPct,100);
 assert.equal(summary.resamples,10_000);
-assert.equal(analyzeTimeMachine(continuous,input,100).meanPnlUsd,-1.2);
+assert.ok(Math.abs(analyzeTimeMachine(continuous,input,100).meanPnlUsd! - (-1.2)) < 1e-9);
 assert.throws(()=>analyzeTimeMachine(continuous.slice(0,30),input),/Not enough/);
 const gap=continuous.map((x,i)=>({...x,t:x.t+(i>=50?900000:0),T:x.T+(i>=50?900000:0)}));
 assert.ok(analyzeTimeMachine(gap,input,100).windows<summary.windows);
