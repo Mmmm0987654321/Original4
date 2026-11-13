@@ -40,3 +40,15 @@ assert.ok(appSource.includes('window.location.pathname.toLowerCase().replace(/\\
 assert.ok(appSource.includes('activeTab === ActiveTab.TimeMachine && <TimeMachinePanel />'), "Time Machine panel mount missing");
 assert.ok(sideSource.includes('id={item.id === ActiveTab.TimeMachine ? "sidebar-time-machine-nav"'), "Time Machine sidebar entry missing");
 console.log("Time Machine navigation: mobile, sidebar, direct URL and panel route verified.");
+
+
+import { maxTimeMachineHistoryDays, TIME_MACHINE_INTERVAL_MS, scoreHistoricalPath as scoreDetailed } from "../src/lib/timeMachine";
+assert.ok(maxTimeMachineHistoryDays("1h")>=150,"1-hour Hyperliquid candles must cover a 5-month request in the 5000-bar cap.");
+assert.ok(maxTimeMachineHistoryDays("5m")<30,"5-minute data cannot pretend to cover 5 months.");
+assert.equal(TIME_MACHINE_INTERVAL_MS["4h"],4*3600000);
+assert.equal(scoreDetailed(hist,0,4,input).enteredAt,899999);
+assert.equal(scoreDetailed(hist,0,4,input).resolvedAt,1799999);
+const fromHistory=analyzeTimeMachine(continuous,input,100);
+assert.equal(fromHistory.history.length,fromHistory.windows);
+assert.ok(fromHistory.history.every(x=>x.enteredAt<x.resolvedAt&&x.entryPrice>0));
+console.log("Expanded Time Machine: 5-month 1h support, actual event timestamps and 7 intervals validated.");

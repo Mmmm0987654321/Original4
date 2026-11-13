@@ -5,7 +5,8 @@
  */
 export type TimeMachineMarket = "perp" | "spot";
 export type TimeMachineSide = "long" | "short";
-export type TimeMachineInterval = "5m" | "15m";
+export type TimeMachineInterval = "5m" | "15m" | "30m" | "1h" | "2h" | "4h" | "1d";
+export type TimeMachineHorizon = 1 | 2 | 4 | 8 | 12 | 24 | 48 | 72 | 168;
 export type TimeMachineOutcome = "target" | "stop" | "neither" | "ambiguous";
 export type HistoricalCandle = { t: number; T: number; o: number; h: number; l: number; c: number };
 export type TimeMachineInputs = {
@@ -14,14 +15,17 @@ export type TimeMachineInputs = {
   entry: number;
   stop: number;
   target: number;
-  horizonHours: 1 | 4 | 24;
+  horizonHours: TimeMachineHorizon;
   interval: TimeMachineInterval;
   notionalUsd: number;
   feeBpsPerSide: number;
   slippageBpsPerSide: number;
   fundingPctPer8h: number;
 };
-export type HistoricalPath = { outcome: TimeMachineOutcome; pnlUsd: number | null; elapsedHours: number };
+export type HistoricalPath = { outcome: TimeMachineOutcome; pnlUsd: number | null; elapsedHours: number;
+  enteredAt: number; resolvedAt: number; entryPrice: number; exitPrice: number | null; }; 
+export type TimeMachineAsset = { id:string; sourceCoin:string; symbol:string; name:string;
+  logoSymbol:string; venue:string; market:TimeMachineMarket; quote:string };
 export type TimeMachineSummary = {
   windows: number;
   target: number;
@@ -40,12 +44,98 @@ export type TimeMachineSummary = {
   riskReward: number;
   sampledStart: number;
   sampledEnd: number;
+  candlesCount: number;
+  history: HistoricalPath[];
 };
 export const TIME_MACHINE_INTERVAL_MS: Record<TimeMachineInterval, number> = {
   "5m": 5 * 60_000,
   "15m": 15 * 60_000,
+  "30m": 30 * 60_000,
+  "1h": 60 * 60_000,
+  "2h": 2 * 60 * 60_000,
+  "4h": 4 * 60 * 60_000,
+  "1d": 24 * 60 * 60_000,
 };
 export const TIME_MACHINE_RESAMPLES = 10_000;
+export const TIME_MACHINE_HORIZONS: readonly TimeMachineHorizon[] = [1,2,4,8,12,24,48,72,168];
+export const TIME_MACHINE_PERIODS = [7,14,30,45,60,90,120,150,180,365,730] as const;
+export const TIME_MACHINE_CANDLE_MAX = 4_700; // Stay below Hyperliquid's approx 5k recent-candle ceiling.
+export const maxTimeMachineHistoryDays = (interval: TimeMachineInterval) =>
+  Math.floor((TIME_MACHINE_CANDLE_MAX*TIME_MACHINE_INTERVAL_MS[interval])/86_400_000);
+const ASSET_CACHE_MS = 5*60_000;
+let catalogCache: {at:number;assets:TimeMachineAsset[]} | null = null;
+let catalogPending: Promise<TimeMachineAsset[]> | null = null;
+const HISTORY_CACHE_MS = 3*60_000;
+const historyCache = new Map<string,{at:number;result:{candles:HistoricalCandle[];sourceCoin:string}}>();
+// Known display names only. Unknown listed markets display their verified
+// exchange ticker rather than a guessed full asset/project name.
+const KNOWN_NAMES:Readonly<Record<string,string>>=Object.freeze({
+ BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",HYPE:"Hyperliquid",XRP:"XRP",BNB:"BNB",
+ DOGE:"Dogecoin",ADA:"Cardano",AVAX:"Avalanche",LINK:"Chainlink",SUI:"Sui",
+ LTC:"Litecoin",BCH:"Bitcoin Cash",ARB:"Arbitrum",OP:"Optimism",TRX:"TRON",
+ AAVE:"Aave",UNI:"Uniswap",NEAR:"NEAR Protocol",DOT:"Polkadot",ATOM:"Cosmos",
+ TON:"Toncoin",PEPE:"Pepe",WIF:"dogwifhat",BONK:"Bonk",PENGU:"Pudgy Penguins",
+ FARTCOIN:"Fartcoin",ENA:"Ethena",WLD:"Worldcoin",XLM:"Stellar",XMR:"Monero",
+ ZEC:"Zcash",APT:"Aptos",SEI:"Sei",TAO:"Bittensor",JUP:"Jupiter",
+ PYTH:"Pyth Network",ONDO:"Ondo",PUMP:"Pump.fun",VIRTUAL:"Virtuals Protocol",
+ JTO:"Jito",HBAR:"Hedera",USDC:"USD Coin",USDT:"Tether",
+});
+const SPOT_ALIASES:Readonly<Record<string,string>>=Object.freeze({
+ UBTC:"BTC",UETH:"ETH",USOL:"SOL",UAVAX:"AVAX",UZEC:"ZEC",UENA:"ENA",
+ UMON:"MON",UXPL:"XPL",UVIRT:"VIRTUAL",UPUMP:"PUMP",UBONK:"BONK",
+ UFART:"FARTCOIN",ONEAR:"NEAR",
+});
+const normalizeSymbol=(v:string)=>v.toUpperCase().trim();
+const displaySymbol=(s:string)=>SPOT_ALIASES[normalizeSymbol(s)]||s.toUpperCase();
+export async function loadTimeMachineAssets(signal?:AbortSignal):Promise<TimeMachineAsset[]>{
+  if(catalogCache&&Date.now()-catalogCache.at<ASSET_CACHE_MS)return catalogCache.assets;
+  if(catalogPending)return catalogPending;
+  const load=async()=>{
+    const calls=[{type:"meta"},{type:"spotMeta"},{type:"meta",dex:"xyz"},{type:"meta",dex:"io"}];
+    // Shared metadata fetch must not inherit a single component mount's abort signal.
+    const resolved=await Promise.allSettled(calls.map(q=>info(q)));
+    const assets:TimeMachineAsset[]=[];
+    const add=(a:TimeMachineAsset)=>{if(!assets.some(x=>x.id===a.id))assets.push(a);};
+    for(const k of [0,2,3]){
+      const response=resolved[k];
+      if(response.status!=="fulfilled")continue;
+      const data=response.value as {universe?:Array<{name?:string;isDelisted?:boolean}>};
+      const dex=k===0?"":k===2?"xyz":"io";
+      for(const coin of data?.universe||[]){
+        if(coin.isDelisted||!coin.name)continue;
+        const raw=String(coin.name);
+        const sourceCoin=dex?(raw.startsWith(dex+":")?raw:dex+":"+raw):raw;
+        const simple=raw.split(":").pop()||raw;
+        const symbol=simple.toUpperCase();
+        add({id:"perp:"+sourceCoin,sourceCoin,symbol,name:KNOWN_NAMES[symbol]||symbol,
+          logoSymbol:symbol,venue:dex.toUpperCase()||"Hyperliquid",market:"perp",quote:"USDC"});
+      }
+    }
+    const spot=resolved[1];
+    if(spot.status==="fulfilled"){
+      const m=spot.value as {universe?:Array<{name?:string;tokens?:number[];isDelisted?:boolean}>;
+        tokens?:Array<{name?:string;index?:number}>};
+      const tokenMap=new Map<number,string>();
+      for(const t of m.tokens||[])if(typeof t.index==="number"&&typeof t.name==="string")tokenMap.set(t.index,t.name);
+      for(const row of m.universe||[]){
+        if(row.isDelisted||!row.name||!row.tokens||row.tokens.length!==2)continue;
+        const raw=tokenMap.get(row.tokens[0]),quote=tokenMap.get(row.tokens[1]);
+        if(!raw||quote!=="USDC")continue; // USD-defined PnL, only actual USDC quote pairs
+        const symbol=displaySymbol(raw);
+        add({id:"spot:"+row.name,sourceCoin:row.name,symbol,
+          name:KNOWN_NAMES[symbol]||symbol,logoSymbol:symbol,venue:"Hyperliquid Spot",market:"spot",quote:"USDC"});
+      }
+    }
+    if(assets.length===0)throw Error("Live Hyperliquid asset list could not be loaded. Retry when the public API is available.");
+    assets.sort((a,b)=>(a.symbol==="BTC"?-1:a.symbol==="ETH"?-0.5:0)-
+      (b.symbol==="BTC"?-1:b.symbol==="ETH"?-0.5:0)||a.symbol.localeCompare(b.symbol)||a.venue.localeCompare(b.venue));
+    catalogCache={at:Date.now(),assets};
+    return assets;
+  };
+  catalogPending=load();
+  try{return await catalogPending;}finally{catalogPending=null;}
+}
+
 const API = "https://api.hyperliquid.xyz/info";
 
 async function info(body: unknown, signal?: AbortSignal): Promise<unknown> {
@@ -57,32 +147,14 @@ async function info(body: unknown, signal?: AbortSignal): Promise<unknown> {
   return response.json();
 }
 
-/** Spot uses Hyperliquid spot market identifiers, not perpetual ticker names. */
-export async function resolveTimeMachineCoin(
-  ticker: string, market: TimeMachineMarket, signal?: AbortSignal,
-): Promise<string> {
-  const symbol = ticker.trim().toUpperCase();
-  if (!/^[A-Z0-9]{2,14}$/.test(symbol)) throw new Error("Enter a valid asset symbol (e.g. BTC, ETH or SOL).");
-  if (market === "perp") return symbol;
-  const raw = await info({ type: "spotMeta" }, signal);
-  const metadata = raw as { universe?: { name?: string; tokens?: number[] }[]; tokens?: { name?: string; index?: number }[] };
-  if (!Array.isArray(metadata?.universe) || !Array.isArray(metadata.tokens)) {
-    throw new Error("Hyperliquid spot market catalog unavailable.");
-  }
-  const byIndex = new Map<number, string>();
-  for (const token of metadata.tokens) {
-    if (typeof token.index === "number" && Number.isInteger(token.index) && typeof token.name === "string") {
-      byIndex.set(token.index!, token.name.toUpperCase());
-    }
-  }
-  const listing = metadata.universe.find(row =>
-    Array.isArray(row.tokens) && row.tokens.length === 2 &&
-    byIndex.get(row.tokens[0]) === symbol && byIndex.get(row.tokens[1]) === "USDC"
-  );
-  if (!listing?.name) throw new Error(symbol + "/USDC spot candles are not available on Hyperliquid.");
-  return listing.name;
+/** Accept only current catalog identities; do not silently resolve to a different venue. */
+export async function resolveTimeMachineCoin(ticker:string,market:TimeMachineMarket,signal?:AbortSignal):Promise<string>{
+  const assets=(await loadTimeMachineAssets(signal)).filter(a=>a.market===market);
+  const raw=ticker.trim();
+  const selected=assets.find(a=>a.sourceCoin===raw)||assets.find(a=>a.symbol===raw.toUpperCase());
+  if(!selected)throw Error("This "+market+" market is not listed by Hyperliquid. Select an asset from the live coin list.");
+  return selected.sourceCoin;
 }
-
 export function validateHistoricalCandles(raw: unknown, interval: TimeMachineInterval, now: number): HistoricalCandle[] {
   if (!Array.isArray(raw)) throw new Error("History service returned an invalid response.");
   const size = TIME_MACHINE_INTERVAL_MS[interval];
@@ -105,19 +177,23 @@ export function validateHistoricalCandles(raw: unknown, interval: TimeMachineInt
 }
 
 export async function loadHistoricalCandles(
-  ticker: string, market: TimeMachineMarket, interval: TimeMachineInterval, signal?: AbortSignal,
-): Promise<{ candles: HistoricalCandle[]; sourceCoin: string }> {
-  const sourceCoin = await resolveTimeMachineCoin(ticker, market, signal);
-  const until = Date.now();
-  const lookbackDays = interval === "5m" ? 14 : 30; // Both remain under the most-recent-5000-candles cap.
-  const from = until - lookbackDays * 86_400_000;
-  const raw = await info({ type: "candleSnapshot",
-    req: { coin: sourceCoin, interval, startTime: from, endTime: until } }, signal);
-  const candles = validateHistoricalCandles(raw, interval, until);
-  if (candles.length < 36) {
-    throw new Error("Insufficient completed real candles for this asset. No result was estimated.");
-  }
-  return { candles, sourceCoin };
+  ticker:string,market:TimeMachineMarket,interval:TimeMachineInterval,lookbackDays:number,
+  signal?:AbortSignal,
+):Promise<{candles:HistoricalCandle[];sourceCoin:string}>{
+  if(!Object.hasOwn(TIME_MACHINE_INTERVAL_MS,interval))throw Error("Unsupported candle interval.");
+  if(!Number.isInteger(lookbackDays)||lookbackDays<1||lookbackDays>maxTimeMachineHistoryDays(interval))
+    throw Error("Selected history exceeds the latest-candle limit for "+interval+". Choose a larger timeframe.");
+  const sourceCoin=await resolveTimeMachineCoin(ticker,market,signal);
+  const key=market+":"+sourceCoin+":"+interval+":"+lookbackDays;
+  const cached=historyCache.get(key);
+  if(cached&&Date.now()-cached.at<HISTORY_CACHE_MS)return cached.result;
+  const until=Date.now(),from=until-lookbackDays*86_400_000;
+  const raw=await info({type:"candleSnapshot",req:{coin:sourceCoin,interval,startTime:from,endTime:until}},signal);
+  const candles=validateHistoricalCandles(raw,interval,until);
+  if(candles.length<100)throw Error("Not enough completed historical candles for this asset/timeframe. No result was estimated.");
+  const result={candles,sourceCoin};
+  if(!signal?.aborted){historyCache.set(key,{at:Date.now(),result});if(historyCache.size>15)historyCache.delete(historyCache.keys().next().value!);}
+  return result;
 }
 export function validateTimeMachineInputs(input: TimeMachineInputs): void {
   const {entry, stop, target, market, side, notionalUsd, feeBpsPerSide, slippageBpsPerSide, fundingPctPer8h}=input;
@@ -132,7 +208,7 @@ export function validateTimeMachineInputs(input: TimeMachineInputs): void {
     throw new Error("Fees and slippage must be between 0 and 100 basis points per side.");
   if (!Number.isFinite(fundingPctPer8h) || Math.abs(fundingPctPer8h) > 10)
     throw new Error("Funding assumption must be within ±10% per 8 hours.");
-  if (![1,4,24].includes(input.horizonHours) || !Object.hasOwn(TIME_MACHINE_INTERVAL_MS,input.interval))
+  if (!TIME_MACHINE_HORIZONS.includes(input.horizonHours) || !Object.hasOwn(TIME_MACHINE_INTERVAL_MS,input.interval))
     throw new Error("Unsupported horizon or candle interval.");
 }
 
@@ -157,11 +233,12 @@ export function scoreHistoricalPath(
     if (sl) { result="stop"; exit=stopLevel; bars=j; break; }
   }
   const elapsedHours=bars*TIME_MACHINE_INTERVAL_MS[input.interval]/3_600_000;
-  if (result==="ambiguous") return {outcome:result,pnlUsd:null,elapsedHours};
+  const eventBase={enteredAt:first.T,resolvedAt:data[start+bars].T,entryPrice:historicalEntry};
+  if (result==="ambiguous") return {...eventBase,outcome:result,pnlUsd:null,elapsedHours,exitPrice:null};
   const gross=((exit-historicalEntry)/historicalEntry)*direction*input.notionalUsd;
   const tradingCosts=2*(input.feeBpsPerSide+input.slippageBpsPerSide)/10_000*input.notionalUsd;
   const fundingCost=input.market==="perp" ? (input.fundingPctPer8h/100)*(elapsedHours/8)*direction*input.notionalUsd : 0;
-  return {outcome:result,pnlUsd:gross-tradingCosts-fundingCost,elapsedHours};
+  return {...eventBase,outcome:result,pnlUsd:gross-tradingCosts-fundingCost,elapsedHours,exitPrice:exit};
 }
 function percentile(sorted: number[], fraction: number): number | null {
   if (sorted.length===0) return null;
@@ -214,5 +291,6 @@ export function analyzeTimeMachine(
     medianPnlUsd:percentile(draws,.5),p95PnlUsd:percentile(draws,.95),
     riskReward:Math.abs((input.target-input.entry)/(input.entry-input.stop)),
     sampledStart:Math.min(...startTimes),sampledEnd:Math.max(...startTimes),
+    candlesCount:candles.length,history:scored,
   };
 }
