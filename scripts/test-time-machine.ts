@@ -52,3 +52,14 @@ const fromHistory=analyzeTimeMachine(continuous,input,100);
 assert.equal(fromHistory.history.length,fromHistory.windows);
 assert.ok(fromHistory.history.every(x=>x.enteredAt<x.resolvedAt&&x.entryPrice>0));
 console.log("Expanded Time Machine: 5-month 1h support, actual event timestamps and 7 intervals validated.");
+
+
+const tmPanel=read("src/components/dashboard/TimeMachinePanel.tsx");
+const tmCore=read("src/lib/timeMachine.ts");
+assert.ok(tmPanel.includes('id="tm-coin-picker"'),"Searchable coin picker missing.");
+assert.ok(tmPanel.includes('aria-modal="true"'),"Coin and help dialogs missing modal semantics.");
+assert.ok(tmPanel.includes('id="tm-historical-events"'),"Time-stamped outcome table missing.");
+assert.ok(tmPanel.includes("150"),"Five-month lookback option not exposed.");
+assert.ok(tmPanel.includes("Export")||tmPanel.includes("Download all results"),"CSV history export missing.");
+assert.ok(tmCore.includes('type:"spotMeta"')||tmCore.includes('type:"spotMeta"'.replaceAll('"',"'"))||tmCore.includes('type:"meta"'),"Exchange-backed metadata missing.");
+console.log("Time Machine UI: listed coin picker, dialogs, 150-day lookback, outcomes table and CSV checks passed.");

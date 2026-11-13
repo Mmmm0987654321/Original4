@@ -236,7 +236,7 @@ export default function TimeMachinePanel(){
     {summary&&<section className="mt-4 rounded-xl border border-brand-border bg-brand-surface p-4 sm:p-5" id="tm-historical-events">
       <div className="flex flex-wrap justify-between items-start gap-3">
         <div><h2 className="font-bold text-lg">When did TP / SL hit?</h2>
-          <p className="text-xs text-brand-muted mt-1">Exact completed candle dates in UTC. These are overlapping hypothetical windows, not real executed orders.</p>
+          <p className="text-xs text-brand-muted mt-1">UTC candle-end timestamps, not the exact second of an intrabar touch. These are overlapping hypothetical windows, not executed orders.</p>
         </div>
         <button type="button" onClick={exportHistory} className="rounded-lg border border-brand-border px-3 py-2 text-xs font-bold flex items-center gap-2 hover:bg-brand-overlay-subtle"><Download size={15}/> Download all results (CSV)</button>
       </div>
@@ -250,7 +250,7 @@ export default function TimeMachinePanel(){
       <div className="mt-4 overflow-x-auto border border-brand-border rounded-lg">
         <table className="w-full min-w-[760px] text-left text-xs">
           <thead className="bg-brand-bg text-brand-sub">
-            <tr>{["Entry time (UTC)","First hit / expiry (UTC)","Result","Historical entry","Historical exit","Elapsed hours","Net hypothetical P&L"].map(h=><th key={h} className="px-3 py-3 whitespace-nowrap">{h}</th>)}</tr>
+            <tr>{["Entry time (UTC)","First-touch candle end (UTC)","Result","Historical entry","Historical exit","Elapsed hours","Net hypothetical P&L"].map(h=><th key={h} className="px-3 py-3 whitespace-nowrap">{h}</th>)}</tr>
           </thead>
           <tbody>{eventRows.map((ev,i)=><tr key={ev.enteredAt+":"+i} className="border-t border-brand-border">
             <td className="px-3 py-2.5 whitespace-nowrap">{utc(ev.enteredAt)}</td>
@@ -308,7 +308,7 @@ export default function TimeMachinePanel(){
           <p><strong className="text-brand-text">Trade horizon:</strong> How long each hypothetical trade is allowed to reach TP or SL. For example, a 4h horizon checks the next four 1h candles.</p>
           <p><strong className="text-brand-text">Entry:</strong> The latest close and TP/SL inputs specify percentage distances. Each old historical window starts at its own completed candle close; it does not trade at today's price.</p>
           <p><strong className="text-emerald-400">TP first:</strong> Take-profit touched first. <strong className="text-rose-400">SL first:</strong> Stop-loss touched first. <strong className="text-sky-400">Neither:</strong> Time expired before either. <strong className="text-amber-400">Both:</strong> Same candle touched both; first hit is unknown.</p>
-          <p><strong className="text-brand-text">Dates / counts:</strong> The history table lists every eligible hypothetical start, the exit time and P&amp;L assumptions. CSV includes all windows. These windows overlap, so counts are not independent real trades.</p>
+          <p><strong className="text-brand-text">Dates / counts:</strong> The history table lists every eligible hypothetical entry and the end of the first candle touching TP/SL (or expiry), not an exact execution timestamp. CSV includes all windows. These windows overlap, so counts are not independent real trades.</p>
           <p><strong className="text-brand-text">Limits:</strong> 10,000 bootstrap draws re-use historical outcomes. This is not a prediction. Fees/slippage/funding are user assumptions; liquidation and order-book execution are not simulated. Free public API is capped and rate-limited.</p>
         </div>
         <button type="button" onClick={()=>setHelpPopup(false)} className="w-full rounded-lg bg-accent text-brand-bg font-black text-sm py-3 mt-5">Understood</button>
