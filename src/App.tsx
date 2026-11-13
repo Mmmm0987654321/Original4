@@ -20,6 +20,7 @@ import {
 // Import custom components
 import Navbar from "./components/layout/Navbar";
 import BrowserAlertsControl from "./components/common/BrowserAlertsControl";
+import TrustShieldSessionGate from "./components/common/TrustShieldSessionGate";
 import { notifyBackgroundAccountEvent } from "./lib/browserNotifications";
 import LeftSidebar from "./components/layout/LeftSidebar";
 
@@ -298,7 +299,7 @@ function loadOwnerFavoritesWithMigration(owner: string): string[] {
 
 export default function App() {
   // Global States
-  const { mode, popupSeen } = useTrustShield();
+  const { mode, popupSeen, privacyUnlocked } = useTrustShield();
   const {
     data: cryptoData,
     isLoading: cryptoLoading,
@@ -4177,6 +4178,10 @@ export default function App() {
 
         {/* Main Panel content viewport */}
         <main ref={mainContentRef} className={`flex-grow w-full overflow-y-auto ${isPublicLanding ? "p-0 pb-0" : "p-0 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-16"} bg-brand-bg`}>
+          {(mode === "PRIVATE" || mode === "ANONYMOUS") && !privacyUnlocked &&
+            ![ActiveTab.Landing,ActiveTab.EarlyAccess,ActiveTab.TimeMachine,ActiveTab.Points,ActiveTab.Support,ActiveTab.Blog,ActiveTab.Legal].includes(activeTab)
+            ? <TrustShieldSessionGate />
+            : <React.Fragment>
           
           {/* LANDING / HOME DASHBOARD PAGE */}
           {activeTab === ActiveTab.Landing && resumingTradingSession && (
@@ -4667,6 +4672,7 @@ export default function App() {
               <ConnectionRequired tabName="Trade History" onConnect={() => setShowWalletModal(true)} />
             )
           )}
+          </React.Fragment>}
 
         </main>
       </div>
