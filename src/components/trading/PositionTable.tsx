@@ -59,7 +59,7 @@ export default function PositionTable({
 }: PositionTableProps) {
   const [activeSubTab, setActiveSubTab] = useState<"POSITIONS" | "OPEN_ORDERS" | "HISTORY">(initialTab);
 
-  const { isFieldHidden, toggleTempReveal } = useTrustShield();
+  const { isFieldHidden, toggleTempReveal, privacyUnlocked, mode } = useTrustShield();
 
   const isPositionsHidden = isFieldHidden("positionHistory");
   const isOrdersHidden = isFieldHidden("orderHistory");
@@ -74,13 +74,13 @@ export default function PositionTable({
       <p className="text-[10px] text-gray-400 mb-4 max-w-[240px] text-center leading-normal">
         This information is currently masked by Trust Shield privacy settings.
       </p>
-      <button
+      {(mode === "STANDARD" || privacyUnlocked) ? <button
         type="button"
         onClick={() => toggleTempReveal(fieldKey)}
         className="px-4 py-2 bg-accent hover:opacity-90 text-brand-bg font-black text-[10px] uppercase tracking-wider rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-md shadow-accent/5 border-none"
       >
         <Eye className="w-3.5 h-3.5" /> Temporarily Reveal
-      </button>
+      </button> : <p className="text-[10px] text-brand-muted text-center">Unlock with your privacy password in Funds to view.</p>}
     </div>
   );
 
@@ -210,7 +210,7 @@ export default function PositionTable({
                 activeSubTab === "POSITIONS" ? "text-violet-400" : "text-gray-400 hover:text-brand-text"
               }`}
             >
-              Positions ({positions.length})
+              Positions ({isPositionsHidden ? "••" : positions.length})
               {activeSubTab === "POSITIONS" && (
                 <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-violet-500 rounded-full" />
               )}
@@ -223,7 +223,7 @@ export default function PositionTable({
               activeSubTab === "OPEN_ORDERS" || (!isPerp && activeSubTab === "POSITIONS") ? "text-violet-400" : "text-gray-400 hover:text-brand-text"
             }`}
           >
-            Open Orders ({openOrders.length})
+            Open Orders ({isOrdersHidden ? "••" : openOrders.length})
             {(activeSubTab === "OPEN_ORDERS" || (!isPerp && activeSubTab === "POSITIONS")) && (
               <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-violet-500 rounded-full" />
             )}

@@ -10,7 +10,7 @@ interface TrustShieldPopupProps {
 }
 
 export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onClose }) => {
-  const { setMode, setPopupSeen, mode: currentTrustShieldMode } = useTrustShield();
+  const { setMode, setPopupSeen, unlockPrivacySession, mode: currentTrustShieldMode } = useTrustShield();
   const [selectedMode, setSelectedMode] = useState<TrustShieldMode | null>(null);
 
 
@@ -126,8 +126,9 @@ export const TrustShieldPopup: React.FC<TrustShieldPopupProps> = ({ isOpen, onCl
       localStorage.setItem("trust_shield_mode", selectedMode!);
       
 
-      localStorage.setItem("privacy_unlocked", "true");
-      sessionStorage.setItem("funds_unlocked", "true");
+      // Unlock is in-memory only. Downgrading to Standard needs verification
+      // but does not create a lasting bypass to future protected sessions.
+      if (selectedMode !== "STANDARD") unlockPrivacySession();
       
       setPopupSeen(true);
       setView("modes");

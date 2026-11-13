@@ -19,10 +19,10 @@ export const TrustShieldValue: React.FC<TrustShieldValueProps> = ({
   containerClassName = "inline-flex items-center gap-1",
   hideEyeIcon = false,
 }) => {
-  const { isFieldHidden, tempRevealed, toggleTempReveal, mode } = useTrustShield();
+  const { isFieldHidden, tempRevealed, toggleTempReveal, mode, privacyUnlocked } = useTrustShield();
   const isHidden = isFieldHidden(fieldKey);
   const isTempRevealed = tempRevealed[fieldKey];
-  const shouldHideEye = hideEyeIcon || mode === "PRIVATE";
+  const shouldHideEye = hideEyeIcon || mode === "PRIVATE" || (mode !== "STANDARD" && !privacyUnlocked);
 
   // Fields that are support temporary reveal in active modes
   const isRevealable = mode === "ANONYMOUS" || (mode === "PRIVATE" && ["portfolio", "balance", "tradeHistory", "positionHistory", "orderHistory", "fundingHistory"].includes(fieldKey));

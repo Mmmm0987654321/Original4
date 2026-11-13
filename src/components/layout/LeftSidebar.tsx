@@ -78,6 +78,7 @@ export default function LeftSidebar({
     { id: ActiveTab.EarlyAccess, label: "Early Access", icon: Sparkles, desc: "Join or check application" },
     { id: ActiveTab.Referral, label: "Referrals", icon: UserPlus, desc: "Invite friends and apply a code" },
     { id: ActiveTab.Markets, label: "Market", icon: Compass, desc: "Global asset screener" },
+    { id: ActiveTab.TimeMachine, label: "Time Machine", icon: History, desc: "Historical trade simulation" },
     { id: ActiveTab.Perp, label: "Trade", icon: Activity, desc: "Leverage trading desk" },
   ].filter(item => !(item.id === ActiveTab.Profile && trustShieldMode === "ANONYMOUS"));
 

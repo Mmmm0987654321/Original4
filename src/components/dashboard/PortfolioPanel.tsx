@@ -56,7 +56,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { TokenMetadata, Position, OpenOrder } from "../../types";
 import { useTrustShield } from "../../lib/TrustShieldManager";
 import AnalyticsPanel, { DailyFillVolumeBars } from "./AnalyticsPanel";
-import { hasPrivacyPassword, verifyPrivacyPassword, clearPrivacyPassword } from "../../lib/privacyPassword";
+import { hasPrivacyPassword, verifyPrivacyPassword } from "../../lib/privacyPassword";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { useLanguage } from "../../lib/LanguageContext";
 import { HIDEDEX_FUNDS_ACTIVITY_START_MS, isHideDexFundsCutoffActive } from "../../lib/hidedexFundsActivityCutoff";
@@ -315,83 +315,33 @@ export default function PortfolioPanel({
   const displayWalletUsdc = localSpotUsdc !== null ? localSpotUsdc : realWalletUsdc;
 
   // Trust Shield integration
-  const { mode: trustShieldMode, isFieldHidden, toggleTempReveal, formatWalletAddress, setMode } = useTrustShield();
+  const { mode: trustShieldMode, isFieldHidden, toggleTempReveal, formatWalletAddress, privacyUnlocked, unlockPrivacySession, lockPrivacySession } = useTrustShield();
   const hideBalances = isFieldHidden("portfolio");
 
-  // Local Funds lock state for Private & Anonymous Mode
-  const [fundsUnlocked, setFundsUnlocked] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("privacy_unlocked") === "true" || sessionStorage.getItem("funds_unlocked") === "true";
-    }
-    return false;
-  });
-
+  // Funds display privacy is unlocked only after local password verification
+  // in this running React instance. Refreshing/reopening always relocks.
+  const fundsUnlocked = privacyUnlocked;
   const hasPassword = hasPrivacyPassword();
-  const isLocked = (trustShieldMode === "PRIVATE" || trustShieldMode === "ANONYMOUS") && hasPassword && !fundsUnlocked;
-
+  const isLocked = (trustShieldMode === "PRIVATE" || trustShieldMode === "ANONYMOUS") && !privacyUnlocked;
   const [showFundsUnlockPopup, setShowFundsUnlockPopup] = useState(isLocked);
-
-  // Sync state with changes to isLocked
   useEffect(() => {
-    if (isLocked) {
-      setShowFundsUnlockPopup(true);
-    } else {
-      setShowFundsUnlockPopup(false);
-    }
+    setShowFundsUnlockPopup(isLocked);
   }, [isLocked]);
-
   const [passwordAttempt, setPasswordAttempt] = useState("");
   const [showPasswordAttempt, setShowPasswordAttempt] = useState(false);
   const [pwError, setPwError] = useState("");
-  const [showResetConfirm, setShowResetConfirm] = useState(false);
-
-  const handleResetPassword = () => {
-    // 1. Clear privacy password and unlock status
-    clearPrivacyPassword();
-    localStorage.removeItem("privacy_unlocked");
-    sessionStorage.removeItem("funds_unlocked");
-    setFundsUnlocked(false);
-
-    // 2. Clear local encrypted trade, order, twap, and activity caches
-    localStorage.removeItem("exchange_trade_history");
-    localStorage.removeItem("exchange_open_orders");
-    localStorage.removeItem("exchange_order_history");
-    localStorage.removeItem("exchange_funding_history");
-    localStorage.removeItem("exchange_twap_history");
-    localStorage.removeItem("exchange_admin_activity_logs");
-
-    // 3. Reset Trust Shield mode to Standard!
-    setMode("STANDARD");
-
-    setShowResetConfirm(false);
-    setPasswordAttempt("");
-    setPwError("");
-
-    window.dispatchEvent(new CustomEvent("trading-notification", {
-      detail: {
-        title: "Trust Shield Reset",
-        description: "Privacy password cleared and mode reset to Standard.",
-        type: "success"
-      }
-    }));
-  };
-
-  // Sync state with sessionStorage changes or mode changes
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setFundsUnlocked(localStorage.getItem("privacy_unlocked") === "true" || sessionStorage.getItem("funds_unlocked") === "true");
-    }
-  }, [trustShieldMode]);
 
   const handleUnlock = async () => {
+    if (!hasPassword) {
+      setPwError("No local privacy password found. Open Trust Shield settings to configure one.");
+      return;
+    }
     const authorized = await verifyPrivacyPassword(passwordAttempt).catch(() => false);
     if (!authorized) {
       setPwError("Incorrect password. Please try again.");
       return;
     }
-    localStorage.setItem("privacy_unlocked", "true");
-    sessionStorage.setItem("funds_unlocked", "true");
-    setFundsUnlocked(true);
+    unlockPrivacySession();
     setShowFundsUnlockPopup(false);
     setPwError("");
     setPasswordAttempt("");
@@ -967,11 +917,7 @@ export default function PortfolioPanel({
               extraHeaderAction={(trustShieldMode === "PRIVATE" || trustShieldMode === "ANONYMOUS") &&
                 <button type="button"
                   onClick={() => {
-                    if(fundsUnlocked) {
-                      localStorage.removeItem("privacy_unlocked");
-                      sessionStorage.removeItem("funds_unlocked");
-                      setFundsUnlocked(false);
-                    }
+                    if(fundsUnlocked) lockPrivacySession();
                     setShowFundsUnlockPopup(true);
                   }}
                   className="flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[9px] font-black uppercase tracking-wider text-rose-400 bg-rose-500/10 border border-rose-500/25 rounded-lg sm:rounded-xl cursor-pointer shadow-xs"
@@ -1095,37 +1041,6 @@ export default function PortfolioPanel({
                 </p>
               </div>
 
-              {/* Reset Password form or Verify Password form */}
-              {showResetConfirm ? (
-                <div className="space-y-3" id="funds-reset-view">
-                  <div className="bg-rose-500/10 border border-rose-500/20 p-3 rounded-xl space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-rose-400 text-[11px] font-bold">
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>Reset Password?</span>
-                    </div>
-                    <p className="text-[10px] text-gray-400 leading-normal">
-                      Resetting deletes the local privacy password and clears browser-cached trade, order and activity data. On-chain history is not affected.
-                    </p>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowResetConfirm(false)}
-                      className="flex-1 py-2 bg-brand-bg hover:bg-brand-overlay-subtle border border-brand-border text-gray-400 font-extrabold text-[10px] uppercase tracking-wider rounded-lg transition-all cursor-pointer text-center"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleResetPassword}
-                      className="flex-1 py-2 bg-rose-500 hover:bg-rose-400 text-black font-black text-[10px] uppercase tracking-wider rounded-lg transition-all cursor-pointer text-center"
-                    >
-                      Reset
-                    </button>
-                  </div>
-                </div>
-              ) : (
                 <div className="space-y-3.5" id="funds-verify-view">
                   <div className="space-y-1 text-left">
                     <label className="text-[9px] font-black uppercase tracking-wider text-gray-400 font-mono">
@@ -1174,18 +1089,8 @@ export default function PortfolioPanel({
                     <Unlock className="w-3.5 h-3.5" />
                     <span>Verify & Unlock</span>
                   </button>
-
-                  <div className="text-center">
-                    <button
-                      type="button"
-                      onClick={() => setShowResetConfirm(true)}
-                      className="text-xs font-medium text-brand-muted hover:text-brand-text underline cursor-pointer"
-                    >
-                      Forgot / Reset Password?
-                    </button>
-                  </div>
+                  <p className="text-[10px] text-center text-brand-muted">Privacy cannot be reset from this locked screen. Your wallet signing credentials are never requested here.</p>
                 </div>
-              )}
             </motion.div>
           </div>
         )}

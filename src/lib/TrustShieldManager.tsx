@@ -78,6 +78,9 @@ interface TrustShieldContextProps {
   popupSeen: boolean;
   hidePortfolioPrivate: boolean;
   tempRevealed: Record<string, boolean>;
+  privacyUnlocked: boolean;
+  unlockPrivacySession: () => void;
+  lockPrivacySession: () => void;
   setMode: (mode: TrustShieldMode) => void;
   setPopupSeen: (seen: boolean) => void;
   setHidePortfolioPrivate: (hide: boolean) => void;
@@ -105,10 +108,29 @@ export const TrustShieldProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   // Memory state for temporary session-based reveals
   const [tempRevealed, setTempRevealed] = useState<Record<string, boolean>>({});
+  // The local password verifier persists, but unlocking NEVER survives a new page
+  // load, refresh or browser reopen; no persistent "unlocked" browser flag.
+  const [privacyUnlocked, setPrivacyUnlocked] = useState(false);
+  useEffect(() => {
+    try {
+      localStorage.removeItem("privacy_unlocked");
+      sessionStorage.removeItem("funds_unlocked");
+    } catch { /* unavailable storage remains locked */ }
+  }, []);
+  const unlockPrivacySession = () => setPrivacyUnlocked(true);
+  const lockPrivacySession = () => {
+    setPrivacyUnlocked(false);
+    setTempRevealed({});
+    try {
+      localStorage.removeItem("privacy_unlocked");
+      sessionStorage.removeItem("funds_unlocked");
+    } catch {}
+  };
 
   const setMode = (newMode: TrustShieldMode) => {
     // A reveal in Standard/another privacy mode must never leak into a new mode.
     setTempRevealed({});
+    setPrivacyUnlocked(false);
     setModeState(newMode);
     StorageAdapter.setMode(newMode);
     if (typeof window !== "undefined") {
@@ -129,6 +151,7 @@ export const TrustShieldProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const toggleTempReveal = (key: string) => {
+    if (mode !== "STANDARD" && !privacyUnlocked) return;
     setTempRevealed((prev) => ({
       ...prev,
       [key]: !prev[key],
@@ -136,72 +159,25 @@ export const TrustShieldProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const isFieldHidden = (key: string): boolean => {
-    // If temporarily revealed in this session, it's not hidden
+    if (mode === "STANDARD") return false;
+    // Protect all financial data until this running React instance has verified
+    // the saved password. Old storage flags, eye icons, refresh and other tabs
+    // must never bypass this. Mask current positions as well as histories.
+    const protectedFields = [
+      "portfolio", "balance", "balances", "pnl", "margin", "entryPrice",
+      "positionHistory", "tradeHistory", "orderHistory", "fundingHistory",
+      "twapHistory", "analytics", "shareCard", "sharePosition", "referral",
+      "profile", "accountInfo", "userName", "exportCsv", "downloadHistory",
+      "fundingBottom"
+    ];
+    if (!privacyUnlocked) return protectedFields.includes(key);
     if (tempRevealed[key]) return false;
-
-    if (mode === "STANDARD") {
-      return false;
-    }
-
-    const isUnlocked = typeof window !== "undefined" && (
-      localStorage.getItem("privacy_unlocked") === "true" || 
-      sessionStorage.getItem("funds_unlocked") === "true"
-    );
-
-    if (mode === "PRIVATE") {
-      // In private mode:
-      // If locked, portfolio and balance are hidden. If unlocked, they are visible!
-      if (key === "portfolio" || key === "balance" || key === "balances") {
-        return !isUnlocked;
-      }
-      // - Trade, Position, Order, Funding history, referral, etc. are hidden completely
-      if (
-        [
-          "tradeHistory",
-          "positionHistory",
-          "orderHistory",
-          "fundingHistory",
-          "twapHistory",
-          "leaderboard",
-          "analytics",
-          "shareCard",
-          "sharePosition",
-          "referral",
-          "profile",
-          "exportCsv",
-          "downloadHistory"
-        ].includes(key)
-      ) {
-        return true;
-      }
-      return false;
-    }
-
-    if (mode === "ANONYMOUS") {
-      // In anonymous mode:
-      // If locked, portfolio and balance are hidden. If unlocked, they are visible!
-      if (key === "portfolio" || key === "balance" || key === "balances") {
-        return !isUnlocked;
-      }
-      // In anonymous mode, historical, settings, analytical and profile panels are hidden completely
-      return [
-        "tradeHistory",
-        "orderHistory",
-        "fundingHistory",
-        "twapHistory",
-        "leaderboard",
-        "analytics",
-        "referral",
-        "sharePosition",
-        "profile",
-        "userName",
-        "accountInfo",
-        "shareCard",
-        "fundingBottom"
-      ].includes(key);
-    }
-
-    return false;
+    // Private mode reveals protected values only after a fresh password check.
+    if (mode === "PRIVATE") return false;
+    // Anonymous mode intentionally keeps identity / sharing screens hidden,
+    // even after authorized account balance and position unlock.
+    return ["profile","userName","accountInfo","shareCard","sharePosition",
+      "referral","analytics","fundingBottom"].includes(key);
   };
 
   const formatWalletAddress = (address: string): string => {
@@ -232,6 +208,9 @@ export const TrustShieldProvider: React.FC<{ children: React.ReactNode }> = ({ c
         popupSeen,
         hidePortfolioPrivate,
         tempRevealed,
+        privacyUnlocked,
+        unlockPrivacySession,
+        lockPrivacySession,
         setMode,
         setPopupSeen,
         setHidePortfolioPrivate,

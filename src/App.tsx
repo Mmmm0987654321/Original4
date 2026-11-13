@@ -132,6 +132,7 @@ import {
 } from "lucide-react";
 
 const GeneralDashboard = React.lazy(() => import("./components/dashboard/GeneralDashboard"));
+const TimeMachinePanel = React.lazy(() => import("./components/dashboard/TimeMachinePanel"));
 const LighterMarketPreview = React.lazy(() => import("./components/trading/LighterMarketPreview"));
 const AsterVenueAdapter = React.lazy(() => import("./components/trading/AsterVenueAdapter"));
 const PortfolioPanel = React.lazy(() => import("./components/dashboard/PortfolioPanel"));
@@ -4570,6 +4571,9 @@ export default function App() {
               <ConnectionRequired tabName="Portfolio" onConnect={() => setShowWalletModal(true)} />
             )
           )}
+
+          {/* Historical research only; cannot sign or submit a trade. */}
+          {activeTab === ActiveTab.TimeMachine && <TimeMachinePanel />}
 
           {/* Support & FAQ. Legacy bookmarked Blog tab resolves to real FAQ, never fabricated posts. */}
           {(activeTab === ActiveTab.Blog || activeTab === ActiveTab.Support) && (

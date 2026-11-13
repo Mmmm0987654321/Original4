@@ -19,6 +19,7 @@ export enum ActiveTab {
   Orders = "orders",
   TradeHistory = "trade_history",
   Prediction = "prediction",
+  TimeMachine = "time_machine",
   Vaults = "vaults",
   Analytics = "analytics",
   Points = "points",

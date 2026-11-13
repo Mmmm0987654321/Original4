@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import { analyzeTimeMachine,scoreHistoricalPath,validateHistoricalCandles,validateTimeMachineInputs,type HistoricalCandle,type TimeMachineInputs } from "../src/lib/timeMachine";
+
+const make=(i:number,o=100,h=101,l=99,c=100):HistoricalCandle=>
+  ({t:i*900000,T:(i+1)*900000-1,o,h,l,c});
+const input:TimeMachineInputs={market:"perp",side:"long",entry:100,stop:98,target:102,horizonHours:1,interval:"15m",notionalUsd:1000,feeBpsPerSide:5,slippageBpsPerSide:1,fundingPctPer8h:0};
+const hist=[make(0),make(1,100,103,99,102),make(2),make(3),make(4)];
+assert.equal(scoreHistoricalPath(hist,0,4,input).outcome,"target");
+assert.equal(scoreHistoricalPath(hist,0,4,input).pnlUsd,18.8);
+assert.equal(scoreHistoricalPath([make(0),make(1,100,101,97,98),make(2),make(3),make(4)],0,4,input).outcome,"stop");
+assert.equal(scoreHistoricalPath([make(0),make(1,100,103,97,100),make(2),make(3),make(4)],0,4,input).outcome,"ambiguous");
+const short:TimeMachineInputs={...input,side:"short",stop:102,target:98};
+assert.equal(scoreHistoricalPath([make(0),make(1,100,101,97,98),make(2),make(3),make(4)],0,4,short).outcome,"target");
+assert.throws(()=>validateTimeMachineInputs({...input,target:97}),/Long/);
+assert.throws(()=>validateTimeMachineInputs({...input,market:"spot",side:"short"}),/Spot/);
+const candleRaw=[{t:0,T:899999,o:"100",h:"103",l:"99",c:"102"},{t:900000,T:1799999,o:"102",h:"105",l:"101",c:"103"}, {t:900000,T:1799999,o:"102",h:"105",l:"101",c:"103"}, {t:1800000,T:2699999,o:"103",h:"99",l:"105",c:"104"}];
+assert.equal(validateHistoricalCandles(candleRaw,"15m",10_000_000).length,2);
+const continuous=Array.from({length:240},(_,i)=>make(i,100,100.7,99.4,100));
+const summary=analyzeTimeMachine(continuous,input,10_000);
+assert.ok(summary.windows>=100);
+assert.equal(summary.target,0);
+assert.equal(summary.stop,0);
+assert.equal(summary.neither,summary.windows);
+assert.equal(summary.targetPct+summary.stopPct+summary.neitherPct+summary.ambiguousPct,100);
+assert.equal(summary.resamples,10_000);
+assert.equal(analyzeTimeMachine(continuous,input,100).meanPnlUsd,-1.2);
+assert.throws(()=>analyzeTimeMachine(continuous.slice(0,30),input),/Not enough/);
+const gap=continuous.map((x,i)=>({...x,t:x.t+(i>=50?900000:0),T:x.T+(i>=50?900000:0)}));
+assert.ok(analyzeTimeMachine(gap,input,100).windows<summary.windows);
+const funded=scoreHistoricalPath(hist,0,4,{...input,fundingPctPer8h:0.8});
+assert.ok(funded.pnlUsd! < 18.8);
+console.log("Trade Time Machine: validated target, stop, ambiguous intrabar, short, fees, funding, gaps, insufficient data, 10k samples.");
