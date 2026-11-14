@@ -116,8 +116,10 @@ assert.ok(tmPanel.includes('import { TimeMachineHistoryPriceCells } from "./Time
   "Results row must import the render-tested price component.");
 assert.ok(tmPanel.includes("<TimeMachineHistoryPriceCells entry={ev.entryPrice} exit={ev.exitPrice}/>"),
   "Historical entry and exit values must render via tested row cells.");
-assert.ok(tmPanel.includes('"/tm-logos/"+asset.symbol.toLowerCase()+".svg"'),
-  "Selected common coin must use reliable bundled SVG before remote fallback.");
+assert.ok(tmPanel.includes('"/tm-logos/"+asset.symbol.toLowerCase()+".svg"') &&
+          tmPanel.includes("REAL_TOKEN_LOGO_URLS[asset.symbol]") &&
+          tmPanel.includes("getOfficialTokenLogoCandidates(asset.symbol)"),
+  "Time Machine must prioritize existing verified exchange logos, with local fallback.");
 assert.ok(tmPanel.includes('loading={priority?"eager":"lazy"}'),
   "Selected market logo must load eagerly on mobile.");
 assert.ok(getOfficialTokenLogoCandidates("BTC","BTC").length>0,
@@ -172,7 +174,7 @@ assert.ok(tmPanel.includes("visibleAssets=filteredAssets.slice(0,visibleCoinCoun
   "Full list must have progressive rendering.");
 assert.ok(tmPanel.includes("Show more")&&tmPanel.includes("onScroll={e=>"),
   "Coin picker needs accessible Load more and infinite scrolling.");
-assert.ok(tmPanel.includes("Showing {Math.min(filteredAssets.length,visibleCoinCount)} of {filteredAssets.length}"),
+assert.ok(tmPanel.includes("Showing {Math.min(filteredAssets.length,visibleCoinCount)} of {filteredAssets.length} coins"),
   "Coin picker must disclose visible and total match count.");
 
 // Native Android selects were opening giant OS overlays; custom modal is compact.
@@ -187,8 +189,9 @@ assert.ok(tmPanel.includes('id="tm-picker-heading"')&&tmPanel.includes('grid-col
 // Hyperliquid original candles must remain the default, with no silent swap.
 assert.ok(!tmPanel.includes("historyProvider")&&!tmPanel.includes('id="tm-provider"'),
   "Time Machine should not expose a candle provider selector.");
-assert.ok(tmPanel.includes("Coinbase USD spot candles only"),
-  "Hypothetical perpetual mode must disclose Coinbase spot-price reference.");
+assert.ok(tmPanel.includes("Data source &amp; method") &&
+          tmPanel.includes("Historical candles: Coinbase Exchange USD spot."),
+  "Data provider and simulated-perp limitations must remain accessible in Results.");
 assert.ok(tmPanel.includes('loadCoinbaseHistoricalCandles(asset.symbol'),
   "Source selector not wired to Coinbase history API.");
 
@@ -281,3 +284,15 @@ for(const name of ["1 month","3 months","6 months","9 months","12 months"]){
 }
 assert.ok(!tmPanel.includes("3 months · 90 days")&&!tmPanel.includes("12 months · 365 days"));
 console.log("Time Machine Coinbase-only products, mandatory entry/target, true optional SL and month labels passed.");
+
+const selectedLogos = [
+  "https://app.hyperliquid.xyz/coins/BTC.svg",
+  "https://app.hyperliquid.xyz/coins/ETH.svg",
+];
+assert.ok(selectedLogos.every(u=>getOfficialTokenLogoCandidates(u.split("/").pop()!.split(".")[0]).includes(u)),
+  "Official BTC and ETH token icons must be resolvable.");
+assert.ok(!tmPanel.includes("{asset.venue} · {asset.sourceCoin}")&&!tmPanel.includes("{a.venue} · {a.sourceCoin}"),
+  "Coin rows should show the coin, not repeated data-provider branding.");
+assert.ok(tmPanel.includes("{asset.symbol}/USD")&&tmPanel.includes("{a.symbol}/USD"),
+  "Coin identity must retain accurate USD pair labeling.");
+console.log("Compact coin rows, logo source priority, and discoverable data provenance verified.");

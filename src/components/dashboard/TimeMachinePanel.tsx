@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Activity, BarChart3, AlertTriangle, Clock3, ShieldCheck, RefreshCw, Search, X, HelpCircle, Download, Check } from "lucide-react";
-import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
+import { getOfficialTokenLogoCandidates, REAL_TOKEN_LOGO_URLS } from "../../lib/tokenLogoData";
 import { TimeMachineHistoryPriceCells } from "./TimeMachineHistoryPriceCells";
 import { COINBASE_MAX_HISTORY_DAYS, loadCoinbaseHistoricalCandles, loadCoinbaseTimeMachineAssets } from "../../lib/timeMachineCoinbase";
 import {
@@ -94,16 +94,28 @@ const VERIFIED_CRYPTO_LOGO_FALLBACKS = new Set([
   "INJ","TIA","SEI","JUP","ONDO","ENA","PENDLE","KAS","HBAR","ICP",
   "FIL","AAVE","ARB","ALGO","SKY","SHIB","POL","MATIC","UNI","APT","ATOM",
 ]);
-// Bundle primary coin logos locally so selected coins render even if third-party
-// image domains are blocked. Source: spothq/cryptocurrency-icons, CC0-1.0.
+// Reuse the existing verified token artwork used by HideDex's market UI.
+// Source-specific exchange identifiers (e.g. BTC-USD) must NOT be sent to an
+// unrelated logo API as if they were native token symbols.
+const TRUSTED_SHARED_LOGOS=new Set([
+  "BTC","ETH","SOL","XRP","BNB","ADA","LTC","LINK","TRX","BCH",
+  "AAVE","ARB","AVAX","APT","ENA","HBAR","HYPE","JTO","JUP",
+  "NEAR","ONDO","PUMP","PYTH","SUI","TAO","TON","UNI","USDC",
+  "USDT","WLD","XLM","XMR","ZEC","ZRO","VIRTUAL","MON","XPL",
+]);
 const LOCAL_LOGO_SYMBOLS=new Set(["BTC","ETH","SOL","XRP","BNB","DOGE","ADA","LINK","LTC","TRX"]);
 function CoinLogo({asset,priority=false}:{asset:TimeMachineAsset;priority?:boolean}){
   const urls=React.useMemo(()=>{
-    const local=!asset.sourceCoin.includes(":")&&LOCAL_LOGO_SYMBOLS.has(asset.symbol)
+    const verified=TRUSTED_SHARED_LOGOS.has(asset.symbol);
+    const official=verified?getOfficialTokenLogoCandidates(asset.symbol).filter(url=>
+      url.startsWith("https://app.hyperliquid.xyz/coins/")):[];
+    const local=LOCAL_LOGO_SYMBOLS.has(asset.symbol)
       ? ["/tm-logos/"+asset.symbol.toLowerCase()+".svg"]:[];
-    const official=getOfficialTokenLogoCandidates(asset.symbol,asset.sourceCoin);
-    return Array.from(new Set([...local,...official])).slice(0,8);
-  },[asset.id,asset.symbol,asset.sourceCoin]);
+    return Array.from(new Set([
+      ...(verified&&REAL_TOKEN_LOGO_URLS[asset.symbol]?[REAL_TOKEN_LOGO_URLS[asset.symbol]]:[]),
+      ...official,...local,
+    ])).slice(0,7);
+  },[asset.symbol]);
   const [index,setIndex]=useState(0),[ready,setReady]=useState(false);
   useEffect(()=>{setIndex(0);setReady(false);},[asset.id]);
   return <span className="relative w-9 h-9 shrink-0 rounded-full bg-brand-bg border border-brand-border inline-flex items-center justify-center overflow-hidden text-[10px] font-bold text-brand-sub">
@@ -365,16 +377,10 @@ export default function TimeMachinePanel(){
             className="flex w-full min-w-0 items-center gap-2.5 rounded-xl border border-brand-border bg-brand-bg px-3 py-2.5 text-left hover:border-accent/50">
             {asset?<><CoinLogo asset={asset} priority/><span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-bold">{asset.name} <span className="text-brand-sub">({asset.symbol})</span></span>
-              <span className="block truncate text-[11px] text-brand-muted">{asset.venue} · {asset.sourceCoin}</span>
+              <span className="block truncate text-[11px] text-brand-muted">{asset.symbol}/USD</span>
             </span></>:<span className="min-w-0 flex-1 text-xs text-brand-sub">{assetsBusy?t.loading:t.choose}</span>}
             <Search size={17} className="shrink-0 text-brand-muted"/>
           </button>
-          <div className="mt-1.5 flex justify-between gap-2 text-[10px] text-brand-muted">
-            <span>{t.source}</span><span>{assets.filter(a=>a.market===market).length} USD pairs · searchable</span>
-          </div>
-          <p className="mt-1 text-[10px] text-brand-muted">
-            Coinbase USD spot candles only{market==="perp"?" · hypothetical long/short and leverage, not actual perpetual fills":""}
-          </p>
           {assetsError&&<p role="alert" className="mt-1 text-xs text-amber-400">{assetsError} <button className="underline" onClick={()=>loadAssets()}>Retry</button></p>}
         </div>
 
@@ -399,7 +405,7 @@ export default function TimeMachinePanel(){
               <span className="text-[11px] text-brand-sub">{t.margin}: {Number.isFinite(margin)&&margin>0?money(margin):"—"}</span>
             </div>
             {pickerButton("tm-leverage",pickerValues.leverage,"leverage")}
-            <p className="mt-1 text-[10px] text-brand-muted">{asset?.maxLeverage?"Exchange listed max "+asset.maxLeverage+"x":"Research assumption · exchange max not confirmed"} · {t.margin} = {t.notional} ÷ {t.leverage}</p>
+            <p className="mt-1 text-[10px] text-brand-muted">Simulated leverage · liquidation not modeled</p>
           </div>}
           <div className="col-span-2 min-w-0"><label className={label} htmlFor="tm-entry">{t.entry}</label>
             <input id="tm-entry" className={field} type="number" required aria-required="true" min="0.00000001" step="any" inputMode="decimal" value={entry} placeholder="Required · entry price"
@@ -455,8 +461,12 @@ export default function TimeMachinePanel(){
             <div className="rounded-xl border border-brand-border p-3"><p className="text-[11px] text-brand-sub">{market==="perp"?t.marginRoi:"Risk / reward"}</p><p className="mt-1 text-base font-bold">{market==="perp"?(marginRoi===null?"—":marginRoi.toFixed(2)+"%"):(summary.riskReward===null?"—":summary.riskReward.toFixed(2)+" : 1")}</p></div>
           </div>
           {coverageNotice&&<p role="status" className="mt-2 text-xs text-amber-400">{coverageNotice}</p>}
-          <p className="mt-2 text-[11px] text-brand-muted">{summary.candlesCount.toLocaleString()} candles · Coinbase {resolved} (USD spot) · {interval} · {utc(summary.sampledStart)} – {utc(summary.sampledEnd)}</p>
-          <p className="mt-2 text-[11px] text-brand-muted">{market==="perp"?t.assumptions:t.method}</p>
+          <p className="mt-2 text-[11px] text-brand-muted">{summary.candlesCount.toLocaleString()} candles · {resolved} · {interval} · {utc(summary.sampledStart)} – {utc(summary.sampledEnd)}</p>
+          <details className="mt-2 text-[11px] text-brand-muted">
+            <summary className="cursor-pointer font-semibold">Data source &amp; method</summary>
+            <p className="mt-2">Historical candles: Coinbase Exchange USD spot. Hypothetical perpetual positions use spot reference prices, not actual perpetual fills.</p>
+            <p className="mt-1">{t.assumptions} {t.method}</p>
+          </details>
           <details className="mt-3 rounded-xl border border-brand-border p-3">
             <summary className="cursor-pointer text-xs font-semibold text-brand-sub">Statistics · P&L range</summary>
             <div className="grid grid-cols-2 gap-2 mt-3 text-xs">
@@ -506,11 +516,11 @@ export default function TimeMachinePanel(){
     {coinPopup&&<div className="fixed inset-0 z-[500] flex items-center justify-center bg-black/75 px-3 py-5" onMouseDown={e=>{if(e.target===e.currentTarget)setCoinPopup(false);}}>
       <div role="dialog" aria-modal="true" aria-labelledby="tm-choose-coin" className="flex h-[min(72dvh,620px)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface text-brand-text shadow-2xl">
         <div className="flex items-center justify-between gap-3 border-b border-brand-border p-3.5">
-          <div className="min-w-0"><h2 id="tm-choose-coin" className="text-sm font-bold">{t.choose}</h2><p className="text-[11px] text-brand-muted">Coinbase USD spot · {assets.filter(a=>a.market===market).length} listed pairs</p></div>
+          <div className="min-w-0"><h2 id="tm-choose-coin" className="text-sm font-bold">{t.choose}</h2><p className="text-[11px] text-brand-muted">{assets.filter(a=>a.market===market).length} coins</p></div>
           <button type="button" aria-label="Close coin list" className="rounded-lg p-2" onClick={()=>setCoinPopup(false)}><X size={18}/></button>
         </div>
         <div className="border-b border-brand-border p-3"><input autoFocus className={field} aria-label="Search markets" placeholder={t.search} value={coinSearch} onChange={e=>{setCoinSearch(e.target.value);setVisibleCoinCount(65);}}/>
-          <p className="mt-1.5 text-[11px] text-brand-muted">Showing {Math.min(filteredAssets.length,visibleCoinCount)} of {filteredAssets.length} matching · {assets.filter(a=>a.market===market).length} total markets</p>
+          <p className="mt-1.5 text-[11px] text-brand-muted">Showing {Math.min(filteredAssets.length,visibleCoinCount)} of {filteredAssets.length} coins</p>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5" onScroll={e=>{
           const node=e.currentTarget;
@@ -522,7 +532,7 @@ export default function TimeMachinePanel(){
             onClick={()=>{setSelectedId(a.id);setCoinPopup(false);setCoinSearch("");setEntry("");setStop("");setTarget("");resetOutput();}}
             className={"flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-brand-overlay-subtle "+(a.id===selectedId?"bg-accent/10":"")}>
             <CoinLogo asset={a}/>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{a.name} <span className="text-brand-sub">({a.symbol})</span></span><span className="block truncate text-[11px] text-brand-muted">{a.venue} · {a.sourceCoin}</span></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{a.name} <span className="text-brand-sub">({a.symbol})</span></span><span className="block truncate text-[11px] text-brand-muted">{a.symbol}/USD</span></span>
             {a.id===selectedId&&<Check size={17} className="text-accent"/>}
           </button>)}
           {visibleCoinCount<filteredAssets.length&&<button type="button" onClick={()=>setVisibleCoinCount(n=>Math.min(filteredAssets.length,n+65))}
@@ -558,13 +568,10 @@ export default function TimeMachinePanel(){
         <div className="flex items-center justify-between"><h2 id="tm-help-title" className="text-base font-bold">Time Machine · {t.help}</h2>
           <button type="button" aria-label="Close help" onClick={()=>setHelpPopup(false)} className="rounded-lg p-2"><X size={18}/></button></div>
         <div className="mt-3 space-y-3 text-xs leading-relaxed text-brand-sub">
-          <p>Choose a Coinbase-listed USD spot pair and candle interval. All historical prices come from Coinbase spot. Perpetual settings are hypothetical, not actual perpetual fills.</p>
-          <p>Entry and Take Profit are mandatory. Stop Loss is optional; leaving it blank disables stop-loss hits rather than inserting a hidden default.</p>
-          <p>{t.assumptions}</p>
-          <p>{t.method}</p>
-          <p>Fees, slippage and optional funding are assumptions, not live quotes. Historical coverage depends on the listing date and API limit.</p>
-          <p>The 10,000 bootstrap draws are resamples of overlapping historical windows, not 10,000 independent executed trades or a prediction.</p>
-          <p>Research-only: no wallet signatures, real orders, liquidation or order-book execution.</p>
+          <p>Price source: Coinbase Exchange USD spot candles. Leverage and long/short settings are research simulations, not actual perpetual fills.</p>
+          <p>Entry and Take Profit are required; Stop Loss is optional. Blank Stop Loss means no SL limit is applied.</p>
+          <p>{t.assumptions} {t.method}</p>
+          <p>Historical windows overlap. Fees, slippage and funding are assumptions. No wallet transaction or real trading occurs.</p>
         </div>
         <button type="button" className="mt-4 w-full rounded-xl bg-accent py-3 text-sm font-bold text-brand-bg" onClick={()=>setHelpPopup(false)}>OK</button>
       </div>
