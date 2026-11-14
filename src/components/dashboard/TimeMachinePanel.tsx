@@ -159,7 +159,7 @@ export default function TimeMachinePanel(){
   const [coverageNotice,setCoverageNotice]=useState("");
   const asset=assets.find(a=>a.id===selectedId&&a.market===market)||null;
   const maxLeverage=market==="perp"?Math.max(1,Math.min(100,asset?.maxLeverage||20)):1;
-  const leverageOptions=[1,2,3,5,10,20,25,50,100].filter(x=>x<=maxLeverage);
+  const leverageOptions=Array.from(new Set([1,2,3,5,10,20,25,50,100,maxLeverage])).filter(x=>x<=maxLeverage).sort((a,b)=>a-b);
   const margin=Number(notional)/(market==="perp"?leverage:1);
   const marginRoi=summary?.meanPnlUsd!=null&&Number.isFinite(margin)&&margin>0
     ? summary.meanPnlUsd/margin*100:null;
@@ -218,8 +218,9 @@ export default function TimeMachinePanel(){
   const exportHistory=()=>{
     if(!summary||!asset)return;
     const enc=(v:unknown)=>'"'+String(v??"").replace(/"/g,'""')+'"';
-    const header=["Asset","Market","Candle","Horizon hours","Entry UTC","Hit or expiry UTC","Outcome","Historical entry","Historical exit","Duration hours","Net assumed PnL USD"];
-    const rows=summary.history.map(e=>[asset.sourceCoin,market,interval,horizon,
+    const header=["Price symbol","Candle source","Selected research market","Candle","Horizon hours","Entry UTC","Hit or expiry UTC","Outcome","Historical entry","Historical exit","Duration hours","Net assumed PnL USD"];
+    const rows=summary.history.map(e=>[historyProvider==="coinbase"?(resolved||asset.symbol+"-USD"):asset.sourceCoin,
+      historyProvider==="coinbase"?"Coinbase USD spot":"Hyperliquid",market,interval,horizon,
       new Date(e.enteredAt).toISOString(),new Date(e.resolvedAt).toISOString(),e.outcome,
       e.entryPrice,e.exitPrice??"",e.elapsedHours,e.pnlUsd??""]);
     const blob=new Blob([[header,...rows].map(row=>row.map(enc).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});
