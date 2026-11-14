@@ -63,3 +63,44 @@ assert.ok(tmPanel.includes("150"),"Five-month lookback option not exposed.");
 assert.ok(tmPanel.includes("Export")||tmPanel.includes("Download all results"),"CSV history export missing.");
 assert.ok(tmCore.includes('type:"spotMeta"')||tmCore.includes('type:"spotMeta"'.replaceAll('"',"'"))||tmCore.includes('type:"meta"'),"Exchange-backed metadata missing.");
 console.log("Time Machine UI: listed coin picker, dialogs, 150-day lookback, outcomes table and CSV checks passed.");
+
+// API contract checks: ensure real spot pair identity is passed to the candle
+// endpoint and incomplete/invalid candles never affect outcome counts.
+const fresh = Date.now();
+const hour = 3_600_000;
+const base = Math.floor((fresh-160*hour)/hour)*hour;
+const completedHours = Array.from({length: 155},(_,i)=>{
+  const t=base+i*hour;
+  return {t,T:t+hour-1,o:"100",h:"101",l:"99",c:"100"};
+});
+assert.equal(validateHistoricalCandles([...completedHours,
+  {...completedHours[0],t:completedHours[0].t+1,T:completedHours[0].T+1},
+  {...completedHours[0],T:completedHours[0].t},
+  {t:fresh+hour,T:fresh+2*hour-1,o:"100",h:"101",l:"99",c:"100"}
+],"1h",fresh).length,155);
+const originalFetch=globalThis.fetch;
+const apiBodies: any[]=[];
+try {
+  globalThis.fetch=async (_url,init)=>{
+    const body=JSON.parse(String(init?.body||"{}"));
+    apiBodies.push(body);
+    if(body.type==="meta")return new Response(JSON.stringify({universe:body.dex?[]:[{name:"BTC"},{name:"ETH"}]}),{status:200});
+    if(body.type==="spotMeta")return new Response(JSON.stringify({
+      tokens:[{index:0,name:"USDC"},{index:150,name:"HYPE"}],
+      universe:[{name:"@107",tokens:[150,0]}]
+    }),{status:200});
+    if(body.type==="candleSnapshot")return new Response(JSON.stringify(completedHours),{status:200});
+    throw Error("Unexpected Hyperliquid request: "+String(body.type));
+  };
+  const {loadTimeMachineAssets,loadHistoricalCandles}=await import("../src/lib/timeMachine");
+  const listed=await loadTimeMachineAssets();
+  assert.ok(listed.some(a=>a.id==="perp:BTC"));
+  assert.ok(listed.some(a=>a.id==="spot:@107"&&a.symbol==="HYPE"));
+  const spotCandles=await loadHistoricalCandles("@107","spot","1h",7);
+  assert.equal(spotCandles.sourceCoin,"@107");
+  assert.equal(spotCandles.candles.length,155);
+  assert.equal(apiBodies.find(b=>b.type==="candleSnapshot")?.req.coin,"@107");
+  console.log("Time Machine API: canonical spot market, metadata, completed candle filtering and 7-day history verified with deterministic fetch fixtures.");
+} finally {
+  globalThis.fetch=originalFetch;
+}

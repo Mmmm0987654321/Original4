@@ -111,6 +111,10 @@ export async function loadTimeMachineAssets(signal?:AbortSignal):Promise<TimeMac
           logoSymbol:symbol,venue:dex.toUpperCase()||"Hyperliquid",market:"perp",quote:"USDC"});
       }
     }
+    // Never cache a deceptively "complete" catalog missing the essential
+    // native-perp or spot listing. The next attempt can then retry immediately.
+    if (resolved[0].status !== "fulfilled" || resolved[1].status !== "fulfilled")
+      throw Error("Hyperliquid core or Spot listings are temporarily unavailable. Retry loading the market list.");
     const spot=resolved[1];
     if(spot.status==="fulfilled"){
       const m=spot.value as {universe?:Array<{name?:string;tokens?:number[];isDelisted?:boolean}>;
@@ -139,12 +143,29 @@ export async function loadTimeMachineAssets(signal?:AbortSignal):Promise<TimeMac
 const API = "https://api.hyperliquid.xyz/info";
 
 async function info(body: unknown, signal?: AbortSignal): Promise<unknown> {
-  const response = await fetch(API, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body), signal,
-  });
-  if (!response.ok) throw new Error("Hyperliquid history request failed (HTTP " + response.status + ").");
-  return response.json();
+  // A stalled public API request must never leave the Time Machine spinner running forever.
+  // Use an internal timeout while preserving the caller's cancellation signal.
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener("abort", onAbort, { once: true });
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const response = await fetch(API, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body), signal: controller.signal,
+    });
+    if (response.status === 429) throw new Error("Hyperliquid public API rate limit reached. Try again later.");
+    if (!response.ok) throw new Error("Hyperliquid request failed (HTTP " + response.status + ").");
+    return await response.json();
+  } catch (error) {
+    if (controller.signal.aborted && !signal?.aborted)
+      throw new Error("Hyperliquid API request timed out after 15 seconds. Check your network and retry.");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener("abort", onAbort);
+  }
 }
 
 /** Accept only current catalog identities; do not silently resolve to a different venue. */
@@ -165,8 +186,10 @@ export function validateHistoricalCandles(raw: unknown, interval: TimeMachineInt
     if (!v || typeof v !== "object") continue;
     const t = Number(v.t), T = Number(v.T), o = Number(v.o), h = Number(v.h),
       l = Number(v.l), c = Number(v.c);
-    if (!Number.isInteger(t) || !Number.isInteger(T) || t < 0 || T > now ||
-      T < t || T - t >= size || seen.has(t) ||
+    // Hyperliquid completed candles close at t + interval - 1 ms. Reject
+    // partial, off-grid and inconsistent bars before computing TP/SL outcomes.
+    if (!Number.isInteger(t) || !Number.isInteger(T) || t < 0 || t >= now ||
+      t % size !== 0 || T !== t + size - 1 || T > now || seen.has(t) ||
       ![o,h,l,c].every(n => Number.isFinite(n) && n > 0) ||
       h < Math.max(o,c) || l > Math.min(o,c) || h < l) continue;
     seen.add(t);

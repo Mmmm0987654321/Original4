@@ -60,6 +60,7 @@ export default function TimeMachinePanel(){
   const [summary,setSummary]=useState<TimeMachineSummary|null>(null);
   const [realPrice,setRealPrice]=useState<number|null>(null);
   const [resolved,setResolved]=useState("");
+  const [coverageNotice,setCoverageNotice]=useState("");
   const asset=assets.find(a=>a.id===selectedId&&a.market===market)||null;
   const options=TIME_MACHINE_PERIODS.filter(d=>d<=maxTimeMachineHistoryDays(interval)&&
     d*86_400_000/TIME_MACHINE_INTERVAL_MS[interval]>=100+Math.ceil(horizon*3_600_000/TIME_MACHINE_INTERVAL_MS[interval]));
@@ -89,7 +90,7 @@ export default function TimeMachinePanel(){
     return()=>{document.body.style.overflow=old;document.removeEventListener("keydown",handle);};
   },[coinPopup,helpPopup]);
   useEffect(()=>{if(market==="spot")setSide("long");setSummary(null);},[market]);
-  const resetOutput=()=>{abortRef.current?.abort();setBusy(false);setSummary(null);setError("");setEventPage(1);};
+  const resetOutput=()=>{abortRef.current?.abort();setBusy(false);setSummary(null);setError("");setCoverageNotice("");setEventPage(1);};
   const setMarketMode=(next:TimeMachineMarket)=>{
     setMarket(next);setSide("long");setSelectedId(assets.find(a=>a.market===next&&a.symbol==="BTC")?.id||
       assets.find(a=>a.market===next)?.id||"");
@@ -119,7 +120,7 @@ export default function TimeMachinePanel(){
 
   const handleAnalyze=async()=>{
     if(busy||!asset)return;
-    setError("");setSummary(null);setBusy(true);
+    setError("");setCoverageNotice("");setSummary(null);setBusy(true);
     const controller=new AbortController();
     abortRef.current=controller;
     try{
@@ -132,9 +133,8 @@ export default function TimeMachinePanel(){
       const baseEntry=entry.trim()?Number(entry):price;
       const stopValue=stop.trim()?Number(stop):baseEntry*(side==="long"?.98:1.02);
       const targetValue=target.trim()?Number(target):baseEntry*(side==="long"?1.04:.96);
-      if(!entry.trim())setEntry(String(baseEntry));
-      if(!stop.trim())setStop(String(Number(stopValue.toPrecision(8))));
-      if(!target.trim())setTarget(String(Number(targetValue.toPrecision(8))));
+      // Blank fields stay automatic. Do not silently freeze old market prices
+      // after a run; a later timeframe/asset/range analysis must refresh them.
       const inputs:TimeMachineInputs={
         market,side,entry:baseEntry,stop:stopValue,target:targetValue,
         horizonHours:horizon,interval,notionalUsd:Number(notional),
@@ -143,6 +143,10 @@ export default function TimeMachinePanel(){
       };
       const result=analyzeTimeMachine(loaded.candles,inputs);
       if(controller.signal.aborted)return;
+      const observedDays=(loaded.candles[loaded.candles.length-1].T-loaded.candles[0].t)/86_400_000;
+      setCoverageNotice(observedDays<lookbackDays*0.8
+        ? "Only "+observedDays.toFixed(1)+" days of completed candles were returned for your "+lookbackDays+"-day request (this coin may be newly listed). Results use the available history, not the full requested range."
+        : "");
       setSummary(result);setEventFilter("all");setEventPage(1);
     }catch(e){
       if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Unable to analyze real market history.");
@@ -220,6 +224,7 @@ export default function TimeMachinePanel(){
             <div className="rounded-lg bg-brand-bg border border-brand-border p-3"><span className="text-xs text-brand-muted">Most recent close</span><p className="text-lg font-bold mt-1">{realPrice===null?"--":money(realPrice)}</p></div>
           </div>
           {resolved&&<p className="text-xs text-brand-muted mt-3">Source: Hyperliquid {resolved} · {interval} candles · {summary.candlesCount.toLocaleString()} completed bars · {utc(summary.sampledStart)} – {utc(summary.sampledEnd)}</p>}
+          {coverageNotice&&<p role="status" className="text-xs text-amber-400 mt-2">{coverageNotice}</p>}
           <div className="mt-5 space-y-4">{progress.map(row=><div key={row.label}>
             <div className="flex items-center justify-between text-xs mb-1.5"><span className="text-brand-sub">{row.label}</span><strong>{summary?summary[row.label==="Target before stop"?"target":row.label==="Stop before target"?"stop":row.label==="Neither in horizon"?"neither":"ambiguous"].toLocaleString():"0"} hits · {row.value.toFixed(1)}%</strong></div>
             <div className="h-2.5 rounded-full bg-brand-bg overflow-hidden"><div className={"h-full rounded-full "+row.color} style={{width:Math.max(0,Math.min(100,row.value))+"%"}}/></div>
