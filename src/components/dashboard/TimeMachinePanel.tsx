@@ -2,12 +2,12 @@ import React, { useEffect, useRef, useState } from "react";
 import { Activity, BarChart3, AlertTriangle, Clock3, ShieldCheck, RefreshCw, Search, X, HelpCircle, Download, Check } from "lucide-react";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { TimeMachineHistoryPriceCells } from "./TimeMachineHistoryPriceCells";
-import { COINBASE_MAX_HISTORY_DAYS, loadCoinbaseHistoricalCandles } from "../../lib/timeMachineCoinbase";
+import { COINBASE_MAX_HISTORY_DAYS, loadCoinbaseHistoricalCandles, loadCoinbaseTimeMachineAssets } from "../../lib/timeMachineCoinbase";
 import {
-  analyzeTimeMachine, loadHistoricalCandles, type HistoricalCandle,
+  analyzeTimeMachine, type HistoricalCandle,
   type TimeMachineInputs, type TimeMachineSummary, type TimeMachineMarket,
   type TimeMachineSide, type TimeMachineInterval, type TimeMachineHorizon, type TimeMachineAsset,
-  TIME_MACHINE_HORIZONS, TIME_MACHINE_INTERVAL_MS, TIME_MACHINE_PERIODS, maxTimeMachineHistoryDays, loadTimeMachineAssets,
+  TIME_MACHINE_HORIZONS, TIME_MACHINE_INTERVAL_MS,
 } from "../../lib/timeMachine";
 
 const field="w-full min-w-0 rounded-xl border border-brand-border bg-brand-bg px-3 py-3 text-[13px] sm:text-sm text-brand-text outline-none focus:border-accent/60";
@@ -35,7 +35,7 @@ const TM_LABELS = {
     entryValue:"Entry", exitValue:"Exit", duration:"Hours", pnl:"Net P&L",
     all:"All", prev:"Prev", next:"Next", loading:"Loading coins…",
     search:"Search coin or market", missing:"No matching market",
-    source:"Listed Hyperliquid markets", disclaimer:"Historical estimates only · No trades executed",
+    source:"Coinbase USD spot pairs", disclaimer:"Historical estimates only · No trades executed",
     assumptions:"Margin is position size ÷ leverage. Leverage changes estimated margin and return on margin, not TP/SL hit counts. Liquidation is not simulated.",
     method:"Candle high/low cannot tell which price was touched first inside one bar. Overlapping tests are not independent trades.",
     insufficient:"The selected market is temporarily unavailable. Please retry."
@@ -54,7 +54,7 @@ const TM_LABELS = {
     entryTime:"एंट्री समय (UTC)",outcome:"रिजल्ट",entryValue:"एंट्री",exitValue:"एग्जिट",
     duration:"घंटे",pnl:"नेट P&L",all:"सभी",prev:"पिछला",next:"अगला",
     loading:"कॉइन लोड हो रहे हैं…",search:"कॉइन खोजें",missing:"कोई कॉइन नहीं मिला",
-    source:"Hyperliquid के लिस्टेड मार्केट",disclaimer:"सिर्फ ऐतिहासिक अनुमान · कोई ट्रेड नहीं",
+    source:"Coinbase USD स्पॉट जोड़े",disclaimer:"सिर्फ ऐतिहासिक अनुमान · कोई ट्रेड नहीं",
     assumptions:"मार्जिन = पोजीशन साइज ÷ लीवरेज। लीवरेज मार्जिन रिटर्न बदलता है, TP/SL हिट काउंट नहीं। लिक्विडेशन शामिल नहीं है।",
     method:"एक ही कैंडल में पहले TP या SL किसने छुआ, यह पता नहीं चलता। अलग-अलग बैकटेस्ट ट्रेड स्वतंत्र नहीं हैं।",
     insufficient:"मार्केट उपलब्ध नहीं है। दोबारा कोशिश करें।"
@@ -73,7 +73,7 @@ const TM_LABELS = {
     entryTime:"Entry time (UTC)",outcome:"Result",entryValue:"Entry",exitValue:"Exit",
     duration:"Hours",pnl:"Net P&L",all:"All",prev:"Pichhla",next:"Agla",
     loading:"Coins load ho rahe…",search:"Coin search karo",missing:"Coin nahi mila",
-    source:"Hyperliquid listed markets",disclaimer:"Sirf historical estimate · Koi trade nahi",
+    source:"Coinbase USD spot pairs",disclaimer:"Sirf historical estimate · Koi trade nahi",
     assumptions:"Margin = position size ÷ leverage. Leverage sirf margin aur margin return change karta hai, TP/SL hit counts nahi. Liquidation simulate nahi hoti.",
     method:"Same candle me TP/SL ka exact order unknown hai. Overlapping backtests independent trades nahi hain.",
     insufficient:"Market abhi unavailable hai. Retry karo."
@@ -114,8 +114,9 @@ function CoinLogo({asset,priority=false}:{asset:TimeMachineAsset;priority?:boole
   </span>;
 }
 
-type HistoryProvider = "hyperliquid"|"coinbase";
-type PickerKey = "market"|"side"|"interval"|"history"|"horizon"|"leverage"|"language"|"provider";
+type PickerKey = "market"|"side"|"interval"|"history"|"horizon"|"leverage"|"language";
+const COINBASE_HISTORY_OPTIONS = [30,90,180,270,365] as const;
+const displayHistory=(days:number)=>({30:"1 month",90:"3 months",180:"6 months",270:"9 months",365:"12 months"} as Record<number,string>)[days]||days+" days";
 type PickerChoice={value:string;label:string};
 export default function TimeMachinePanel(){
   const [uiLang,setUiLang]=useState<TimeMachineLanguage>(()=>{
@@ -128,7 +129,6 @@ export default function TimeMachinePanel(){
   const [leverage,setLeverage]=useState(5);
   const resultRef=useRef<HTMLDivElement|null>(null);
   const [market,setMarket]=useState<TimeMachineMarket>("perp");
-  const [historyProvider,setHistoryProvider]=useState<HistoryProvider>("hyperliquid");
   const [activePicker,setActivePicker]=useState<PickerKey|null>(null);
   const [visibleCoinCount,setVisibleCoinCount]=useState(65);
   const [side,setSide]=useState<TimeMachineSide>("long");
@@ -143,7 +143,7 @@ export default function TimeMachinePanel(){
   const [eventPage,setEventPage]=useState(1);
   const [interval,setIntervalValue]=useState<TimeMachineInterval>("1h");
   const [horizon,setHorizon]=useState<TimeMachineHorizon>(4);
-  const [lookbackDays,setLookbackDays]=useState(150);
+  const [lookbackDays,setLookbackDays]=useState(90);
   const [entry,setEntry]=useState("");
   const [stop,setStop]=useState("");
   const [target,setTarget]=useState("");
@@ -169,8 +169,8 @@ export default function TimeMachinePanel(){
   useEffect(()=>{
     if(summary)resultRef.current?.scrollIntoView({behavior:"smooth",block:"start"});
   },[summary]);
-  const maxHistoryDays=historyProvider==="coinbase"?COINBASE_MAX_HISTORY_DAYS[interval]:maxTimeMachineHistoryDays(interval);
-  const options=TIME_MACHINE_PERIODS.filter(d=>d<=maxHistoryDays&&
+  const maxHistoryDays=COINBASE_MAX_HISTORY_DAYS[interval];
+  const options=COINBASE_HISTORY_OPTIONS.filter(d=>d<=maxHistoryDays&&
     d*86_400_000/TIME_MACHINE_INTERVAL_MS[interval]>=100+Math.ceil(horizon*3_600_000/TIME_MACHINE_INTERVAL_MS[interval]));
   const filteredAssets=assets.filter(a=>a.market===market&&(
     !coinSearch||[a.symbol,a.name,a.venue,a.sourceCoin].some(t=>t.toLowerCase().includes(coinSearch.trim().toLowerCase()))
@@ -181,7 +181,7 @@ export default function TimeMachinePanel(){
   const eventRows=filteredEvents.slice((eventPage-1)*20,eventPage*20);
   const loadAssets=()=>{
     const ctrl=new AbortController();setAssetsBusy(true);setAssetsError("");
-    void loadTimeMachineAssets(ctrl.signal).then(rows=>{
+    void loadCoinbaseTimeMachineAssets(ctrl.signal).then(rows=>{
       if(ctrl.signal.aborted)return;
       setAssets(rows);setSelectedId(old=>rows.some(a=>a.id===old)?old:(rows.find(a=>a.symbol==="BTC"&&a.market==="perp")||rows[0]).id);
     }).catch(e=>{if(!ctrl.signal.aborted)setAssetsError(e instanceof Error?e.message:"Coin list unavailable");})
@@ -209,8 +209,8 @@ export default function TimeMachinePanel(){
     setIntervalValue(next);
     const h=(horizon*3_600_000<TIME_MACHINE_INTERVAL_MS[next]?24:horizon) as TimeMachineHorizon;
     setHorizon(h);
-    const maxDays=historyProvider==="coinbase"?COINBASE_MAX_HISTORY_DAYS[next]:maxTimeMachineHistoryDays(next);
-    const valid=TIME_MACHINE_PERIODS.filter(d=>d<=maxDays&&
+    const maxDays=COINBASE_MAX_HISTORY_DAYS[next];
+    const valid=COINBASE_HISTORY_OPTIONS.filter(d=>d<=maxDays&&
       d*86_400_000/TIME_MACHINE_INTERVAL_MS[next]>=100+Math.ceil(h*3_600_000/TIME_MACHINE_INTERVAL_MS[next]));
     if(!valid.some(d=>d===lookbackDays))setLookbackDays(valid.find(d=>d>=lookbackDays)||valid[0]||14);
     resetOutput();
@@ -219,8 +219,8 @@ export default function TimeMachinePanel(){
     if(!summary||!asset)return;
     const enc=(v:unknown)=>'"'+String(v??"").replace(/"/g,'""')+'"';
     const header=["Price symbol","Candle source","Selected research market","Candle","Horizon hours","Entry UTC","Hit or expiry UTC","Outcome","Historical entry","Historical exit","Duration hours","Net assumed PnL USD"];
-    const rows=summary.history.map(e=>[historyProvider==="coinbase"?(resolved||asset.symbol+"-USD"):asset.sourceCoin,
-      historyProvider==="coinbase"?"Coinbase USD spot":"Hyperliquid",market,interval,horizon,
+    const rows=summary.history.map(e=>[resolved||asset.sourceCoin,
+      "Coinbase USD spot",market,interval,horizon,
       new Date(e.enteredAt).toISOString(),new Date(e.resolvedAt).toISOString(),e.outcome,
       e.entryPrice,e.exitPrice??"",e.elapsedHours,e.pnlUsd??""]);
     const blob=new Blob([[header,...rows].map(row=>row.map(enc).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});
@@ -231,6 +231,9 @@ export default function TimeMachinePanel(){
 
   const handleAnalyze=async()=>{
     if(busy||!asset)return;
+    if(!entry.trim()||!target.trim()||![Number(entry),Number(target)].every(x=>Number.isFinite(x)&&x>0)){
+      setError("Enter a valid Entry Price and Take Profit before running analysis.");return;
+    }
     if(market==="perp"&&(!Number.isFinite(leverage)||leverage<1||leverage>maxLeverage)){
       setError("Leverage exceeds the selected market limit.");return;
     }
@@ -238,23 +241,20 @@ export default function TimeMachinePanel(){
     const controller=new AbortController();
     abortRef.current=controller;
     try{
-      if(historyProvider==="coinbase"&&asset.sourceCoin.includes(":"))
-        throw Error("Coinbase USD spot history is not a reliable match for a HIP-3 synthetic market. Choose a native crypto coin or Hyperliquid recent.");
-      const loaded=historyProvider==="coinbase"
-        ?await loadCoinbaseHistoricalCandles(asset.symbol,interval,lookbackDays,controller.signal)
-        :await loadHistoricalCandles(asset.sourceCoin,market,interval,lookbackDays,controller.signal);
+      const loaded=await loadCoinbaseHistoricalCandles(asset.symbol,interval,lookbackDays,controller.signal);
       if(controller.signal.aborted)return;
       setResolved(loaded.sourceCoin);
       const price=loaded.candles[loaded.candles.length-1]?.c;
       if(typeof price !== "number" || !Number.isFinite(price) || price<=0)throw new Error("No reliable latest completed close for this asset.");
       setRealPrice(price);
-      const baseEntry=entry.trim()?Number(entry):price;
-      const stopValue=stop.trim()?Number(stop):baseEntry*(side==="long"?.98:1.02);
-      const targetValue=target.trim()?Number(target):baseEntry*(side==="long"?1.04:.96);
+      const baseEntry=Number(entry);
+      const stopEnabled=stop.trim().length>0;
+      const stopValue=stopEnabled?Number(stop):baseEntry;
+      const targetValue=Number(target);
       // Blank fields stay automatic. Do not silently freeze old market prices
       // after a run; a later timeframe/asset/range analysis must refresh them.
       const inputs:TimeMachineInputs={
-        market,side,entry:baseEntry,stop:stopValue,target:targetValue,
+        market,side,entry:baseEntry,stop:stopValue,stopEnabled,target:targetValue,
         horizonHours:horizon,interval,notionalUsd:Number(notional),
         feeBpsPerSide:Number(feeBps),slippageBpsPerSide:Number(slippageBps),
         fundingPctPer8h:market==="spot"?0:Number(fundingPct)
@@ -272,15 +272,6 @@ export default function TimeMachinePanel(){
       if(abortRef.current===controller){abortRef.current=null;setBusy(false);}
     }
   };
-  const setProvider=(next:HistoryProvider)=>{
-    setHistoryProvider(next);
-    const max=next==="coinbase"?COINBASE_MAX_HISTORY_DAYS[interval]:maxTimeMachineHistoryDays(interval);
-    const choices=TIME_MACHINE_PERIODS.filter(d=>d<=max&&
-      d*86_400_000/TIME_MACHINE_INTERVAL_MS[interval]>=100+Math.ceil(horizon*3_600_000/TIME_MACHINE_INTERVAL_MS[interval]));
-    if(!choices.includes(lookbackDays as typeof choices[number]))
-      setLookbackDays(choices.find(d=>d>=lookbackDays)||choices[choices.length-1]||30);
-    resetOutput();
-  };
   const pickerButton=(id:string,value:string,key:PickerKey)=>
     <button id={id} type="button" aria-haspopup="dialog" aria-expanded={activePicker===key}
       className={field+" flex items-center justify-between gap-2 text-left"}
@@ -290,13 +281,12 @@ export default function TimeMachinePanel(){
   const pickerValues:Record<PickerKey,string>={
     market:market==="perp"?"Perpetual":"Spot / USDC",
     side:side==="long"?"Long / Buy":"Short",
-    interval, history:lookbackDays+" days",horizon:horizon<24?horizon+"h":horizon/24+"d",
-    leverage:leverage+"x",language:uiLang==="hi"?"हिंदी":uiLang==="hinglish"?"Hinglish":"English",
-    provider:historyProvider==="hyperliquid"?"Hyperliquid (recent)":"Coinbase USD spot (up to 12mo)"
+    interval, history:displayHistory(lookbackDays),horizon:horizon<24?horizon+"h":horizon/24+"d",
+    leverage:leverage+"x",language:uiLang==="hi"?"हिंदी":uiLang==="hinglish"?"Hinglish":"English"
   };
   const pickerTitles:Record<PickerKey,string>={
     market:t.market,side:t.direction,interval:t.timeframe,history:t.range,horizon:t.horizon,
-    leverage:t.leverage,language:"Language",provider:"Historical candle source"
+    leverage:t.leverage,language:"Language"
   };
   const pickerChoices:PickerChoice[] = activePicker==="market"
     ?[{value:"perp",label:"Perpetual"},{value:"spot",label:"Spot / USDC"}]
@@ -305,16 +295,13 @@ export default function TimeMachinePanel(){
     :activePicker==="interval"
       ?(["5m","15m","30m","1h","2h","4h","1d"] as const).map(i=>({value:i,label:i}))
     :activePicker==="history"
-      ?options.map(d=>({value:String(d),label:d===30?"1 month · 30 days":d===90?"3 months · 90 days":d===180?"6 months · 180 days":d===270?"9 months · 270 days":d===365?"12 months · 365 days":d+" days"}))
+      ?options.map(d=>({value:String(d),label:displayHistory(d)}))
     :activePicker==="horizon"
       ?TIME_MACHINE_HORIZONS.filter(h=>h*3_600_000>=TIME_MACHINE_INTERVAL_MS[interval]).map(h=>({value:String(h),label:h<24?h+" hours":h/24+" days"}))
     :activePicker==="leverage"
       ?leverageOptions.map(v=>({value:String(v),label:v+"x"}))
     :activePicker==="language"
       ?[{value:"en",label:"English"},{value:"hi",label:"हिंदी"},{value:"hinglish",label:"Hinglish"}]
-    :activePicker==="provider"
-      ?[{value:"hyperliquid",label:"Hyperliquid · original market candles (recent)"},
-        {value:"coinbase",label:"Coinbase · USD spot candles (long history, separate exchange)"}]
       :[];
   const selectPicker=(value:string)=>{
     switch(activePicker){
@@ -324,7 +311,7 @@ export default function TimeMachinePanel(){
       case "history":setLookbackDays(Number(value));resetOutput();break;
       case "horizon":{
         const n=Number(value) as TimeMachineHorizon;setHorizon(n);
-        const valid=TIME_MACHINE_PERIODS.filter(d=>d<=maxHistoryDays&&
+        const valid=COINBASE_HISTORY_OPTIONS.filter(d=>d<=maxHistoryDays&&
           d*86_400_000/TIME_MACHINE_INTERVAL_MS[interval]>=100+Math.ceil(n*3_600_000/TIME_MACHINE_INTERVAL_MS[interval]));
         if(!valid.some(d=>d===lookbackDays))setLookbackDays(valid.find(d=>d>=lookbackDays)||valid[valid.length-1]||14);
         resetOutput();break;
@@ -334,7 +321,6 @@ export default function TimeMachinePanel(){
         const next=value as TimeMachineLanguage;setUiLang(next);
         try{localStorage.setItem("hidedex_tm_language",next);}catch{}break;
       }
-      case "provider":setProvider(value as HistoryProvider);break;
     }
     setActivePicker(null);
   };
@@ -384,19 +370,15 @@ export default function TimeMachinePanel(){
             <Search size={17} className="shrink-0 text-brand-muted"/>
           </button>
           <div className="mt-1.5 flex justify-between gap-2 text-[10px] text-brand-muted">
-            <span>{t.source}</span><span>{assets.filter(a=>a.market===market).length} {market==="perp"?"Perp":"Spot"} markets · full list searchable</span>
+            <span>{t.source}</span><span>{assets.filter(a=>a.market===market).length} USD pairs · searchable</span>
           </div>
+          <p className="mt-1 text-[10px] text-brand-muted">
+            Coinbase USD spot candles only{market==="perp"?" · hypothetical long/short and leverage, not actual perpetual fills":""}
+          </p>
           {assetsError&&<p role="alert" className="mt-1 text-xs text-amber-400">{assetsError} <button className="underline" onClick={()=>loadAssets()}>Retry</button></p>}
         </div>
 
-        <div className="mb-3">
-          <label className={label} htmlFor="tm-provider">Candle data source</label>
-          {pickerButton("tm-provider",pickerValues.provider,"provider")}
-          {historyProvider==="coinbase"&&<p className="mt-1.5 text-[11px] leading-relaxed text-amber-400">
-            Coinbase USD SPOT data, not Hyperliquid perps. Historical prices and TP/SL counts can differ.
-            Free public history is rate-limited and only works for Coinbase-listed crypto pairs.
-          </p>}
-        </div>
+
         <div className="grid grid-cols-2 gap-x-2.5 gap-y-3">
           <div className="min-w-0"><label className={label} htmlFor="tm-interval">{t.timeframe}</label>
             {pickerButton("tm-interval",pickerValues.interval,"interval")}
@@ -420,15 +402,15 @@ export default function TimeMachinePanel(){
             <p className="mt-1 text-[10px] text-brand-muted">{asset?.maxLeverage?"Exchange listed max "+asset.maxLeverage+"x":"Research assumption · exchange max not confirmed"} · {t.margin} = {t.notional} ÷ {t.leverage}</p>
           </div>}
           <div className="col-span-2 min-w-0"><label className={label} htmlFor="tm-entry">{t.entry}</label>
-            <input id="tm-entry" className={field} type="number" min="0.00000001" step="any" inputMode="decimal" value={entry} placeholder="Auto · latest close"
+            <input id="tm-entry" className={field} type="number" required aria-required="true" min="0.00000001" step="any" inputMode="decimal" value={entry} placeholder="Required · entry price"
               onChange={e=>{setEntry(e.target.value);resetOutput();}}/>
           </div>
           <div className="min-w-0"><label className={label} htmlFor="tm-stop">{t.stop}</label>
-            <input id="tm-stop" className={field} type="number" min="0.00000001" step="any" inputMode="decimal" value={stop} placeholder={side==="long"?"Auto −2%":"Auto +2%"}
+            <input id="tm-stop" className={field} type="number" min="0.00000001" step="any" inputMode="decimal" value={stop} placeholder="Optional · no SL"
               onChange={e=>{setStop(e.target.value);resetOutput();}}/>
           </div>
           <div className="min-w-0"><label className={label} htmlFor="tm-target">{t.target}</label>
-            <input id="tm-target" className={field} type="number" min="0.00000001" step="any" inputMode="decimal" value={target} placeholder={side==="long"?"Auto +4%":"Auto −4%"}
+            <input id="tm-target" className={field} type="number" required aria-required="true" min="0.00000001" step="any" inputMode="decimal" value={target} placeholder="Required · TP price"
               onChange={e=>{setTarget(e.target.value);resetOutput();}}/>
           </div>
         </div>
@@ -442,10 +424,11 @@ export default function TimeMachinePanel(){
           </div>
         </details>
 
-        <button type="button" disabled={busy||!asset||assetsBusy||options.length===0} onClick={()=>void handleAnalyze()}
+        <button type="button" disabled={busy||!asset||assetsBusy||options.length===0||!entry.trim()||!target.trim()} onClick={()=>void handleAnalyze()}
           className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3.5 text-sm font-black text-brand-bg disabled:opacity-50">
           <RefreshCw size={17} className={busy?"animate-spin":""}/>{busy?t.analyzing:t.analyze}
         </button>
+        {(!entry.trim()||!target.trim())&&<p className="mt-2 text-center text-[11px] text-brand-muted">Entry price and Take profit are required · Stop loss is optional</p>}
         {error&&<p role="alert" className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">{error}</p>}
       </section>
 
@@ -469,16 +452,16 @@ export default function TimeMachinePanel(){
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2.5">
             <div className="rounded-xl border border-brand-border p-3"><p className="text-[11px] text-brand-sub">{t.avg}</p><p className="mt-1 text-base font-bold">{usd(summary.meanPnlUsd)}</p></div>
-            <div className="rounded-xl border border-brand-border p-3"><p className="text-[11px] text-brand-sub">{market==="perp"?t.marginRoi:"Risk / reward"}</p><p className="mt-1 text-base font-bold">{market==="perp"?(marginRoi===null?"—":marginRoi.toFixed(2)+"%"):summary.riskReward.toFixed(2)+" : 1"}</p></div>
+            <div className="rounded-xl border border-brand-border p-3"><p className="text-[11px] text-brand-sub">{market==="perp"?t.marginRoi:"Risk / reward"}</p><p className="mt-1 text-base font-bold">{market==="perp"?(marginRoi===null?"—":marginRoi.toFixed(2)+"%"):(summary.riskReward===null?"—":summary.riskReward.toFixed(2)+" : 1")}</p></div>
           </div>
           {coverageNotice&&<p role="status" className="mt-2 text-xs text-amber-400">{coverageNotice}</p>}
-          <p className="mt-2 text-[11px] text-brand-muted">{summary.candlesCount.toLocaleString()} candles · {historyProvider==="coinbase"?"Coinbase "+resolved+" (USD spot)":"Hyperliquid "+resolved} · {interval} · {utc(summary.sampledStart)} – {utc(summary.sampledEnd)}</p>
+          <p className="mt-2 text-[11px] text-brand-muted">{summary.candlesCount.toLocaleString()} candles · Coinbase {resolved} (USD spot) · {interval} · {utc(summary.sampledStart)} – {utc(summary.sampledEnd)}</p>
           <p className="mt-2 text-[11px] text-brand-muted">{market==="perp"?t.assumptions:t.method}</p>
           <details className="mt-3 rounded-xl border border-brand-border p-3">
             <summary className="cursor-pointer text-xs font-semibold text-brand-sub">Statistics · P&L range</summary>
             <div className="grid grid-cols-2 gap-2 mt-3 text-xs">
               {([["5th percentile",summary.p05PnlUsd],["Median",summary.medianPnlUsd],["95th percentile",summary.p95PnlUsd],["Risk / reward",summary.riskReward]] as const).map(([name,v])=>
-                <div key={name} className="rounded-lg bg-brand-bg p-2.5"><p className="text-brand-sub">{name}</p><p className="mt-1 font-semibold">{name==="Risk / reward"?summary.riskReward.toFixed(2)+" : 1":usd(v)}</p></div>)}
+                <div key={name} className="rounded-lg bg-brand-bg p-2.5"><p className="text-brand-sub">{name}</p><p className="mt-1 font-semibold">{name==="Risk / reward"?(summary.riskReward===null?"Not set":summary.riskReward.toFixed(2)+" : 1"):usd(v)}</p></div>)}
             </div>
           </details>
         </>}
@@ -523,7 +506,7 @@ export default function TimeMachinePanel(){
     {coinPopup&&<div className="fixed inset-0 z-[500] flex items-center justify-center bg-black/75 px-3 py-5" onMouseDown={e=>{if(e.target===e.currentTarget)setCoinPopup(false);}}>
       <div role="dialog" aria-modal="true" aria-labelledby="tm-choose-coin" className="flex h-[min(72dvh,620px)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface text-brand-text shadow-2xl">
         <div className="flex items-center justify-between gap-3 border-b border-brand-border p-3.5">
-          <div className="min-w-0"><h2 id="tm-choose-coin" className="text-sm font-bold">{t.choose}</h2><p className="text-[11px] text-brand-muted">{market==="perp"?"Perpetual":"Spot"} · {assets.filter(a=>a.market===market).length} markets</p></div>
+          <div className="min-w-0"><h2 id="tm-choose-coin" className="text-sm font-bold">{t.choose}</h2><p className="text-[11px] text-brand-muted">Coinbase USD spot · {assets.filter(a=>a.market===market).length} listed pairs</p></div>
           <button type="button" aria-label="Close coin list" className="rounded-lg p-2" onClick={()=>setCoinPopup(false)}><X size={18}/></button>
         </div>
         <div className="border-b border-brand-border p-3"><input autoFocus className={field} aria-label="Search markets" placeholder={t.search} value={coinSearch} onChange={e=>{setCoinSearch(e.target.value);setVisibleCoinCount(65);}}/>
@@ -539,7 +522,7 @@ export default function TimeMachinePanel(){
             onClick={()=>{setSelectedId(a.id);setCoinPopup(false);setCoinSearch("");setEntry("");setStop("");setTarget("");resetOutput();}}
             className={"flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-brand-overlay-subtle "+(a.id===selectedId?"bg-accent/10":"")}>
             <CoinLogo asset={a}/>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{a.name} <span className="text-brand-sub">({a.symbol})</span></span><span className="block truncate text-[11px] text-brand-muted">{a.venue}{a.maxLeverage?" · Max "+a.maxLeverage+"x":""}</span></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{a.name} <span className="text-brand-sub">({a.symbol})</span></span><span className="block truncate text-[11px] text-brand-muted">{a.venue} · {a.sourceCoin}</span></span>
             {a.id===selectedId&&<Check size={17} className="text-accent"/>}
           </button>)}
           {visibleCoinCount<filteredAssets.length&&<button type="button" onClick={()=>setVisibleCoinCount(n=>Math.min(filteredAssets.length,n+65))}
@@ -562,7 +545,7 @@ export default function TimeMachinePanel(){
         <div className="grid max-h-[min(55dvh,350px)] grid-cols-2 gap-2 overflow-y-auto overscroll-contain">
           {pickerChoices.map(ch=><button type="button" key={ch.value} onClick={()=>selectPicker(ch.value)}
             className={"min-h-[44px] rounded-xl border px-2 py-2 text-center text-xs font-semibold leading-tight "+
-              (pickerValues[activePicker]===ch.label||ch.value===(activePicker==="market"?market:activePicker==="side"?side:activePicker==="interval"?interval:activePicker==="history"?String(lookbackDays):activePicker==="horizon"?String(horizon):activePicker==="leverage"?String(leverage):activePicker==="language"?uiLang:historyProvider)
+              (pickerValues[activePicker]===ch.label||ch.value===(activePicker==="market"?market:activePicker==="side"?side:activePicker==="interval"?interval:activePicker==="history"?String(lookbackDays):activePicker==="horizon"?String(horizon):activePicker==="leverage"?String(leverage):uiLang)
                 ?"border-accent bg-accent/10 text-accent":"border-brand-border text-brand-text hover:border-accent/50")}>
             {ch.label}
           </button>)}
@@ -575,7 +558,8 @@ export default function TimeMachinePanel(){
         <div className="flex items-center justify-between"><h2 id="tm-help-title" className="text-base font-bold">Time Machine · {t.help}</h2>
           <button type="button" aria-label="Close help" onClick={()=>setHelpPopup(false)} className="rounded-lg p-2"><X size={18}/></button></div>
         <div className="mt-3 space-y-3 text-xs leading-relaxed text-brand-sub">
-          <p>Choose a listed Hyperliquid market and candle interval; the analysis checks TP/SL touches in completed historical candles.</p>
+          <p>Choose a Coinbase-listed USD spot pair and candle interval. All historical prices come from Coinbase spot. Perpetual settings are hypothetical, not actual perpetual fills.</p>
+          <p>Entry and Take Profit are mandatory. Stop Loss is optional; leaving it blank disables stop-loss hits rather than inserting a hidden default.</p>
           <p>{t.assumptions}</p>
           <p>{t.method}</p>
           <p>Fees, slippage and optional funding are assumptions, not live quotes. Historical coverage depends on the listing date and API limit.</p>

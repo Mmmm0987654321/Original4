@@ -1,12 +1,12 @@
 /**
- * Optional free Coinbase Exchange USD SPOT OHLC history, not Hyperliquid candles.
- * Do not silently substitute this feed for Hyperliquid perpetual executions.
+ * Read-only Coinbase Exchange USD SPOT OHLC history used only in HideDex Time Machine.
+ * Hypothetical perpetual leverage is a research assumption, not Coinbase perpetual fills.
  * The Coinbase REST API serves at most 300 candles per request. Page with 295
  * buckets and keep the per-user load under 34 requests (~9000 raw candles).
  */
 import {
   TIME_MACHINE_INTERVAL_MS, validateHistoricalCandles,
-  type HistoricalCandle, type TimeMachineInterval,
+  type HistoricalCandle, type TimeMachineInterval, type TimeMachineAsset,
 } from "./timeMachine";
 
 const BASE = "https://api.exchange.coinbase.com";
@@ -18,6 +18,48 @@ export const COINBASE_MAX_HISTORY_DAYS: Record<TimeMachineInterval,number> = {
 };
 const CACHE_TTL = 5*60_000;
 const cache = new Map<string,{at:number;result:{candles:HistoricalCandle[];sourceCoin:string}}>();
+type CoinbaseProduct={id?:string;base_currency?:string;quote_currency?:string;status?:string;trading_disabled?:boolean};
+const DISPLAY_NAMES:Record<string,string> = {
+  BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",XRP:"XRP",BNB:"BNB",ADA:"Cardano",
+  DOGE:"Dogecoin",HYPE:"Hyperliquid",AVAX:"Avalanche",LINK:"Chainlink",
+  LTC:"Litecoin",TRX:"TRON",BCH:"Bitcoin Cash",SUI:"Sui",DOT:"Polkadot",
+  NEAR:"NEAR",UNI:"Uniswap",AAVE:"Aave",XLM:"Stellar",PEPE:"Pepe",
+};
+let productCache:{at:number;assets:TimeMachineAsset[]}|null=null;
+let productPending:Promise<TimeMachineAsset[]>|null=null;
+/** Coinbase's currently online USD catalog, never guessed from another exchange. */
+export function parseCoinbaseUsdProducts(raw:unknown):TimeMachineAsset[]{
+  if(!Array.isArray(raw))throw Error("Coinbase products API returned an invalid catalog.");
+  const unique=new Set<string>();
+  const pairs:Omit<TimeMachineAsset,"id"|"market">[]=[];
+  for(const item of raw as CoinbaseProduct[]){
+    if(!item||typeof item!=="object")continue;
+    const symbol=item.base_currency;
+    if(typeof symbol!=="string" || !/^[A-Z0-9]{2,15}$/.test(symbol))continue;
+    if(item.quote_currency!=="USD" || item.id!==symbol+"-USD" ||
+       item.status!=="online" || item.trading_disabled===true || unique.has(item.id))continue;
+    unique.add(item.id);
+    pairs.push({sourceCoin:item.id,symbol,name:DISPLAY_NAMES[symbol]||symbol,
+      logoSymbol:symbol,venue:"Coinbase USD spot",quote:"USD"});
+  }
+  const priority=(v:string)=>v==="BTC"?0:v==="ETH"?1:v==="SOL"?2:3;
+  pairs.sort((a,b)=>priority(a.symbol)-priority(b.symbol||"")||a.symbol.localeCompare(b.symbol));
+  return (["perp","spot"] as const).flatMap(market=>
+    pairs.map(p=>({...p,id:market+":"+p.sourceCoin,market})));
+}
+export async function loadCoinbaseTimeMachineAssets(signal?:AbortSignal):Promise<TimeMachineAsset[]>{
+  if(productCache&&Date.now()-productCache.at<5*60_000)return productCache.assets;
+  if(productPending)return productPending;
+  productPending=(async()=>{
+    const response=await fetchPage(BASE+"/products",signal);
+    const assets=parseCoinbaseUsdProducts(response);
+    if(!assets.some(a=>a.id==="perp:BTC-USD"))
+      throw Error("Coinbase USD product list is currently unavailable. Retry loading coins.");
+    productCache={at:Date.now(),assets};
+    return assets;
+  })();
+  try{return await productPending;}finally{productPending=null;}
+}
 
 function baseInterval(interval:TimeMachineInterval):TimeMachineInterval{
   return interval==="30m"?"15m":interval==="2h"||interval==="4h"?"1h":interval;
@@ -55,7 +97,7 @@ async function fetchPage(
   const timer=setTimeout(()=>ctrl.abort(),16_000);
   try{
     const r=await fetch(url,{signal:ctrl.signal,headers:{"Accept":"application/json"}});
-    if(r.status===404)throw Error("Coinbase does not list this USD spot pair. Select another coin or use Hyperliquid recent history.");
+    if(r.status===404)throw Error("Coinbase does not list this USD spot pair. Select another Coinbase USD pair.");
     if(r.status===429)throw Error("Coinbase public candle API is rate-limiting requests. Retry later or use a larger timeframe.");
     if(!r.ok)throw Error("Coinbase historical data unavailable (HTTP "+r.status+").");
     return await r.json();

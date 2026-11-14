@@ -59,7 +59,8 @@ const tmCore=read("src/lib/timeMachine.ts");
 assert.ok(tmPanel.includes('id="tm-coin-picker"'),"Searchable coin picker missing.");
 assert.ok(tmPanel.includes('aria-modal="true"'),"Coin and help dialogs missing modal semantics.");
 assert.ok(tmPanel.includes('id="tm-historical-events"'),"Time-stamped outcome table missing.");
-assert.ok(tmPanel.includes("150"),"Five-month lookback option not exposed.");
+assert.ok(tmPanel.includes("COINBASE_HISTORY_OPTIONS")&&tmPanel.includes('"12 months"'),
+  "Only Coinbase-supported monthly history labels must be offered.");
 assert.ok(tmPanel.includes("Export")||tmPanel.includes("Download all results"),"CSV history export missing.");
 assert.ok(tmCore.includes('type:"spotMeta"')||tmCore.includes('type:"spotMeta"'.replaceAll('"',"'"))||tmCore.includes('type:"meta"'),"Exchange-backed metadata missing.");
 console.log("Time Machine UI: listed coin picker, dialogs, 150-day lookback, outcomes table and CSV checks passed.");
@@ -176,7 +177,7 @@ assert.ok(tmPanel.includes("Showing {Math.min(filteredAssets.length,visibleCoinC
 
 // Native Android selects were opening giant OS overlays; custom modal is compact.
 assert.ok(!tmPanel.includes("<select"),"Time Machine must not use native Android selection popups.");
-for(const id of ["tm-market","tm-side","tm-leverage","tm-interval","tm-horizon","tm-provider","tm-history"]){
+for(const id of ["tm-market","tm-side","tm-leverage","tm-interval","tm-horizon","tm-history"]){
   assert.ok(compactUI.includes('id="'+id+'"'),"Custom compact picker missing "+id);
 }
 assert.ok(tmPanel.includes('id="tm-picker-heading"')&&tmPanel.includes('grid-cols-2 gap-2 overflow-y-auto'),
@@ -184,10 +185,10 @@ assert.ok(tmPanel.includes('id="tm-picker-heading"')&&tmPanel.includes('grid-col
 
 // Historical research: use Coinbase USD spot ONLY on explicit user choice.
 // Hyperliquid original candles must remain the default, with no silent swap.
-assert.ok(tmPanel.includes('useState<HistoryProvider>("hyperliquid")'),
-  "Hyperliquid source must remain default.");
-assert.ok(tmPanel.includes('Coinbase USD SPOT data, not Hyperliquid perps'),
-  "Coinbase spot/perp distinction must be explicit.");
+assert.ok(!tmPanel.includes("historyProvider")&&!tmPanel.includes('id="tm-provider"'),
+  "Time Machine should not expose a candle provider selector.");
+assert.ok(tmPanel.includes("Coinbase USD spot candles only"),
+  "Hypothetical perpetual mode must disclose Coinbase spot-price reference.");
 assert.ok(tmPanel.includes('loadCoinbaseHistoricalCandles(asset.symbol'),
   "Source selector not wired to Coinbase history API.");
 
@@ -232,3 +233,51 @@ try{
   console.log("Optional USD spot history: source isolation, pagination, 2h aggregation, caps and validation passed.");
 }finally{globalThis.fetch=previousFetch;}
 console.log("Time Machine full coin catalog, compact popups and explicit 1/3/6/9/12-month source checks passed.");
+
+
+// Time Machine coin list comes directly from currently online Coinbase USD products,
+// not a mismatched Hyperliquid market universe.
+import { parseCoinbaseUsdProducts, loadCoinbaseTimeMachineAssets } from "../src/lib/timeMachineCoinbase";
+const listedCoinbaseProducts=[
+  {id:"BTC-USD",base_currency:"BTC",quote_currency:"USD",status:"online",trading_disabled:false},
+  {id:"ETH-USD",base_currency:"ETH",quote_currency:"USD",status:"online",trading_disabled:false},
+  {id:"SOL-USDT",base_currency:"SOL",quote_currency:"USDT",status:"online"},
+  {id:"LTC-USD",base_currency:"LTC",quote_currency:"USD",status:"delisted",trading_disabled:true},
+  {id:"XRP-USD",base_currency:"XRP",quote_currency:"USD",status:"online",trading_disabled:true},
+];
+const pairs=parseCoinbaseUsdProducts(listedCoinbaseProducts);
+assert.deepEqual(pairs.filter(x=>x.market==="perp").map(x=>x.sourceCoin),["BTC-USD","ETH-USD"]);
+assert.deepEqual(pairs.filter(x=>x.market==="spot").map(x=>x.sourceCoin),["BTC-USD","ETH-USD"]);
+assert.equal(pairs.find(x=>x.id==="perp:BTC-USD")?.venue,"Coinbase USD spot");
+const priorProductsFetch=globalThis.fetch;
+try{
+  globalThis.fetch=async u=>{
+    assert.ok(String(u).endsWith("/products"),"Time Machine catalog must request Coinbase products only");
+    return new Response(JSON.stringify(listedCoinbaseProducts),{status:200});
+  };
+  const livePairs=await loadCoinbaseTimeMachineAssets();
+  assert.ok(livePairs.some(x=>x.id==="perp:BTC-USD"));
+  assert.ok(!livePairs.some(x=>x.symbol==="LTC"));
+}finally{globalThis.fetch=priorProductsFetch;}
+
+// SL is genuinely optional: when blank, don't silently invent 2% SL hits.
+const noStopInput:TimeMachineInputs={...input,stop:100,stopEnabled:false};
+assert.equal(scoreHistoricalPath([make(0),make(1,100,101,97,100),make(2),make(3),make(4)],0,4,noStopInput).outcome,"neither");
+const noStopSummary=analyzeTimeMachine(continuous,noStopInput,100);
+assert.equal(noStopSummary.stop,0);
+assert.equal(noStopSummary.ambiguous,0);
+assert.equal(noStopSummary.riskReward,null);
+assert.equal(noStopSummary.windows,summary.windows);
+assert.throws(()=>validateTimeMachineInputs({...noStopInput,target:99}),/Take-profit/);
+assert.ok(tmPanel.includes('required aria-required="true"')&&tmPanel.includes('disabled={busy||!asset||assetsBusy||options.length===0||!entry.trim()||!target.trim()}'),
+  "Entry and TP must be required before clicking Analyze.");
+assert.ok(tmPanel.includes("stopEnabled=stop.trim().length>0"),
+  "Blank stop should explicitly disable stop checks.");
+const requiredSSR=renderToStaticMarkup(React.createElement(TimeMachinePanel));
+assert.ok(requiredSSR.includes("Entry price and Take profit are required"),
+  "Display what must be filled in before Analyze.");
+for(const name of ["1 month","3 months","6 months","9 months","12 months"]){
+  assert.ok(tmPanel.includes('"'+name+'"'),"Month selector missing "+name);
+}
+assert.ok(!tmPanel.includes("3 months · 90 days")&&!tmPanel.includes("12 months · 365 days"));
+console.log("Time Machine Coinbase-only products, mandatory entry/target, true optional SL and month labels passed.");

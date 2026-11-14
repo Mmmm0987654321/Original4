@@ -14,6 +14,7 @@ export type TimeMachineInputs = {
   side: TimeMachineSide;
   entry: number;
   stop: number;
+  stopEnabled?: boolean;
   target: number;
   horizonHours: TimeMachineHorizon;
   interval: TimeMachineInterval;
@@ -41,7 +42,7 @@ export type TimeMachineSummary = {
   p05PnlUsd: number | null;
   medianPnlUsd: number | null;
   p95PnlUsd: number | null;
-  riskReward: number;
+  riskReward: number | null;
   sampledStart: number;
   sampledEnd: number;
   candlesCount: number;
@@ -221,11 +222,16 @@ export async function loadHistoricalCandles(
 }
 export function validateTimeMachineInputs(input: TimeMachineInputs): void {
   const {entry, stop, target, market, side, notionalUsd, feeBpsPerSide, slippageBpsPerSide, fundingPctPer8h}=input;
-  if (![entry,stop,target].every(x=>Number.isFinite(x)&&x>0)) throw new Error("Entry, stop-loss and take-profit must all be positive prices.");
+  if (![entry,target].every(x=>Number.isFinite(x)&&x>0))
+    throw new Error("Entry and take-profit must both be positive prices.");
+  if (input.stopEnabled!==false&&(!Number.isFinite(stop)||stop<=0))
+    throw new Error("Stop-loss must be a positive price when enabled.");
   if (side !== "long" && side !== "short") throw new Error("Unsupported direction.");
   if (market === "spot" && side !== "long") throw new Error("Spot Time Machine supports long only.");
-  if (side === "long" ? !(stop < entry && target > entry) : !(stop > entry && target < entry))
-    throw new Error("For Long: stop < entry < target. For Short: target < entry < stop.");
+  if (side==="long" ? target<=entry : target>=entry)
+    throw new Error("Take-profit must be above entry for Long or below entry for Short.");
+  if(input.stopEnabled!==false && (side==="long"?stop>=entry:stop<=entry))
+    throw new Error("Stop-loss must be below entry for Long or above entry for Short.");
   if (!Number.isFinite(notionalUsd) || notionalUsd <= 0 || notionalUsd > 1e9)
     throw new Error("Enter valid USD trade notional (max $1B).");
   if (![feeBpsPerSide, slippageBpsPerSide].every(x=>Number.isFinite(x)&&x>=0&&x<=100))
@@ -251,7 +257,8 @@ export function scoreHistoricalPath(
   for (let j=1;j<=count;j++) {
     const candle=data[start+j];
     const tp = input.side === "long" ? candle.h >= targetLevel : candle.l <= targetLevel;
-    const sl = input.side === "long" ? candle.l <= stopLevel : candle.h >= stopLevel;
+    const sl = input.stopEnabled===false ? false :
+      input.side === "long" ? candle.l <= stopLevel : candle.h >= stopLevel;
     if (tp && sl) { result="ambiguous"; bars=j; break; }
     if (tp) { result="target"; exit=targetLevel; bars=j; break; }
     if (sl) { result="stop"; exit=stopLevel; bars=j; break; }
@@ -313,7 +320,7 @@ export function analyzeTimeMachine(
     ambiguousPct:100*counts.ambiguous/total,
     meanPnlUsd:average,p05PnlUsd:percentile(draws,.05),
     medianPnlUsd:percentile(draws,.5),p95PnlUsd:percentile(draws,.95),
-    riskReward:Math.abs((input.target-input.entry)/(input.entry-input.stop)),
+    riskReward:input.stopEnabled===false?null:Math.abs((input.target-input.entry)/(input.entry-input.stop)),
     sampledStart:Math.min(...startTimes),sampledEnd:Math.max(...startTimes),
     candlesCount:candles.length,history:scored,
   };
