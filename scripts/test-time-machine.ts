@@ -104,3 +104,21 @@ try {
 } finally {
   globalThis.fetch=originalFetch;
 }
+
+import { fmtPrice } from "../src/lib/timeMachineDisplay";
+import { getOfficialTokenLogoCandidates } from "../src/lib/tokenLogoData";
+assert.equal(fmtPrice(12345.6789),"12,345.68");
+assert.equal(fmtPrice(0.00000123),"0.00000123");
+assert.equal(fmtPrice(0.00000000000008),"8.0000e-14");
+assert.equal(fmtPrice(Number.NaN),"—");
+assert.ok(tmPanel.includes('import { fmtPrice } from "../../lib/timeMachineDisplay"'),
+  "Historical results formatter must be imported before rendering outcome rows.");
+assert.ok(tmPanel.includes("fmtPrice(ev.entryPrice)")&&tmPanel.includes("fmtPrice(ev.exitPrice)"),
+  "Historical entry and exit values must use the tested formatter.");
+assert.ok(tmPanel.includes('https://logoapi.sh/crypto/'),
+  "Verified third-party fallback for missing coin logos is required.");
+assert.ok(tmPanel.includes('loading={priority?"eager":"lazy"}'),
+  "Selected market logo must load eagerly on mobile.");
+assert.ok(getOfficialTokenLogoCandidates("BTC","BTC").length>0,
+  "Official Hyperliquid BTC logo candidate missing.");
+console.log("Time Machine render regression: price formatter, tiny coins, result-row imports and logo fallbacks passed.");

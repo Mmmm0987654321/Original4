@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Activity, BarChart3, AlertTriangle, Clock3, ShieldCheck, RefreshCw, Search, X, HelpCircle, Download, Check } from "lucide-react";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
+import { fmtPrice } from "../../lib/timeMachineDisplay";
 import {
   analyzeTimeMachine, loadHistoricalCandles, type HistoricalCandle,
   type TimeMachineInputs, type TimeMachineSummary, type TimeMachineMarket,
@@ -21,14 +22,29 @@ const outcomeInfo={
   neither:{label:"Neither hit",desc:"Neither level reached before the horizon ended",color:"text-sky-400"},
   ambiguous:{label:"Both touched",desc:"TP and SL in the same candle; order unknown",color:"text-amber-400"},
 } as const;
-function CoinLogo({asset}:{asset:TimeMachineAsset}){
-  const urls=React.useMemo(()=>getOfficialTokenLogoCandidates(asset.symbol,asset.sourceCoin).slice(0,4),[asset.id]);
+// Symbols with an independently documented crypto-logo CDN fallback.
+// Never treat HIP-3 sub-DEX tickers as the same asset merely by their symbol.
+const VERIFIED_CRYPTO_LOGO_FALLBACKS = new Set([
+  "BTC","ETH","USDT","XRP","BNB","SOL","USDC","DOGE","TRX","ADA","HYPE",
+  "LINK","XLM","BCH","XMR","ZEC","NEAR","AVAX","DOT","TON","SUI","OP",
+  "INJ","TIA","SEI","JUP","ONDO","ENA","PENDLE","KAS","HBAR","ICP",
+  "FIL","AAVE","ARB","ALGO","SKY","SHIB","POL","MATIC","UNI","APT","ATOM",
+]);
+function CoinLogo({asset,priority=false}:{asset:TimeMachineAsset;priority?:boolean}){
+  const urls=React.useMemo(()=>{
+    const candidates=getOfficialTokenLogoCandidates(asset.symbol,asset.sourceCoin);
+    // Independent provider only for well-known, unambiguous crypto identities.
+    if(!asset.sourceCoin.includes(":")&&VERIFIED_CRYPTO_LOGO_FALLBACKS.has(asset.symbol)){
+      candidates.push("https://logoapi.sh/crypto/"+asset.symbol+".svg");
+    }
+    return Array.from(new Set(candidates)).slice(0,8);
+  },[asset.id,asset.symbol,asset.sourceCoin]);
   const [index,setIndex]=useState(0),[ready,setReady]=useState(false);
   useEffect(()=>{setIndex(0);setReady(false);},[asset.id]);
   return <span className="relative w-9 h-9 shrink-0 rounded-full border border-brand-border bg-brand-bg flex items-center justify-center text-[10px] text-brand-sub font-bold overflow-hidden">
-    <span>{asset.symbol.slice(0,3)}</span>
-    {index<urls.length&&<img key={urls[index]} src={urls[index]} alt="" loading="lazy" decoding="async"
-      className={"absolute inset-0 w-full h-full object-contain bg-white p-1 "+(ready?"opacity-100":"opacity-0")}
+    <span aria-hidden="true">{asset.symbol.slice(0,3)}</span>
+    {index<urls.length&&<img key={urls[index]} src={urls[index]} alt="" loading={priority?"eager":"lazy"} decoding="async"
+      className={"absolute inset-0 w-full h-full object-contain p-0.5 "+(ready?"opacity-100":"opacity-0")}
       onLoad={()=>setReady(true)} onError={()=>{setReady(false);setIndex(i=>i+1)}}/>}
   </span>;
 }
@@ -177,7 +193,7 @@ export default function TimeMachinePanel(){
             <button type="button" id="tm-coin-picker" aria-haspopup="dialog" aria-expanded={coinPopup}
               onClick={()=>{setCoinPopup(true);setCoinSearch("");}}
               className={field+" flex items-center gap-3 text-left min-h-[58px] hover:border-accent/60"}>
-              {asset?<><CoinLogo asset={asset}/><span className="flex-1 min-w-0">
+              {asset?<><CoinLogo asset={asset} priority/><span className="flex-1 min-w-0">
                 <span className="block font-bold text-sm truncate">{asset.name} ({asset.symbol})</span>
                 <span className="block text-xs text-brand-muted truncate">{asset.venue} · {asset.sourceCoin}</span>
               </span></>:<span className="flex-1 text-brand-muted">{assetsBusy?"Loading official coin list…":"Choose a market"}</span>}
