@@ -84,7 +84,7 @@ try {
   globalThis.fetch=async (_url,init)=>{
     const body=JSON.parse(String(init?.body||"{}"));
     apiBodies.push(body);
-    if(body.type==="meta")return new Response(JSON.stringify({universe:body.dex?[]:[{name:"BTC"},{name:"ETH"}]}),{status:200});
+    if(body.type==="meta")return new Response(JSON.stringify({universe:body.dex?[]:[{name:"BTC",maxLeverage:40},{name:"ETH",maxLeverage:25}]}),{status:200});
     if(body.type==="spotMeta")return new Response(JSON.stringify({
       tokens:[{index:0,name:"USDC"},{index:150,name:"HYPE"}],
       universe:[{name:"@107",tokens:[150,0]}]
@@ -94,7 +94,7 @@ try {
   };
   const {loadTimeMachineAssets,loadHistoricalCandles}=await import("../src/lib/timeMachine");
   const listed=await loadTimeMachineAssets();
-  assert.ok(listed.some(a=>a.id==="perp:BTC"));
+  assert.ok(listed.some(a=>a.id==="perp:BTC"&&a.maxLeverage===40));
   assert.ok(listed.some(a=>a.id==="spot:@107"&&a.symbol==="HYPE"));
   const spotCandles=await loadHistoricalCandles("@107","spot","1h",7);
   assert.equal(spotCandles.sourceCoin,"@107");
@@ -115,8 +115,8 @@ assert.ok(tmPanel.includes('import { TimeMachineHistoryPriceCells } from "./Time
   "Results row must import the render-tested price component.");
 assert.ok(tmPanel.includes("<TimeMachineHistoryPriceCells entry={ev.entryPrice} exit={ev.exitPrice}/>"),
   "Historical entry and exit values must render via tested row cells.");
-assert.ok(tmPanel.includes('https://logoapi.sh/crypto/'),
-  "Verified third-party fallback for missing coin logos is required.");
+assert.ok(tmPanel.includes('"/tm-logos/"+asset.symbol.toLowerCase()+".svg"'),
+  "Selected common coin must use reliable bundled SVG before remote fallback.");
 assert.ok(tmPanel.includes('loading={priority?"eager":"lazy"}'),
   "Selected market logo must load eagerly on mobile.");
 assert.ok(getOfficialTokenLogoCandidates("BTC","BTC").length>0,
@@ -142,3 +142,23 @@ const webHeaders=JSON.parse(read("vercel.json")).headers;
 assert.ok(webHeaders.some((h:any)=>h.source==="/time-machine"&&h.headers?.some((x:any)=>
   x.key==="Cache-Control"&&x.value.includes("no-store"))),"Time Machine HTML must not be stored across deployments.");
 console.log("Time Machine actual React results-row rendering, ambiguous exits and fresh-reload cache handling passed.");
+
+
+// UI regression: render the actual Time Machine on the server without running
+// effects, to verify essential fields stay visible and advanced input is collapsed.
+import TimeMachinePanel from "../src/components/dashboard/TimeMachinePanel";
+const compactUI=renderToStaticMarkup(React.createElement(TimeMachinePanel));
+for(const id of ["tm-coin-picker","tm-interval","tm-history","tm-horizon","tm-notional","tm-leverage","tm-language","tm-advanced"])
+  assert.ok(compactUI.includes('id="'+id+'"'),"Missing mobile Time Machine control "+id);
+assert.ok(compactUI.includes("<details")&&!compactUI.includes('id="tm-advanced" open'),
+  "Advanced fields must be collapsed by default.");
+assert.ok(compactUI.includes('value="hi"')&&compactUI.includes('value="hinglish"'),
+  "Local Hindi and Hinglish languages missing.");
+assert.ok(compactUI.includes("Leverage")&&compactUI.includes("Estimated margin"),
+  "Perp leverage and estimated margin information missing.");
+assert.ok(!compactUI.includes("Replay real Hyperliquid candle history to study"),
+  "Long introduction must not dominate the mobile layout.");
+assert.ok(TM_LOGO_TEST_GUARD(),
+  "Bundled BTC SVG mapping missing.");
+function TM_LOGO_TEST_GUARD(){return tmPanel.includes('"/tm-logos/"+asset.symbol.toLowerCase()+".svg"');}
+console.log("Compact Time Machine SSR controls, leverage margin, languages and advanced collapse checks passed.");

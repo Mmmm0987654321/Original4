@@ -25,7 +25,7 @@ export type TimeMachineInputs = {
 export type HistoricalPath = { outcome: TimeMachineOutcome; pnlUsd: number | null; elapsedHours: number;
   enteredAt: number; resolvedAt: number; entryPrice: number; exitPrice: number | null; }; 
 export type TimeMachineAsset = { id:string; sourceCoin:string; symbol:string; name:string;
-  logoSymbol:string; venue:string; market:TimeMachineMarket; quote:string };
+  logoSymbol:string; venue:string; market:TimeMachineMarket; quote:string; maxLeverage?:number };
 export type TimeMachineSummary = {
   windows: number;
   target: number;
@@ -99,7 +99,7 @@ export async function loadTimeMachineAssets(signal?:AbortSignal):Promise<TimeMac
     for(const k of [0,2,3]){
       const response=resolved[k];
       if(response.status!=="fulfilled")continue;
-      const data=response.value as {universe?:Array<{name?:string;isDelisted?:boolean}>};
+      const data=response.value as {universe?:Array<{name?:string;isDelisted?:boolean;maxLeverage?:number}>};
       const dex=k===0?"":k===2?"xyz":"io";
       for(const coin of data?.universe||[]){
         if(coin.isDelisted||!coin.name)continue;
@@ -108,7 +108,8 @@ export async function loadTimeMachineAssets(signal?:AbortSignal):Promise<TimeMac
         const simple=raw.split(":").pop()||raw;
         const symbol=simple.toUpperCase();
         add({id:"perp:"+sourceCoin,sourceCoin,symbol,name:KNOWN_NAMES[symbol]||symbol,
-          logoSymbol:symbol,venue:dex.toUpperCase()||"Hyperliquid",market:"perp",quote:"USDC"});
+          logoSymbol:symbol,venue:dex.toUpperCase()||"Hyperliquid",market:"perp",quote:"USDC",
+          maxLeverage:Number.isFinite(coin.maxLeverage)&&Number(coin.maxLeverage)>=1?Math.floor(Number(coin.maxLeverage)):undefined});
       }
     }
     // Never cache a deceptively "complete" catalog missing the essential
