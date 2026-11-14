@@ -111,10 +111,10 @@ assert.equal(fmtPrice(12345.6789),"12,345.68");
 assert.equal(fmtPrice(0.00000123),"0.00000123");
 assert.equal(fmtPrice(0.00000000000008),"8.0000e-14");
 assert.equal(fmtPrice(Number.NaN),"—");
-assert.ok(tmPanel.includes('import { fmtPrice } from "../../lib/timeMachineDisplay"'),
-  "Historical results formatter must be imported before rendering outcome rows.");
-assert.ok(tmPanel.includes("fmtPrice(ev.entryPrice)")&&tmPanel.includes("fmtPrice(ev.exitPrice)"),
-  "Historical entry and exit values must use the tested formatter.");
+assert.ok(tmPanel.includes('import { TimeMachineHistoryPriceCells } from "./TimeMachineHistoryPriceCells"'),
+  "Results row must import the render-tested price component.");
+assert.ok(tmPanel.includes("<TimeMachineHistoryPriceCells entry={ev.entryPrice} exit={ev.exitPrice}/>"),
+  "Historical entry and exit values must render via tested row cells.");
 assert.ok(tmPanel.includes('https://logoapi.sh/crypto/'),
   "Verified third-party fallback for missing coin logos is required.");
 assert.ok(tmPanel.includes('loading={priority?"eager":"lazy"}'),
@@ -122,3 +122,23 @@ assert.ok(tmPanel.includes('loading={priority?"eager":"lazy"}'),
 assert.ok(getOfficialTokenLogoCandidates("BTC","BTC").length>0,
   "Official Hyperliquid BTC logo candidate missing.");
 console.log("Time Machine render regression: price formatter, tiny coins, result-row imports and logo fallbacks passed.");
+
+// Render the exact price cells used after Analyze. This tests JSX/React output,
+// not just string presence in the source (which previously missed fmtPrice).
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { TimeMachineHistoryPriceCells } from "../src/components/dashboard/TimeMachineHistoryPriceCells";
+const cellsMarkup=renderToStaticMarkup(React.createElement("tr",null,
+  React.createElement(TimeMachineHistoryPriceCells,{entry:1234.567,exit:0.00000123})));
+assert.ok(cellsMarkup.includes("1,234.57"),"Historical entry cell failed to render.");
+assert.ok(cellsMarkup.includes("0.00000123"),"Historical exit cell failed to render.");
+const missingExit=renderToStaticMarkup(React.createElement("tr",null,
+  React.createElement(TimeMachineHistoryPriceCells,{entry:100,exit:null})));
+assert.ok(missingExit.includes("Unknown"),"Ambiguous candle exit must be labeled Unknown.");
+const recoveredBoundary=read("src/components/common/ErrorBoundary.tsx");
+assert.ok(recoveredBoundary.includes('searchParams.set("__hidedex_refresh"'),
+  "Reload button must request a fresh HTML document when old bundles are cached.");
+const webHeaders=JSON.parse(read("vercel.json")).headers;
+assert.ok(webHeaders.some((h:any)=>h.source==="/time-machine"&&h.headers?.some((x:any)=>
+  x.key==="Cache-Control"&&x.value.includes("no-store"))),"Time Machine HTML must not be stored across deployments.");
+console.log("Time Machine actual React results-row rendering, ambiguous exits and fresh-reload cache handling passed.");

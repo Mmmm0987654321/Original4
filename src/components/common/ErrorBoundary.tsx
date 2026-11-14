@@ -31,14 +31,16 @@ export default class ErrorBoundary extends React.Component<Props, State> {
   }
 
   private handleRecover = () => {
-    // Automatic error recovery by clearing local storage caches and performing visual refresh
+    // Request a fresh HTML entry document rather than reusing a stale SPA bundle.
+    // Keep wallet/session preferences intact; a display error is not a reason
+    // to delete users' saved sessions or trading UI settings.
     try {
-      localStorage.removeItem("aether_web3_session");
-    } catch (e) {
-      // Ignore
+      const next = new URL(window.location.href);
+      next.searchParams.set("__hidedex_refresh", String(Date.now()));
+      window.location.replace(next.toString());
+    } catch {
+      window.location.reload();
     }
-    this.setState({ hasError: false, error: null });
-    window.location.reload();
   };
 
   public render() {

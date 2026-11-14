@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Activity, BarChart3, AlertTriangle, Clock3, ShieldCheck, RefreshCw, Search, X, HelpCircle, Download, Check } from "lucide-react";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
-import { fmtPrice } from "../../lib/timeMachineDisplay";
+import { TimeMachineHistoryPriceCells } from "./TimeMachineHistoryPriceCells";
 import {
   analyzeTimeMachine, loadHistoricalCandles, type HistoricalCandle,
   type TimeMachineInputs, type TimeMachineSummary, type TimeMachineMarket,
@@ -277,8 +277,7 @@ export default function TimeMachinePanel(){
             <td className="px-3 py-2.5 whitespace-nowrap">{utc(ev.enteredAt)}</td>
             <td className="px-3 py-2.5 whitespace-nowrap">{utc(ev.resolvedAt)}</td>
             <td className={"px-3 py-2.5 whitespace-nowrap font-bold "+outcomeInfo[ev.outcome].color}>{outcomeInfo[ev.outcome].label}</td>
-            <td className="px-3 py-2.5">{fmtPrice(ev.entryPrice)}</td>
-            <td className="px-3 py-2.5">{ev.exitPrice===null?"Unknown":fmtPrice(ev.exitPrice)}</td>
+            <TimeMachineHistoryPriceCells entry={ev.entryPrice} exit={ev.exitPrice}/>
             <td className="px-3 py-2.5">{ev.elapsedHours.toFixed(2)}</td>
             <td className="px-3 py-2.5">{usd(ev.pnlUsd)}</td>
           </tr>)}</tbody>
