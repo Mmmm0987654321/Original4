@@ -42,7 +42,7 @@ assert.ok(sideSource.includes('id={item.id === ActiveTab.TimeMachine ? "sidebar-
 console.log("Time Machine navigation: mobile, sidebar, direct URL and panel route verified.");
 
 
-import { maxTimeMachineHistoryDays, TIME_MACHINE_INTERVAL_MS, scoreHistoricalPath as scoreDetailed } from "../src/lib/timeMachine";
+import { maxTimeMachineHistoryDays, TIME_MACHINE_INTERVAL_MS, TIME_MACHINE_PERIODS, scoreHistoricalPath as scoreDetailed } from "../src/lib/timeMachine";
 assert.ok(maxTimeMachineHistoryDays("1h")>=150,"1-hour Hyperliquid candles must cover a 5-month request in the 5000-bar cap.");
 assert.ok(maxTimeMachineHistoryDays("5m")<30,"5-minute data cannot pretend to cover 5 months.");
 assert.equal(TIME_MACHINE_INTERVAL_MS["4h"],4*3600000);
@@ -152,8 +152,8 @@ for(const id of ["tm-coin-picker","tm-interval","tm-history","tm-horizon","tm-no
   assert.ok(compactUI.includes('id="'+id+'"'),"Missing mobile Time Machine control "+id);
 assert.ok(compactUI.includes("<details")&&!compactUI.includes('id="tm-advanced" open'),
   "Advanced fields must be collapsed by default.");
-assert.ok(compactUI.includes('value="hi"')&&compactUI.includes('value="hinglish"'),
-  "Local Hindi and Hinglish languages missing.");
+assert.ok(tmPanel.includes('value:"hi",label:"हिंदी"')&&tmPanel.includes('value:"hinglish",label:"Hinglish"'),
+  "Local Hindi and Hinglish custom picker choices missing.");
 assert.ok(compactUI.includes("Leverage")&&compactUI.includes("Estimated margin"),
   "Perp leverage and estimated margin information missing.");
 assert.ok(!compactUI.includes("Replay real Hyperliquid candle history to study"),
@@ -162,3 +162,73 @@ assert.ok(TM_LOGO_TEST_GUARD(),
   "Bundled BTC SVG mapping missing.");
 function TM_LOGO_TEST_GUARD(){return tmPanel.includes('"/tm-logos/"+asset.symbol.toLowerCase()+".svg"');}
 console.log("Compact Time Machine SSR controls, leverage margin, languages and advanced collapse checks passed.");
+
+
+// Complete market list: the first 65 render immediately, remaining rows are
+// progressively rendered as the user scrolls or presses Show more. NO hard 80 cap.
+assert.ok(!tmPanel.includes("slice(0,80)"),"Coin list is still hard-limited to 80 rows.");
+assert.ok(tmPanel.includes("visibleAssets=filteredAssets.slice(0,visibleCoinCount)"),
+  "Full list must have progressive rendering.");
+assert.ok(tmPanel.includes("Show more")&&tmPanel.includes("onScroll={e=>"),
+  "Coin picker needs accessible Load more and infinite scrolling.");
+assert.ok(tmPanel.includes("Showing {Math.min(filteredAssets.length,visibleCoinCount)} of {filteredAssets.length}"),
+  "Coin picker must disclose visible and total match count.");
+
+// Native Android selects were opening giant OS overlays; custom modal is compact.
+assert.ok(!tmPanel.includes("<select"),"Time Machine must not use native Android selection popups.");
+for(const id of ["tm-market","tm-side","tm-leverage","tm-interval","tm-horizon","tm-provider","tm-history"]){
+  assert.ok(compactUI.includes('id="'+id+'"'),"Custom compact picker missing "+id);
+}
+assert.ok(tmPanel.includes('id="tm-picker-heading"')&&tmPanel.includes('grid-cols-2 gap-2 overflow-y-auto'),
+  "Compact 2-column custom picker modal not installed.");
+
+// Historical research: use Coinbase USD spot ONLY on explicit user choice.
+// Hyperliquid original candles must remain the default, with no silent swap.
+assert.ok(tmPanel.includes('useState<HistoryProvider>("hyperliquid")'),
+  "Hyperliquid source must remain default.");
+assert.ok(tmPanel.includes('Coinbase USD SPOT data, not Hyperliquid perps'),
+  "Coinbase spot/perp distinction must be explicit.");
+assert.ok(tmPanel.includes('loadCoinbaseHistoricalCandles(asset.symbol'),
+  "Source selector not wired to Coinbase history API.");
+
+import { COINBASE_MAX_HISTORY_DAYS, aggregateCoinbaseCandles,
+         loadCoinbaseHistoricalCandles } from "../src/lib/timeMachineCoinbase";
+assert.equal(COINBASE_MAX_HISTORY_DAYS["1h"],365);
+assert.equal(COINBASE_MAX_HISTORY_DAYS["5m"],30);
+assert.equal(COINBASE_MAX_HISTORY_DAYS["15m"],90);
+assert.equal(COINBASE_MAX_HISTORY_DAYS["30m"],90);
+assert.ok(TIME_MACHINE_PERIODS.includes(270),"Nine-month period missing.");
+const aligned=Array.from({length:6},(_,i)=>({t:i*3600000,T:(i+1)*3600000-1,o:100+i,h:102+i,l:99+i,c:101+i}));
+const agg2h=aggregateCoinbaseCandles(aligned,"2h");
+assert.equal(agg2h.length,3);
+assert.equal(agg2h[0].o,100);
+assert.equal(agg2h[0].c,102);
+assert.equal(agg2h[0].h,103);
+assert.equal(agg2h[0].l,99);
+assert.equal(aggregateCoinbaseCandles(aligned.slice(1),"2h").length,2);
+
+// Deterministic pagination fixtures; prove older Coinbase data is stitched
+// in ascending order before running the same strict completed-candle validator.
+const previousFetch=globalThis.fetch;
+const cbCalls:string[]=[];
+try{
+  globalThis.fetch=async (u)=>{
+    const url=String(u);cbCalls.push(url);
+    if(!url.startsWith("https://api.exchange.coinbase.com/products/BTC-USD/candles?"))
+      throw Error("Unexpected historical source "+url);
+    const q=new URL(url),start=Date.parse(q.searchParams.get("start")!);
+    const end=Date.parse(q.searchParams.get("end")!);
+    const gran=Number(q.searchParams.get("granularity"))*1000;
+    const rows:any[]=[];
+    for(let t=start;t<end;t+=gran)rows.push([t/1000,99,103,100,101,123]);
+    return new Response(JSON.stringify(rows),{status:200});
+  };
+  const cb=await loadCoinbaseHistoricalCandles("BTC","2h",14);
+  assert.equal(cb.sourceCoin,"BTC-USD");
+  assert.ok(cb.candles.length>=160);
+  assert.ok(cb.candles.every((x,i)=>i===0||x.t>cb.candles[i-1].t));
+  assert.ok(cbCalls.length>=2,"Older history should require multiple real pages.");
+  await assert.rejects(()=>loadCoinbaseHistoricalCandles("BTC","5m",365),/timeframe|History|too large/);
+  console.log("Optional USD spot history: source isolation, pagination, 2h aggregation, caps and validation passed.");
+}finally{globalThis.fetch=previousFetch;}
+console.log("Time Machine full coin catalog, compact popups and explicit 1/3/6/9/12-month source checks passed.");

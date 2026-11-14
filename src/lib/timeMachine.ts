@@ -58,7 +58,7 @@ export const TIME_MACHINE_INTERVAL_MS: Record<TimeMachineInterval, number> = {
 };
 export const TIME_MACHINE_RESAMPLES = 10_000;
 export const TIME_MACHINE_HORIZONS: readonly TimeMachineHorizon[] = [1,2,4,8,12,24,48,72,168];
-export const TIME_MACHINE_PERIODS = [7,14,30,45,60,90,120,150,180,365,730] as const;
+export const TIME_MACHINE_PERIODS = [7,14,30,45,60,90,120,150,180,270,365,730] as const;
 export const TIME_MACHINE_CANDLE_MAX = 4_700; // Stay below Hyperliquid's approx 5k recent-candle ceiling.
 export const maxTimeMachineHistoryDays = (interval: TimeMachineInterval) =>
   Math.floor((TIME_MACHINE_CANDLE_MAX*TIME_MACHINE_INTERVAL_MS[interval])/86_400_000);
