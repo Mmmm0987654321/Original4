@@ -35,10 +35,13 @@ console.log("Trade Time Machine: validated target, stop, ambiguous intrabar, sho
 const read = (p: string) => fs.readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const appSource = read("src/App.tsx");
 const sideSource = read("src/components/layout/LeftSidebar.tsx");
-assert.ok(appSource.includes('id="mobile-nav-time-machine"'), "Time Machine missing mobile bottom navigation");
+assert.ok(!appSource.includes('id="mobile-nav-time-machine"'),
+  "Time Machine must not appear in mobile bottom/home navigation.");
 assert.ok(appSource.includes('window.location.pathname.toLowerCase().replace(/\\/+$/, "") === "/time-machine"'), "Time Machine direct URL missing");
 assert.ok(appSource.includes('activeTab === ActiveTab.TimeMachine && <TimeMachinePanel />'), "Time Machine panel mount missing");
 assert.ok(sideSource.includes('id={item.id === ActiveTab.TimeMachine ? "sidebar-time-machine-nav"'), "Time Machine sidebar entry missing");
+assert.ok(sideSource.includes('{ id: ActiveTab.TimeMachine, label: "Time Machine"'),
+  "Time Machine should remain available in the sidebar navigation.");
 console.log("Time Machine navigation: mobile, sidebar, direct URL and panel route verified.");
 
 

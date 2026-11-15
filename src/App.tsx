@@ -4718,22 +4718,6 @@ export default function App() {
             <span className="text-[8px] font-bold uppercase tracking-wider">Trade</span>
           </button>
 
-          {/* Read-only Time Machine is always reachable on mobile, no wallet needed. */}
-          <button
-            type="button"
-            onClick={() => setActiveTab(ActiveTab.TimeMachine)}
-            id="mobile-nav-time-machine"
-            aria-label="Open Trade Time Machine"
-            className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-1 py-1 transition-all cursor-pointer h-full ${
-              activeTab === ActiveTab.TimeMachine
-                ? "text-brand-text bg-brand-overlay-normal font-bold"
-                : "text-brand-muted hover:text-brand-text"
-            }`}
-          >
-            <History className="w-4 h-4" />
-            <span className="text-[8px] font-bold whitespace-nowrap">Time Machine</span>
-          </button>
-
           {/* Funds (Only visible after wallet connection) */}
           {walletConnected && (
             <button
