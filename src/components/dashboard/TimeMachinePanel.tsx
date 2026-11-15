@@ -111,9 +111,12 @@ function CoinLogo({asset,priority=false}:{asset:TimeMachineAsset;priority?:boole
       url.startsWith("https://app.hyperliquid.xyz/coins/")):[];
     const local=LOCAL_LOGO_SYMBOLS.has(asset.symbol)
       ? ["/tm-logos/"+asset.symbol.toLowerCase()+".svg"]:[];
+    // Always try our bundled asset FIRST. Previously remote icons were first,
+    // leaving BTC as text initials on networks where that domain is blocked.
     return Array.from(new Set([
+      ...local,
       ...(verified&&REAL_TOKEN_LOGO_URLS[asset.symbol]?[REAL_TOKEN_LOGO_URLS[asset.symbol]]:[]),
-      ...official,...local,
+      ...official,
     ])).slice(0,7);
   },[asset.symbol]);
   const [index,setIndex]=useState(0),[ready,setReady]=useState(false);
@@ -159,6 +162,9 @@ export default function TimeMachinePanel(){
   const [entry,setEntry]=useState("");
   const [stop,setStop]=useState("");
   const [target,setTarget]=useState("");
+  // The user's typed Entry/TP/SL are EXACT historical USD prices, never
+  // silently reinterpreted as percentage targets at each candle close.
+  const priceMode="fixed" as const;
   const [notional,setNotional]=useState("1000");
   const [feeBps,setFeeBps]=useState("5");
   const [slippageBps,setSlippageBps]=useState("1");
@@ -266,7 +272,7 @@ export default function TimeMachinePanel(){
       // Blank fields stay automatic. Do not silently freeze old market prices
       // after a run; a later timeframe/asset/range analysis must refresh them.
       const inputs:TimeMachineInputs={
-        market,side,entry:baseEntry,stop:stopValue,stopEnabled,target:targetValue,
+        market,side,entry:baseEntry,stop:stopValue,stopEnabled,target:targetValue,priceMode,
         horizonHours:horizon,interval,notionalUsd:Number(notional),
         feeBpsPerSide:Number(feeBps),slippageBpsPerSide:Number(slippageBps),
         fundingPctPer8h:market==="spot"?0:Number(fundingPct)
@@ -420,6 +426,11 @@ export default function TimeMachinePanel(){
               onChange={e=>{setTarget(e.target.value);resetOutput();}}/>
           </div>
         </div>
+        {maxHistoryDays<365&&<div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-border px-3 py-2 text-[11px] text-brand-sub">
+          <span>{interval} supports up to {displayHistory(maxHistoryDays)} on the free candle feed. For 12 months choose 1h candles.</span>
+          <button type="button" onClick={()=>{changeInterval("1h");setLookbackDays(365);}} className="rounded-md border border-brand-border px-2.5 py-1.5 font-bold text-brand-text">Use 1h · 12 months</button>
+        </div>}
+        <p className="mt-2 text-[11px] text-brand-muted">Exact entry, TP and optional SL prices. A historical entry is counted only when its candle touches your entry price.</p>
 
         <details className="group mt-4 rounded-xl border border-brand-border p-3" id="tm-advanced">
           <summary className="cursor-pointer text-xs font-semibold text-brand-sub">{t.advanced}</summary>
@@ -441,7 +452,7 @@ export default function TimeMachinePanel(){
       <section ref={resultRef} className="min-w-0 scroll-mt-24 rounded-2xl border border-brand-border bg-brand-surface p-3.5 sm:p-5" aria-label="Trade Time Machine results">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="text-sm font-bold">{t.results}</h2>
-          {summary&&<span className="text-[11px] text-brand-muted">{summary.windows.toLocaleString()} {t.windows.toLowerCase()}</span>}
+          {summary&&<span className="text-[11px] text-brand-muted">{summary.windows.toLocaleString()} eligible entry windows</span>}
         </div>
         {!summary?<p className="py-5 text-center text-xs text-brand-muted">{t.empty}</p>:<>
           <div className="grid grid-cols-2 gap-2.5 mt-3">
@@ -457,14 +468,28 @@ export default function TimeMachinePanel(){
             </div>)}
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <div className="rounded-xl border border-brand-border bg-brand-bg p-3">
+              <p className="text-[11px] text-brand-sub">Entry touched</p>
+              <p className="mt-1 text-base font-bold">{summary.entryTouchedCandles.toLocaleString()} candles</p>
+            </div>
+            <div className="rounded-xl border border-brand-border bg-brand-bg p-3">
+              <p className="text-[11px] text-brand-sub">Target price touched</p>
+              <p className="mt-1 text-base font-bold">{summary.targetTouchedCandles.toLocaleString()} candles</p>
+            </div>
+          </div>
+          <p className="mt-1.5 text-[10px] text-brand-muted">These are independent price-level touches, NOT confirmed trades. TP-first requires entry to occur before target within the hold time.</p>
+          <div className="mt-3 grid grid-cols-2 gap-2.5">
             <div className="rounded-xl border border-brand-border p-3"><p className="text-[11px] text-brand-sub">{t.avg}</p><p className="mt-1 text-base font-bold">{usd(summary.meanPnlUsd)}</p></div>
             <div className="rounded-xl border border-brand-border p-3"><p className="text-[11px] text-brand-sub">{market==="perp"?t.marginRoi:"Risk / reward"}</p><p className="mt-1 text-base font-bold">{market==="perp"?(marginRoi===null?"—":marginRoi.toFixed(2)+"%"):(summary.riskReward===null?"—":summary.riskReward.toFixed(2)+" : 1")}</p></div>
           </div>
           {coverageNotice&&<p role="status" className="mt-2 text-xs text-amber-400">{coverageNotice}</p>}
           <p className="mt-2 text-[11px] text-brand-muted">{summary.candlesCount.toLocaleString()} candles · {resolved} · {interval} · {utc(summary.sampledStart)} – {utc(summary.sampledEnd)}</p>
+          <p className="mt-1 text-[11px] text-brand-muted">Historical low {summary.periodLow.toLocaleString("en-US",{maximumFractionDigits:8})} · high {summary.periodHigh.toLocaleString("en-US",{maximumFractionDigits:8})} USD · exact-price method</p>
+          {summary.windows<30&&<p role="status" className="mt-2 text-[11px] text-amber-400">Only {summary.windows} qualifying entry windows were found; hit percentages are unreliable with such a small, overlapping sample.</p>}
           <details className="mt-2 text-[11px] text-brand-muted">
             <summary className="cursor-pointer font-semibold">Data source &amp; method</summary>
             <p className="mt-2">Historical candles: Coinbase Exchange USD spot. Hypothetical perpetual positions use spot reference prices, not actual perpetual fills.</p>
+            <p className="mt-1">Exact price method: only candles that touch your entered Entry Price qualify. The outcome starts on the next completed candle; TP and SL use the exact dollar prices you entered. Repeated touches and overlapping windows are not independent trades.</p>
             <p className="mt-1">{t.assumptions} {t.method}</p>
           </details>
           <details className="mt-3 rounded-xl border border-brand-border p-3">
@@ -569,7 +594,8 @@ export default function TimeMachinePanel(){
           <button type="button" aria-label="Close help" onClick={()=>setHelpPopup(false)} className="rounded-lg p-2"><X size={18}/></button></div>
         <div className="mt-3 space-y-3 text-xs leading-relaxed text-brand-sub">
           <p>Price source: Coinbase Exchange USD spot candles. Leverage and long/short settings are research simulations, not actual perpetual fills.</p>
-          <p>Entry and Take Profit are required; Stop Loss is optional. Blank Stop Loss means no SL limit is applied.</p>
+          <p>Entry and Take Profit are required; Stop Loss is optional. Blank Stop Loss means no SL limit is applied. Absolute-price mode checks the same USD levels, not a percentage applied to each historical close.</p>
+          <p>For 12 months, choose 1-hour candles. Free 5-minute candle history is limited to one month, not 12 months.</p>
           <p>{t.assumptions} {t.method}</p>
           <p>Historical windows overlap. Fees, slippage and funding are assumptions. No wallet transaction or real trading occurs.</p>
         </div>

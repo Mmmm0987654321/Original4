@@ -16,6 +16,8 @@ export type TimeMachineInputs = {
   stop: number;
   stopEnabled?: boolean;
   target: number;
+  /** Fixed: actual USD price levels. Relative: target/entry ratios at every historical close. */
+  priceMode?: "fixed" | "relative";
   horizonHours: TimeMachineHorizon;
   interval: TimeMachineInterval;
   notionalUsd: number;
@@ -46,6 +48,12 @@ export type TimeMachineSummary = {
   sampledStart: number;
   sampledEnd: number;
   candlesCount: number;
+  priceMode: "fixed" | "relative";
+  periodHigh: number;
+  periodLow: number;
+  /** Number of candles that crossed the supplied absolute price, regardless of order. */
+  entryTouchedCandles: number;
+  targetTouchedCandles: number;
   history: HistoricalPath[];
 };
 export const TIME_MACHINE_INTERVAL_MS: Record<TimeMachineInterval, number> = {
@@ -247,12 +255,17 @@ export function scoreHistoricalPath(
 ): HistoricalPath {
   const first = data[start];
   if (!first || start+count >= data.length) throw new Error("Incomplete historical path.");
-  const historicalEntry = first.c; // Entry at a completed close. Only subsequent candles are examined.
+  const fixed = input.priceMode === "fixed";
+  if(fixed && !(first.l<=input.entry && first.h>=input.entry))
+    throw new Error("Fixed-price entry was not touched by the candidate candle.");
+  // In fixed mode, count only historical candles that cover the exact entry.
+  // Start evaluating from the NEXT candle: intrabar sequencing is unknowable.
+  const historicalEntry = fixed ? input.entry : first.c;
   const direction = input.side === "long" ? 1 : -1;
   const stopRatio = input.stop / input.entry;
   const targetRatio = input.target / input.entry;
-  const stopLevel = historicalEntry * stopRatio;
-  const targetLevel = historicalEntry * targetRatio;
+  const stopLevel = fixed ? input.stop : historicalEntry * stopRatio;
+  const targetLevel = fixed ? input.target : historicalEntry * targetRatio;
   let result: TimeMachineOutcome = "neither", exit = data[start+count].c, bars = count;
   for (let j=1;j<=count;j++) {
     const candle=data[start+j];
@@ -288,6 +301,11 @@ export function analyzeTimeMachine(
   if (candles.length < horizonBars+100) throw new Error("Not enough historical candles to estimate this horizon (need at least 100 eligible windows).");
   const scored: HistoricalPath[]=[];
   const startTimes: number[]=[];
+  const fixedMode=input.priceMode==="fixed";
+  const periodHigh=Math.max(...candles.map(c=>c.h));
+  const periodLow=Math.min(...candles.map(c=>c.l));
+  const entryTouchedCandles=candles.filter(c=>c.l<=input.entry&&c.h>=input.entry).length;
+  const targetTouchedCandles=candles.filter(c=>c.l<=input.target&&c.h>=input.target).length;
   // Exclude gaps and overlapping/current unfinished candles; historical windows may overlap.
   let lastGap=-1;
   for (let i=0;i+horizonBars<candles.length;i++) {
@@ -296,10 +314,21 @@ export function analyzeTimeMachine(
       if (candles[k].t-candles[k-1].t!==intervalMs) lastGap=k;
     }
     if (lastGap>i) continue;
+    if (fixedMode && !(candles[i].l<=input.entry && candles[i].h>=input.entry)) continue;
     scored.push(scoreHistoricalPath(candles,i,horizonBars,input));
     startTimes.push(candles[i].T);
   }
-  if(scored.length<100) throw new Error("Not enough continuous, completed historical paths. Refusing to show probabilities.");
+  if(scored.length<(fixedMode?1:100)){
+    if(fixedMode){
+      const fmt=(v:number)=>v.toLocaleString("en-US",{maximumFractionDigits:8});
+      throw new Error("No completed entry-to-target setup found: entry $"+fmt(input.entry)+
+        " was "+(entryTouchedCandles?"touched, but no full continuous hold window followed":"not touched")+
+        " in the selected data (low $"+fmt(periodLow)+", high $"+fmt(periodHigh)+
+        "). Target $"+fmt(input.target)+" was touched in "+targetTouchedCandles+
+        " candles. A target touch alone is not a completed entry-to-target trade.");
+    }
+    throw new Error("Not enough continuous, completed historical paths. Refusing to show probabilities.");
+  }
   const counts:{[K in TimeMachineOutcome]:number}={target:0,stop:0,neither:0,ambiguous:0};
   for(const row of scored) counts[row.outcome]++;
   const resolved=scored.filter(x=>x.pnlUsd!==null).map(x=>x.pnlUsd!);
@@ -323,5 +352,7 @@ export function analyzeTimeMachine(
     riskReward:input.stopEnabled===false?null:Math.abs((input.target-input.entry)/(input.entry-input.stop)),
     sampledStart:Math.min(...startTimes),sampledEnd:Math.max(...startTimes),
     candlesCount:candles.length,history:scored,
+    priceMode:fixedMode?"fixed":"relative",periodHigh,periodLow,
+    entryTouchedCandles,targetTouchedCandles,
   };
 }

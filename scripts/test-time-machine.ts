@@ -296,3 +296,49 @@ assert.ok(!tmPanel.includes("{asset.venue} · {asset.sourceCoin}")&&!tmPanel.inc
 assert.ok(tmPanel.includes("{asset.symbol}/USD")&&tmPanel.includes("{a.symbol}/USD"),
   "Coin identity must retain accurate USD pair labeling.");
 console.log("Compact coin rows, logo source priority, and discoverable data provenance verified.");
+
+
+// New default UI uses exact-price levels, never quietly transform entry
+// 65k -> target 90k into a historical +38.46% candle-close threshold.
+const fixedHistory=Array.from({length:240},(_,i)=>make(i,100,i===6||i===7?111:101,99,100));
+const fixedParams:TimeMachineInputs={...input,entry:100,target:110,stop:100,
+  stopEnabled:false,priceMode:"fixed"};
+const fixedSummary=analyzeTimeMachine(fixedHistory,fixedParams,100);
+assert.ok(fixedSummary.target>0,"Exactly 110 must trigger after a 100 entry candle.");
+assert.equal(fixedSummary.priceMode,"fixed");
+assert.equal(fixedSummary.stop,0,"Omitted stop must never be fabricated.");
+assert.equal(fixedSummary.targetTouchedCandles,2);
+assert.equal(fixedSummary.periodHigh,111);
+assert.ok(fixedSummary.history.every(x=>x.entryPrice===100),
+  "Each fixed-price trade must enter at the user's exact entry level.");
+const offMarket=Array.from({length:240},(_,i)=>make(i,80,81,79,80));
+assert.throws(()=>analyzeTimeMachine(offMarket,fixedParams,100),
+  /not touched.*low.*high.*Target/s,
+  "No 100 entry in the history must not produce 100% no-hit statistics.");
+const relativeTest:TimeMachineInputs={...input,entry:100,target:110,stop:98,
+  stopEnabled:false,priceMode:"relative"};
+const relativeCandles=[make(0,80,81,79,80),make(1,81,89,80,85),make(2),make(3),make(4)];
+assert.equal(scoreHistoricalPath(relativeCandles,0,4,relativeTest).outcome,"target",
+  "Explicit relative mode may use historical-close percentage targets.");
+assert.throws(()=>scoreHistoricalPath(relativeCandles,0,4,fixedParams),/Fixed-price entry/,
+  "Fixed mode must not claim a trade where 100 was never touched.");
+const exactRow=scoreHistoricalPath([make(0,100,101,99,100),
+  make(1,109,111,109,110),make(2),make(3),make(4)],0,4,fixedParams);
+assert.equal(exactRow.outcome,"target");
+assert.equal(exactRow.entryPrice,100);
+assert.equal(exactRow.exitPrice,110);
+const panelCurrent=read("src/components/dashboard/TimeMachinePanel.tsx");
+assert.ok(panelCurrent.includes('priceMode="fixed" as const') ||
+  panelCurrent.includes('const priceMode="fixed" as const'),
+  "Exact-price mode is required for every UI backtest.");
+assert.ok(panelCurrent.includes("priceMode,")&&
+  panelCurrent.includes('targetTouchedCandles.toLocaleString()')&&
+  panelCurrent.includes('entryTouchedCandles.toLocaleString()'),
+  "UI must pass fixed mode and show independent raw price touch evidence.");
+const logoLocal=panelCurrent.indexOf("...local,"),logoRemote=panelCurrent.indexOf("...official,");
+assert.ok(logoLocal!==-1&&logoRemote!==-1&&logoLocal<logoRemote,
+  "Local verified token logo must load before remote Hyperliquid icons.");
+assert.ok(panelCurrent.includes('Use 1h · 12 months')&&
+  panelCurrent.includes('setLookbackDays(365)'),
+  "Mobile 5-minute history cap must clearly offer the one-year 1h alternative.");
+console.log("Exact entry/target price execution, entry-trigger filtering, raw price touch counts, 5m history guidance and local logo priority passed.");
