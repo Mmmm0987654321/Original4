@@ -77,7 +77,7 @@ async function renderPublicPages(){
       let body;
       if(route==="/introduction"){
         body=renderToString(React.createElement(HideDexLandingPage,{
-          onEarlyAccess(){},onLaunchApp(){},onOpenPoints(){}
+          onLaunchApp(){},onOpenPoints(){}
         }));
       }else{
         body=renderToString(React.createElement(PublicInfoPage,{section:route.slice(1)}));

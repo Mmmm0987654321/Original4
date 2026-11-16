@@ -35,7 +35,6 @@ interface LeftSidebarProps {
   setActiveTab: (tab: ActiveTab) => void;
   onOpenSettings: () => void;
   onRequestPoints: () => void;
-  onRequestEarlyAccess: () => void;
   walletAddress: string;
   balanceUSDC: number;
   selectedExchange?: "hyperliquid" | "lighter" | "aster";
@@ -53,7 +52,6 @@ export default function LeftSidebar({
   setActiveTab,
   onOpenSettings,
   onRequestPoints,
-  onRequestEarlyAccess,
   walletAddress,
   balanceUSDC,
   selectedExchange = "hyperliquid",
@@ -76,16 +74,14 @@ export default function LeftSidebar({
     { id: ActiveTab.Profile, label: "Account", icon: User, desc: "Manage profile & alerts" },
     { id: ActiveTab.Portfolio, label: "Fund", icon: Briefcase, desc: "Wallet & portfolio balance" },
     { id: ActiveTab.Points, label: "Airdrop Points", icon: Trophy, desc: "Trading & referral rewards" },
-    { id: ActiveTab.EarlyAccess, label: "Early Access", icon: Sparkles, desc: "Join or check application" },
     { id: ActiveTab.Referral, label: "Referrals", icon: UserPlus, desc: "Invite friends and apply a code" },
     { id: ActiveTab.Markets, label: "Market", icon: Compass, desc: "Global asset screener" },    { id: ActiveTab.Perp, label: "Trade", icon: Activity, desc: "Leverage trading desk" },
   ].filter(item => !(item.id === ActiveTab.Profile && trustShieldMode === "ANONYMOUS"));
 
   const handleItemClick = (id: ActiveTab) => {
-    if (id === ActiveTab.Points || id === ActiveTab.EarlyAccess) {
-      if (id === ActiveTab.Points) onRequestPoints();
-      else onRequestEarlyAccess();
-      if (onCloseMobile) onCloseMobile();
+    if (id === ActiveTab.Points) {
+      onRequestPoints();
+      if(onCloseMobile)onCloseMobile();
       return;
     }
     setActiveTab(id);

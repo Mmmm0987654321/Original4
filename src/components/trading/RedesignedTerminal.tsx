@@ -3291,11 +3291,11 @@ export default function RedesignedTerminal({
     });
 
     // Public Perp is read-only until the connected wallet's live
-    // Early Access grant is confirmed; never enter wallet signing here.
+    // Venue authorization remains wallet-scoped; do not sign silently here.
     if (isPerp && !perpTradingApproved) {
       setPlaceStatus({
         type: "error",
-        message: "Perpetual trading requires approved Early Access. Spot trading is open.",
+        message: "Perpetual order entry requires a connected wallet and applicable exchange setup.",
       });
       return;
     }
@@ -4431,7 +4431,7 @@ export default function RedesignedTerminal({
   };
 
   // Authorisation is an explicit action and must not depend on entering an order size.
-  // Early Access approval still takes precedence for Perpetuals.
+  // Wallet and exchange setup checks still take precedence for orders.
   const needsTradingSetup = !!walletAddress && !setupComplete && (!isPerp || perpTradingApproved);
 
   return (
@@ -4568,7 +4568,7 @@ export default function RedesignedTerminal({
           advancedFields={<>
             {isPerp && !perpTradingApproved && (
               <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-200">
-                Perpetual trading requires approved Early Access. Charts remain available; you can trade Spot.
+                Connect a wallet and complete exchange trading setup before placing orders.
               </p>
             )}
             {(orderType === "STOP_LIMIT" || orderType === "TAKE_LIMIT") && (

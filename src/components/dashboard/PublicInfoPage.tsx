@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
  * Public information pages. Intentionally separate from the gated trading
  * terminal: reading policies or contacting support never grants access.
  */
-export type PublicInfoSection = "terms" | "risk" | "privacy" | "about" | "contact" | "markets" | "early-access" | "faq" | "resources" | "whitepaper" | "docs" | "exchange-info" | "exchange-api" | "market-info" | "fees";
+export type PublicInfoSection = "terms" | "risk" | "privacy" | "about" | "contact" | "markets" | "faq" | "resources" | "whitepaper" | "docs" | "exchange-info" | "exchange-api" | "market-info" | "fees";
 const SUPPORT_EMAIL = "hidedex.com@gmail.com";
 const PRIMARY_ORIGIN = "https://www.hidedex.com";
 
@@ -15,7 +15,7 @@ const pageInfo: Record<PublicInfoSection, { title: string; description: string; 
   fees: { title: "HideDex Trading Fees", description: "HideDex builder-fee disclosure, underlying protocol trading fees and payment-method limitations.", eyebrow: "Fee disclosures" },
   docs: {
     title: "HideDex Documentation",
-    description: "Official user guides for wallet connection, Early Access, Spot and Perpetual trading, order controls, fees, safety and troubleshooting.",
+    description: "Official user guides for wallet connection, Spot and Perpetual trading, order controls, fees, safety and troubleshooting.",
     eyebrow: "Official documentation · Version 1.0",
   },
   resources: {
@@ -28,11 +28,11 @@ const pageInfo: Record<PublicInfoSection, { title: string; description: string; 
     description: "Vision, Hyperliquid trading infrastructure, user control, HIDE token roadmap and planned airdrop.",
     eyebrow: "Project document · Version 0.1",
   },
-  terms: { title: "Terms of Service", description: "Terms for using HideDex, Early Access and its wallet-connected trading interface.", eyebrow: "Platform terms" },
+  terms: { title: "Terms of Service", description: "Terms for using HideDex and its wallet-connected trading interface.", eyebrow: "Platform terms" },
   risk: { title: "Trading Risk Disclosure", description: "Risks of Spot and leveraged Perpetual trading through HideDex.", eyebrow: "Trading risks" },
   privacy: {
     title: "Privacy Policy",
-    description: "How the HideDex website handles connected-wallet data, Early Access registration and browser preferences.",
+    description: "How HideDex handles connected-wallet data, previously collected records and browser preferences.",
     eyebrow: "Privacy & transparency",
   },
   about: {
@@ -47,17 +47,12 @@ const pageInfo: Record<PublicInfoSection, { title: string; description: string; 
   },
   markets: {
     title: "HideDex Trading Markets",
-    description: "Learn how HideDex spot and perpetual markets work, what traders can review, and why Early Access approval is currently required.",
+    description: "Learn how HideDex Spot and Perpetual markets work and the wallet and exchange requirements for real trades.",
     eyebrow: "Spot and perpetual markets",
-  },
-  "early-access": {
-    title: "HideDex Early Access",
-    description: "How to join the HideDex Early Access waitlist, connect your wallet, and understand registration, verification and trading approval.",
-    eyebrow: "Early Access registration",
   },
   faq: {
     title: "HideDex FAQ",
-    description: "Answers about the HideDex wallet connection, Early Access, trading access, trading fees, and display privacy features.",
+    description: "Answers about wallet connections, trading access, trading fees and privacy features.",
     eyebrow: "Frequently asked questions",
   },
 };
@@ -234,14 +229,14 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               <Section title="HideDex platform information">
                 <p><strong>Exchange name:</strong> HideDex. <strong>Website:</strong> <a className="underline text-[#145fbd]" href="/">https://www.hidedex.com</a>. <strong>Support email:</strong> <a className="underline text-[#145fbd]" href="mailto:hidedex.com@gmail.com">hidedex.com@gmail.com</a>.</p>
                 <p>HideDex is a wallet-connected, self-custody-oriented trading interface for live Spot and Perpetual markets on <strong>Hyperliquid mainnet</strong>. It provides market discovery, charts, order-book views and wallet-authorized trading workflows. The underlying protocol supplies liquidity, market data and execution. HideDex does <strong>not</strong> claim to operate an independent matching engine or a separate blockchain.</p>
-                <p>Public market browsing and the Spot workspace are accessible without Early Access approval. Placing trades requires a connected wallet and applicable trading authorizations; Perpetual trading may also require approved Early Access. HideDex does not offer a verified direct fiat bank or card payment gateway.</p>
+                <p>Public Spot and Perpetual trading screens are accessible without HideDex enrollment. Placing orders still requires a connected wallet, protocol authorizations, and sufficient balance or margin. HideDex does not offer a verified direct fiat bank or card payment gateway.</p>
               </Section>
               <Section title="Required technical and fee references">
                 <p><a className="underline text-[#145fbd]" href="/exchange-api">Public technical reference</a> · <a className="underline text-[#145fbd]" href="/market-info">Coins and markets information</a> · <a className="underline text-[#145fbd]" href="/fees">Fee schedule and accepted payment methods</a> · <a className="underline text-[#145fbd]" href="/docs">User documentation</a>.</p>
                 <p>Official listing logo file: <a className="underline text-[#145fbd]" href="/hidedex-wallet-icon-20261013.png">square HideDex PNG (192×192)</a>. A separate 200×200 transparent original-artwork export preferred by the listing form remains unverified; it must be supplied and checked separately. Do not resize or replace the existing website branding.</p>
               </Section>
               <Section title="CoinGecko listing field references">
-                <p><strong>Exchange description:</strong> HideDex is a wallet-connected Hyperliquid mainnet Spot and Perpetual trading interface with charts, market discovery, order books and wallet-authorized trades. It does not operate an independent matching engine or claim protocol-wide trading volume as its own. Trading is subject to Early Access approval.</p>
+                <p><strong>Exchange description:</strong> HideDex is a wallet-connected Hyperliquid mainnet Spot and Perpetual trading interface with charts, market discovery, order books and wallet-authorized trades. It does not operate an independent matching engine or claim protocol-wide trading volume as its own. Orders are subject to wallet authorization and the connected exchange's trading requirements.</p>
                 <p><strong>API documentation URL:</strong> <a className="underline text-[#145fbd]" href="/exchange-api">Public API and integration reference</a> describes Hyperliquid's public information endpoints; there is no independent public HideDex exchange API.</p>
                 <p><strong>Coins and markets URL:</strong> <a className="underline text-[#145fbd]" href="/market-info">Live Spot/Perpetual market information</a> includes read-only protocol markets, pricing and protocol-wide 24-hour volume, not HideDex-only volume.</p>
                 <p><strong>Fees URL:</strong> <a className="underline text-[#145fbd]" href="/fees">Trading fee disclosures</a> separate the configured 0.1% builder fee (where applicable) from variable protocol maker/taker fees. No universal flat withdrawal or deposit fee is claimed.</p>
@@ -256,7 +251,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               <Section title="Legal, founder and country details">
                 <p>Public website documentation is dated 2026. This is <strong>not</strong> proof of the company's incorporation or license year. A legal entity name, country of incorporation, registered company address, founder/team identity links and regulatory licenses have <strong>not</strong> been independently verified in these public materials. Please contact the project owner for authenticated legal documents and applicable jurisdiction restrictions before completing mandatory listing fields. Do not claim a regulatory license that cannot be linked to a regulator.</p>
                 <p><strong>Year of establishment and submitter role:</strong> A website publication date does not prove incorporation. Only the real applicant can select Owner/Founder or another role; the company's verified year and legal details must come from authenticated owner records.</p>
-                <p><strong>Supported / unsupported countries:</strong> No exhaustive jurisdiction whitelist or blacklist has been independently verified on this website. Early Access and applicable local legal/protocol restrictions apply; do not claim worldwide availability without a confirmed policy. Public team/founder profile and regulator/license evidence also require owner verification.</p>
+                <p><strong>Supported / unsupported countries:</strong> No exhaustive jurisdiction whitelist or blacklist has been independently verified on this website. Applicable local legal and protocol restrictions apply; do not claim worldwide availability without a confirmed policy. Public team/founder profile and regulator/license evidence also require owner verification.</p>
               </Section>
               <Section title="External directory backlink">
                 <p><a className="underline text-[#145fbd]" href="https://www.coingecko.com/en/exchanges" target="_blank" rel="noopener noreferrer">CoinGecko Exchange Directory</a> is an external market-data resource, not evidence of a HideDex listing, partnership, sponsorship or endorsement.</p>
@@ -283,7 +278,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
           {section === "market-info" && (
             <>
               <Section title="Supported market model">
-                <p>HideDex displays eligible Hyperliquid mainnet spot tokens and perpetual contracts. Native perpetual instruments, supported spot pairs and builder-deployed HIP-3 contracts may differ in account requirements, price/volume sources and quote assets. Trading is currently Early Access-gated. This informational page is publicly accessible.</p>
+                <p>HideDex displays eligible Hyperliquid mainnet spot tokens and perpetual contracts. Native perpetual instruments, supported spot pairs and builder-deployed HIP-3 contracts may differ in account requirements, price/volume sources and quote assets. HideDex does not impose an invitation or waitlist gate on trading. This informational page is publicly accessible.</p>
                 <p>The current coin and pair universe is dynamic, not a fixed list of token promises. To inspect live symbols, pricing and the underlying protocol's 24-hour notional volume, see the official Hyperliquid <a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals" target="_blank" rel="noopener noreferrer">perpetual market metadata</a> and <a className="underline text-[#145fbd]" href="https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/spot" target="_blank" rel="noopener noreferrer">spot market metadata</a> endpoints, or the signed-in trading market selector after access approval.</p>
               </Section>
               <Section title="Public spot/perpetual market snapshot"><PublicProtocolMarketTable /></Section>
@@ -319,7 +314,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                   {([
                     ["overview", "Project overview"],
                     ["start", "Getting started"],
-                    ["early", "Early Access"],
+                    ["early", "Trading access"],
                     ["wallet", "Wallet and signatures"],
                     ["markets", "Supported markets"],
                     ["charts", "Charts and order book"],
@@ -347,20 +342,19 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               <Section id="start" title="2. Getting started">
                 <ol className="list-decimal pl-5 space-y-2">
                   <li>Open <a className="font-semibold text-[#145fbd] underline" href="/">www.hidedex.com</a> and verify the domain before using a wallet.</li>
-                  <li>Choose <strong>Early Access</strong> to apply, or <strong>Launch App</strong> to check access for an existing approved wallet.</li>
+                  <li>Choose <strong>Launch App</strong> to open the Spot and Perpetual trading workspace without a HideDex registration.</li>
                   <li>Connect your own wallet and inspect each wallet-ownership or trading-authorization request.</li>
-                  <li>After approval and any required account setup, open the workspace and select a Spot or Perpetual market.</li>
+                  <li>Complete any exchange-required trading setup, then select a Spot or Perpetual market.</li>
                   <li>Check balances, the order value, applicable fees and trading risks before submitting.</li>
                 </ol>
               </Section>
-              <Section id="early" title="3. Early Access registration and approval">
-                <p>Trading is currently restricted to wallets granted Early Access. Registration requests your public wallet address, X username and Gmail address, along with a wallet-ownership signature and verification records. Follow the complete application steps shown on the site.</p>
-                <p><strong>Copy Post</strong> or <strong>Post on X</strong> prepares social content only; it does not by itself submit a signed application, approve a wallet or enable trading. Verification and wallet approval are separate. When access is granted, reconnect the same approved wallet and select Launch App. A locally remembered wallet does not bypass server authorization.</p>
-                <p>For step-by-step registration guidance, visit the <a className="font-semibold underline text-[#145fbd]" href="/early-access">Early Access page</a>.</p>
+              <Section id="early" title="3. Trading access">
+                <p>Anyone can open HideDex Spot and Perpetual order forms without an invitation or registration. Connect your own wallet to place a real trade.</p>
+                <p>Before an order can be submitted, the underlying protocol may require wallet signatures, account setup, an authorized agent, builder-fee approval, a funded balance or sufficient margin. Jurisdiction and exchange restrictions still apply.</p>
               </Section>
               <Section id="wallet" title="4. Connecting wallets and authorizing trades">
-                <p>Connect an external wallet using the site's wallet controls. Verify the address and the content of every requested signature. Initial trading setup may involve authorized-agent permissions or a builder-fee approval; registering for Early Access is not the same as authorizing an order.</p>
-                <p>Never disclose private keys, seed phrases, recovery words or wallet recovery codes. Keep your wallet software updated and reject unexpected signature requests. After switching wallets, confirm both the active address and its Early Access status.</p>
+                <p>Connect an external wallet using the site's wallet controls. Verify the address and the content of every requested signature. Initial trading setup may involve authorized-agent permissions or a builder-fee approval; opening the app does not automatically authorize any order.</p>
+                <p>Never disclose private keys, seed phrases, recovery words or wallet recovery codes. Keep your wallet software updated and reject unexpected signature requests. After switching wallets, confirm the active address and required trading permissions.</p>
               </Section>
               <Section id="markets" title="5. Markets: Spot versus Perpetual">
                 <p>Use the market selector to find supported instruments. <strong>Spot</strong> involves trading supported tokens, subject to the actual available assets and balances. <strong>Perpetuals</strong> offer margined long/short price exposure and may have leverage, funding and liquidation risk.</p>
@@ -412,23 +406,23 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>For illustration, 0.1% of a 100 USDC order notional equals 0.10 USDC in builder fee <em>before</em> other applicable charges. Actual final fees depend on the market, execution and live protocol rules. Review the order form's estimated fee, any builder-fee authorization and wallet confirmation.</p>
               </Section>
               <Section id="privacy" title="14. Security, display privacy and data collection">
-                <p>Privacy display modes may conceal balances and other sensitive values on the screen, but they do not make on-chain transfers anonymous or erase public blockchain activity. Early Access stores wallet address, Gmail, X username and relevant registration/verification records. Browser preferences and service requests may also be processed.</p>
+                <p>Privacy display modes may conceal balances and other sensitive values on the screen, but they do not make on-chain transfers anonymous or erase public blockchain activity. Previous optional enrollment records may contain wallet addresses, Gmail accounts, X usernames and verification details. Browser preferences and service requests may also be processed.</p>
                 <p>External wallets, the trading protocol, hosting and registration services have their own data-handling practices. Review the <a className="font-semibold underline text-[#145fbd]" href="/privacy">Privacy Policy</a> and <a className="font-semibold underline text-[#145fbd]" href="/risk">Risk Disclosure</a>. No system guarantees absolute wallet, browser or network security.</p>
               </Section>
               <Section id="token" title="15. Registration points and planned HIDE token">
-                <p>Some Early Access screens may show verified registration or historical-volume points. The broader points program, HIDE token and any community airdrop are <strong>future project plans</strong>, not a live token claim or promise of returns.</p>
+                <p>Some recorded historical-volume points may remain visible on the Rewards page. The broader points program, HIDE token and any community airdrop are <strong>future project plans</strong>, not a live token claim or promise of returns.</p>
                 <p>There is no finalized public token contract, eligibility formula, conversion ratio, claim date or guaranteed allocation described by this documentation. Beware of unofficial claim sites. For project-reported roadmap details, read the <a className="font-semibold underline text-[#145fbd]" href="/whitepaper">Whitepaper</a>.</p>
               </Section>
               <Section id="issues" title="16. Troubleshooting">
                 <p><strong>Cannot connect a wallet:</strong> check your wallet app/extension, site permissions and displayed account address; reconnect using the wallet controls.</p>
-                <p><strong>Trading is blocked:</strong> confirm that the current wallet—not merely a different registered wallet—has server-approved Early Access and has completed its required trading setup.</p>
+                <p><strong>Trading is blocked:</strong> confirm the connected wallet, available margin or balance, required agent/builder fee setup and protocol error messages.</p>
                 <p><strong>Insufficient margin/balance:</strong> recheck instrument type, size, estimated fees, collateral, reserved funds and currently withdrawable/available amounts.</p>
                 <p><strong>Order stays pending:</strong> inspect open orders, fills and positions after the exchange responds; avoid a second submission until you know whether the first one was accepted.</p>
                 <p><strong>Missing TP/SL:</strong> inspect live open orders and position size before attempting a replacement. <strong>Funding control unavailable:</strong> do not guess addresses, unsupported bridges or signature payloads; contact official support.</p>
               </Section>
               <Section id="developer" title="17. Technical reference and developer API status">
                 <p>Public listing references: <a className="underline font-semibold text-[#145fbd]" href="/exchange-info">Exchange profile</a> · <a className="underline font-semibold text-[#145fbd]" href="/exchange-api">API reference</a> · <a className="underline font-semibold text-[#145fbd]" href="/market-info">Markets</a> · <a className="underline font-semibold text-[#145fbd]" href="/fees">Fees</a>.</p>
-                <p>HideDex uses a React/TypeScript browser frontend with underlying Hyperliquid mainnet data and trading integrations, plus wallet-based permissions and Early Access authorization. These pages document the end-user interface rather than a new independent exchange protocol.</p>
+                <p>HideDex uses a React/TypeScript browser frontend with underlying Hyperliquid mainnet data and trading integrations, plus wallet-based order authorization. These pages document the end-user interface rather than a new independent exchange protocol.</p>
                 <p><strong>No separate public HideDex developer API or SDK is specified here.</strong> Do not infer third-party API endpoints, API keys, automated order permissions, smart-contract addresses or integration guarantees from this guide. Refer to the underlying protocol's official developer documentation for protocol-specific interfaces.</p>
               </Section>
               <Section id="support" title="18. Official links, support and policies">
@@ -463,18 +457,18 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               <p className="text-xs text-[#677c90]">Version 0.1 · October 14, 2026 · Project-provided roadmap; token details may change</p>
               <Section title="1. Executive overview">
                 <p>HideDex is a privacy-minded, wallet-connected trading interface for supported Hyperliquid mainnet Spot and Perpetual markets. Our focus is to bring charts, market information, order controls and wallet-authorized trading together while leaving users in control of their own wallet permissions.</p>
-                <p>The platform has an Early Access program for approved wallets. A future HIDE token and community airdrop are part of HideDex's announced project plans; distribution is not live.</p>
+                <p>HideDex Spot and Perpetual interfaces are open without a site waitlist. A future HIDE token and community airdrop are part of HideDex's announced project plans; distribution is not live.</p>
               </Section>
               <Section title="2. Vision: privacy and user control">
                 <p>HideDex aims to help traders manage their own decisions, wallet authorizations and screen privacy. Optional display privacy modes can mask sensitive account figures from nearby viewers, but they do not make blockchain transfers anonymous or erase public wallet histories.</p>
                 <p>Users keep control of their own external wallet keys. HideDex support does not require or request seed phrases, private keys or recovery codes. No website can guarantee that a phone, browser or wallet is absolutely safe from compromise.</p>
               </Section>
               <Section title="3. Current trading platform">
-                <p>HideDex's existing interface supports discovery and trading workflows for Hyperliquid mainnet Spot and Perpetual markets, including charting, order-book views and order-management controls. Entry into the trading workspace currently depends on wallet-based Early Access approval.</p>
+                <p>HideDex's existing interface supports discovery and trading workflows for Hyperliquid mainnet Spot and Perpetual markets, including charting, order-book views and order-management controls. Opening the trading workspace requires no site enrollment; actual orders require wallet and protocol authorization.</p>
                 <p>Transactions are authorized through the appropriate wallet or agent signing flow and are executed through supported underlying protocols. The HideDex interface is not an independently operated blockchain or a guarantee of transaction settlement.</p>
               </Section>
               <Section title="4. Privacy and data practices">
-                <p>The project aims to minimize unnecessary data collection, but does collect information needed for some features. Early Access registration requests and stores the applicant's wallet address, X username, Gmail address and application/verification records. Browser settings, wallet-connected market data and technical service requests may also be processed.</p>
+                <p>The project aims to minimize unnecessary data collection, but does collect information needed for some features. Previous optional enrollment collected some wallet addresses, X usernames, Gmail addresses and verification records; historical records may remain stored. Browser settings, wallet-connected market data and technical service requests may also be processed.</p>
                 <p>External wallet providers, Hyperliquid, hosting and registration infrastructure may process information under their own practices. Public blockchain transactions remain public. For accurate details, see the <a href="/privacy" className="font-semibold text-[#145fbd] underline">Privacy Policy</a>.</p>
               </Section>
               <Section title="5. HIDE token details">
@@ -486,10 +480,10 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
               </Section>
               <Section title="6. Announced future airdrop">
                 <p>HideDex has announced a planned HIDE token airdrop for eligible community members. The airdrop is not currently being distributed. Eligibility criteria, point-to-token conversion, reward amounts, snapshot dates, vesting and claim procedures will be announced in future official rules.</p>
-                <p>Connecting a wallet, submitting an Early Access form or earning any displayed points does not guarantee a specific token allocation or financial return. Users should beware of fake claim links and never share recovery phrases.</p>
+                <p>Connecting a wallet, holding previously recorded program points does not guarantee a specific token allocation or financial return. Users should beware of fake claim links and never share recovery phrases.</p>
               </Section>
               <Section title="7. Roadmap and 2027 target">
-                <p><strong>Current:</strong> Hyperliquid mainnet trading interface, wallet-signature-backed Early Access and screen privacy controls.</p>
+                <p><strong>Current:</strong> Hyperliquid mainnet trading interface, wallet-authorized trading and screen privacy controls.</p>
                 <p><strong>Upcoming:</strong> Extended points features, improvements to the trading experience and detailed HIDE token/airdrop rules.</p>
                 <p><strong>2027:</strong> The project is targeting a future HIDE token/airdrop milestone during 2027. This is a roadmap target, not a guaranteed listing, token generation or distribution deadline. Exact dates remain to be announced.</p>
               </Section>
@@ -509,8 +503,8 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>HideDex (hidedex.com) provides a wallet-connected trading interface for supported Hyperliquid mainnet Spot and Perpetual markets. By using HideDex, you agree to these terms, to act lawfully, and to review any applicable connected wallet and protocol terms.</p>
                 <p>Market data, external wallets and protocols are third-party services. HideDex does not guarantee market prices, execution outcomes, uninterrupted availability, or the security of a third-party wallet or protocol.</p>
               </Section>
-              <Section title="2. Early Access and legal eligibility">
-                <p>Trading access is currently limited to approved wallets. Enrollment may collect a wallet address, X username and Gmail address and require a wallet-ownership signature. Applying does not guarantee access. Users are responsible for checking whether trading services are lawful in their jurisdiction and for respecting applicable restrictions.</p>
+              <Section title="2. Trading access and legal eligibility">
+                <p>HideDex no longer requires site registration to open Spot or Perpetual order entry. Connected-wallet, protocol and account permissions still apply. Users are responsible for checking whether leveraged trading services are lawful in their jurisdiction and respecting applicable restrictions.</p>
               </Section>
               <Section title="3. Wallets, transactions and fees">
                 <p>Protect your wallet and review every signing request, connected network, trading amount and permission. HideDex support never needs your seed phrase, private key or recovery code. Wallet authorizations and blockchain transactions can be irreversible.</p>
@@ -523,7 +517,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>HideDex plans future points-to-token rewards. The planned HIDE ticker has been announced by the project; distribution timing, conversion ratio, eligibility and allocation rules have not yet been finalized or published. Registration, points and trading access are separate; no particular token amount, distribution date or financial return is promised. Further program rules will be published when available.</p>
               </Section>
               <Section title="6. Privacy, updates and support">
-                <p>The <a href="/privacy" className="underline font-semibold text-[#145fbd]">Privacy Policy</a> describes Early Access records and browser data practices. Terms and website features may be revised, with an updated date when revised.</p>
+                <p>The <a href="/privacy" className="underline font-semibold text-[#145fbd]">Privacy Policy</a> describes previously collected enrollment records and browser data practices. Terms and website features may be revised, with an updated date when revised.</p>
                 <p>Questions: <a className="underline font-semibold text-[#145fbd] break-all" href={`mailto:${SUPPORT_EMAIL}?subject=HideDex%20Terms`}>{SUPPORT_EMAIL}</a>.</p>
               </Section>
             </>
@@ -552,25 +546,25 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
             <>
               <p className="text-xs text-[#677c90]">Last updated: October 12, 2026</p>
               <Section title="1. Information handled by HideDex">
-                <p>When you connect a wallet, the interface can read your public wallet address and publicly available market and trading data. Early Access enrollment asks for a wallet address, X username and Gmail address; the server stores registration, verification and application status records, including verified volume snapshots where available.</p>
+                <p>When you connect a wallet, the interface can read your public wallet address and publicly available market and trading data. A previous optional enrollment process collected some wallet addresses, X usernames and email addresses; legacy verification and volume records may remain on the server where applicable.</p>
                 <p>We do not need your wallet seed phrase or private key for enrollment or support. Never send these to anyone.</p>
               </Section>
               <Section title="2. Why this information is used">
-                <p>To check Early Access eligibility, show registration status, support wallet-connected features, prevent duplicate submissions and respond to support requests. Trading-related information may be obtained from Hyperliquid and other integrated providers.</p>
+                <p>To support wallet-connected features, retain legitimate historical reward records and respond to support or privacy requests. Trading-related information may be obtained from Hyperliquid and other integrated providers.</p>
               </Section>
               <Section title="3. Browser storage and local privacy">
                 <p>Browser storage may save theme choices, trading preferences, session state and local privacy settings. Some trading-agent credentials use encrypted browser storage. Your wallet provider and third-party services may also have their own storage or cookie practices.</p>
                 <p>Standard, Private and Anonymous display modes control what is shown on your screen; they do not make blockchain transactions anonymous or erase public on-chain wallet activity.</p>
               </Section>
               <Section title="4. Service providers and public blockchain records">
-                <p>HideDex uses integrations such as wallet connectors, Hyperliquid market/trading APIs, Vercel hosting and Supabase Early Access services. These services may process network, account or request information according to their own practices. Public transaction history cannot be removed from the blockchain by hiding information in the interface.</p>
+                <p>HideDex uses integrations such as wallet connectors, Hyperliquid market/trading APIs, Vercel hosting and Supabase account and rewards services. These services may process network, account or request information according to their own practices. Public transaction history cannot be removed from the blockchain by hiding information in the interface.</p>
               </Section>
               <Section title="5. X account verification posts">
                 <p>HideDex's public X post contains an HDX reference derived from the connected wallet's last 10 characters; this is not a unique wallet-ownership proof. A separate server-issued enrollment record is saved only through wallet-signed registration. Applicants may post from their X account; authorized staff can compare the post, registered X username and signed wallet record for manual review. X verification is independent of waitlist approval and verified-volume points.</p>
                 <p>X posts are public and controlled by the account owner. HideDex does not have permission to delete posts automatically, and X may retain data under its own policies.</p>
               </Section>
               <Section title="6. Retention and requests">
-                <p>Registration and verification records can be retained as needed to operate Early Access, prevent abuse and handle support. For questions about stored account information or a deletion request, contact the support address below. Public blockchain data and third-party records may remain outside HideDex's control.</p>
+                <p>Previously collected registration and verification records may be retained as needed to prevent abuse, support records review and handle support requests. For questions about stored account information or a deletion request, contact the support address below. Public blockchain data and third-party records may remain outside HideDex's control.</p>
               </Section>
               <Section title="7. Contact">
                 <p>For privacy-related requests, email <a className="font-semibold text-[#145fbd] underline break-all" href={`mailto:${SUPPORT_EMAIL}?subject=HideDex%20Privacy%20Request`}>{SUPPORT_EMAIL}</a>. This document may be updated as features, hosting or data practices change.</p>
@@ -583,7 +577,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>HideDex is a wallet-connected interface for viewing cryptocurrency markets and accessing supported spot and perpetual trading through integrated protocols, including Hyperliquid. It brings market selection, charts, order book and order management together in one responsive workspace.</p>
               </Section>
               <Section title="Wallet-controlled experience">
-                <p>Users connect their own wallets. Transactions and trading authorizations require the applicable wallet or authorized-agent permissions and underlying protocol checks. The Early Access approval flow remains separate from these public information pages.</p>
+                <p>Users connect their own wallets. Transactions and trading authorizations require the applicable wallet or authorized-agent permissions and underlying protocol checks. Trading access does not require registration, and visiting these pages does not authorize an order.</p>
               </Section>
               <Section title="Privacy controls">
                 <p>Display privacy modes help mask sensitive figures or account information on screen. They do not conceal public blockchain transactions, guarantee network anonymity or replace wallet security.</p>
@@ -607,24 +601,8 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>Orders and other account-changing actions require the appropriate wallet or agent authorizations. HideDex does not approve trades on the basis of visiting this public page.</p>
               </Section>
               <Section title="Open the trading interface">
-                <p>Trading is currently limited to wallets with granted Early Access. Visit the <a className="underline font-semibold text-[#145fbd]" href="/">HideDex homepage</a> and select Launch App to check approval with your connected wallet. Unapproved visitors remain on the waitlist.</p>
-                <p>Learn <a className="underline font-semibold text-[#145fbd]" href="/early-access">how Early Access works</a> or read the <a className="underline font-semibold text-[#145fbd]" href="/faq">trading FAQ</a>.</p>
-              </Section>
-            </>
-          )}
-          {section === "early-access" && (
-            <>
-              <Section title="How to request Early Access">
-                <p>Open the <a className="underline font-semibold text-[#145fbd]" href="/">official HideDex homepage</a> and select Early Access. Connect your own wallet, enter your X username and Gmail address, and use Submit to begin a free wallet-ownership signature for registration.</p>
-                <p>The Copy Post and Post on X buttons prepare a public post; using them alone does not submit a signed registration or grant trading access. Never share your wallet recovery phrase.</p>
-              </Section>
-              <Section title="X verification and waitlist">
-                <p>When available, the post contains an HDX reference based on the wallet address. X verification is reviewed separately from waitlist approval. Posting publicly does not automatically approve an account.</p>
-                <p>Return to the homepage to check your status. Trading access is granted only after HideDex verifies the connected wallet against the current server-side access status.</p>
-              </Section>
-              <Section title="Trading-volume points">
-                <p>Early Access may display verified registration points from supported historical-volume data. The broader points program and planned future points-to-token rewards are upcoming; distribution dates and conversion ratios have not been announced. Points and trading access are separate.</p>
-                <p>Find further answers in our <a className="underline font-semibold text-[#145fbd]" href="/faq">FAQ</a>.</p>
+                <p>Visit the <a className="underline font-semibold text-[#145fbd]" href="/">HideDex homepage</a> and open the trading workspace. Spot and Perpetual order entry no longer requires site enrollment; connect a wallet for actual orders.</p>
+                <p>See <a className="underline font-semibold text-[#145fbd]" href="/docs">trading documentation</a> or read the <a className="underline font-semibold text-[#145fbd]" href="/faq">trading FAQ</a>.</p>
               </Section>
             </>
           )}
@@ -634,10 +612,10 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>HideDex is a wallet-connected interface for supported spot and perpetual markets, charting and order management. See <a className="underline font-semibold text-[#145fbd]" href="/about">About HideDex</a> for more details.</p>
               </Section>
               <Section title="Who can trade now?">
-                <p>Only wallets with granted Early Access can enter the trading app while the rollout is restricted. Connecting or registering a wallet, posting on X or earning points does not by itself grant trading approval. Read the <a className="underline font-semibold text-[#145fbd]" href="/early-access">Early Access guide</a>.</p>
+                <p>Anyone may open the trading workspace and choose Spot or Perpetual. Real orders require a connected wallet, necessary exchange trading authorizations, sufficient margin or balance, and compliance with applicable restrictions.</p>
               </Section>
-              <Section title="Does Copy Post submit my application?">
-                <p>No. Copy Post copies the X post text and Post on X opens an X composer. To enroll you must explicitly submit the Early Access form and complete its separate wallet-ownership signature.</p>
+              <Section title="Do I need to register to trade?">
+                <p>No site enrollment is required to open a trading form. Wallet and protocol authorization may still be required before placing a real order.</p>
               </Section>
               <Section title="What trading markets and fees are supported?">
                 <p>Eligible wallets can view the live supported spot and perpetual market list. Trading fees and protocol conditions vary; always review the trading form, disclosed builder fee and wallet confirmation before approving an order. See <a className="underline font-semibold text-[#145fbd]" href="/markets">Trading Markets</a>.</p>
@@ -653,7 +631,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
           {section === "contact" && (
             <>
               <Section title="Official support email">
-                <p>Reach HideDex about wallet connections, trading interface errors, Early Access, privacy requests, feedback or technical questions.</p>
+                <p>Reach HideDex about wallet connections, trading interface errors, privacy requests, feedback or technical questions.</p>
                 <a href={`mailto:${SUPPORT_EMAIL}?subject=HideDex%20Support`} className="inline-flex items-center justify-center rounded-xl bg-[#216bd3] text-white px-5 py-3 font-bold text-sm hover:bg-[#144f9f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 break-all">{SUPPORT_EMAIL}</a>
                 <p>If your email application does not open, copy the address and contact us from your preferred mail provider.</p>
               </Section>
@@ -683,7 +661,6 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
             <a className="hover:text-[#226ac9]" href="/privacy">Privacy Policy</a>
             <a className="hover:text-[#226ac9]" href="/about">About</a>
             <a className="hover:text-[#226ac9]" href="/markets">Trading Markets</a>
-            <a className="hover:text-[#226ac9]" href="/early-access">Early Access</a>
             <a className="hover:text-[#226ac9]" href="/faq">FAQ</a>
             <a className="hover:text-[#226ac9]" href="/contact">Contact</a>
             <a className="hover:text-[#226ac9]" href="https://www.coingecko.com/en/exchanges" target="_blank" rel="noopener noreferrer">CoinGecko Directory ↗</a>

@@ -74,7 +74,7 @@ export default function LegalPanel({ activeSection = "terms" }: LegalPanelProps)
             <p className="text-gray-400">
               Please read these terms carefully before using the HideDex website (hidedex.com). By using the website, you acknowledge the risks associated with cryptocurrency assets and leveraged trading contracts.
             </p>
-            <h4 className="font-semibold text-brand-text mt-4">1.1 Registration and Builder Fee Signatures</h4>
+            <h4 className="font-semibold text-brand-text mt-4">1.1 Wallet and Builder Fee Signatures</h4>
             <p className="text-gray-400">
               Using supported HideDex trading services may require a wallet signature to authorize the applicable Partner Builder Protocol Fee. Such authorization enables the protocol's supported fee and order-signing flows. Review all wallet requests before approving them.
             </p>
@@ -89,7 +89,7 @@ export default function LegalPanel({ activeSection = "terms" }: LegalPanelProps)
           <div className="space-y-4">
             <h3 className="font-display font-bold text-lg text-brand-text">2. Privacy Protocols</h3>
             <p className="text-gray-400">
-              During Early Access registration, HideDex collects and stores wallet addresses, X usernames, and email addresses. Connected-wallet and trading information may come from integrated protocols. HideDex does not request wallet recovery phrases or private keys. Full details: hidedex.com/privacy.
+              Previous optional enrollment records may include wallet addresses, X usernames, and email addresses. Trading no longer requires enrollment. Connected-wallet and trading information may come from integrated protocols. HideDex does not request wallet recovery phrases or private keys. Full details: hidedex.com/privacy.
             </p>
             <h4 className="font-semibold text-brand-text mt-4">2.1 Blockchain Data and Transparency</h4>
             <p className="text-gray-400">

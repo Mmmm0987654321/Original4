@@ -11,7 +11,7 @@ import {
 
 type Props={
  walletAddress:string;walletConnected:boolean;onConnectWallet:()=>void;
- onEarlyAccess:()=>void;onBack:()=>void;
+ onBack:()=>void;
 };
 const pendingKey="hidedex_pending_invite_code";
 const pendingWalletKey=(w:string)=>"hidedex_referral_pending_wallet_"+w;
@@ -23,7 +23,7 @@ const rewardTiers=[{n:1,p:0.1},{n:2,p:0.2},{n:5,p:0.5},{n:10,p:1},{n:50,p:6},{n:
  * the signed Early Access registration flow; otherwise a code stays pending.
  */
 export default function HideDexReferralPage({
- walletAddress,walletConnected,onConnectWallet,onEarlyAccess,onBack
+ walletAddress,walletConnected,onConnectWallet,onBack
 }:Props){
  const wallet=walletAddress.trim().toLowerCase();
  const valid=walletConnected&&/^0x[a-f0-9]{40}$/.test(wallet);
@@ -78,7 +78,7 @@ export default function HideDexReferralPage({
    const token=hidedexReferralSession(wallet);
    if(!token){
     try{sessionStorage.setItem(pendingKey,code);localStorage.setItem(pendingWalletKey(wallet),code);}
-    catch{setError("Cannot save on this device. Use the code during signed Early Access registration.");return;}
+    catch{setError("Cannot save this code on this device. Please try again with browser storage enabled.");return;}
     setPendingSaved(code);
     setSaveNotice("pending");
     return;
@@ -97,7 +97,7 @@ export default function HideDexReferralPage({
  const claimRewards=async()=>{
   if(!valid||claimBusy||!profile||Number(profile.claimable_points)<=0)return;
   const token=hidedexReferralSession(wallet);
-  if(!token){setError("Claim needs an existing verified Early Access session. No referral signature will open.");return;}
+  if(!token){setError("Claim needs an existing authenticated rewards session. No unexpected wallet signature will open.");return;}
   setClaimBusy(true);setError("");setMessage("");
   try{const r=await hidedexReferralCall({action:"claim",wallet,token});
       await refresh();setMessage(Number(r.newly_claimed_points)>0
@@ -201,7 +201,7 @@ export default function HideDexReferralPage({
        </h2>
        <p className="mt-2 text-xs leading-5 text-brand-sub">
         {saveNotice==="pending"
-          ? "Complete your signed Early Access registration to activate this referral."
+          ? "Referral saved locally. It can only be activated with a verified rewards session; saving alone does not award points."
           : "Your referral is now linked to this wallet."}
        </p>
        <button type="button" onClick={()=>setSaveNotice(null)}

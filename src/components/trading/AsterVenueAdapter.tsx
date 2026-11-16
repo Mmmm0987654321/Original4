@@ -484,7 +484,7 @@ export default function AsterVenueAdapter(p:{
  const order=async()=>{
   if(kind==="perp"&&!perpTradingApproved){
    setToastKind("error");
-   setNotice("Perpetual trading requires approved Early Access. Spot trading is available.");
+   setNotice("Connect a wallet and complete exchange trading setup to place Perpetual orders.");
    return;
   }
   if(!walletAddress){onConnectWallet();return;}
@@ -771,7 +771,7 @@ export default function AsterVenueAdapter(p:{
     else setAmount("");setSizeUnit(v=>v==="USDT"?"COIN":"USDT");}}}
   advancedFields={kind==="perp"&&!perpTradingApproved?
    <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-200">
-    Perpetual trading requires approved Early Access. Charts remain available; Spot is open.
+    Complete the exchange trading setup before placing orders.
    </p>:undefined}
   presets={{disabled:free===null||marketPrice===null||marketPrice<=0,onSelect:pct=>{
    if(free===null||marketPrice===null||marketPrice<=0)return;

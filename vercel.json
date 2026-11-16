@@ -57,10 +57,6 @@
       "destination": "/markets/index.html"
     },
     {
-      "source": "/early-access",
-      "destination": "/early-access/index.html"
-    },
-    {
       "source": "/faq",
       "destination": "/faq/index.html"
     },
@@ -138,6 +134,13 @@
           "value": "no-store, max-age=0, must-revalidate"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/early-access",
+      "destination": "/",
+      "permanent": true
     }
   ]
 }

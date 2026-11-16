@@ -30,7 +30,6 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
     "TP/SL or Liquidation Question",
     "Margin, Leverage or Trading Fees",
     "Wallet Connection / Signature Problem",
-    "Early Access Approval / Registration",
     "Points, Rewards or Referral Question",
     "Security / Suspicious Message Report",
     "Privacy / Account Settings",
@@ -45,7 +44,7 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
     },
     {
       q: "Can I explore markets without connecting a wallet?",
-      a: "Yes. Market information and the public workspace can be viewed without a wallet. Placing orders requires a connected wallet and any relevant trading authorization. Perpetual trading can also require approved Early Access.",
+      a: "Yes. Market information and the public workspace can be viewed without a wallet. Placing Spot or Perpetual orders requires a connected wallet and any trading authorizations required by the underlying protocol.",
     },
     {
       q: "Who holds trading funds?",
@@ -61,7 +60,7 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
     },
     {
       q: "Is there a guaranteed profit or a guaranteed token airdrop?",
-      a: "No. Trading involves loss and liquidation risk. Early Access points are programme records, not transferable tokens or a guarantee of future token allocation, value or eligibility.",
+      a: "No. Trading involves loss and liquidation risk. Recorded reward points are programme records, not transferable tokens or a guarantee of future token allocation, value or eligibility.",
     },
     {
       q: "How do I verify deposit and withdrawal status?",
@@ -81,7 +80,7 @@ export default function SupportPanel({ initialTab = "faq" }: SupportPanelProps) 
     },
     {
       q: "Who can access Perpetual trading?",
-      a: "The public Market and supported Spot workspace can be browsed without Early Access approval. Perpetual order entry may require an approved wallet and completed trading authorization. Approval is checked separately from wallet connection.",
+      a: "Anyone may open Spot and Perpetual order forms without site registration. Actual orders still require a connected wallet, exchange-supported trading setup, sufficient margin or balance, and applicable eligibility restrictions.",
     },
     {
       q: "What should I do if someone claims to be HideDex support?",

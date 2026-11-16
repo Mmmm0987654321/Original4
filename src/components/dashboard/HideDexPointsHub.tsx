@@ -10,7 +10,7 @@ type Rewards = {
  total_airdrop_points?:number|string|null;
  volume_total_usd?:number|string|null;
 };
-type Props={walletAddress:string;apiUrl:string;onBack:()=>void;onConnectWallet:()=>void;onEarlyAccess:()=>void};
+type Props={walletAddress:string;apiUrl:string;onBack:()=>void;onConnectWallet:()=>void};
 const amount=(x:unknown)=>{
  const v=Number(x);
  return x===null||x===undefined||!Number.isFinite(v)||v<0?0:v;
@@ -19,7 +19,7 @@ const amount=(x:unknown)=>{
 /** Public rewards overview with one status request and no approval lookup.
  *  Unregistered wallets show zero and may still navigate around the app.
  */
-export default function HideDexPointsHub({walletAddress,apiUrl,onBack,onConnectWallet,onEarlyAccess}:Props){
+export default function HideDexPointsHub({walletAddress,apiUrl,onBack,onConnectWallet}:Props){
  const wallet=walletAddress.trim().toLowerCase();
  const connected=/^0x[0-9a-f]{40}$/.test(wallet);
  const [data,setData]=useState<Rewards|null>(null);
@@ -56,15 +56,15 @@ export default function HideDexPointsHub({walletAddress,apiUrl,onBack,onConnectW
      <p className="text-[11px] text-brand-muted">Trading + Social Referral</p></div>
    </div>
    {!connected?<div className="rounded-xl border border-brand-border bg-brand-surface p-4 space-y-3">
-     <p className="text-xs text-brand-muted">Connect a wallet to view your saved rewards. Early Access approval is not required.</p>
+     <p className="text-xs text-brand-muted">Connect a wallet to view your previously recorded rewards.</p>
      <button type="button" onClick={onConnectWallet} className="inline-flex items-center gap-2 rounded-lg bg-brand-primary text-black font-semibold px-4 py-2.5 text-xs"><Wallet size={14}/> Connect Wallet</button>
     </div>:<>
      <div className="rounded-xl border border-brand-border bg-brand-surface p-4 sm:p-5">
       <p className="text-[10px] uppercase tracking-wide font-semibold text-brand-muted">Total Airdrop Points</p>
       <div className="flex items-center justify-between gap-2 mt-1">
        <div className="text-3xl sm:text-4xl font-mono font-bold tabular-nums">{loading?"…":f(total)}</div>
-       {registered?<span className="inline-flex items-center gap-1 text-[10px] text-brand-primary"><CheckCircle2 size={13}/> Registered</span>:
-          <span className="text-[10px] text-brand-muted">Not enrolled</span>}
+       {registered?<span className="inline-flex items-center gap-1 text-[10px] text-brand-primary"><CheckCircle2 size={13}/> Recorded</span>:
+          <span className="text-[10px] text-brand-muted">No reward record</span>}
       </div>
       <p className="text-[10px] text-brand-muted mt-2 font-mono">{wallet.slice(0,6)}…{wallet.slice(-4)}</p>
      </div>
@@ -72,7 +72,7 @@ export default function HideDexPointsHub({walletAddress,apiUrl,onBack,onConnectW
       <div className="rounded-xl border border-brand-border bg-brand-surface p-4">
        <p className="text-[11px] font-semibold text-brand-muted">Trading Points</p>
        <div className="mt-2 text-2xl font-mono font-bold">{loading?"…":f(trading)}</div>
-       <p className="mt-2 text-[10px] text-brand-muted">{registered?(verified?"Verified Early Access":"Verification pending"):"Join Early Access"}</p>
+       <p className="mt-2 text-[10px] text-brand-muted">{registered?(verified?"Verified history":"Verification pending"):"No recorded points"}</p>
       </div>
       <div className="rounded-xl border border-brand-border bg-brand-surface p-4">
        <p className="text-[11px] font-semibold text-brand-muted">Social Referral Points</p>
@@ -80,7 +80,7 @@ export default function HideDexPointsHub({walletAddress,apiUrl,onBack,onConnectW
        <p className="mt-2 text-[10px] text-brand-muted">Claimed referral rewards</p>
       </div>
      </div>
-     {!registered && !loading && !error && <button type="button" onClick={onEarlyAccess} className="rounded-lg border border-brand-primary/40 px-4 py-2.5 text-xs font-semibold text-brand-primary">Join Early Access</button>}
+     {!registered && !loading && !error && <p className="text-[11px] text-brand-muted">New trading access requires no rewards enrollment. Previously earned points remain visible when available.</p>}
      {!!data?.volume_total_usd && registered && <p className="text-[11px] text-brand-muted">Recorded trading volume: ${amount(data.volume_total_usd).toLocaleString(undefined,{maximumFractionDigits:2})}</p>}
     </>}
    {error&&<p role="status" className="rounded-lg border border-brand-border bg-brand-surface p-3 text-xs text-brand-muted">{error}</p>}

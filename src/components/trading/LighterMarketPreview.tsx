@@ -382,7 +382,7 @@ export default function LighterMarketPreview({
   const submitTrade = async () => {
     if(kind==="perp"&&!perpTradingApproved){
       setNoticeKind("error");
-      setTradingNotice("Perpetual trading requires approved Early Access. Spot trading is available.");
+      setTradingNotice("Connect a wallet and complete exchange trading setup to place Perpetual orders.");
       return;
     }
     if (!walletAddress || !selected || tradingBusy) return;
@@ -1895,7 +1895,7 @@ export default function LighterMarketPreview({
           }}
           advancedFields={kind==="perp"&&!perpTradingApproved?
             <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-200">
-              Perpetual trading requires approved Early Access. Charts remain available; Spot is open.
+              Complete the exchange trading setup before placing orders.
             </p>:undefined}
           presets={{
             disabled:!marketPrice||availableForMarket===null,

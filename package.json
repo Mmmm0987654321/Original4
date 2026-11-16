@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "npm run test:time-machine && npm run test:privacy-lock && vite build && node scripts/prerender-public-pages.mjs && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "build": "npm run test:open-trading && npm run test:time-machine && npm run test:privacy-lock && vite build && node scripts/prerender-public-pages.mjs && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:time-machine": "tsx scripts/test-time-machine.ts",
-    "test:privacy-lock": "tsx scripts/test-privacy-lock.ts"
+    "test:privacy-lock": "tsx scripts/test-privacy-lock.ts",
+    "test:open-trading": "tsx scripts/test-open-trading.ts"
   },
   "dependencies": {
     "@nktkas/hyperliquid": "0.32.2",
