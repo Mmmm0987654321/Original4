@@ -24,6 +24,16 @@ assert.ok(!points.includes("Join Early Access"),"Rewards must not route to enrol
 assert.ok(!source.includes("Early Access"),"FAQ must describe open Perpetual access.");
 assert.ok(!sitemap.includes("/early-access"),"Old signup page must not be indexed in sitemap.");
 assert.ok(!Object.keys(routeInfo).includes("/early-access"),"Do not prerender the retired application.");
+const indexHtml=read("index.html");
+assert.equal(indexHtml.split("/_vercel/insights/script.js").length-1,1,
+  "Vercel Analytics client script must be present once.");
+assert.ok(indexHtml.includes('path === "/time-machine"'),"Time Machine must have dedicated search metadata.");
+for(const p of ["/",...Object.keys(routeInfo),"/time-machine"])
+  assert.ok(sitemap.includes("<loc>https://www.hidedex.com"+p+"</loc>"),"Missing indexable sitemap route "+p);
+assert.equal((sitemap.match(/<loc>/g)||[]).length,Object.keys(routeInfo).length+2,
+  "Sitemap must include only production homepage, public informational pages, and research tool.");
+assert.ok(cfg.rewrites.some((r:any)=>r.source==="/((?!api/|_vercel/).*)"),
+  "Do not rewrite Vercel Analytics tracking endpoint as an application page.");
 assert.ok(cfg.redirects.some((r:any)=>r.source==="/early-access"&&r.destination==="/"),"Redirect legacy bookmarks.");
 assert.ok(!cfg.rewrites.some((r:any)=>r.source==="/early-access"),"No stale signup rewrite.");
 const site=renderToStaticMarkup(React.createElement(HideDexLandingPage,{onLaunchApp:()=>{},onOpenPoints:()=>{}}));
