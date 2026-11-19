@@ -20,6 +20,7 @@ These are architecture facts from source, **not evidence that every individual l
 2. **HIGH, fixed in UI order preparation:** Hyperliquid Spot market orders previously fell back to caller-supplied price when quote refresh failed and matched context using a potentially missing `coin` property. Now match the official spot universe/context, require a fresh valid price and compare against displayed quote.
 3. **MEDIUM, fixed in UI order preparation:** Lighter market orders now compare user-visible reference with the fresh official catalog price; stale or missing references reject. Explicit Limit orders remain user-priced.
 4. **MEDIUM, fixed in API validation:** Candle `limit` now must be an integer in [1, 5000] to reduce abuse/accidental huge queries.
+6. **HIGH, deployment gap addressed:** Baseline production returned HTTP 404 for `/api/candles/BTC` even though `server.ts` defined an Express handler. Vercel's Vite build did not publish that Express route. A separate `/api/candles/[coin].ts` Vercel Function now validates market identity via official Hyperliquid metadata and returns real OHLC; it never calls an order endpoint. Preview endpoint and production routing must be checked before marking this live. Main trading charts may still use direct upstream endpoints.
 5. **MEDIUM, partially mitigated:** Content Security Policy now disallows inline HTML event attributes via `script-src-attr 'none'`. This is **not a full script-src allowlist** and does not alone stop all XSS attacks.
 
 ## Remaining risks / future follow-up (not fixed)
@@ -41,5 +42,5 @@ These are architecture facts from source, **not evidence that every individual l
 - Successful static tests and production builds do **not** prove defense against XSS, compromised dependencies, authorization bypass, API tampering or account takeovers.
 
 ## Release validation
-Run `npm run test:market-security`, `npm run test:bulk-safety`, `npm run test:open-trading`, `npm run test:time-machine`, `npm run test:privacy-lock`, plus `npm run build`.
+Run `npm run test:public-candles`, `npm run test:market-security`, `npm run test:bulk-safety`, `npm run test:open-trading`, `npm run test:time-machine`, `npm run test:privacy-lock`, plus `npm run build`.
 Preview build must pass first. After production, independently verify domain alias, exact commit and server runtime alerts.
