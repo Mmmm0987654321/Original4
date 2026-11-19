@@ -508,25 +508,33 @@ export default function App() {
 
   // One verified, in-memory session per connected wallet. Never trust
   // localStorage, query strings or a public status GET to unlock the app.
-  const [requestedTab, setActiveTab] = useState<ActiveTab>(
-    () => (typeof window !== "undefined" &&
-      window.location.pathname.toLowerCase().replace(/\/+$/, "") === "/time-machine")
-      ? ActiveTab.TimeMachine
-      : isPublicInformationPath()
-        ? ActiveTab.Landing
-        : (isWorkspaceReload() ? safeReloadWorkspaceTab() : ActiveTab.Markets)
-  );
-  // Keep the two sitemap destinations aligned with the sidebar navigation.
+  const [requestedTab, setActiveTab] = useState<ActiveTab>(() => {
+    if(typeof window==="undefined")return ActiveTab.Markets;
+    const path=window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
+    if(path==="/market")return ActiveTab.Markets;
+    if(path==="/trade")return ActiveTab.Perp;
+    if(path==="/referral")return ActiveTab.Referral;
+    if(path==="/time-machine")return ActiveTab.TimeMachine;
+    return isPublicInformationPath()?ActiveTab.Landing:
+      (isWorkspaceReload()?safeReloadWorkspaceTab():ActiveTab.Markets);
+  });
+  // Keep public workspace URLs aligned with sidebar navigation.
   // Navigation here is UI-only and cannot grant any wallet trading approval.
   useEffect(() => {
     const currentPath = window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
-    if (!["/", "/introduction", "/time-machine"].includes(currentPath)) return;
+    if (!["/", "/introduction", "/time-machine", "/market", "/trade", "/referral"].includes(currentPath)) return;
     const targetPath = requestedTab === ActiveTab.TimeMachine ? "/time-machine"
-      : requestedTab === ActiveTab.Landing ? "/introduction" : "/";
+      : requestedTab === ActiveTab.Landing ? "/introduction"
+      : requestedTab === ActiveTab.Referral ? "/referral"
+      : requestedTab === ActiveTab.Spot || requestedTab === ActiveTab.Perp ? "/trade"
+      : requestedTab === ActiveTab.Markets && currentPath!=="/" ? "/market" : "/";
     if (currentPath !== targetPath) {
       window.history.pushState(window.history.state, "", targetPath + window.location.search);
     }
     const pages: Record<string, [string, string]> = {
+      "/market": ["Live Crypto Markets | HideDex", "Explore live Spot and Perpetual market charts, prices and order books in the HideDex trading workspace."],
+      "/trade": ["Spot and Perpetual Trading | HideDex", "Open the HideDex Spot and Perpetual trading terminal. Review charts and order controls, connect your wallet and manage trading permissions."],
+      "/referral": ["Referral Program | HideDex", "Explore HideDex referrals, invite codes and reward eligibility. Connect your wallet to view your referral code and eligible referral activity."],
       "/": ["HideDex", "HideDex is a Spot and Perpetual trading workspace with live market charts, order books, trading tools and wallet-connected access. Trade freely and stay in control."],
       "/introduction": ["HideDex Introduction | HideDex", "Explore HideDex's wallet-connected Spot and Perpetual workspace, trading tools, and market charts."],
       "/time-machine": ["Trade Time Machine | HideDex", "Explore HideDex historical Spot and Perpetual trade simulations using completed crypto market candles. Educational, read-only research; not a future-price prediction."]
@@ -689,6 +697,12 @@ export default function App() {
          Object.values(ActiveTab).includes(saved as ActiveTab))
         preferredTab=saved===ActiveTab.Analytics?ActiveTab.Portfolio:saved as ActiveTab;
     }catch{}
+    // Explicit public URLs take precedence over a previously saved screen.
+    const directPath=window.location.pathname.toLowerCase().replace(/\/+$/, "");
+    if(directPath==="/market")preferredTab=ActiveTab.Markets;
+    else if(directPath==="/trade")preferredTab=ActiveTab.Perp;
+    else if(directPath==="/referral")preferredTab=ActiveTab.Referral;
+    else if(directPath==="/time-machine")preferredTab=ActiveTab.TimeMachine;
     setLaunchVerifiedWallet(wallet);
     setActiveTab(preferredTab);
   },[refreshTradingWallet,walletConnected,walletAddress,lastTradingWallet,launchVerifiedWallet]);
@@ -1161,6 +1175,18 @@ export default function App() {
     const checkUrl = (event?: Event) => {
       if (typeof window === "undefined") return;
       const publicPath = window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
+      if(publicPath==="/market"){
+        setActiveTab(ActiveTab.Markets);
+        return;
+      }
+      if(publicPath==="/trade"){
+        setActiveTab(ActiveTab.Perp);
+        return;
+      }
+      if(publicPath==="/referral"){
+        setActiveTab(ActiveTab.Referral);
+        return;
+      }
       if (publicPath === "/time-machine") {
         setActiveTab(ActiveTab.TimeMachine);
         return;
