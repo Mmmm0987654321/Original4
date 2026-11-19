@@ -5,6 +5,7 @@
  * The pinned browser SDK packages Go's Lighter signer WASM. It is an
  * independent TypeScript wrapper, not an endorsement by Lighter.
  */
+import { requireFreshMarketReference } from "./priceIntegrity";
 import { BrowserProvider, getAddress, parseUnits } from "ethers";
 import {
   initLighterSigner, LighterClient, LighterOnboarding, LighterHelper, LighterConstant,
@@ -178,6 +179,13 @@ export async function submitLighterOrder(args: {
     const fresh = catalog.find(m => m.id === args.market.id && m.kind === args.market.kind &&
       m.symbol === args.market.symbol);
     if (!fresh) throw new Error("Market identity changed; refresh before placing an order.");
+    if(args.type==="market"){
+      // Compare the order ticket with the latest official Lighter catalog,
+      // not a previously cached/synthetic browser price.
+      const official=fresh.lastTradePrice && fresh.lastTradePrice>0
+        ? fresh.lastTradePrice:fresh.markPrice;
+      requireFreshMarketReference(args.referencePrice,Number(official),500);
+    }
     const signedPrice = args.type === "limit" ? Number(args.limitPrice) :
       args.side === "sell" ? args.referencePrice * 0.98 : args.referencePrice * 1.02;
     if (!(args.referencePrice > 0)) throw new Error("Live market reference price unavailable.");

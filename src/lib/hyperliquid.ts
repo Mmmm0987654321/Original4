@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {requireFreshMarketReference} from "./priceIntegrity";
 import { ExchangeClient, HttpTransport, HttpRequestError, TransportError, InfoClient } from '@nktkas/hyperliquid';
 import { SymbolConverter, formatPrice, formatSize } from '@nktkas/hyperliquid/utils';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -1947,45 +1948,36 @@ export async function placeOrder(input: PlaceOrderInput) {
   const needsFreshPrice = isTriggerOrder || isMarketOrder;
 
   const getReferencePx = async (): Promise<number> => {
-    // For limit orders on crypto, use provided price
-    if (!needsFreshPrice) return input.oraclePx;
-
-    // If caller provided a recent reference price, use it
-    if (Number.isFinite(input.referencePx) && (input.referencePx as number) > 0) {
-      return input.referencePx as number;
-    }
-
-    // Fetch fresh price from Hyperliquid
+    if (!needsFreshPrice) return input.oraclePx; // user-selected limit price is intentional
+    let officialReferencePx: number | null = null;
     try {
-      const dexName = isHip3Asset ? input.symbol.split(':')[0] : null;
-      const payload: any = { type: 'metaAndAssetCtxs' };
-      if (dexName) payload.dex = dexName;
-      const response = await hlInfoFetch( {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+      const dexName = isHip3Asset ? input.symbol.split(":")[0] : null;
+      const payload: any = {type: "metaAndAssetCtxs"};
+      if(dexName)payload.dex=dexName;
+      const response = await hlInfoFetch({
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(payload),
       });
-      if (response.ok) {
-        const data = await response.json();
-        if (Array.isArray(data) && data.length >= 2) {
-          const meta = data[0];
-          const assetCtxs = data[1];
-          const universe = meta?.universe ?? [];
-          const assetIndex = universe.findIndex((u: any) => u?.name === input.symbol);
-          if (assetIndex >= 0) {
-            // Perp metaAndAssetCtxs returns ctxs that are array-indexed against
-            // `universe` and do NOT carry a `coin` field (unlike spot). Use the
-            // index — finding by coin would always miss and return null here.
-            const ctx = assetCtxs[assetIndex] ?? null;
-            const ref = parseFloat(ctx?.midPx ?? ctx?.markPx ?? ctx?.oraclePx ?? ctx?.premium ?? '0');
-            if (Number.isFinite(ref) && ref > 0) return ref;
-          }
-        }
-      }
-    } catch {
-      // fall back to oraclePx below
+      if (!response.ok) throw Error("Exchange quote unavailable");
+      const data = await response.json();
+      if (!Array.isArray(data) || data.length < 2) throw Error("Invalid exchange response");
+      const universe = Array.isArray(data[0]?.universe)?data[0].universe:[];
+      const ctxs = Array.isArray(data[1])?data[1]:[];
+      const localName = isHip3Asset ? input.symbol.slice(input.symbol.indexOf(":")+1) : input.symbol;
+      const index=universe.findIndex((item:any)=>
+        item?.name===input.symbol || (isHip3Asset && item?.name===localName));
+      if(index<0||index>=ctxs.length)throw Error("Market absent from exchange quote");
+      const ctx=ctxs[index];
+      const px=Number(ctx?.midPx ?? ctx?.markPx ?? ctx?.oraclePx);
+      if(Number.isFinite(px)&&px>0)officialReferencePx=px;
+    }catch{
+      // A failed exchange read must NOT fall back to a browser-supplied price.
     }
-    return input.oraclePx;
+    if(officialReferencePx===null)
+      throw Error("Fresh Hyperliquid market price unavailable. No order sent.");
+    const display=Number.isFinite(input.referencePx)&&(input.referencePx as number)>0
+      ? input.referencePx as number:input.oraclePx;
+    return requireFreshMarketReference(display,officialReferencePx,isHip3Asset?500:300);
   };
 
   // Ensure leverage matches UI. Hyperliquid checks leverage at open, and it is set per-asset.
@@ -2025,11 +2017,9 @@ export async function placeOrder(input: PlaceOrderInput) {
     leverageCache.set(cacheKey, { leverage: leverageVal, isCross: isCrossVal, timestamp: now });
   })();
 
-  // Wait for both: the leverage commit + the fresh price. If leverage fails
-  // we never proceed to sign/submit the order (Promise.all rejects on the
-  // first rejection), which preserves the old "leverage applied before
-  // order" guarantee. getReferencePx swallows its own errors and falls back
-  // to oraclePx, so it can't fail this gate.
+  // Await both exchange leverage acknowledgement and a fresh market quote.
+  // An unavailable or mismatched quote now fails closed instead of using
+  // stale/browser-editable data as the execution reference.
   const [, referencePx] = await Promise.all([leveragePromise, getReferencePx()]);
   
   // Calculate market price using fresh reference price with slippage
@@ -2175,39 +2165,33 @@ export async function placeSpotOrder(input: {
     throw new Error('Invalid size');
   }
   
-  // For market orders, fetch fresh reference price from Hyperliquid
-  // FrontendMarket TIF requires the price to be close to the current market price
-  let refPxRaw = Number.isFinite(input.referencePx ?? NaN) ? (input.referencePx as number) : 0;
-  
-  if (input.orderType === 'market') {
-    try {
-      const response = await hlInfoFetch( {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'spotMetaAndAssetCtxs' }),
+  // For market orders, the exact listed exchange spot context is authoritative.
+  // Do not trust a client-side ticker when price refresh fails or quote differs.
+  let refPxRaw=Number.isFinite(input.referencePx??NaN)?input.referencePx as number:0;
+  if(input.orderType==="market"){
+    let officialPrice:number|null=null;
+    try{
+      const response=await hlInfoFetch({
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({type:"spotMetaAndAssetCtxs"}),
       });
-      if (response.ok) {
-        const data = await response.json();
-        if (Array.isArray(data) && data.length >= 2) {
-          const assetCtxs = data[1] ?? [];
-          // Find ctx by coin name (more reliable than index)
-          const ctx = assetCtxs.find((c: any) => 
-            String(c?.coin ?? '').toUpperCase() === spotSymbol.toUpperCase()
-          );
-          if (ctx) {
-            const freshPx = parseFloat(ctx.midPx ?? ctx.markPx ?? '0');
-            if (Number.isFinite(freshPx) && freshPx > 0) {
-              refPxRaw = freshPx;
-              console.log('[placeSpotOrder] Fresh price for', spotSymbol, ':', freshPx);
-            }
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('[placeSpotOrder] Failed to fetch fresh price:', e);
-    }
+      if(!response.ok)throw Error("Spot market data unavailable");
+      const data=await response.json();
+      if(!Array.isArray(data)||data.length<2)throw Error("Invalid spot quote");
+      const universe=Array.isArray(data[0]?.universe)?data[0].universe:[];
+      const contexts=Array.isArray(data[1])?data[1]:[];
+      const i=universe.findIndex((m:any)=>
+        String(m?.name??"").toUpperCase()===spotSymbol.toUpperCase());
+      if(i<0)throw Error("Spot market absent");
+      const ctx=getSpotContextForMarket(universe[i],i,contexts);
+      const px=Number(ctx?.midPx??ctx?.markPx);
+      if(Number.isFinite(px)&&px>0)officialPrice=px;
+    }catch{/* Fail closed when no matching authenticated-exchange quote is available. */}
+    if(officialPrice===null)
+      throw Error("Fresh Hyperliquid spot price unavailable. No order sent.");
+    refPxRaw=requireFreshMarketReference(Number(input.referencePx),officialPrice,300);
   }
-  
+
   const sizingPx =
     input.orderType === 'limit' && Number.isFinite(input.limitPx ?? NaN) ? (input.limitPx as number) : refPxRaw;
   if (!Number.isFinite(sizingPx) || sizingPx <= 0) {

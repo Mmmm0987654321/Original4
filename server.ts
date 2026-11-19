@@ -675,9 +675,9 @@ app.get(
       !Number.isFinite(
         limitValue
       ) ||
-      !Number.isInteger(
-        limitValue
-      )
+      !Number.isInteger(limitValue) ||
+      limitValue < 1 ||
+      limitValue > 5000
     ) {
       return res
         .status(422)
