@@ -4887,6 +4887,7 @@ export default function RedesignedTerminal({
         />
 </>}
         account={<>      <TradingDashboardTabs
+        key={walletAddress?.toLowerCase() || "disconnected"}
         symbol={symbol}
         currentToken={currentToken}
         tokens={tokens}

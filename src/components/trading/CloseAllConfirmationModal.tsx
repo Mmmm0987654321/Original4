@@ -7,11 +7,12 @@ interface CloseAllConfirmationModalProps {
   symbol?: string;
   onClose: () => void;
   onConfirm: () => Promise<void> | void;
+  disabled?: boolean;
 }
 
 /** Shared confirmation surface only; no order/close execution logic is changed. */
 export default function CloseAllConfirmationModal({
-  action = "close_positions", symbol, onClose, onConfirm
+  action = "close_positions", symbol, onClose, onConfirm, disabled = false
 }: CloseAllConfirmationModalProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -42,7 +43,7 @@ export default function CloseAllConfirmationModal({
     },
   }[action];
   const confirm = async () => {
-    if (submitting) return;
+    if (submitting || disabled) return;
     setSubmitting(true);
     setError("");
     try {
@@ -98,7 +99,7 @@ export default function CloseAllConfirmationModal({
             className="min-h-11 rounded-xl border border-brand-border bg-brand-bg text-brand-text text-sm font-semibold hover:bg-brand-overlay-normal disabled:opacity-50">
             Back
           </button>
-          <button type="button" onClick={() => { void confirm(); }} disabled={submitting}
+          <button type="button" onClick={() => { void confirm(); }} disabled={submitting || disabled}
             className="min-h-11 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#16130e] text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50">
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {submitting ? "Processing…" : labels.confirm}

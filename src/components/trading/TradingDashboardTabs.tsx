@@ -75,7 +75,7 @@ export default function TradingDashboardTabs({
   onCancelOrder = () => {},
   onCancelAllOrders,
   onClosePosition,
-  onCloseAllPositions = () => {},
+  onCloseAllPositions,
   onCloseSpotPosition,
   onCloseAllSpotPositions,
   onSavePositionTpSl,
@@ -202,25 +202,26 @@ export default function TradingDashboardTabs({
   };
 
   const handleConfirmCloseAll = async () => {
+    if (!canCloseAllPositions || !onCloseAllPositions) throw Error("Connect and verify a wallet with an open position before closing.");
     await onCloseAllPositions();
   };
 
   const handleConfirmCancelAll = async () => {
-    if (onCancelAllOrders) {
-      await onCancelAllOrders();
-    }
+    if (!canCancelAllOrders || !onCancelAllOrders) throw Error("Connect and verify a wallet with open orders before cancelling.");
+    await onCancelAllOrders();
   };
 
   const handleConfirmCloseSpot = async () => {
-    if (!selectedCloseSpotSymbol || !onCloseSpotPosition) return;
+    if (!canCloseSpot || !selectedCloseSpotSymbol || !onCloseSpotPosition)
+      throw Error("Connect and verify a wallet with an available spot balance before selling.");
     await onCloseSpotPosition(selectedCloseSpotSymbol);
     setSelectedCloseSpotSymbol(null);
   };
 
   const handleConfirmCloseAllSpot = async () => {
-    if (onCloseAllSpotPositions) {
-      await onCloseAllSpotPositions();
-    }
+    if (!canCloseSpot || !onCloseAllSpotPositions)
+      throw Error("Connect and verify a wallet with an available spot balance before selling.");
+    await onCloseAllSpotPositions();
   };
 
   const sortDropdownRef = useRef<HTMLDivElement>(null);
@@ -237,8 +238,18 @@ export default function TradingDashboardTabs({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const filteredPositions = positions;
-  const filteredOrders = openOrders;
+  // Never expose cached account data after disconnect, even for the render
+  // before TanStack Query effects clear their previous wallet-scoped result.
+  const filteredPositions = walletConnected ? positions : [];
+  const filteredOrders = walletConnected ? openOrders : [];
+
+  // A confirmation is only actionable when the current wallet, verified
+  // exchange setup and relevant current account data are all present.
+  const canCloseAllPositions = walletConnected && setupComplete &&
+    filteredPositions.length > 0 && typeof onCloseAllPositions === "function";
+  const canCancelAllOrders = walletConnected && setupComplete &&
+    filteredOrders.length > 0 && typeof onCancelAllOrders === "function";
+
 
   // Sorted positions using useMemo
   const sortedPositions = useMemo(() => {
@@ -273,7 +284,7 @@ export default function TradingDashboardTabs({
         ? tokenBalances["USDC"]
         : 0;
 
-    const totalUsdc = balanceUSDC || 0;
+    const totalUsdc = walletConnected ? (balanceUSDC || 0) : 0;
 
     let totalValue = totalUsdc;
 
@@ -298,7 +309,7 @@ export default function TradingDashboardTabs({
       const isPerp = tok.openInterest !== undefined || tok.category === "perps" || tok.name.toLowerCase().includes("perpetual") || tok.name.toLowerCase().includes("perp");
       if (isPerp) return;
 
-      const bal = tokenBalances?.[tok.symbol] || 0;
+      const bal = walletConnected ? (tokenBalances?.[tok.symbol] || 0) : 0;
       
       // Filter: Only show token if its balance is greater than 0
       if (bal <= 0) return;
@@ -332,13 +343,55 @@ export default function TradingDashboardTabs({
       items: list,
       totalValue
     };
-  }, [balanceUSDC, tokenBalances, tokens]);
+  }, [walletConnected, balanceUSDC, tokenBalances, tokens]);
 
   const hasAvailableSpotToClose = useMemo(() => {
-    return dynamicBalances.items.some(
+    return walletConnected && dynamicBalances.items.some(
       (item) => item.symbol !== "USDC" && (spotAvailableBalances?.[item.symbol] ?? 0) > 0
     );
-  }, [dynamicBalances.items, spotAvailableBalances]);
+  }, [walletConnected, dynamicBalances.items, spotAvailableBalances]);
+
+  const canCloseSpot = walletConnected && setupComplete &&
+    hasAvailableSpotToClose && typeof onCloseAllSpotPositions === "function";
+
+  // All destructive confirmations are transient UI state. A disconnected
+  // wallet, revoked signing setup, closed position or cleared order must not
+  // retain an actionable dialog. Direct market views remain public.
+  useEffect(() => {
+    if (!walletConnected || !setupComplete) {
+      setShowCloseAllModal(false);
+      setShowCancelAllModal(false);
+      setShowCloseAllSpotModal(false);
+      setSelectedCloseSpotSymbol(null);
+      setSelectedClosePosition(null);
+      setSelectedTpSlPosition(null);
+      setSelectedSharePosition(null);
+    }
+  }, [walletConnected, setupComplete]);
+  useEffect(() => {
+    if (!canCloseAllPositions) setShowCloseAllModal(false);
+  }, [canCloseAllPositions]);
+  useEffect(() => {
+    if (!canCancelAllOrders) setShowCancelAllModal(false);
+  }, [canCancelAllOrders]);
+  useEffect(() => {
+    if (!canCloseSpot) {
+      setShowCloseAllSpotModal(false);
+      setSelectedCloseSpotSymbol(null);
+    }
+  }, [canCloseSpot]);
+  useEffect(() => {
+    const onRestore = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setShowCloseAllModal(false);
+      setShowCancelAllModal(false);
+      setShowCloseAllSpotModal(false);
+      setSelectedCloseSpotSymbol(null);
+      setSelectedClosePosition(null);
+    };
+    window.addEventListener("pageshow", onRestore);
+    return () => window.removeEventListener("pageshow", onRestore);
+  }, []);
 
   // Funding History data derived from real user funding query
   const fundingHistoryData = useMemo(() => {
@@ -459,11 +512,11 @@ export default function TradingDashboardTabs({
 </>}
       actions={<>
       {/* Sub-Header Row: Balances - Close All Spot */}
-      {activeBottomTab === "BALANCES" && typeof onCloseAllSpotPositions === "function" && hasAvailableSpotToClose === true && (
+      {activeBottomTab === "BALANCES" && canCloseSpot && (
         <div className="flex items-center justify-end px-2.5 py-1.5 bg-brand-bg/50 border-b border-brand-border text-[9px] md:text-[10px] text-gray-500 font-bold uppercase tracking-wider relative">
           <button 
             onClick={() => {
-              setShowCloseAllSpotModal(true);
+              if (canCloseSpot) setShowCloseAllSpotModal(true);
             }}
             className="text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
           >
@@ -482,19 +535,21 @@ export default function TradingDashboardTabs({
           setIsAllExpanded(next);
           setExpandedPositionIds(Object.fromEntries(positions.map(pos=>[pos.id,next])));
         }}
-        onCloseAll={()=>setShowCloseAllModal(true)}
+        onCloseAll={()=>{ if (canCloseAllPositions) setShowCloseAllModal(true); }}
+        closeDisabled={!canCloseAllPositions}
       />}
 
       {/* Sub-Header Row: Open Orders - Cancel All */}
       {activeBottomTab === "OPEN_ORDERS" && filteredOrders.length > 0 &&
-        <HideDexCancelAllOrdersBar onCancelAll={()=>setShowCancelAllModal(true)}/>}
+        <HideDexCancelAllOrdersBar disabled={!canCancelAllOrders}
+          onCancelAll={()=>{ if (canCancelAllOrders) setShowCancelAllModal(true); }}/>} 
 
       {/* Dynamic Inner Tab View Table */}
 </>}
       modals={<>
 
       {/* TAKE PROFIT / STOP LOSS MODAL */}
-      {selectedTpSlPosition && (
+      {walletConnected && setupComplete && selectedTpSlPosition && (
         <TpSlModal
           position={selectedTpSlPosition}
           openOrders={openOrders}
@@ -507,7 +562,7 @@ export default function TradingDashboardTabs({
       )}
 
       {/* CLOSE POSITION MODAL */}
-      {selectedClosePosition && (
+      {walletConnected && setupComplete && selectedClosePosition && (
         <ClosePositionModal
           position={positions.find(p => p.id === selectedClosePosition.id) || selectedClosePosition}
           onClose={() => setSelectedClosePosition(null)}
@@ -520,7 +575,7 @@ export default function TradingDashboardTabs({
       )}
 
       {/* CLOSE ALL CONFIRMATION MODAL */}
-      {showCloseAllModal && (
+      {showCloseAllModal && canCloseAllPositions && (
         <CloseAllConfirmationModal
           action="close_positions"
           onClose={() => setShowCloseAllModal(false)}
@@ -529,7 +584,7 @@ export default function TradingDashboardTabs({
       )}
 
       {/* CANCEL ALL CONFIRMATION MODAL */}
-      {showCancelAllModal && (
+      {showCancelAllModal && canCancelAllOrders && (
         <CloseAllConfirmationModal
           action="cancel_orders"
           onClose={() => setShowCancelAllModal(false)}
@@ -538,7 +593,7 @@ export default function TradingDashboardTabs({
       )}
 
       {/* CLOSE SPOT POSITION CONFIRMATION MODAL */}
-      {selectedCloseSpotSymbol && (
+      {selectedCloseSpotSymbol && canCloseSpot && (
         <CloseAllConfirmationModal
           action="close_spot"
           symbol={selectedCloseSpotSymbol}
@@ -548,7 +603,7 @@ export default function TradingDashboardTabs({
       )}
 
       {/* CLOSE ALL SPOT CONFIRMATION MODAL */}
-      {showCloseAllSpotModal && (
+      {showCloseAllSpotModal && canCloseSpot && (
         <CloseAllConfirmationModal
           action="close_all_spot"
           onClose={() => setShowCloseAllSpotModal(false)}
@@ -568,7 +623,7 @@ export default function TradingDashboardTabs({
     >
         {/* TAB 1: BALANCES */}
         {activeBottomTab === "BALANCES" && <HideDexBalancesView
-          items={dynamicBalances.items.map(item => {
+          items={walletConnected ? dynamicBalances.items.map(item => {
             const valueUsd=typeof item.valueUSD==="number" && Number.isFinite(item.valueUSD)?item.valueUSD:null;
             const pct=valueUsd!==null && dynamicBalances.totalValue>0 ?
               100*valueUsd/dynamicBalances.totalValue:null;
@@ -577,13 +632,14 @@ export default function TradingDashboardTabs({
               : openOrders.filter(o=>o.symbol===item.symbol&&o.side==="SELL").reduce((n,o)=>n+o.size,0);
             const available=spotAvailableBalances?.[item.symbol]!==undefined
               ? spotAvailableBalances[item.symbol] : Math.max(0,item.balance-locked);
-            const canClose=item.symbol!=="USDC" && available>0 && typeof onCloseSpotPosition==="function";
+            const canClose=walletConnected && setupComplete && item.symbol!=="USDC" && available>0 && typeof onCloseSpotPosition==="function";
             return {
               id:item.symbol,symbol:item.symbol,name:item.name,total:item.balance,
               available,locked,valueUsd,allocationPercent:pct,color:item.bgColor,
               canClose,onClose:canClose ? ()=>setSelectedCloseSpotSymbol(item.symbol) : undefined,
             } satisfies HideDexBalanceItem;
-          })}
+          }) : null}
+          unavailableMessage="Connect and verify a wallet to view trading balances."
         />}
 
         {/* TAB 2: POSITIONS */}
@@ -679,7 +735,12 @@ export default function TradingDashboardTabs({
                                   );
                                 })()},
                         ]}
-                        actions={<HideDexPositionActions onTpSl={()=>handleOpenTpSlModal(pos)} onClose={()=>setSelectedClosePosition(pos)}/>}
+                        actions={<HideDexPositionActions
+                          onTpSl={()=>{if(walletConnected&&setupComplete)handleOpenTpSlModal(pos);}}
+                          onClose={()=>{if(walletConnected&&setupComplete)setSelectedClosePosition(pos);}}
+                          tpSlDisabled={!walletConnected||!setupComplete}
+                          closeDisabled={!walletConnected||!setupComplete}
+                        />}
                       />
                     )}
                   </HideDexPositionCard>

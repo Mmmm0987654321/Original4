@@ -333,6 +333,10 @@ export default function App() {
     useRef(false);
   const [walletConnected, setWalletConnected] = useState(false);
   const [walletAddress, setWalletAddress] = useState("");
+  // Always check the current verified wallet after awaiting a bulk API read.
+  // An order prepared under wallet A cannot continue after switching to B.
+  const bulkWalletRef=useRef("");
+  bulkWalletRef.current=walletConnected?walletAddress.trim().toLowerCase():"";
   const [walletType, setWalletType] = useState<"MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom" | null>(null);
 
   // Official Reown Hooks
@@ -2988,38 +2992,46 @@ export default function App() {
   // Real Cancel All Open Orders Handler (Authoritative Primary Parity)
   const handleCancelAllOpenOrders = useCallback(async (): Promise<void> => {
     if (!walletConnected || !walletAddress) {
-      return;
+      throw new Error("Connect your wallet before cancelling orders.");
     }
+    if (openOrders.length === 0) throw new Error("No verified open orders to cancel.");
+    const expectedWallet = walletAddress.trim().toLowerCase();
+    let cancelledCount = 0;
 
     try {
       const { agentPrivateKey } = await ensureAgentKey();
+      if (bulkWalletRef.current!==expectedWallet)
+        throw new Error("Wallet changed; no further cancellation was sent.");
       if (!agentPrivateKey) {
         throw new Error("No agent private key available");
       }
 
-      for (const order of openOrders) {
-        const symbol = order.sourceCoin;
-        const oid = order.oid;
-        if (!symbol || typeof oid !== "number" || !Number.isFinite(oid)) {
-          continue;
-        }
-
+      const targets:Array<{symbol:string;oid:number}>=[];
+      for(const order of openOrders){
+        const symbol=order.sourceCoin;
+        const oid=order.oid;
+        if(!symbol||typeof oid!=="number"||!Number.isSafeInteger(oid)||oid<0)
+          throw new Error("Invalid open-order identifiers; no cancellations sent.");
+        targets.push({symbol,oid});
+      }
+      for(const {symbol,oid} of targets){
+        if(bulkWalletRef.current!==expectedWallet)
+          throw new Error("Wallet changed during cancellation; remaining orders were not sent.");
         await cancelOpenOrder({
           agentPrivateKey: agentPrivateKey as `0x${string}`,
-          symbol,
-          oid,
+          symbol,oid,
         });
+        cancelledCount++;
       }
-
-      addNotification(
-        "Cancelled all orders",
-        "Cancelled all orders",
-        "success"
-      );
       await refetchOpenOrders();
-    } catch (err: any) {
-      const msg = err?.message ? String(err.message) : "Cancel all failed";
-      addNotification("Cancel all failed", msg, "error");
+      addNotification("Cancelled all orders",cancelledCount+" orders cancelled","success");
+    }catch(err:any){
+      const msg=err?.message?String(err.message):"Cancel all failed";
+      const report=cancelledCount>0
+        ? cancelledCount+" cancellations already submitted. Review live open orders before retrying. "+msg
+        : msg;
+      addNotification("Cancel all failed",report,"error");
+      throw new Error(report);
     }
   }, [walletConnected, walletAddress, openOrders, refetchOpenOrders]);
 
@@ -3231,6 +3243,7 @@ export default function App() {
       throw new Error(errorMsg);
     }
 
+    const expectedWallet=walletAddress.trim().toLowerCase();
     const validTargets = positions.filter((p) => {
       if (!p.sourceCoin || !p.rawSzi) return false;
       const sziNum = parseFloat(p.rawSzi);
@@ -3242,6 +3255,8 @@ export default function App() {
     }
 
     const agentKey = await ensureAgentKey();
+    if (bulkWalletRef.current!==expectedWallet)
+      throw new Error("Wallet changed during bulk close; no position orders were sent.");
     if (!agentKey?.agentPrivateKey) {
       const errorMsg = "No agent private key available. Please complete trading setup.";
       addNotification("Close All Failed", errorMsg, "error");
@@ -3259,6 +3274,8 @@ export default function App() {
 
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
+          if(bulkWalletRef.current!==expectedWallet)
+            throw new Error("Wallet changed during bulk close; remaining positions were not sent.");
           await marketClosePosition({
             agentPrivateKey: agentKey.agentPrivateKey,
             symbol: target.sourceCoin,
@@ -3269,14 +3286,22 @@ export default function App() {
         } catch (err: any) {
           const tag = attempt === 2 ? "final" : "retrying";
           console.warn(`[CloseAll] Failed to close ${target.sourceCoin} (${tag}): ${err?.message ?? err}`);
-
+          if(bulkWalletRef.current!==expectedWallet)
+            throw new Error("Wallet changed during bulk close. Review positions before retrying.");
           if (attempt === 2) {
             failureCount++;
             break;
           }
 
+          // Unknown/timeout errors may mean the exchange accepted the first
+          // reduce-only order but the acknowledgement was lost. Never resend
+          // blindly: only an explicit rate-limit response permits one retry.
           const wasRateLimited = isRateLimitError(err);
-          await new Promise((resolve) => setTimeout(resolve, wasRateLimited ? 6000 : 350));
+          if (!wasRateLimited) {
+            failureCount++;
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 6000));
         }
       }
     }
@@ -3290,6 +3315,8 @@ export default function App() {
     } else {
       addNotification("Close All Failed", "Failed to close positions", "error");
     }
+    if(failureCount>0)
+      throw new Error(failureCount+" position close requests failed or are unverified. Some positions may have closed; refresh live positions before retrying.");
   }, [walletConnected, walletAddress, positions, handlePerpOrderSuccess]);
 
   // Helper for deriving eligible real spot close targets (authoritative primary-source backed)
@@ -3436,6 +3463,7 @@ export default function App() {
       throw new Error(errorMsg);
     }
 
+    const expectedWallet=walletAddress.trim().toLowerCase();
     const eligibleTargets = getEligibleSpotCloseTargets();
     if (eligibleTargets.length === 0) {
       addNotification("Close All Spot", "No sellable spot balances.", "info");
@@ -3443,6 +3471,8 @@ export default function App() {
     }
 
     const agentKey = await ensureAgentKey();
+    if(bulkWalletRef.current!==expectedWallet)
+      throw new Error("Wallet changed during spot close; no spot sell orders were sent.");
     if (!agentKey?.agentPrivateKey) {
       const errorMsg = "No agent private key available. Please complete trading setup.";
       addNotification("Close All Failed", errorMsg, "error");
@@ -3453,6 +3483,8 @@ export default function App() {
     let failureCount = 0;
 
     for (const target of eligibleTargets) {
+      if(bulkWalletRef.current!==expectedWallet)
+        throw new Error("Wallet changed during spot close. Check balances before retrying.");
       try {
         await marketCloseSpotPosition({
           agentPrivateKey: agentKey.agentPrivateKey,
@@ -3476,6 +3508,8 @@ export default function App() {
     } else {
       addNotification("Close All Spot Failed", "Failed to close spot positions", "error");
     }
+    if(failureCount>0)
+      throw new Error(failureCount+" spot sales failed or are unverified. Refresh balances before retrying; some orders may already have been accepted.");
   }, [walletConnected, walletAddress, getEligibleSpotCloseTargets, handleSpotOrderSuccess]);
 
   // Real Perpetual Position TP/SL Trigger Handler

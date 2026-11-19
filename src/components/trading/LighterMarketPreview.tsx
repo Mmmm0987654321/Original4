@@ -184,6 +184,8 @@ export default function LighterMarketPreview({
     accountIndex:number;positions:Array<{symbol:string;signedSize:number}>;
   }|null>(null);
   const [cancelAllOrdersOpen,setCancelAllOrdersOpen]=useState(false);
+  const bulkWalletRef=useRef(walletAddress.toLowerCase());
+  bulkWalletRef.current=walletAddress.toLowerCase();
   const [restoringSavedSigner,setRestoringSavedSigner]=useState(false);
   const [positionSort, setPositionSort] = useState<HideDexPositionSort>("DEFAULT");
   const [side, setSide] = useState<"buy" | "sell">("buy");
@@ -265,6 +267,16 @@ export default function LighterMarketPreview({
   const [singleCloseTarget,setSingleCloseTarget]=useState<{
     accountIndex:number;symbol:string;signedSize:number;
   }|null>(null);
+
+  // Wallet disconnect/switch must close old destructive confirmations.
+  // Live account orders are never cancelled or closed by this effect.
+  useEffect(()=>{
+    setCloseAllPositionsOpen(false);
+    setCancelAllOrdersOpen(false);
+    setSingleCloseTarget(null);
+    setTpSlTarget(null);
+    setShareTarget(null);
+  },[walletAddress]);
   const [recoveryKey, setRecoveryKey] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [reduceOnly, setReduceOnly] = useState(false);
@@ -578,8 +590,10 @@ export default function LighterMarketPreview({
    * exchange order. Ambiguous responses are reconciled with READS, not retried.
    */
   const closeAllLighterPositions=async():Promise<void>=>{
-    if(!walletAddress||!tradingIdentity||tradingBusy||pendingBulkClose)
-      throw new Error("A Lighter close is already processing. Wait for live position verification.");
+    if(!walletAddress||!tradingIdentity||tradingBusy||pendingBulkClose||
+       tradingIdentity.walletAddress.toLowerCase()!==walletAddress.toLowerCase())
+      throw new Error("Verify the connected Lighter signer before bulk close.");
+    const expectedWallet=walletAddress.toLowerCase();
     setTradingBusy(true);
     let submitted=0;
     let targets:Array<{symbol:string;signedSize:number}>=[];
@@ -605,6 +619,8 @@ export default function LighterMarketPreview({
       // One user approval covers ALL positions in this verified signer account.
       setPendingBulkClose({accountIndex:signerIndex,positions:targets});
       for(const target of targets){
+        if(bulkWalletRef.current!==expectedWallet)
+          throw new Error("Wallet changed during bulk close. Verify remaining positions.");
         const market=catalog.find(m=>m.kind==="perp"&&m.symbol===target.symbol);
         if(!market?.lastTradePrice)continue; // preflight verified these
         try{
@@ -691,6 +707,8 @@ export default function LighterMarketPreview({
       if(targets.some(row=>!row.market || !Number.isSafeInteger(row.orderIndex) || row.orderIndex<0))
         throw new Error("Unverified Lighter order identifier: no cancellations sent.");
       for(const {market,orderIndex} of targets){
+        if(bulkWalletRef.current!==walletAddress.toLowerCase())
+          throw new Error("Wallet changed during bulk cancellation. Inspect remaining orders.");
         if(!market)throw new Error("Lighter market no longer verified.");
         await cancelLighterSignedOrder({walletAddress,market,orderIndex});
         acceptedCount++;
@@ -1504,10 +1522,12 @@ export default function LighterMarketPreview({
           setExpandedPositions(Object.fromEntries(keys.map(key=>[key,expand])));
         }}
         onCloseAll={()=>{if(!tradingIdentity){setAuthSheetOpen(true);return;}setCloseAllPositionsOpen(true);}}
-        closeDisabled={tradingBusy||knownPositionCount===0}
+        closeDisabled={tradingBusy||knownPositionCount===0||!walletAddress||!tradingIdentity||
+          tradingIdentity.walletAddress.toLowerCase()!==walletAddress.toLowerCase()}
       />}
       {accountTab==="OPEN_ORDERS" && liveOrders!==null && liveOrders.length>0 &&
-        <HideDexCancelAllOrdersBar disabled={tradingBusy||!tradingIdentity||!!openOrdersError}
+        <HideDexCancelAllOrdersBar disabled={tradingBusy||!walletAddress||!tradingIdentity||!!openOrdersError||
+          tradingIdentity.walletAddress.toLowerCase()!==walletAddress.toLowerCase()}
           onCancelAll={()=>setCancelAllOrdersOpen(true)}/>}
 </>}
     >
@@ -2338,7 +2358,9 @@ export default function LighterMarketPreview({
           }
         }}/>;
     })()}
-    {singleCloseTarget&&lighterClosePosition&&<ClosePositionModal
+    {Boolean(walletAddress && tradingIdentity &&
+       tradingIdentity.walletAddress.toLowerCase()===walletAddress.toLowerCase()) &&
+       singleCloseTarget&&lighterClosePosition&&<ClosePositionModal
       position={lighterClosePosition}
       lighterMode
       verifiedMarkPrice={Boolean(markets.find(m=>m.kind==="perp"&&
@@ -2376,10 +2398,14 @@ export default function LighterMarketPreview({
         await closeLighterPosition(target.accountIndex,target.symbol,target.signedSize,closePercent);
       }}
     />}
-    {closeAllPositionsOpen&&<CloseAllConfirmationModal action="close_positions"
+    {closeAllPositionsOpen && Boolean(walletAddress && tradingIdentity &&
+      tradingIdentity.walletAddress.toLowerCase()===walletAddress.toLowerCase()) &&
+      <CloseAllConfirmationModal action="close_positions"
       onClose={()=>setCloseAllPositionsOpen(false)}
       onConfirm={closeAllLighterPositions}/>}
-    {cancelAllOrdersOpen&&<CloseAllConfirmationModal action="cancel_orders"
+    {cancelAllOrdersOpen && Boolean(walletAddress && tradingIdentity &&
+      tradingIdentity.walletAddress.toLowerCase()===walletAddress.toLowerCase()) &&
+      <CloseAllConfirmationModal action="cancel_orders"
       onClose={()=>setCancelAllOrdersOpen(false)}
       onConfirm={cancelAllLighterOrders}/>}
     {section === "orders" && <div className="rounded-xl border border-brand-border bg-brand-bg p-3">
