@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import {requireFreshMarketReference} from "./priceIntegrity";
+import { isAgentKeyPairConsistent, isAgentAuthorizedForWallet } from "./tradingAgentIdentity";
 import { ExchangeClient, HttpTransport, HttpRequestError, TransportError, InfoClient } from '@nktkas/hyperliquid';
 import { SymbolConverter, formatPrice, formatSize } from '@nktkas/hyperliquid/utils';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -73,6 +74,8 @@ export async function markTradingSetupComplete(): Promise<void> {
 }
 
 export async function clearTradingSetupState(): Promise<void> {
+  // Ensure an in-flight key write cannot recreate credentials after logout.
+  if (agentInitialization) await agentInitialization.catch(() => {});
   await Promise.all([
     deleteAgentSecret(AGENT_PK_KEY_BASE),
     deleteAgentSecret(AGENT_ADDR_KEY_BASE),
@@ -80,41 +83,63 @@ export async function clearTradingSetupState(): Promise<void> {
   ]);
 }
 
-export async function ensureAgentKey(): Promise<{
-  agentPrivateKey: Hex;
-  agentAddress: Hex;
-}> {
+type StoredAgentKeyPair = { agentPrivateKey: Hex; agentAddress: Hex };
+let agentInitialization: Promise<StoredAgentKeyPair> | null = null;
+
+/** Verify ciphertext records agree, rather than signing with an address/key mismatch. */
+/** One key generation per browser module at a time. Existing approvals are not rotated. */
+async function loadOrGenerateAgentKey(): Promise<StoredAgentKeyPair> {
   const [storedPk, storedAddr] = await Promise.all([
     getAgentSecret(AGENT_PK_KEY_BASE),
     getAgentSecret(AGENT_ADDR_KEY_BASE),
   ]);
-
-  if (storedPk && storedAddr) {
-    return {
-      agentPrivateKey: storedPk as Hex,
-      agentAddress: storedAddr as Hex,
-    };
+  if (storedPk !== null || storedAddr !== null) {
+    if (!isAgentKeyPairConsistent(storedPk, storedAddr)) {
+      // Do not overwrite one half of an authorized keypair and accidentally
+      // substitute an unapproved signer while the old key remains on-chain.
+      throw new Error("Stored trading-agent credentials are inconsistent. Reconnect and re-authorize your wallet; no order was sent.");
+    }
+    return { agentPrivateKey: storedPk as Hex, agentAddress: storedAddr as Hex };
   }
 
   const agentPrivateKey = generatePrivateKey();
-  const account = privateKeyToAccount(agentPrivateKey);
-  const agentAddress = account.address as Hex;
-
+  const agentAddress = privateKeyToAccount(agentPrivateKey).address as Hex;
   await Promise.all([
     setAgentSecret(AGENT_PK_KEY_BASE, agentPrivateKey),
     setAgentSecret(AGENT_ADDR_KEY_BASE, agentAddress),
   ]);
+  return { agentPrivateKey, agentAddress };
+}
 
-  return {
-    agentPrivateKey,
-    agentAddress,
-  };
+/**
+ * Reading a key is not permission to trade. If an owner is provided, check
+ * the real mainnet extraAgents list for that exact connected wallet.
+ * Setup onboarding deliberately calls without owner before agent approval.
+ */
+export async function ensureAgentKey(ownerAddress?: Hex): Promise<StoredAgentKeyPair> {
+  if (!agentInitialization) {
+    agentInitialization = loadOrGenerateAgentKey().finally(() => {
+      agentInitialization = null;
+    });
+  }
+  const key = await agentInitialization;
+  if (ownerAddress !== undefined) {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(ownerAddress))
+      throw new Error("A verified wallet address is required for trading.");
+    const authorized = await listHlExtraAgents(ownerAddress);
+    if (!isAgentAuthorizedForWallet(key.agentAddress, authorized)) {
+      throw new Error("This trading agent is not currently authorized for the connected wallet. Open trading setup to approve it before ordering.");
+    }
+  }
+  return key;
 }
 
 export async function rotateAgentKey(): Promise<{
   agentPrivateKey: Hex;
   agentAddress: Hex;
 }> {
+  // Never rotate while initial generation is still writing to the same vault.
+  if (agentInitialization) await agentInitialization;
   const agentPrivateKey = generatePrivateKey();
   const account = privateKeyToAccount(agentPrivateKey);
   const agentAddress = account.address as Hex;
@@ -2351,46 +2376,31 @@ export async function marketCloseSpotPosition(args: {
     );
   }
 
-  // Fetch fresh reference price from Hyperliquid to avoid stale price issues
-  // FrontendMarket TIF requires the price to be close to the current market price
+  // Close with a fresh quote for the exact official spot market.
+  // Do not reuse old browser prices when the feed is unavailable.
+  // Existing size, fee, slippage and FrontendMarket order behaviour remain.
   let refPx = 0;
   try {
-    const response = await hlInfoFetch( {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'spotMetaAndAssetCtxs' }),
+    const response = await hlInfoFetch({
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({type:"spotMetaAndAssetCtxs"}),
     });
-    if (response.ok) {
-      const data = await response.json();
-      if (Array.isArray(data) && data.length >= 2) {
-        const assetCtxs = data[1] ?? [];
-        // Find ctx by coin name (more reliable than index)
-        const ctx = assetCtxs.find((c: any) => 
-          String(c?.coin ?? '').toUpperCase() === spotSymbol.toUpperCase()
-        );
-        if (ctx) {
-          const px = parseFloat(ctx.midPx ?? ctx.markPx ?? '0');
-          if (Number.isFinite(px) && px > 0) {
-            refPx = px;
-          }
-        }
-      }
-    }
-  } catch (e) {
-    console.warn('[marketCloseSpotPosition] Failed to fetch fresh price:', e);
-  }
-  
-  // Fallback to provided reference price if fresh fetch failed
-  if (!Number.isFinite(refPx) || refPx <= 0) {
-    refPx = Number.isFinite(args.referencePx ?? NaN) ? (args.referencePx as number) : 0;
-  }
-  if (!Number.isFinite(refPx) || refPx <= 0) {
-    const spotData = await getSpotAssetData(spotSymbol);
-    refPx = Number.isFinite(spotData.midPx ?? NaN) ? (spotData.midPx as number) : (spotData.markPx as number);
-  }
-  if (!Number.isFinite(refPx) || refPx <= 0) throw new Error('Missing price');
-  
-  console.log('[marketCloseSpotPosition] Using refPx:', refPx, 'for', spotSymbol);
+    if(!response.ok)throw Error("Spot quote API unavailable");
+    const data=await response.json();
+    if(!Array.isArray(data)||data.length<2)throw Error("Invalid spot metadata");
+    const universe=Array.isArray(data[0]?.universe)?data[0].universe:[];
+    const contexts=Array.isArray(data[1])?data[1]:[];
+    const index=universe.findIndex((entry:any)=>
+      String(entry?.name??"").toUpperCase()===spotSymbol.toUpperCase());
+    if(index<0)throw Error("Spot market no longer listed");
+    const ctx=getSpotContextForMarket(universe[index],index,contexts);
+    const value=Number(ctx?.midPx??ctx?.markPx);
+    if(Number.isFinite(value)&&value>0)refPx=value;
+  }catch{/* Exchange price must be confirmed; do not fall back to browser data. */}
+  if(!Number.isFinite(refPx)||refPx<=0)
+    throw Error("Fresh spot market price unavailable; no close order sent.");
+  if(Number.isFinite(args.referencePx)&&Number(args.referencePx)>0)
+    requireFreshMarketReference(args.referencePx as number,refPx,500);
 
   // Use higher slippage for market close orders to ensure fills
   // Selling: place limit below market to cross the spread aggressively

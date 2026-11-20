@@ -44,7 +44,14 @@ export async function GET(req:Request):Promise<Response>{
      url.searchParams.has("endTime")&&endRaw===null)
    return json({detail:"Invalid candle timestamp"},422);
   const end=Math.min(endRaw??now,now);
-  const start=Math.max(startRaw??end-limit*INTERVAL_MS[interval],now-365*86_400_000);
+  // Bound the UPSTREAM request window too, not just the returned array.
+  // A "limit=1" request with a 1-year timestamp range must not fetch
+  // a year of raw candles merely to discard them after parsing.
+  const start=Math.max(
+    startRaw??end-limit*INTERVAL_MS[interval],
+    end-limit*INTERVAL_MS[interval],
+    now-365*86_400_000,
+  );
   if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end)
    return json({detail:"Invalid historical range"},400);
   const isSpot=coin.startsWith("@")||coin.includes("/USDC");

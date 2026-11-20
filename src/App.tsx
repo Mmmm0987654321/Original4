@@ -337,6 +337,17 @@ export default function App() {
   // An order prepared under wallet A cannot continue after switching to B.
   const bulkWalletRef=useRef("");
   bulkWalletRef.current=walletConnected?walletAddress.trim().toLowerCase():"";
+  // Every signed Hyperliquid action must use an agent the live exchange
+  // recognizes for the CURRENT verified wallet. On wallet switch/disconnect,
+  // a pending callback cannot continue using the former account.
+  const loadCurrentWalletAgent = useCallback(async () => {
+    const expectedWallet = walletConnected ? walletAddress.trim().toLowerCase() : "";
+    if (!expectedWallet) throw new Error("Connect a verified wallet before trading.");
+    const agent = await ensureAgentKey(walletAddress as `0x${string}`);
+    if (bulkWalletRef.current !== expectedWallet)
+      throw new Error("Wallet changed during authorization; no order was sent.");
+    return agent;
+  }, [walletConnected, walletAddress]);
   const [walletType, setWalletType] = useState<"MetaMask" | "Rabby" | "Coinbase" | "WalletConnect" | "Injected" | "ReadOnly" | "Phantom" | null>(null);
 
   // Official Reown Hooks
@@ -2970,7 +2981,7 @@ export default function App() {
     }
 
     try {
-      const { agentPrivateKey } = await ensureAgentKey();
+      const { agentPrivateKey } = await loadCurrentWalletAgent();
       if (!agentPrivateKey) {
         throw new Error("No agent private key available");
       }
@@ -2999,7 +3010,7 @@ export default function App() {
     let cancelledCount = 0;
 
     try {
-      const { agentPrivateKey } = await ensureAgentKey();
+      const { agentPrivateKey } = await loadCurrentWalletAgent();
       if (bulkWalletRef.current!==expectedWallet)
         throw new Error("Wallet changed; no further cancellation was sent.");
       if (!agentPrivateKey) {
@@ -3110,7 +3121,7 @@ export default function App() {
       (rawOrder?.order?.tpsl === "tp" || rawOrder?.order?.tpsl === "sl" ? rawOrder.order.tpsl : undefined);
 
     try {
-      const { agentPrivateKey } = await ensureAgentKey();
+      const { agentPrivateKey } = await loadCurrentWalletAgent();
       if (!agentPrivateKey) {
         throw new Error("No agent private key available");
       }
@@ -3194,7 +3205,7 @@ export default function App() {
       throw new Error(errorMsg);
     }
 
-    const agentKey = await ensureAgentKey();
+    const agentKey = await loadCurrentWalletAgent();
     if (!agentKey?.agentPrivateKey) {
       const errorMsg = "No agent private key available. Please complete trading setup.";
       addNotification("Close Failed", errorMsg, "error");
@@ -3254,7 +3265,7 @@ export default function App() {
       return;
     }
 
-    const agentKey = await ensureAgentKey();
+    const agentKey = await loadCurrentWalletAgent();
     if (bulkWalletRef.current!==expectedWallet)
       throw new Error("Wallet changed during bulk close; no position orders were sent.");
     if (!agentKey?.agentPrivateKey) {
@@ -3420,7 +3431,7 @@ export default function App() {
       return;
     }
 
-    const agentKey = await ensureAgentKey();
+    const agentKey = await loadCurrentWalletAgent();
     if (!agentKey?.agentPrivateKey) {
       const errorMsg = "No agent private key available. Please complete trading setup.";
       addNotification("Close Failed", errorMsg, "error");
@@ -3470,7 +3481,7 @@ export default function App() {
       return;
     }
 
-    const agentKey = await ensureAgentKey();
+    const agentKey = await loadCurrentWalletAgent();
     if(bulkWalletRef.current!==expectedWallet)
       throw new Error("Wallet changed during spot close; no spot sell orders were sent.");
     if (!agentKey?.agentPrivateKey) {
@@ -3544,7 +3555,7 @@ export default function App() {
         throw new Error(errorMsg);
       }
 
-      const { agentPrivateKey } = await ensureAgentKey();
+      const { agentPrivateKey } = await loadCurrentWalletAgent();
       if (!agentPrivateKey) {
         const errorMsg = "No agent private key available. Please complete trading setup.";
         addNotification("TP/SL Failed", errorMsg, "error");

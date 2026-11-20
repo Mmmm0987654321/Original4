@@ -311,6 +311,8 @@ export default function RedesignedTerminal({
   pricePreset,
   onPricePresetConsumed,
 }: RedesignedTerminalProps) {
+  const currentWalletRef = useRef(walletAddress?.toLowerCase() ?? "");
+  currentWalletRef.current = walletAddress?.toLowerCase() ?? "";
   const { t } = useLanguage();
   const effectiveSlippageBps =
     Math.round(
@@ -3574,7 +3576,10 @@ export default function RedesignedTerminal({
           agentPrivateKey,
           agentAddress,
         } =
-          await ensureAgentKey();
+          await ensureAgentKey(walletAddress as `0x${string}`);
+        if (currentWalletRef.current !== walletAddress?.toLowerCase()) {
+          throw new Error("Wallet changed during order authorization. No order sent.");
+        }
 
         if (
           !agentPrivateKey ||
@@ -3956,7 +3961,10 @@ export default function RedesignedTerminal({
         agentPrivateKey,
         agentAddress,
       } =
-        await ensureAgentKey();
+        await ensureAgentKey(walletAddress as `0x${string}`);
+        if (currentWalletRef.current !== walletAddress?.toLowerCase()) {
+          throw new Error("Wallet changed during order authorization. No order sent.");
+        }
 
       if (
         !agentPrivateKey ||

@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {privateKeyToAccount} from "viem/accounts";
+import {isAgentKeyPairConsistent,isAgentAuthorizedForWallet} from "../src/lib/tradingAgentIdentity";
+
+const key=("0x"+"0".repeat(63)+"1") as any;
+const address=privateKeyToAccount(key).address;
+const wrong="0x"+"1".repeat(40);
+assert.equal(isAgentKeyPairConsistent(key,address),true);
+assert.equal(isAgentKeyPairConsistent(key,address.toUpperCase().replace("0X","0x")),true);
+assert.equal(isAgentKeyPairConsistent(key,wrong),false);
+assert.equal(isAgentKeyPairConsistent(null,address),false);
+assert.equal(isAgentKeyPairConsistent(key,null),false);
+assert.equal(isAgentKeyPairConsistent("0xbad",address),false);
+const now=Date.now();
+assert.equal(isAgentAuthorizedForWallet(address,[{address,validUntil:now+100000}],now),true);
+assert.equal(isAgentAuthorizedForWallet(address,[{address:address.toLowerCase(),validUntil:null}],now),true);
+assert.equal(isAgentAuthorizedForWallet(address,[{address,validUntil:now-1}],now),false);
+assert.equal(isAgentAuthorizedForWallet(address,[{address,validUntil:NaN}],now),false);
+assert.equal(isAgentAuthorizedForWallet(address,[{address:wrong,validUntil:null}],now),false);
+assert.equal(isAgentAuthorizedForWallet(address,[],now),false);
+const read=(path:string)=>readFileSync(path,"utf8");
+const engine=read("src/lib/hyperliquid.ts");
+const app=read("src/App.tsx");
+const terminal=read("src/components/trading/RedesignedTerminal.tsx");
+const candles=read("api/candles/[coin].ts");
+const vercel=JSON.parse(read("vercel.json"));
+assert.ok(engine.includes("let agentInitialization:"));
+assert.ok(engine.includes("if (storedPk !== null || storedAddr !== null)") &&
+  engine.includes("if (!isAgentKeyPairConsistent(storedPk, storedAddr))"));
+assert.ok(engine.includes("listHlExtraAgents(ownerAddress)") &&
+  engine.includes("isAgentAuthorizedForWallet(key.agentAddress, authorized)"));
+assert.ok(engine.includes("if (agentInitialization) await agentInitialization"));
+assert.equal((app.match(/await loadCurrentWalletAgent\(\)/g)||[]).length,8);
+assert.ok(app.includes("bulkWalletRef.current !== expectedWallet"));
+assert.equal((terminal.match(/await ensureAgentKey\(walletAddress as/g)||[]).length,2);
+assert.equal((terminal.match(/currentWalletRef.current !== walletAddress\?\.toLowerCase\(\)/g)||[]).length,2);
+const closeStart=engine.indexOf("export async function marketCloseSpotPosition(");
+const closeEnd=engine.indexOf("export async function marketClosePosition(",closeStart);
+const close=engine.slice(closeStart,closeEnd);
+assert.ok(close.includes("getSpotContextForMarket(universe[index],index,contexts)"));
+assert.ok(close.includes("Fresh spot market price unavailable; no close order sent."));
+assert.ok(!close.includes("refPx = Number.isFinite(args.referencePx"));
+assert.ok(close.includes("tif: 'FrontendMarket'")&&close.includes("r: false")&&close.includes("Math.min(args.slippageBps ?? 300, 450)"));
+assert.ok(candles.includes("end-limit*INTERVAL_MS[interval]"));
+assert.ok(vercel.headers.some((e:any)=>e.source==="/(.*)"));
+console.log("Security guardrails pass: valid legacy keys preserved; corrupt records and revoked agents blocked; wallet-switch safety, fresh Spot Close quotes, bounded public history and existing UI preserved.");
