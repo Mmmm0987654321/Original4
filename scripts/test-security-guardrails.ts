@@ -41,6 +41,8 @@ const close=engine.slice(closeStart,closeEnd);
 assert.ok(close.includes("getSpotContextForMarket(universe[index],index,contexts)"));
 assert.ok(close.includes("Fresh spot market price unavailable; no close order sent."));
 assert.ok(!close.includes("refPx = Number.isFinite(args.referencePx"));
+assert.ok(!close.includes("requireFreshMarketReference(args.referencePx"),
+ "A verified quantity-based Spot Close must not be blocked by an outdated display ticker.");
 assert.ok(close.includes("tif: 'FrontendMarket'")&&close.includes("r: false")&&close.includes("Math.min(args.slippageBps ?? 300, 450)"));
 assert.ok(candles.includes("end-limit*INTERVAL_MS[interval]"));
 assert.ok(vercel.headers.some((e:any)=>e.source==="/(.*)"));

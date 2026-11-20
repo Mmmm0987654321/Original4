@@ -2399,8 +2399,8 @@ export async function marketCloseSpotPosition(args: {
   }catch{/* Exchange price must be confirmed; do not fall back to browser data. */}
   if(!Number.isFinite(refPx)||refPx<=0)
     throw Error("Fresh spot market price unavailable; no close order sent.");
-  if(Number.isFinite(args.referencePx)&&Number(args.referencePx)>0)
-    requireFreshMarketReference(args.referencePx as number,refPx,500);
+  // UI price can be stale during rapid markets. For a quantity-based close,
+  // only the freshly fetched exchange quote determines the signed close price.
 
   // Use higher slippage for market close orders to ensure fills
   // Selling: place limit below market to cross the spread aggressively
