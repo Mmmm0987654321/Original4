@@ -100,6 +100,10 @@ export interface Position {
   fees?: number;
   funding?: number;
   marginRatio?: number;
+  /** Only Hyperliquid's derived UI uses these; absent means legacy venue values. */
+  metricAvailability?: {
+    entry:boolean;mark:boolean;margin:boolean;pnl:boolean;roi:boolean;liquidation:boolean;
+  };
   realizedPnl?: number;
   status?: "OPEN" | "CLOSED";
   openTime?: string;

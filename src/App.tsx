@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import {deriveHyperliquidPositionMetrics} from "./lib/positionMetricIntegrity";
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { 
@@ -1729,88 +1730,20 @@ export default function App() {
 
         const isLong = sziNum > 0;
         const size = Math.abs(sziNum);
-        const entryPxNum = safeNum(row?.entryPx);
-        const entryPrice = Number.isFinite(entryPxNum) ? entryPxNum : 0;
-        const liqPrice = row?.liquidationPx != null ? parseFloat(String(row.liquidationPx)) || 0 : 0;
-
-        const snapshotPnl = safeNum(row?.unrealizedPnl);
-        const snapshotRoe = safeNum(row?.returnOnEquity);
-        const snapshotRoePct = Number.isFinite(snapshotRoe) ? snapshotRoe * 100 : NaN;
-
-        const liveMarkRaw = livePositionAssetCtxs?.[rawCoin]?.markPx;
-        const parsedLiveMark = liveMarkRaw ? parseFloat(liveMarkRaw) : NaN;
-
-        const positionValueNum = row?.positionValue != null ? parseFloat(String(row.positionValue)) : NaN;
-        const marginUsedNum = safeNum(row?.marginUsed);
-
-        // Snapshot mark fallback: abs(positionValue) / abs(szi) when valid
-        const snapshotMarkFallback =
-          Number.isFinite(positionValueNum) &&
-          Math.abs(positionValueNum) > 0 &&
-          size > 0
-            ? Math.abs(positionValueNum) / size
-            : NaN;
-
-        const markPxNum =
-          Number.isFinite(parsedLiveMark) && parsedLiveMark > 0
-            ? parsedLiveMark
-            : snapshotMarkFallback;
-
-        const markPrice =
-          Number.isFinite(markPxNum)
-            ? markPxNum
-            : 0;
-
-        const posValueUsd =
-          Number.isFinite(markPxNum)
-            ? size * markPxNum
-            : (
-                Number.isFinite(positionValueNum)
-                  ? Math.abs(positionValueNum)
-                  : NaN
-              );
-
-        // Exact PRIMARY Live Signed PnL Formula
-        const liveSignedPnl =
-          Number.isFinite(markPxNum) &&
-          Number.isFinite(entryPxNum) &&
-          Number.isFinite(sziNum)
-            ? (
-                markPxNum -
-                entryPxNum
-              ) * sziNum
-            : NaN;
-
-        // Unrealized PnL: use liveSignedPnl when finite, fallback to snapshot
-        const unrealizedPnl =
-          Number.isFinite(liveSignedPnl)
-            ? liveSignedPnl
-            : (
-                Number.isFinite(snapshotPnl)
-                  ? snapshotPnl
-                  : 0
-              );
-
-        // Exact PRIMARY Live ROE Formula
-        const livePerpRoePct =
-          Number.isFinite(liveSignedPnl) &&
-          Number.isFinite(marginUsedNum) &&
-          marginUsedNum > 0
-            ? (
-                liveSignedPnl /
-                marginUsedNum
-              ) * 100
-            : NaN;
-
-        // Unrealized PnL Percent: use livePerpRoePct when finite, fallback to snapshot
-        const unrealizedPnlPercent =
-          Number.isFinite(livePerpRoePct)
-            ? livePerpRoePct
-            : (
-                Number.isFinite(snapshotRoePct)
-                  ? snapshotRoePct
-                  : 0
-              );
+        // Preserve the raw exchange numbers and their availability.
+        // Do NOT fabricate a 0% risk or zero P&L when the exchange omits a field.
+        const metrics = deriveHyperliquidPositionMetrics({
+          signedSize: sziNum,
+          entryPx: safeNum(row?.entryPx),
+          liveMarkPx: safeNum(livePositionAssetCtxs?.[rawCoin]?.markPx),
+          snapshotPositionValue: safeNum(row?.positionValue),
+          snapshotPnl: safeNum(row?.unrealizedPnl),
+          snapshotRoe: safeNum(row?.returnOnEquity),
+          marginUsed: safeNum(row?.marginUsed),
+          liquidationPx: safeNum(row?.liquidationPx),
+        });
+        const {entryPrice, markPrice, liqPrice, margin, unrealizedPnl,
+          unrealizedPnlPercent, posValueUsd, marginUsedNum} = metrics;
 
         // Leverage derivation
         let leverage = 0;
@@ -1829,7 +1762,6 @@ export default function App() {
         }
 
         const marginType: "cross" | "isolated" = row?.marginType === "isolated" ? "isolated" : "cross";
-        const margin = Number.isFinite(marginUsedNum) ? marginUsedNum : 0;
 
         const displaySymbol = hip3DisplaySymbol(rawCoin);
 
@@ -1848,6 +1780,7 @@ export default function App() {
           margin,
           unrealizedPnl,
           unrealizedPnlPercent,
+          metricAvailability: metrics.availability,
           sourceCoin: rawCoin,
           rawSzi: String(row.szi),
           marginType,

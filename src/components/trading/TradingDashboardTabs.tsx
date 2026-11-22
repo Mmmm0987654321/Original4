@@ -654,7 +654,11 @@ export default function TradingDashboardTabs({
               {sortedPositions.map((pos) => {
                 const isLong = pos.type === "LONG";
                 const positionValue = pos.size * pos.markPrice;
-                const marginRatio = pos.marginRatio !== undefined ? pos.marginRatio : 0;
+                // Hyperliquid supplies a liquidationPx, not a per-position
+                // margin ratio. Missing ratio != 0% risk.
+                const marginRatio = typeof pos.marginRatio === "number" &&
+                  Number.isFinite(pos.marginRatio) && pos.marginRatio >= 0
+                  ? pos.marginRatio : null;
                 const isExpanded = expandedPositionIds[pos.id] === true;
 
                 // Static background colors for token logo dot to prevent dynamic visual pollution
@@ -672,8 +676,8 @@ export default function TradingDashboardTabs({
                       onToggle={() => setExpandedPositionIds(prev => ({...prev,[pos.id]:!isExpanded}))}
                       marginLabel={pos.marginType==="isolated"?"Isolated":pos.marginType==="cross"?"Cross":"--"}
                       leverageLabel={Number.isFinite(pos.leverage) && pos.leverage>0 ? pos.leverage+"x" : "--"}
-                      pnl={pos.unrealizedPnl}
-                      roi={pos.unrealizedPnlPercent}
+                      pnl={pos.metricAvailability?.pnl === false ? null : pos.unrealizedPnl}
+                      roi={pos.metricAvailability?.roi === false ? null : pos.unrealizedPnlPercent}
                       shareAction={!isFieldHidden("sharePosition") && <button
                         type="button"
                         onClick={e => {e.preventDefault();e.stopPropagation();setSelectedSharePosition(pos);}}
@@ -688,16 +692,25 @@ export default function TradingDashboardTabs({
                       <HideDexPositionDetails
                         left={[
                           {label:"Position Size",value:`${pos.size} ${pos.symbol}`,
-                            hint:`($${(pos.size*pos.entryPrice).toLocaleString(undefined,{maximumFractionDigits:1})})`},
-                          {label:"Entry Price",value:"$"+pos.entryPrice.toLocaleString(undefined,{minimumFractionDigits:1})},
-                          {label:"Margin Ratio",value:marginRatio.toFixed(2)+"%",
-                            tone:marginRatio>80?"loss":marginRatio>50?"normal":"profit"},
-                          {label:"Liquidation Price",value:pos.liqPrice>0?"$"+pos.liqPrice.toLocaleString(undefined,{minimumFractionDigits:1}):"None",tone:"loss"},
+                            hint: pos.metricAvailability?.mark===false || pos.metricAvailability?.entry===false
+                              ? "Notional unavailable"
+                              : `Now ${(pos.size*pos.markPrice).toLocaleString(undefined,{maximumFractionDigits:2})} · Entry ${(pos.size*pos.entryPrice).toLocaleString(undefined,{maximumFractionDigits:2})}`},
+                          {label:"Entry Price",value:pos.metricAvailability?.entry===false?"—":"$"+pos.entryPrice.toLocaleString(undefined,{minimumFractionDigits:1})},
+                          {label:"Margin Ratio",value:marginRatio!==null?marginRatio.toFixed(2)+"%":"—",
+                            hint:marginRatio===null?"Not provided by exchange":undefined,
+                            tone:marginRatio===null?"muted":marginRatio>80?"loss":marginRatio>50?"normal":"profit"},
+                          {label:"Liquidation Price",value:
+                            pos.metricAvailability?.liquidation===false || !(pos.liqPrice>0) ?
+                              "—":"$"+pos.liqPrice.toLocaleString(undefined,{minimumFractionDigits:1}),
+                            hint:pos.metricAvailability?.liquidation===false?"Not available from exchange":undefined,
+                            tone:"loss"},
                         ]}
                         right={[
-                          {label:"Margin",value:"$"+pos.margin.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})},
-                          {label:"Mark Price",value:Number.isFinite(pos.markPrice)&&pos.markPrice>0 ?
-                            "$"+pos.markPrice.toLocaleString(undefined,{minimumFractionDigits:1}):"--"},
+                          {label:"Margin",value:pos.metricAvailability?.margin===false?"—":
+                            "$"+pos.margin.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})},
+                          {label:"Mark Price",value:pos.metricAvailability?.mark===false?"—":
+                            Number.isFinite(pos.markPrice)&&pos.markPrice>0 ?
+                            "$"+pos.markPrice.toLocaleString(undefined,{minimumFractionDigits:1}):"—"},
                           {label:"TP / SL Target",value:(() => {
                                   const posKey = pos.sourceCoin || pos.symbol;
                                   const matchingTriggers = posKey
