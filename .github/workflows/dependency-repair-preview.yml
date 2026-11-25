@@ -1,0 +1,27 @@
+name: Dependency repair preview
+on:
+  push:
+    branches: [security-hardening-csp-review]
+permissions:
+  contents: read
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Resolve compatible security patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit fix --package-lock-only --ignore-scripts --omit=dev --no-fund || true
+          git diff --stat -- package.json package-lock.json
+          git diff -- package.json package-lock.json > /tmp/hidedex-dependency.patch
+          echo 'LOCK_PATCH_BEGIN'
+          base64 -w 120 /tmp/hidedex-dependency.patch
+          echo 'LOCK_PATCH_END'
+      - run: npm ci
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
