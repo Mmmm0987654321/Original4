@@ -64,7 +64,8 @@ async function renderPublicPages(){
     const HideDexLandingPage=require(path.join(temporary,"HideDexLandingPage.cjs")).default;
     if(typeof PublicInfoPage!=="function"||typeof HideDexLandingPage!=="function")throw Error("SSR components not exported");
     let template=fs.readFileSync(templateFile,"utf8");
-    const match=template.match(/var routeInfo = (\{[^\n]+\});/);
+    const routeScript=fs.readFileSync(path.join(dist,"route-metadata.js"),"utf8");
+    const match=routeScript.match(/var routeInfo = (\{[^\n]+\});/);
     if(!match)throw Error("Missing route metadata");
     const routes=JSON.parse(match[1]);
     // Keep the homepage identical to the original trading app: no static
