@@ -1,11 +1,12 @@
 name: Dependency repair preview
 on:
-  push:
-    branches: [security-hardening-csp-review]
+  pull_request:
+    types: [opened, synchronize, reopened]
 permissions:
   contents: read
 jobs:
   repair:
+    if: github.head_ref == 'security-hardening-csp-review'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
