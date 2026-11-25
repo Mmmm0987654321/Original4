@@ -17,7 +17,16 @@ jobs:
           persist-credentials: false
       - name: Prepare Android SDK and Gradle
         run: |
+          export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl --fail --silent --show-error --location https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/android-tools.zip
+          unzip -q /tmp/android-tools.zip -d /tmp/android-tools
+          mv /tmp/android-tools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          (yes || true) | sdkmanager --licenses >/dev/null
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           curl --fail --silent --show-error --location https://services.gradle.org/distributions/gradle-8.13-bin.zip -o /tmp/gradle.zip
           curl --fail --silent --show-error --location https://services.gradle.org/distributions/gradle-8.13-bin.zip.sha256 -o /tmp/gradle.sha256
           echo "$(cat /tmp/gradle.sha256)  /tmp/gradle.zip" | sha256sum -c -
