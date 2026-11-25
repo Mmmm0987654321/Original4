@@ -11,6 +11,7 @@ import dotenv from "dotenv";
 dotenv.config();
 
 const app = express();
+app.disable("x-powered-by");
 const PORT = 3000;
 
 // Security & Content Headers Middleware
@@ -19,7 +20,14 @@ app.use((req, res, next) => {
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("X-XSS-Protection", "1; mode=block");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  const origin = req.get("Origin");
+  const allowedOrigins = new Set(["https://www.hidedex.com", "https://hidedex.com"]);
+  if (process.env.NODE_ENV !== "production") {
+    allowedOrigins.add("http://localhost:3000");
+    allowedOrigins.add("http://127.0.0.1:3000");
+  }
+  res.vary("Origin");
+  if (origin && allowedOrigins.has(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   if (req.method === "OPTIONS") {
@@ -35,9 +43,16 @@ const rateLimitStore = new Map<string, { count: number; resetTime: number }>();
 
 function createRateLimiter(maxRequests: number, windowMs: number) {
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const ip = (req.headers["x-forwarded-for"] as string) || req.socket.remoteAddress || "127.0.0.1";
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
     const now = Date.now();
+    for (const [key, entry] of rateLimitStore) {
+      if (entry.resetTime <= now) rateLimitStore.delete(key);
+    }
     const record = rateLimitStore.get(ip);
+    if (!record && rateLimitStore.size >= 10000) {
+      res.setHeader("Retry-After", "60");
+      return res.status(503).json({error: "Service temporarily busy."});
+    }
 
     if (!record || now > record.resetTime) {
       rateLimitStore.set(ip, { count: 1, resetTime: now + windowMs });
