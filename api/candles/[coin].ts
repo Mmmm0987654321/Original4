@@ -23,8 +23,12 @@ async function info(payload:unknown):Promise<unknown>{
  if(!response.ok)throw Error("External price feed unavailable");
  return response.json();
 }
+let inFlight=0;
+const MAX_IN_FLIGHT=24;
 const numeric=(v:string|null)=>v!==null&&/^[0-9]{1,16}$/.test(v)?Number(v):null;
 export async function GET(req:Request):Promise<Response>{
+ if(inFlight>=MAX_IN_FLIGHT)return json({detail:"Candle service temporarily busy"},503);
+ inFlight++;
  try{
   const url=new URL(req.url);
   const raw=url.pathname.match(/^\/api\/candles\/([^/]+)\/?$/)?.[1];
@@ -82,5 +86,5 @@ export async function GET(req:Request):Promise<Response>{
   return json({coin,interval,candles});
  }catch{
   return json({detail:"Candle source temporarily unavailable; no prices were fabricated."},503);
- }
+ }finally{inFlight--;}
 }
