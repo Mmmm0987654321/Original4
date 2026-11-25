@@ -141,7 +141,11 @@ export async function setAgentSecret(
   };
   secretStore.put(secretRecord, recordId);
 
-  await waitForTransaction(tx);
+  try {
+    await waitForTransaction(tx);
+  } finally {
+    db.close();
+  }
 }
 
 /**
@@ -162,7 +166,7 @@ export async function getAgentSecret(
     promisifyRequest<StoredSecretRecord | undefined>(
       secretStore.get(recordId)
     ),
-  ]);
+  ]).finally(() => db.close());
 
   // If BOTH records genuinely do not exist: return null
   if (!key && !storedRecord) {
@@ -186,6 +190,14 @@ export async function getAgentSecret(
     throw new Error(
       `Agent secret store integrity error: invalid secret payload format or version for "${recordId}"`
     );
+  }
+
+  // Refuse unexpected or extractable keys rather than treating them as trusted vault material.
+  if (key.type !== "secret" || key.extractable ||
+      key.algorithm.name !== "AES-GCM" ||
+      (key.algorithm as AesKeyAlgorithm).length !== 256 ||
+      !key.usages.includes("decrypt")) {
+    throw new Error("Agent secret store integrity error: invalid vault key");
   }
 
   // Decrypt and authenticate AAD (throws on AES-GCM decrypt/authentication failure)
@@ -223,5 +235,9 @@ export async function deleteAgentSecret(recordId: string): Promise<void> {
   keyStore.delete(recordId);
   secretStore.delete(recordId);
 
-  await waitForTransaction(tx);
+  try {
+    await waitForTransaction(tx);
+  } finally {
+    db.close();
+  }
 }
