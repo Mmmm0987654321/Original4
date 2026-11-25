@@ -15,6 +15,17 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Select Java 17 for Android Gradle
+        run: |
+          JDK="${JAVA_HOME_17_X64:-}"
+          if [ ! -x "$JDK/bin/java" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y openjdk-17-jdk-headless
+            JDK=/usr/lib/jvm/java-17-openjdk-amd64
+          fi
+          test -x "$JDK/bin/java"
+          echo "JAVA_HOME=$JDK" >> "$GITHUB_ENV"
+          echo "$JDK/bin" >> "$GITHUB_PATH"
       - name: Prepare Android SDK and Gradle
         run: |
           export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
