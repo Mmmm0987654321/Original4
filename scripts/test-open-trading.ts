@@ -13,7 +13,8 @@ const points=read("src/components/dashboard/HideDexPointsHub.tsx");
 const source=read("src/components/dashboard/SupportPanel.tsx");
 const cfg=JSON.parse(read("vercel.json"));
 const sitemap=read("public/sitemap.xml");
-const routeInfo=JSON.parse(read("index.html").match(/var routeInfo = (\{[^\n]+\});/)![1]);
+const routeScript=read("public/route-metadata.js");
+const routeInfo=JSON.parse(routeScript.match(/var routeInfo = (\{[^\n]+\});/)![1]);
 assert.ok(app.includes("const hasPerpApproval = hasTradingAccess;"),"Public Spot and Perp must not depend on registration.");
 assert.ok(app.includes("perpTradingApproved={hasPerpApproval}"),"Every venue must receive publicly available trade entry.");
 assert.ok(app.includes("activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp"),"Wallet trading setup must be available to Spot and Perp.");
@@ -27,7 +28,8 @@ assert.ok(!Object.keys(routeInfo).includes("/early-access"),"Do not prerender th
 const indexHtml=read("index.html");
 assert.equal(indexHtml.split("/_vercel/insights/script.js").length-1,1,
   "Vercel Analytics client script must be present once.");
-assert.ok(indexHtml.includes('path === "/time-machine"'),"Time Machine must have dedicated search metadata.");
+assert.ok(indexHtml.includes('src="/route-metadata.js"'),"Route metadata script must be loaded.");
+assert.ok(routeScript.includes('path === "/time-machine"'),"Time Machine must have dedicated search metadata.");
 for(const p of ["/",...Object.keys(routeInfo),"/time-machine"])
   assert.ok(sitemap.includes("<loc>https://www.hidedex.com"+p+"</loc>"),"Missing indexable sitemap route "+p);
 assert.equal((sitemap.match(/<loc>/g)||[]).length,Object.keys(routeInfo).length+2,

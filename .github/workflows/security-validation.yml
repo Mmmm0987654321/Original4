@@ -1,0 +1,29 @@
+name: Security validation
+on:
+  pull_request:
+  push:
+    branches: [main, security-hardening-csp-review]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check Git history for common credential formats
+        shell: bash
+        run: |
+          set -euo pipefail
+          pattern='-----BEGIN (RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,}|AKIA[A-Z0-9]{16}'
+          matches="$(git log --all --format=%H -G "$pattern" -- . ':!package-lock.json')"
+          if [ -n "$matches" ]; then
+            echo "::error::Potential credential format detected in Git history. Review privately; no matching contents printed."
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high

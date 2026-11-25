@@ -1,0 +1,38 @@
+name: Dependency repair preview
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  repair:
+    if: github.head_ref == 'security-hardening-csp-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [viem, hyperliquid, combined]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Resolve compatible security patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ matrix.candidate }}" in
+            viem) npm pkg set dependencies.viem=2.58.6 ;;
+            hyperliquid) npm pkg set 'dependencies.@nktkas/hyperliquid=0.33.3' ;;
+            combined) npm pkg set dependencies.viem=2.58.6 'dependencies.@nktkas/hyperliquid=0.33.3' ;;
+          esac
+          npm install --package-lock-only --ignore-scripts --no-fund
+          npm audit fix --package-lock-only --ignore-scripts --omit=dev --no-fund || true
+          git diff --stat -- package.json package-lock.json
+          git diff -- package.json package-lock.json > /tmp/hidedex-dependency.patch
+          echo 'LOCK_PATCH_BEGIN'
+          base64 -w 120 /tmp/hidedex-dependency.patch
+          echo 'LOCK_PATCH_END'
+      - run: npm ci
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
