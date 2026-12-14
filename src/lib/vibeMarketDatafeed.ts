@@ -114,7 +114,8 @@ export class VibeMarketDatafeed implements Datafeed {
           try{
             const msg:unknown=JSON.parse(String(event.data));
             if(!msg||typeof msg!=="object"||!("channel" in msg)||(msg as {channel:string}).channel!=="candle")return;
-            const data=(msg as {data:unknown}).data;
+            if(!("data" in msg))return;
+            const data=msg.data;
             const rows=Array.isArray(data)?data:[data];
             for(const raw of rows){
               const row=raw as CandleResponse;
