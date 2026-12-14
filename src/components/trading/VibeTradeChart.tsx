@@ -242,6 +242,24 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
+      const labelObserver=new MutationObserver(()=>{
+        const label=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
+        if(label && label.getAttribute("role")!=="button"){
+          label.setAttribute("role","button");
+          label.setAttribute("tabindex","0");
+          label.setAttribute("title","Change market using HideDex market selector");
+          label.setAttribute("aria-label","Choose market for this chart");
+        }
+      });
+      labelObserver.observe(el,{childList:true,subtree:true});
+      disposers.push(()=>labelObserver.disconnect());
+      const initialLabel=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
+      if(initialLabel){
+        initialLabel.setAttribute("role","button");
+        initialLabel.setAttribute("tabindex","0");
+        initialLabel.setAttribute("title","Change market using HideDex market selector");
+        initialLabel.setAttribute("aria-label","Choose market for this chart");
+      }
       // Native chart supports price-scale dragging with MOUSE only. On mobile
       // the axis receives PointerEvents but the library has no touch-axis
       // handler. Use its own priceScale.scaleAround() for TradingView-style
