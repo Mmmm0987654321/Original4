@@ -8,10 +8,46 @@ import {Chart,type SavedChart} from "vibechart";
 import type {ChartPriceLine} from "../../lib/chartLines";
 import type {Position} from "../../types";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
+import "./vibe-theme.css";
 
 const VIBE_HEIGHT_KEY="user_chart_height";
 const LAYOUT_KEY="hidedex_vibe_chart_layout";
 const normalize=(s:string)=>s.replace(/^HIDEDEX:/i,"").toUpperCase();
+function siteTheme(){
+  const root=document.documentElement;
+  const vars=getComputedStyle(root);
+  const color=(name:string,fallback:string)=>vars.getPropertyValue(name).trim()||fallback;
+  const light=root.classList.contains("light");
+  return {
+    mode:light?"light" as const:"dark" as const,
+    background:color("--bg-main",light?"#ffffff":"#040812"),
+    surface:color("--bg-secondary",light?"#F7F9FC":"#111827"),
+    text:color("--text-primary",light?"#000000":"#ffffff"),
+    muted:color("--text-muted",light?"#64748b":"#94a3b8"),
+    border:color("--border-brand",light?"#d9e3ee":"#223247"),
+    accent:color("--accent-primary",light?"#3B82F6":"#00E878"),
+  };
+}
+function syncChartTheme(chart:Chart){
+  const theme=siteTheme();
+  chart.setTheme(theme.mode);
+  chart.applyOptions({
+    layout:{
+      background:{type:"solid",color:theme.background},
+      textColor:theme.text,
+      paneSeparatorColor:theme.border,
+      paneSeparatorHoverColor:theme.accent,
+    },
+    grid:{
+      vertLines:{color:theme.border,visible:true},
+      horzLines:{color:theme.border,visible:true},
+    },
+    leftPriceScale:{textColor:theme.muted,borderColor:theme.border},
+    rightPriceScale:{textColor:theme.muted,borderColor:theme.border},
+    timeScale:{textColor:theme.muted,borderColor:theme.border},
+    watermark:{visible:false},
+  });
+}
 function matchedPosition(positions:Position[],marketCoin:string):Position|null {
   return positions.find(pos=>(
     normalize(String(pos.sourceCoin||pos.symbol||""))===normalize(marketCoin)
@@ -36,6 +72,7 @@ type Props={
   onPrepareOrder:(side:"BUY"|"SELL")=>void;
   onRequestClose:(position:Position)=>void;
   onUnavailable:()=>void;
+  marketKind?:"perp"|"spot";
 };
 type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;label:string;color:string;dashed:boolean};
 function VibePane({
@@ -98,9 +135,9 @@ function VibePane({
         setError(message);
         // Keep legacy chart as a safe fallback if the market is unsupported.
         if(/invalid|unsupported|no recent chart candles/i.test(message))onUnavailable();
-      });
+      },symbol);
       chart=new Chart({
-        container:el,datafeed,symbol:marketCoin,interval:["60","15","240","1D"][slot]||"60",theme:"dark",
+        container:el,datafeed,symbol:marketCoin,interval:["60","15","240","1D"][slot]||"60",theme:siteTheme().mode,
         handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
@@ -112,6 +149,18 @@ function VibePane({
           if(state.version===1 && state.symbol===marketCoin && Array.isArray(state.drawings) && state.drawings.length<1000)chart.load(state);
         }catch{/* Damaged chart preferences must not affect wallet or trading. */}
       }
+      // The app owns the palette. Repaint the canvas immediately when the global
+      // appearance changes (including user-selected monochrome/light presets).
+      const updateTheme=()=>{
+        if(!cancelled && chart){
+          try{syncChartTheme(chart);requestAnimationFrame(paint)}catch{/* Never block market data */ }
+        }
+      };
+      updateTheme();
+      const observer=new MutationObserver(updateTheme);
+      observer.observe(document.documentElement,{attributes:true,attributeFilter:["class","style"]});
+      observer.observe(document.body,{attributes:true,attributeFilter:["class","style"]});
+      disposers.push(()=>observer.disconnect());
       const repaint=()=>{if(!cancelled)requestAnimationFrame(paint)};
       for(const event of ["dataLoaded","visibleRangeChanged","optionsChanged","indicatorAdded","indicatorRemoved","drawingCreated","drawingRemoved","symbolChanged","intervalChanged","chartTypeChanged"] as const){
         disposers.push(chart.subscribe(event,()=>{repaint();schedule()}));
@@ -136,7 +185,7 @@ function VibePane({
       try{chart?.destroy()}catch{}
     };
   },[marketCoin,slot,storageKey,paint,onUnavailable,onReady]);
-  return <div className={`relative min-w-0 overflow-hidden bg-[#0b121e] border border-white/10 ${selected?"ring-1 ring-emerald-500/40":""}`} onPointerDown={onSelect}>
+  return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
     <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
     {/* Read-only live entry, liquidation, TP, SL and open-order labels.
         These are deliberately not draggable executable orders. */}
@@ -145,26 +194,27 @@ function VibePane({
         <span className="absolute right-0 -top-4 max-w-[170px] truncate rounded-sm px-1 text-[9px] font-semibold bg-[#111a28e8]" style={{color:mark.color}}>{mark.label}</span>
       </div>)}
     </div>
-    {!ready&&!error&&<div role="status" className="absolute bottom-8 left-12 rounded bg-[#0b121ee9] px-2 py-1 text-xs text-slate-300 pointer-events-none">Loading chart…</div>}
-    {error&&<div role="alert" className="absolute bottom-8 left-12 right-2 rounded bg-rose-950/90 px-2 py-1 text-[11px] text-rose-200">{error}</div>}
+    {!ready&&!error&&<div role="status" className="absolute bottom-8 left-12 rounded bg-brand-card px-2 py-1 text-xs text-brand-sub pointer-events-none">Loading chart…</div>}
+    {error&&<div role="alert" className="absolute bottom-8 left-12 right-2 rounded bg-brand-card border border-brand-loss px-2 py-1 text-[11px] text-brand-loss">{error}</div>}
   </div>;
 }
 
 export default function VibeTradeChart({
-  marketCoin,symbol,lines,positions,onPrepareOrder,onRequestClose,onUnavailable,
+  marketCoin,symbol,lines,positions,onPrepareOrder,onRequestClose,onUnavailable,marketKind="perp",
 }:Props){
   const [count,setCount]=useState<number>(()=>{
     try{const n=Number(localStorage.getItem(LAYOUT_KEY));return [1,2,3,4].includes(n)?n:1}catch{return 1}
   });
   const [focused,setFocused]=useState<number|null>(null);
   const [selected,setSelected]=useState(0);
+  const [tradeMenuOpen,setTradeMenuOpen]=useState(false);
   const [chartHeight,setChartHeight]=useState(()=>{
     try{
       const h=Number(localStorage.getItem(VIBE_HEIGHT_KEY));
       return Number.isFinite(h)&&h>=240&&h<=800?h:typeof window!=="undefined"&&window.innerWidth<640?280:380;
     }catch{return 380}
   });
-  const position=useMemo(()=>matchedPosition(positions,marketCoin),[positions,marketCoin]);
+  const position=useMemo(()=>marketKind==="perp"?matchedPosition(positions,marketCoin):null,[positions,marketCoin,marketKind]);
   const visibleLines=useMemo(()=>{
     return lines.filter(line=>validLine(line,position)).map(line=>{
       if(line.kind==="entry"&&position)return{...line,label:`${position.type} entry ${fmt(line.price)}`};
@@ -180,25 +230,36 @@ export default function VibeTradeChart({
       return next;
     });
   };
-  return <div data-chart-engine="vibe" className="w-full min-w-0 flex flex-col bg-[#090e18]">
-    <div className="flex flex-wrap items-center justify-between gap-1 border-b border-white/10 px-2 py-1 text-[11px] text-slate-300">
+  return <div data-chart-engine="vibe" className="w-full min-w-0 flex flex-col bg-brand-bg text-brand-text">
+    <div className="flex flex-wrap items-center justify-between gap-1 border-b border-brand-border px-2 py-1 text-[11px] text-brand-sub">
       <div className="flex items-center gap-1">
         <label htmlFor="hidedex-vibe-layout">Charts</label>
-        <select id="hidedex-vibe-layout" aria-label="Number of independent charts" className="rounded border border-white/20 bg-[#152135] text-xs px-1 py-1" value={count} onChange={e=>{
+        <select id="hidedex-vibe-layout" aria-label="Number of independent charts" className="rounded border border-brand-border bg-brand-surface text-brand-text text-xs px-1 py-1" value={count} onChange={e=>{
           const n=Number(e.currentTarget.value);setCount(n);setFocused(null);setSelected(0);
           try{localStorage.setItem(LAYOUT_KEY,String(n))}catch{}
         }}>
           {[1,2,3,4].map(n=><option value={n} key={n}>{n}</option>)}
         </select>
-        <button type="button" onClick={()=>adjustHeight(-40)} title="Make chart shorter" className="px-2 py-1 border border-white/20 rounded">H−</button>
-        <button type="button" onClick={()=>adjustHeight(40)} title="Make chart taller" className="px-2 py-1 border border-white/20 rounded">H+</button>
+        <button type="button" onClick={()=>adjustHeight(-40)} title="Make chart shorter" className="px-2 py-1 border border-brand-border text-brand-text hover:bg-brand-overlay-normal rounded">H−</button>
+        <button type="button" onClick={()=>adjustHeight(40)} title="Make chart taller" className="px-2 py-1 border border-brand-border text-brand-text hover:bg-brand-overlay-normal rounded">H+</button>
       </div>
-      <span className="text-[10px] text-slate-500">Live market · separate drawings</span>
+      <div className="relative flex items-center gap-2">
+        <span className="hidden sm:inline text-[10px] text-brand-muted">Separate drawings</span>
+        <button type="button" aria-expanded={tradeMenuOpen} onClick={()=>setTradeMenuOpen(prev=>!prev)}
+          title="Prepare an order in HideDex's existing order form" className="rounded border border-brand-border px-2 py-1 text-[11px] text-brand-text hover:bg-brand-overlay-normal">Trade ▾</button>
+      </div>
     </div>
+    {tradeMenuOpen&&<div className="flex flex-wrap items-center gap-2 border-b border-brand-border bg-brand-surface px-2 py-2 text-[11px]">
+      <span className="mr-auto text-brand-muted">Prepares existing order form (no order is sent)</span>
+      <button type="button" onClick={()=>{setTradeMenuOpen(false);onPrepareOrder("BUY")}}
+        className="rounded border border-brand-profit/50 px-3 py-1.5 font-semibold text-brand-profit">{marketKind==="spot"?"Buy → Trade":"Long → Trade"}</button>
+      <button type="button" onClick={()=>{setTradeMenuOpen(false);onPrepareOrder("SELL")}}
+        className="rounded border border-brand-loss/50 px-3 py-1.5 font-semibold text-brand-loss">{marketKind==="spot"?"Sell → Trade":"Short → Trade"}</button>
+    </div>}
     <div className={`grid gap-1 p-1 ${count>1?"grid-cols-1 md:grid-cols-2":"grid-cols-1"}`}>
       {Array.from({length:count},(_,slot)=>(focused===null||focused===slot)&&<div key={slot} className="min-w-0">
-        {count>1&&<div className="flex h-6 items-center justify-between px-2 bg-[#142136] text-[10px] text-slate-300">
-          <button type="button" onClick={()=>setSelected(slot)} className={slot===selected?"text-emerald-300":"text-slate-300"}>Chart {slot+1}</button>
+        {count>1&&<div className="flex h-6 items-center justify-between px-2 bg-brand-surface text-[10px] text-brand-sub">
+          <button type="button" onClick={()=>setSelected(slot)} className={slot===selected?"text-brand-primary":"text-brand-sub"}>Chart {slot+1}</button>
           <button type="button" onClick={()=>{setSelected(slot);setFocused(focused===slot?null:slot)}} title={focused===slot?"Show all charts":"Focus chart"}>{focused===slot?"Show all":"⛶"}</button>
         </div>}
         <VibePane key={marketCoin+":"+slot} slot={slot} symbol={symbol} marketCoin={marketCoin} height={chartHeight}
@@ -206,15 +267,11 @@ export default function VibeTradeChart({
           onUnavailable={stableUnavailable} onReady={ready}/>
       </div>)}
     </div>
-    <div className="flex flex-wrap items-center gap-2 px-2 py-1.5 border-t border-white/10 bg-[#101b2b] text-[11px]">
-      <button type="button" onClick={()=>onPrepareOrder("BUY")} className="rounded bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 px-3 py-1 font-semibold" title="Prepare a Long order in the existing validated order form">Long</button>
-      <button type="button" onClick={()=>onPrepareOrder("SELL")} className="rounded bg-rose-600/20 border border-rose-500/40 text-rose-300 px-3 py-1 font-semibold" title="Prepare a Short order in the existing validated order form">Short</button>
-      {position?<>
-        <span className={position.type==="LONG"?"text-emerald-300":"text-rose-300"}>{position.type}</span>
-        <span className="text-slate-300">{fmt(position.size)} {symbol} @ {position.metricAvailability?.entry===false?"—":fmt(position.entryPrice)}</span>
-        {position.metricAvailability?.pnl!==false&&Number.isFinite(position.unrealizedPnl)&&<span className={position.unrealizedPnl>=0?"text-emerald-300":"text-rose-300"}>PnL {position.unrealizedPnl>=0?"+":""}{fmt(position.unrealizedPnl)} USDC</span>}
-        <button type="button" onClick={()=>onRequestClose(position)} className="ml-auto rounded border border-rose-500/40 bg-rose-950/30 text-rose-300 px-2 py-1 font-bold" title="Review a partial or full close in the existing confirmation modal">Close…</button>
-      </>:<span className="text-slate-500 ml-auto">No open position for this market</span>}
-    </div>
+    {position&&<div className="flex flex-wrap items-center gap-2 px-2 py-1.5 border-t border-brand-border bg-brand-surface text-[11px]">
+      <span className={position.type==="LONG"?"text-brand-profit":"text-brand-loss"}>{position.type}</span>
+      <span className="text-brand-sub">{fmt(position.size)} {symbol} @ {position.metricAvailability?.entry===false?"—":fmt(position.entryPrice)}</span>
+      {position.metricAvailability?.pnl!==false&&Number.isFinite(position.unrealizedPnl)&&<span className={position.unrealizedPnl>=0?"text-brand-profit":"text-brand-loss"}>PnL {position.unrealizedPnl>=0?"+":""}{fmt(position.unrealizedPnl)} USDC</span>}
+      <button type="button" onClick={()=>onRequestClose(position)} className="ml-auto rounded border border-brand-loss/50 text-brand-loss px-2 py-1 font-bold" title="Review a partial or full close in the existing confirmation modal">Close…</button>
+    </div>}
   </div>;
 }
