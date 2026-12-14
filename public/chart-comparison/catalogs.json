@@ -1,0 +1,1099 @@
+{
+  "generatedFrom": "Official GitHub source manifests; these are catalog entries, not independent runtime validation.",
+  "tradecanvas": {
+    "source": "bonguynvan/tradecanvas/packages/mcp/src/catalog.json",
+    "packageVersion": "3.14.0",
+    "indicators": [
+      {
+        "id": "sma",
+        "name": "Simple Moving Average"
+      },
+      {
+        "id": "ema",
+        "name": "Exponential Moving Average"
+      },
+      {
+        "id": "bb",
+        "name": "Bollinger Bands"
+      },
+      {
+        "id": "vwap",
+        "name": "Volume Weighted Average Price"
+      },
+      {
+        "id": "ichimoku",
+        "name": "Ichimoku Cloud"
+      },
+      {
+        "id": "psar",
+        "name": "Parabolic SAR"
+      },
+      {
+        "id": "supertrend",
+        "name": "Supertrend"
+      },
+      {
+        "id": "keltner",
+        "name": "Keltner Channel"
+      },
+      {
+        "id": "donchian",
+        "name": "Donchian Channel"
+      },
+      {
+        "id": "pivots",
+        "name": "Pivot Points"
+      },
+      {
+        "id": "avwap",
+        "name": "Anchored VWAP"
+      },
+      {
+        "id": "zigzag",
+        "name": "ZigZag"
+      },
+      {
+        "id": "lrc",
+        "name": "Linear Regression Channel"
+      },
+      {
+        "id": "hma",
+        "name": "Hull Moving Average"
+      },
+      {
+        "id": "mtfma",
+        "name": "MTF Moving Average"
+      },
+      {
+        "id": "svwap",
+        "name": "Session VWAP"
+      },
+      {
+        "id": "chandelier",
+        "name": "Chandelier Exit"
+      },
+      {
+        "id": "alligator",
+        "name": "Alligator"
+      },
+      {
+        "id": "vwma",
+        "name": "Volume Weighted Moving Average"
+      },
+      {
+        "id": "wma",
+        "name": "Weighted Moving Average"
+      },
+      {
+        "id": "envelope",
+        "name": "Moving Average Envelope"
+      },
+      {
+        "id": "tema",
+        "name": "Triple EMA"
+      },
+      {
+        "id": "rsi",
+        "name": "Relative Strength Index"
+      },
+      {
+        "id": "macd",
+        "name": "MACD"
+      },
+      {
+        "id": "stochastic",
+        "name": "Stochastic Oscillator"
+      },
+      {
+        "id": "atr",
+        "name": "Average True Range"
+      },
+      {
+        "id": "adx",
+        "name": "Average Directional Index"
+      },
+      {
+        "id": "obv",
+        "name": "On Balance Volume"
+      },
+      {
+        "id": "williamsR",
+        "name": "Williams %R"
+      },
+      {
+        "id": "cci",
+        "name": "Commodity Channel Index"
+      },
+      {
+        "id": "mfi",
+        "name": "Money Flow Index"
+      },
+      {
+        "id": "aroon",
+        "name": "Aroon"
+      },
+      {
+        "id": "roc",
+        "name": "Rate of Change"
+      },
+      {
+        "id": "tsi",
+        "name": "True Strength Index"
+      },
+      {
+        "id": "cmf",
+        "name": "Chaikin Money Flow"
+      },
+      {
+        "id": "stddev",
+        "name": "Standard Deviation"
+      },
+      {
+        "id": "volumeProfile",
+        "name": "Volume Profile"
+      },
+      {
+        "id": "ad",
+        "name": "Accumulation/Distribution"
+      },
+      {
+        "id": "vroc",
+        "name": "Volume Rate of Change"
+      },
+      {
+        "id": "ao",
+        "name": "Awesome Oscillator"
+      },
+      {
+        "id": "chaikinOsc",
+        "name": "Chaikin Oscillator"
+      },
+      {
+        "id": "voldelta",
+        "name": "Volume Delta"
+      },
+      {
+        "id": "vortex",
+        "name": "Vortex Indicator"
+      },
+      {
+        "id": "chop",
+        "name": "Choppiness Index"
+      },
+      {
+        "id": "uo",
+        "name": "Ultimate Oscillator"
+      },
+      {
+        "id": "fi",
+        "name": "Force Index"
+      },
+      {
+        "id": "crsi",
+        "name": "Connors RSI"
+      },
+      {
+        "id": "coppock",
+        "name": "Coppock Curve"
+      },
+      {
+        "id": "kst",
+        "name": "Know Sure Thing"
+      },
+      {
+        "id": "elderray",
+        "name": "Elder Ray"
+      },
+      {
+        "id": "stc",
+        "name": "Schaff Trend Cycle"
+      },
+      {
+        "id": "kvo",
+        "name": "Klinger Oscillator"
+      },
+      {
+        "id": "fisher",
+        "name": "Fisher Transform"
+      },
+      {
+        "id": "dpo",
+        "name": "Detrended Price Oscillator"
+      },
+      {
+        "id": "bop",
+        "name": "Balance of Power"
+      },
+      {
+        "id": "massindex",
+        "name": "Mass Index"
+      },
+      {
+        "id": "cmo",
+        "name": "Chande Momentum"
+      },
+      {
+        "id": "trix",
+        "name": "TRIX"
+      },
+      {
+        "id": "emv",
+        "name": "Ease of Movement"
+      },
+      {
+        "id": "pvt",
+        "name": "Price Volume Trend"
+      },
+      {
+        "id": "wad",
+        "name": "Williams A/D"
+      },
+      {
+        "id": "chaikinvol",
+        "name": "Chaikin Volatility"
+      },
+      {
+        "id": "rvi",
+        "name": "Relative Vigor Index"
+      },
+      {
+        "id": "stochrsi",
+        "name": "Stochastic RSI"
+      },
+      {
+        "id": "ppo",
+        "name": "Percentage Price Oscillator"
+      },
+      {
+        "id": "ac",
+        "name": "Accelerator Oscillator"
+      },
+      {
+        "id": "rmi",
+        "name": "Relative Momentum Index"
+      },
+      {
+        "id": "disparity",
+        "name": "Disparity Index"
+      },
+      {
+        "id": "qstick",
+        "name": "Qstick"
+      },
+      {
+        "id": "pgo",
+        "name": "Pretty Good Oscillator"
+      },
+      {
+        "id": "dema",
+        "name": "Double Exponential Moving Average"
+      },
+      {
+        "id": "smma",
+        "name": "Smoothed Moving Average"
+      },
+      {
+        "id": "alma",
+        "name": "Arnaud Legoux Moving Average"
+      },
+      {
+        "id": "kama",
+        "name": "Kaufman Adaptive Moving Average"
+      },
+      {
+        "id": "lsma",
+        "name": "Least Squares Moving Average"
+      },
+      {
+        "id": "mcginley",
+        "name": "McGinley Dynamic"
+      },
+      {
+        "id": "macross",
+        "name": "MA Cross"
+      },
+      {
+        "id": "fractals",
+        "name": "Williams Fractals"
+      },
+      {
+        "id": "cks",
+        "name": "Chande Kroll Stop"
+      },
+      {
+        "id": "bbpb",
+        "name": "Bollinger Bands %B"
+      },
+      {
+        "id": "bbw",
+        "name": "Bollinger BandWidth"
+      },
+      {
+        "id": "mom",
+        "name": "Momentum"
+      },
+      {
+        "id": "hv",
+        "name": "Historical Volatility"
+      },
+      {
+        "id": "vo",
+        "name": "Volume Oscillator"
+      },
+      {
+        "id": "ulcer",
+        "name": "Ulcer Index"
+      },
+      {
+        "id": "smi",
+        "name": "Stochastic Momentum Index"
+      },
+      {
+        "id": "rvix",
+        "name": "Relative Volatility Index"
+      },
+      {
+        "id": "trendstrength",
+        "name": "Trend Strength Index"
+      },
+      {
+        "id": "lrslope",
+        "name": "Linear Regression Slope"
+      },
+      {
+        "id": "stderror",
+        "name": "Standard Error"
+      },
+      {
+        "id": "adr",
+        "name": "Average Day Range"
+      },
+      {
+        "id": "netvolume",
+        "name": "Net Volume"
+      },
+      {
+        "id": "seb",
+        "name": "Standard Error Bands"
+      },
+      {
+        "id": "gmma",
+        "name": "Guppy Multiple Moving Average"
+      },
+      {
+        "id": "maribbon",
+        "name": "Moving Average Ribbon"
+      },
+      {
+        "id": "avgprice",
+        "name": "Average Price"
+      },
+      {
+        "id": "medprice",
+        "name": "Median Price"
+      },
+      {
+        "id": "typprice",
+        "name": "Typical Price"
+      },
+      {
+        "id": "machannel",
+        "name": "Moving Average Channel"
+      },
+      {
+        "id": "hamming",
+        "name": "Moving Average Hamming"
+      },
+      {
+        "id": "madouble",
+        "name": "Moving Average Double"
+      },
+      {
+        "id": "matriple",
+        "name": "Moving Average Triple"
+      },
+      {
+        "id": "volindex",
+        "name": "Volatility Index"
+      },
+      {
+        "id": "asi",
+        "name": "Accumulative Swing Index"
+      },
+      {
+        "id": "advdecline",
+        "name": "Advance/Decline"
+      },
+      {
+        "id": "majority",
+        "name": "Majority Rule"
+      },
+      {
+        "id": "chopzone",
+        "name": "Chop Zone"
+      },
+      {
+        "id": "smiergodic",
+        "name": "SMI Ergodic"
+      },
+      {
+        "id": "po",
+        "name": "Price Oscillator"
+      },
+      {
+        "id": "volohlc",
+        "name": "Volatility O-H-L-C"
+      },
+      {
+        "id": "volzt",
+        "name": "Volatility Zero Trend Close-to-Close"
+      },
+      {
+        "id": "psy",
+        "name": "Psychological Line"
+      },
+      {
+        "id": "newpsy",
+        "name": "New Psychological Line"
+      },
+      {
+        "id": "vr",
+        "name": "Volume Ratio"
+      },
+      {
+        "id": "abratio",
+        "name": "AB Ratio"
+      },
+      {
+        "id": "sonar",
+        "name": "Sonar"
+      },
+      {
+        "id": "sigma",
+        "name": "Sigma"
+      },
+      {
+        "id": "vhf",
+        "name": "Vertical Horizontal Filter"
+      },
+      {
+        "id": "rsquared",
+        "name": "R-Squared"
+      },
+      {
+        "id": "rwi",
+        "name": "Random Walk Index"
+      },
+      {
+        "id": "nvi",
+        "name": "Negative Volume Index"
+      },
+      {
+        "id": "pvi",
+        "name": "Positive Volume Index"
+      },
+      {
+        "id": "tr",
+        "name": "True Range"
+      },
+      {
+        "id": "iii",
+        "name": "Intraday Intensity"
+      },
+      {
+        "id": "volpct",
+        "name": "Volume vs Average"
+      },
+      {
+        "id": "volchange",
+        "name": "Volume Change"
+      },
+      {
+        "id": "tradevalue",
+        "name": "Trade Value"
+      },
+      {
+        "id": "binarywave",
+        "name": "Binary Wave"
+      },
+      {
+        "id": "sroc",
+        "name": "Smoothed Rate of Change"
+      },
+      {
+        "id": "tsf",
+        "name": "Time Series Forecast"
+      },
+      {
+        "id": "wclose",
+        "name": "Weighted Close"
+      },
+      {
+        "id": "demark",
+        "name": "DeMark Projected Range"
+      },
+      {
+        "id": "rainbow",
+        "name": "Moving Average Rainbow"
+      },
+      {
+        "id": "candlepatterns",
+        "name": "Candlestick Patterns"
+      },
+      {
+        "id": "fvg",
+        "name": "Fair Value Gaps"
+      },
+      {
+        "id": "rsidiv",
+        "name": "RSI Divergence"
+      },
+      {
+        "id": "svp",
+        "name": "Session Volume Profile"
+      },
+      {
+        "id": "orderblocks",
+        "name": "Order Blocks"
+      }
+    ],
+    "drawings": [
+      {
+        "id": "trendLine",
+        "name": "Trend Line"
+      },
+      {
+        "id": "horizontalLine",
+        "name": "Horizontal Line"
+      },
+      {
+        "id": "horizontalRay",
+        "name": "Horizontal Ray"
+      },
+      {
+        "id": "verticalLine",
+        "name": "Vertical Line"
+      },
+      {
+        "id": "ray",
+        "name": "Ray"
+      },
+      {
+        "id": "extendedLine",
+        "name": "Extended Line"
+      },
+      {
+        "id": "parallelChannel",
+        "name": "Parallel Channel"
+      },
+      {
+        "id": "regressionChannel",
+        "name": "Regression Channel"
+      },
+      {
+        "id": "disjointChannel",
+        "name": "Disjoint Channel"
+      },
+      {
+        "id": "flatTopBottom",
+        "name": "Flat Top/Bottom"
+      },
+      {
+        "id": "fibRetracement",
+        "name": "Fibonacci Retracement"
+      },
+      {
+        "id": "fibExtension",
+        "name": "Fibonacci Extension"
+      },
+      {
+        "id": "rectangle",
+        "name": "Rectangle"
+      },
+      {
+        "id": "rotatedRectangle",
+        "name": "Rotated Rectangle"
+      },
+      {
+        "id": "ellipse",
+        "name": "Ellipse"
+      },
+      {
+        "id": "triangle",
+        "name": "Triangle"
+      },
+      {
+        "id": "pitchfork",
+        "name": "Andrews' Pitchfork"
+      },
+      {
+        "id": "elliottWave",
+        "name": "Elliott Wave"
+      },
+      {
+        "id": "priceRange",
+        "name": "Price Range"
+      },
+      {
+        "id": "dateRange",
+        "name": "Date Range"
+      },
+      {
+        "id": "measure",
+        "name": "Measure"
+      },
+      {
+        "id": "text",
+        "name": "Text"
+      },
+      {
+        "id": "arrow",
+        "name": "Arrow"
+      },
+      {
+        "id": "gannFan",
+        "name": "Gann Fan"
+      },
+      {
+        "id": "gannBox",
+        "name": "Gann Box"
+      },
+      {
+        "id": "anchoredVWAP",
+        "name": "Anchored VWAP"
+      },
+      {
+        "id": "volumeProfileRange",
+        "name": "Volume Profile (Range)"
+      },
+      {
+        "id": "fibTimeZones",
+        "name": "Fibonacci Time Zones"
+      },
+      {
+        "id": "riskReward",
+        "name": "Long/Short Position"
+      },
+      {
+        "id": "crossLine",
+        "name": "Cross Line"
+      },
+      {
+        "id": "trendAngle",
+        "name": "Trend Angle"
+      },
+      {
+        "id": "infoLine",
+        "name": "Info Line"
+      },
+      {
+        "id": "fibChannel",
+        "name": "Fibonacci Channel"
+      },
+      {
+        "id": "fibSpeedResistanceFan",
+        "name": "Fib Speed Resistance Fan"
+      },
+      {
+        "id": "schiffPitchfork",
+        "name": "Schiff Pitchfork"
+      },
+      {
+        "id": "modifiedSchiffPitchfork",
+        "name": "Modified Schiff Pitchfork"
+      },
+      {
+        "id": "xabcdPattern",
+        "name": "XABCD Pattern"
+      },
+      {
+        "id": "abcdPattern",
+        "name": "ABCD Pattern"
+      },
+      {
+        "id": "headAndShoulders",
+        "name": "Head and Shoulders"
+      },
+      {
+        "id": "circle",
+        "name": "Circle"
+      },
+      {
+        "id": "dateAndPriceRange",
+        "name": "Date and Price Range"
+      },
+      {
+        "id": "cyclicLines",
+        "name": "Cyclic Lines"
+      },
+      {
+        "id": "priceLabel",
+        "name": "Price Label"
+      },
+      {
+        "id": "note",
+        "name": "Note"
+      },
+      {
+        "id": "callout",
+        "name": "Callout"
+      },
+      {
+        "id": "flag",
+        "name": "Flag Mark"
+      },
+      {
+        "id": "arrowMark",
+        "name": "Arrow Mark"
+      },
+      {
+        "id": "icon",
+        "name": "Icon"
+      },
+      {
+        "id": "signpost",
+        "name": "Signpost"
+      },
+      {
+        "id": "balloon",
+        "name": "Balloon"
+      },
+      {
+        "id": "anchoredText",
+        "name": "Anchored Text"
+      },
+      {
+        "id": "anchoredNote",
+        "name": "Anchored Note"
+      },
+      {
+        "id": "brush",
+        "name": "Brush"
+      },
+      {
+        "id": "highlighter",
+        "name": "Highlighter"
+      },
+      {
+        "id": "path",
+        "name": "Path"
+      },
+      {
+        "id": "polyline",
+        "name": "Polyline"
+      },
+      {
+        "id": "curve",
+        "name": "Curve"
+      },
+      {
+        "id": "arc",
+        "name": "Arc"
+      },
+      {
+        "id": "fibCircles",
+        "name": "Fib Circles"
+      },
+      {
+        "id": "fibSpiral",
+        "name": "Fib Spiral"
+      },
+      {
+        "id": "fibArcs",
+        "name": "Fib Speed Resistance Arcs"
+      },
+      {
+        "id": "fibWedge",
+        "name": "Fib Wedge"
+      },
+      {
+        "id": "pitchfan",
+        "name": "Pitchfan"
+      },
+      {
+        "id": "gannSquare",
+        "name": "Gann Square"
+      },
+      {
+        "id": "elliottImpulse",
+        "name": "Elliott Impulse Wave"
+      },
+      {
+        "id": "elliottCorrection",
+        "name": "Elliott Correction Wave"
+      },
+      {
+        "id": "elliottTriangle",
+        "name": "Elliott Triangle Wave"
+      },
+      {
+        "id": "elliottDoubleCombo",
+        "name": "Elliott Double Combo Wave"
+      },
+      {
+        "id": "elliottTripleCombo",
+        "name": "Elliott Triple Combo Wave"
+      },
+      {
+        "id": "threeDrives",
+        "name": "Three Drives Pattern"
+      },
+      {
+        "id": "cypherPattern",
+        "name": "Cypher Pattern"
+      },
+      {
+        "id": "timeCycles",
+        "name": "Time Cycles"
+      },
+      {
+        "id": "sineLine",
+        "name": "Sine Line"
+      },
+      {
+        "id": "forecast",
+        "name": "Forecast"
+      },
+      {
+        "id": "projection",
+        "name": "Projection"
+      },
+      {
+        "id": "barsPattern",
+        "name": "Bars Pattern"
+      }
+    ]
+  },
+  "kline": {
+    "source": "klinecharts/pro/src/widget/{indicator-modal,drawing-bar}/...",
+    "packageVersion": "0.1.1",
+    "indicators": [
+      {
+        "id": "MA",
+        "name": "MA"
+      },
+      {
+        "id": "EMA",
+        "name": "EMA"
+      },
+      {
+        "id": "SMA",
+        "name": "SMA"
+      },
+      {
+        "id": "BOLL",
+        "name": "BOLL"
+      },
+      {
+        "id": "SAR",
+        "name": "SAR"
+      },
+      {
+        "id": "BBI",
+        "name": "BBI"
+      },
+      {
+        "id": "VOL",
+        "name": "VOL"
+      },
+      {
+        "id": "MACD",
+        "name": "MACD"
+      },
+      {
+        "id": "KDJ",
+        "name": "KDJ"
+      },
+      {
+        "id": "RSI",
+        "name": "RSI"
+      },
+      {
+        "id": "BIAS",
+        "name": "BIAS"
+      },
+      {
+        "id": "BRAR",
+        "name": "BRAR"
+      },
+      {
+        "id": "CCI",
+        "name": "CCI"
+      },
+      {
+        "id": "DMI",
+        "name": "DMI"
+      },
+      {
+        "id": "CR",
+        "name": "CR"
+      },
+      {
+        "id": "PSY",
+        "name": "PSY"
+      },
+      {
+        "id": "DMA",
+        "name": "DMA"
+      },
+      {
+        "id": "TRIX",
+        "name": "TRIX"
+      },
+      {
+        "id": "OBV",
+        "name": "OBV"
+      },
+      {
+        "id": "VR",
+        "name": "VR"
+      },
+      {
+        "id": "WR",
+        "name": "WR"
+      },
+      {
+        "id": "MTM",
+        "name": "MTM"
+      },
+      {
+        "id": "EMV",
+        "name": "EMV"
+      },
+      {
+        "id": "ROC",
+        "name": "ROC"
+      },
+      {
+        "id": "PVT",
+        "name": "PVT"
+      },
+      {
+        "id": "AO",
+        "name": "AO"
+      }
+    ],
+    "drawings": [
+      {
+        "id": "horizontalStraightLine",
+        "name": "Horizontal Straight Line"
+      },
+      {
+        "id": "horizontalRayLine",
+        "name": "Horizontal Ray Line"
+      },
+      {
+        "id": "horizontalSegment",
+        "name": "Horizontal Segment"
+      },
+      {
+        "id": "verticalStraightLine",
+        "name": "Vertical Straight Line"
+      },
+      {
+        "id": "verticalRayLine",
+        "name": "Vertical Ray Line"
+      },
+      {
+        "id": "verticalSegment",
+        "name": "Vertical Segment"
+      },
+      {
+        "id": "straightLine",
+        "name": "Straight Line"
+      },
+      {
+        "id": "rayLine",
+        "name": "Ray Line"
+      },
+      {
+        "id": "segment",
+        "name": "Segment"
+      },
+      {
+        "id": "arrow",
+        "name": "Arrow"
+      },
+      {
+        "id": "priceLine",
+        "name": "Price Line"
+      },
+      {
+        "id": "priceChannelLine",
+        "name": "Price Channel Line"
+      },
+      {
+        "id": "parallelStraightLine",
+        "name": "Parallel Straight Line"
+      },
+      {
+        "id": "circle",
+        "name": "Circle"
+      },
+      {
+        "id": "rect",
+        "name": "Rect"
+      },
+      {
+        "id": "parallelogram",
+        "name": "Parallelogram"
+      },
+      {
+        "id": "triangle",
+        "name": "Triangle"
+      },
+      {
+        "id": "fibonacciLine",
+        "name": "Fibonacci Line"
+      },
+      {
+        "id": "fibonacciSegment",
+        "name": "Fibonacci Segment"
+      },
+      {
+        "id": "fibonacciCircle",
+        "name": "Fibonacci Circle"
+      },
+      {
+        "id": "fibonacciSpiral",
+        "name": "Fibonacci Spiral"
+      },
+      {
+        "id": "fibonacciSpeedResistanceFan",
+        "name": "Fibonacci Speed Resistance Fan"
+      },
+      {
+        "id": "fibonacciExtension",
+        "name": "Fibonacci Extension"
+      },
+      {
+        "id": "gannBox",
+        "name": "Gann Box"
+      },
+      {
+        "id": "xabcd",
+        "name": "Xabcd"
+      },
+      {
+        "id": "abcd",
+        "name": "Abcd"
+      },
+      {
+        "id": "threeWaves",
+        "name": "Three Waves"
+      },
+      {
+        "id": "fiveWaves",
+        "name": "Five Waves"
+      },
+      {
+        "id": "eightWaves",
+        "name": "Eight Waves"
+      },
+      {
+        "id": "anyWaves",
+        "name": "Any Waves"
+      }
+    ]
+  }
+}
