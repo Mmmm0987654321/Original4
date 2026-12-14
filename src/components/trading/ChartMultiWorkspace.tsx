@@ -16,6 +16,7 @@ type Slot={symbol:string;mode:MarketMode;engine:Engine};
 const LAYOUT_KEY="hidedex_vibe_chart_layout";
 const SLOTS_KEY="hidedex_chart_slots_v2";
 const HEIGHT_KEY="user_chart_height";
+const HEIGHT_RESTORE_KEY="hidedex_chart_single_height_v3";
 const validCoin=(coin:string)=>/^[A-Za-z0-9:_-]{1,80}$/.test(coin)||/^@[0-9]{1,6}$/.test(coin)||coin==="PURR/USDC";
 function readLayout(){
   try{const n=Number(localStorage.getItem(LAYOUT_KEY));return n>=1&&n<=4?Math.trunc(n):1}catch{return 1}
@@ -105,7 +106,7 @@ function MarketChartSlot({
     {!valid?<div className="flex min-h-[240px] items-center justify-center p-4 text-center text-xs text-brand-muted">
       {isSpot&&spotQuery.isPending?"Loading exact Spot market…":isSpot&&spotQuery.isError?"Spot market not available; choose another listed market.":"This market has no verified chart feed; choose another market."}
     </div>:engine==="vibe"?<React.Suspense fallback={<div className="flex items-center justify-center text-xs text-brand-muted" style={{height}}>Loading Advanced chart…</div>}>
-      <AdvancedPane key={marketCoin+":"+index} marketCoin={marketCoin} symbol={symbolLabel} slot={index} height={height}
+      <AdvancedPane key={marketCoin+":"+index} marketCoin={marketCoin} symbol={symbolLabel} slot={index} height={height} referencePrice={nativePrice}
         lines={lines} selected={true} onSelect={noop} onReady={noop} onChooseMarket={onPicker} showScaleButton={false} onUnavailable={unavailable}/>
     </React.Suspense>:<TVChart key={marketCoin+":"+index} symbol={slot.symbol} marketCoin={marketCoin}
       isSpot={isSpot} currentPrice={nativePrice}
@@ -162,7 +163,22 @@ export default function ChartMultiWorkspace({
   const [focus,setFocus]=useState<number|null>(null);
   const [picker,setPicker]=useState<number|null>(null);
   const [height,setHeight]=useState(()=>{
-    try{const n=Number(localStorage.getItem(HEIGHT_KEY));return Number.isFinite(n)&&n>=240&&n<=800?n:typeof window!=="undefined"&&window.innerWidth<640?280:380}catch{return 380}
+    const preferred=typeof window!=="undefined"&&window.innerWidth<640?460:440;
+    try{
+      const raw=localStorage.getItem(HEIGHT_KEY);
+      const n=raw===null?NaN:Number(raw);
+      // The old 280px default left only ~188px for candles after toolbars.
+      // Upgrade that historical default once. Future deliberate user resizing
+      // is preserved without being silently reset on every visit.
+      if(!localStorage.getItem(HEIGHT_RESTORE_KEY)){
+        localStorage.setItem(HEIGHT_RESTORE_KEY,"1");
+        if(!Number.isFinite(n)||n<=320){
+          localStorage.setItem(HEIGHT_KEY,String(preferred));
+          return preferred;
+        }
+      }
+      return Number.isFinite(n)&&n>=320&&n<=800?n:preferred;
+    }catch{return preferred}
   });
   const drag=useRef<{y:number;h:number}|null>(null);
   const [resizing,setResizing]=useState(false);
@@ -213,7 +229,7 @@ export default function ChartMultiWorkspace({
     <div className={`grid min-w-0 gap-1 p-1 ${count>1&&!globalFocus?"grid-cols-1 md:grid-cols-2":"grid-cols-1"}`}>
       {slots.slice(0,count).map((slot,index)=><div key={index} className={`min-w-0 ${globalFocus&&index!==focus?"hidden":""}`}>
         <MarketChartSlot slot={slot} index={index} tokens={tokens} selectedSymbol={selectedSymbol}
-          positions={positions} orders={orders} tradeHistory={tradeHistory} height={globalFocus&&focus===index?Math.max(560,height):height}
+          positions={positions} orders={orders} tradeHistory={tradeHistory} height={globalFocus&&focus===index?Math.max(560,height):count>1?Math.min(height,380):height}
           focused={focus===index} onFocus={()=>setFocus(focus===index?null:index)} onPicker={()=>setPicker(index)}
           onSlotChange={changes=>patchSlot(index,changes)}
           onPrepareOrder={onPrepareOrder} onClosePosition={onClosePosition}/>
