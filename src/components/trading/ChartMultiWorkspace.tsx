@@ -180,7 +180,7 @@ export default function ChartMultiWorkspace({
     <div className={`grid min-w-0 gap-1 p-1 ${count>1&&!globalFocus?"grid-cols-1 md:grid-cols-2":"grid-cols-1"}`}>
       {slots.slice(0,count).map((slot,index)=><div key={index} className={`min-w-0 ${globalFocus&&index!==focus?"hidden":""}`}>
         <MarketChartSlot slot={slot} index={index} tokens={tokens} selectedSymbol={selectedSymbol}
-          positions={positions} orders={orders} tradeHistory={tradeHistory} height={globalFocus&&focus===index?Math.max(400,height):height}
+          positions={positions} orders={orders} tradeHistory={tradeHistory} height={globalFocus&&focus===index?Math.max(560,height):height}
           focused={focus===index} onFocus={()=>setFocus(focus===index?null:index)} onPicker={()=>setPicker(index)}
           onSlotChange={changes=>patchSlot(index,changes)}
           onPrepareOrder={onPrepareOrder} onClosePosition={onClosePosition}/>
