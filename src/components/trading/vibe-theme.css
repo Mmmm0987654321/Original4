@@ -462,3 +462,24 @@
   outline: 1px solid var(--border-brand);
   outline-offset: 1px;
 }
+
+
+/* Advanced candles and transparent chart overlays: no opaque rectangle behind
+   OHLC/Volume legend and no opaque box around the plot's price axis. */
+.hidedex-vibe-host .vc-pane-row,
+.hidedex-vibe-host .vc-pane,
+.hidedex-vibe-host .vc-legend,
+.hidedex-vibe-host .vc-legend-row,
+.hidedex-vibe-host .vc-legend-main,
+.hidedex-vibe-host .vc-legend-values,
+.hidedex-vibe-host .vc-legend-title {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.hidedex-vibe-host .vc-price-axis,
+.hidedex-vibe-host .vc-time-axis {
+  background: transparent !important;
+}
+.hidedex-vibe-host .vc-legend-main .vc-legend-title {
+  background: transparent;
+}
