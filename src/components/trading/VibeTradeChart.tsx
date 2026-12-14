@@ -303,6 +303,9 @@ export function VibePane({
       };
       const axisEnd=(event:PointerEvent)=>{
         if(!axisTouch||axisTouch.pointerId!==event.pointerId)return;
+        // Some mobile browsers coalesce very fast touchmove events. Apply the
+        // final drag distance from pointerup so fast flicks also change scale.
+        if(event.type==="pointerup"&&Math.abs(event.clientY-axisTouch.lastY)>0.5)axisMove(event);
         axisTouch=null;
         schedule();
       };
