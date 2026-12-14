@@ -95,6 +95,7 @@ import ShareCardPopup from "./share/ShareCardManager";
 import TVChart from "./TVChart";
 import ClosePositionModal from "./ClosePositionModal";
 const VibeTradeChart = React.lazy(() => import("./VibeTradeChart"));
+import ChartModeToggle from "./ChartModeToggle";
 import {
   buildChartLines,
 } from "../../lib/chartLines";
@@ -4570,22 +4571,8 @@ export default function RedesignedTerminal({
       <HideDexUnifiedTradeCanvas
         marketView={<HideDexUnifiedMarketView
           view={topViewMode}
-          chart={<div className="w-full min-w-0" id="hidedex-chart-engine-container">
-            <div className="flex items-center gap-1 py-1 px-2 bg-brand-bg border-b border-brand-border">
-              <span className="text-[10px] font-semibold text-brand-muted mr-1">Chart</span>
-              <button type="button" aria-pressed={chartEngine==="vibe"} disabled={!isVibeEligible}
-                onClick={() => setChartEngine("vibe")}
-                title={!isVibeEligible ? "This market uses the original chart until its VibeChart feed is verified" : "Advanced VibeChart"}
-                className={`px-2.5 py-1 text-[11px] rounded border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${chartEngine==="vibe" ? "bg-brand-primary/20 border-brand-primary/50 text-brand-primary font-bold" : "border-brand-border text-brand-sub hover:text-brand-text"}`}>
-                Advanced
-              </button>
-              <button type="button" aria-pressed={chartEngine==="original"}
-                onClick={() => setChartEngine("original")}
-                className={`px-2.5 py-1 text-[11px] rounded border transition-colors ${chartEngine==="original" ? "bg-brand-primary/20 border-brand-primary/50 text-brand-primary font-bold" : "border-brand-border text-brand-sub hover:text-brand-text"}`}>
-                Original
-              </button>
-              <span className="ml-auto text-[10px] text-brand-muted">Existing trading controls unchanged</span>
-            </div>
+          chart={<div className="relative w-full min-w-0" id="hidedex-chart-engine-container">
+            <ChartModeToggle active={chartEngine} advancedAvailable={isVibeEligible} onChange={setChartEngine}/>
             {chartEngine==="original" ? <TVChart symbol={symbol} marketCoin={chartCandleCoin}
               isSpot={!isPerp} currentPrice={realCurrentPrice}
               high24h={currentToken.high24h} low24h={currentToken.low24h}
