@@ -404,3 +404,37 @@
   .hidedex-vibe-dialog-backdrop .vc-form-row .vc-control{min-width:0!important}
   .hidedex-vibe-scale-trigger{width:30px;height:40px}
 }
+
+
+/* Indicator list names must stay readable on phones, not be hidden behind
+   long abbreviations and category metadata. Filtering still uses native IDs. */
+@media(max-width:640px){
+  .hidedex-vibe-dialog-backdrop .vc-ind-row{
+    display:flex!important;
+    align-items:center!important;
+    gap:5px!important;
+    min-height:44px!important;
+    padding:8px 9px!important;
+  }
+  .hidedex-vibe-dialog-backdrop .vc-ind-row .vc-ind-name{
+    min-width:0!important;
+    flex:1 1 auto!important;
+    white-space:normal!important;
+    word-break:normal!important;
+    overflow-wrap:anywhere!important;
+    overflow:visible!important;
+    text-overflow:clip!important;
+    line-height:1.35!important;
+    font-size:12px!important;
+  }
+  .hidedex-vibe-dialog-backdrop .vc-ind-row .vc-badge,
+  .hidedex-vibe-dialog-backdrop .vc-ind-row .vc-ind-cat-badge{
+    display:none!important;
+  }
+  .hidedex-vibe-dialog-backdrop .vc-ind-row .vc-ind-star{
+    flex:0 0 28px!important;
+    width:28px!important;
+    min-width:28px!important;
+    height:32px!important;
+  }
+}
