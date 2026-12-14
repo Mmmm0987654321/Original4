@@ -489,55 +489,189 @@ if(mode){
  }catch(e){error(e)}
  })();
 }else{
- const nav=document.getElementById('engines'),frame=document.getElementById('frame'),items=document.getElementById('items');
- let active='openalgo',kind='indicators',lists={},statusByEngine={};
- function closeTools(){document.body.classList.remove('tools-open');document.getElementById('toggle-tools').setAttribute('aria-expanded','false')}
- function openTools(){document.body.classList.add('tools-open');document.getElementById('toggle-tools').setAttribute('aria-expanded','true')}
+ const nav=document.getElementById('engines');
+ const frame=document.getElementById('frame');
+ const grid=document.getElementById('chart-grid');
+ const items=document.getElementById('items');
+ const menu=document.getElementById('layout-menu');
+ const isNarrow=()=>matchMedia('(max-width:900px)').matches;
+ const safeText=(el,value)=>{if(el)el.textContent=String(value??'')};
+ const readInt=(key,fallback,min,max)=>{try{const n=Number(localStorage.getItem(key));return Number.isInteger(n)&&n>=min&&n<=max?n:fallback}catch{return fallback}};
+ const viewportKey=()=>isNarrow()?'mobile':'desktop';
+ let chartHeight=readInt('hidedex_chartlab_height_'+viewportKey(),isNarrow()?280:380,240,800);
+ let count=readInt('hidedex_chartlab_count',1,1,4);
+ let active='vibe';
+ let selectedSlot=0;
+ let focused=false;
+ let kind='indicators';
+ const lists={};
+ const frames=new Map([[0,frame]]);
+ const messages=new Map();
+ const controls=document.getElementById('layout-open');
+ const layoutLabel=document.getElementById('layout-label');
+ const stat=document.getElementById('status');
+ const assignHeight=()=>{
+  document.documentElement.style.setProperty('--lab-chart-height',chartHeight+'px');
+  safeText(document.getElementById('layout-height-value'),chartHeight+'px');
+ };
+ const activeFrame=()=>frames.get(selectedSlot)||frame;
+ const closeLayout=()=>{menu.hidden=true;controls.setAttribute('aria-expanded','false')};
+ const closeTools=()=>{document.body.classList.remove('tools-open');document.getElementById('toggle-tools').setAttribute('aria-expanded','false')};
+ const openTools=()=>{closeLayout();document.body.classList.add('tools-open');document.getElementById('toggle-tools').setAttribute('aria-expanded','true')};
+ const saveFrame=f=>{try{f?.contentWindow?.__saveVibeChart?.()}catch{}};
+ const createCell=slot=>{
+  const cell=document.createElement('section');
+  cell.className='chart-cell';cell.dataset.slot=String(slot);
+  const head=document.createElement('div');head.className='chart-cell-head';
+  const sel=document.createElement('button');sel.type='button';sel.className='select-chart';sel.dataset.selectSlot=String(slot);sel.title='Use tools on chart '+(slot+1);sel.textContent='Chart '+(slot+1);
+  const live=document.createElement('span');live.className='chart-live';live.textContent='Loading…';
+  const focus=document.createElement('button');focus.type='button';focus.className='focus-chart';focus.dataset.focusSlot=String(slot);focus.title='Focus this chart';focus.textContent='⛶';
+  head.append(sel,live,focus);
+  const iframe=document.createElement('iframe');iframe.loading='eager';iframe.title='VibeChart chart '+(slot+1);iframe.setAttribute('aria-label','Chart '+(slot+1));
+  cell.append(head,iframe);
+  return {cell,iframe};
+ };
+ const selectSlot=slot=>{
+  selectedSlot=slot;
+  grid.querySelectorAll('.chart-cell').forEach(cell=>cell.classList.toggle('selected',Number(cell.dataset.slot)===slot));
+  const msg=messages.get(slot);if(msg)safeText(stat,msg);
+ };
+ const updateGrid=()=>{
+  const n=active==='vibe'?count:1;
+  for(const [slot,elm]of [...frames]){
+   if(slot>=n){saveFrame(elm);elm.closest('.chart-cell')?.remove();frames.delete(slot);messages.delete(slot)}
+  }
+  for(let slot=1;slot<n;slot++){
+   if(frames.has(slot))continue;
+   const {cell,iframe}=createCell(slot);
+   grid.append(cell);frames.set(slot,iframe);
+   iframe.src='./index.html?engine=vibe&slot='+slot;
+  }
+  if(selectedSlot>=n)selectedSlot=0;
+  grid.className='chart-grid count-'+n+(focused?' focused':'');
+  safeText(layoutLabel,n);
+  document.querySelectorAll('[data-count]').forEach(btn=>btn.setAttribute('aria-pressed',String(Number(btn.dataset.count)===count)));
+  controls.disabled=active!=='vibe';
+  controls.title=active==='vibe'?'Select 1–4 VibeCharts and chart height':'Multi-chart mode is available for VibeChart';
+  grid.querySelectorAll('.chart-cell').forEach(cell=>cell.classList.toggle('selected',Number(cell.dataset.slot)===selectedSlot));
+  grid.querySelectorAll('.focus-chart').forEach(btn=>btn.title=focused?'Show all charts':'Focus just this chart');
+ };
+ const setCount=n=>{
+  count=Math.max(1,Math.min(4,n));
+  try{localStorage.setItem('hidedex_chartlab_count',String(count))}catch{}
+  focused=false;selectedSlot=0;updateGrid();
+  closeLayout();
+ };
+ const setHeight=delta=>{
+  chartHeight=Math.max(240,Math.min(800,chartHeight+delta));
+  try{localStorage.setItem('hidedex_chartlab_height_'+viewportKey(),String(chartHeight))}catch{}
+  assignHeight();
+ };
+ assignHeight();
+ document.getElementById('layout-height-less').addEventListener('click',()=>setHeight(-40));
+ document.getElementById('layout-height-more').addEventListener('click',()=>setHeight(40));
+ document.querySelectorAll('[data-count]').forEach(btn=>btn.addEventListener('click',()=>setCount(Number(btn.dataset.count))));
+ controls.addEventListener('click',()=>{closeTools();menu.hidden=!menu.hidden;controls.setAttribute('aria-expanded',String(!menu.hidden))});
+ document.getElementById('layout-close').addEventListener('click',closeLayout);
  document.getElementById('toggle-tools').addEventListener('click',()=>document.body.classList.contains('tools-open')?closeTools():openTools());
  document.getElementById('close-tools').addEventListener('click',closeTools);
  document.getElementById('sheet-backdrop').addEventListener('click',closeTools);
- document.getElementById('toggle-full').addEventListener('click',()=>{closeTools();document.body.classList.add('full-chart')});
+ document.getElementById('toggle-full').addEventListener('click',()=>{closeTools();closeLayout();document.body.classList.add('full-chart')});
  document.getElementById('exit-full').addEventListener('click',()=>document.body.classList.remove('full-chart'));
- window.addEventListener('keydown',event=>{if(event.key==='Escape'){closeTools();document.body.classList.remove('full-chart')}});
-
- function safeText(el,value){el.textContent=String(value??'')}
- for(const [id,info] of Object.entries(ENGINES)){
-  const b=document.createElement('button');b.className='engine-btn';b.dataset.engine=id;b.innerHTML='<b class="engine-long">'+info.name+'</b><b class="engine-short">'+info.short+'</b><small>v'+info.version+'</small>';b.title=info.name+' v'+info.version;b.addEventListener('click',()=>switchEngine(id));nav.append(b);
+ window.addEventListener('keydown',event=>{if(event.key==='Escape'){closeTools();closeLayout();document.body.classList.remove('full-chart');if(focused){focused=false;updateGrid()}}});
+ document.addEventListener('pointerdown',event=>{
+  const target=event.target instanceof Element?event.target:null;
+  if(!target)return;
+  const selected=target.closest('[data-select-slot]');
+  const focus=target.closest('[data-focus-slot]');
+  if(selected){selectSlot(Number(selected.dataset.selectSlot));if(focused){focused=false;updateGrid()}}
+  if(focus){const slot=Number(focus.dataset.focusSlot);if(focused&&selectedSlot===slot)focused=false;else{focused=true;selectedSlot=slot}updateGrid()}
+  if(!menu.hidden&&!target.closest('#layout-menu,#layout-open'))closeLayout();
+ });
+ for(const [id,info]of Object.entries(ENGINES)){
+  const b=document.createElement('button');
+  b.className='engine-btn';b.dataset.engine=id;
+  b.innerHTML='<b class="engine-long">'+info.name+'</b><b class="engine-short">'+info.short+'</b><small>v'+info.version+'</small>';
+  b.title=info.name+' v'+info.version;b.addEventListener('click',()=>switchEngine(id));nav.append(b);
  }
- function switchEngine(id){
-  try{frame.contentWindow?.__saveVibeChart?.()}catch(e){}
-  active=id;safeText(document.getElementById('current'),ENGINES[id].name+' · v'+ENGINES[id].version);
+ const switchEngine=id=>{
+  for(const f of frames.values())saveFrame(f);
+  active=id;selectedSlot=0;focused=false;
+  safeText(document.getElementById('current'),ENGINES[id].name+' · v'+ENGINES[id].version);
   document.querySelectorAll('.engine-btn').forEach(b=>b.classList.toggle('active',b.dataset.engine===id));
-  document.getElementById('source').href=ENGINES[id].source;document.getElementById('demo').href=ENGINES[id].demo;
-  if(matchMedia('(max-width: 900px)').matches)closeTools();
-  frame.src='./index.html?engine='+encodeURIComponent(id);safeText(document.getElementById('status'),'Loading engine...');document.getElementById('status').className='';
-  render();
- }
- function render(){
-  const c=lists[active]||{},data=c[kind]||[];safeText(document.getElementById('counts'),ENGINES[active].name+' · tool catalog');
-  safeText(document.getElementById('ni'),c.indicators?.length??'…');safeText(document.getElementById('nd'),c.drawings?.length??'…');
+  document.getElementById('source').href=ENGINES[id].source;
+  document.getElementById('demo').href=ENGINES[id].demo;
+  if(isNarrow())closeTools();
+  closeLayout();
+  frame.src='./index.html?engine='+encodeURIComponent(id)+'&slot=0';
+  messages.clear();
+  safeText(stat,'Loading chart…');stat.className='';
+  updateGrid();render();
+ };
+ const render=()=>{
+  const c=lists[active]||{},data=c[kind]||[];
+  safeText(document.getElementById('counts'),ENGINES[active].name+' · tool catalog');
+  safeText(document.getElementById('ni'),c.indicators?.length??'…');
+  safeText(document.getElementById('nd'),c.drawings?.length??'…');
   safeText(document.getElementById('all-counts'),(c.indicators?.length??'…')+' / '+(c.drawings?.length??'…'));
-  const search=document.getElementById('filter').value.toLowerCase().trim();items.replaceChildren();
-  if(!data.length){safeText(items,'Catalog loading. See chart or error message for details.');return}
-  const fragment=document.createDocumentFragment();let found=0;
-  for(let n=0;n<data.length;n++){const v=data[n];if(search&&!((v.name+' '+v.id).toLowerCase().includes(search)))continue;found++;
-   const b=document.createElement('button');b.className='item';b.title='Select '+v.name+' in chart';const num=document.createElement('span');num.className='num';safeText(num,n+1);
-   const words=document.createElement('span');const title=document.createElement('div');title.className='name';safeText(title,v.name);const sub=document.createElement('div');sub.className='id';safeText(sub,v.id);words.append(title,sub);
-   b.append(num,words);b.addEventListener('click',()=>{
-     frame.contentWindow?.postMessage({lab:'hidedex-chart-lab',type:'select-tool',kind,id:v.id},location.origin);
-     if(matchMedia('(max-width:900px)').matches)closeTools();
-    });fragment.append(b);
-  }items.append(fragment);if(!found)safeText(items,'No matching tools');
-  safeText(document.getElementById('catalog-sub'),(c.source||'Live runtime registry')+' · '+data.length+' '+kind+'. Numbering remains stable while filtering.');
- }
+  const term=document.getElementById('filter').value.toLowerCase().trim();
+  items.replaceChildren();
+  if(!data.length){safeText(items,'Catalog loading. Please check the chart for load details.');return}
+  const frag=document.createDocumentFragment();let found=0;
+  for(let i=0;i<data.length;i++){
+   const v=data[i];if(term&&!((v.name+' '+v.id).toLowerCase().includes(term)))continue;
+   found++;
+   const b=document.createElement('button');b.className='item';b.title='Apply '+v.name+' to selected chart';
+   const num=document.createElement('span');num.className='num';safeText(num,i+1);
+   const words=document.createElement('span');
+   const title=document.createElement('div');title.className='name';safeText(title,v.name);
+   const sub=document.createElement('div');sub.className='id';safeText(sub,v.id);
+   words.append(title,sub);b.append(num,words);
+   b.addEventListener('click',()=>{
+    activeFrame().contentWindow?.postMessage({lab:'hidedex-chart-lab',type:'select-tool',kind,id:v.id},location.origin);
+    closeTools();
+   });
+   frag.append(b);
+  }
+  items.append(frag);if(!found)safeText(items,'No matching tools');
+  safeText(document.getElementById('catalog-sub'),(c.source||'Live runtime registry')+' · '+data.length+' '+kind+'. Numbers remain stable while filtering.');
+ };
  document.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>{kind=b.dataset.kind;document.querySelectorAll('[data-kind]').forEach(x=>x.classList.toggle('active',x===b));render()}));
  document.getElementById('filter').addEventListener('input',render);
  window.addEventListener('message',event=>{
-  if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.lab!=='hidedex-chart-lab'||event.data.engine!==active)return;
-  const x=event.data;if(x.type==='catalog'){lists[active]={indicators:normalize(x.indicators),drawings:normalize(x.drawings),source:x.source||'Live runtime registry'};render()}
-  if(['loading','ready','error','action-result','data-status'].includes(x.type)){const stat=document.getElementById('status');safeText(stat,x.message);stat.className=(x.type==='ready'||(x.type==='data-status'&&x.message.startsWith('LIVE')))?'ok':x.type==='error'?'bad':''}
+  const x=event.data;
+  if(event.origin!==location.origin||x?.lab!=='hidedex-chart-lab'||x.engine!==active)return;
+  const slot=Number(x.slot??0);
+  const iframe=frames.get(slot);
+  if(!iframe||event.source!==iframe.contentWindow)return;
+  if(x.type==='slot-selected'){selectSlot(slot);return}
+  if(x.type==='catalog'){lists[active]={indicators:normalize(x.indicators),drawings:normalize(x.drawings),source:x.source||'Live runtime registry'};render();return}
+  if(['loading','ready','error','action-result','data-status'].includes(x.type)){
+    const message=String(x.message??'').replace(/Hyperliquid/gi,'HideDex');
+    messages.set(slot,message);
+    if(slot===selectedSlot){safeText(stat,message);stat.className=(x.type==='ready'||(x.type==='data-status'&&message.startsWith('LIVE')))?'ok':x.type==='error'?'bad':''}
+    const el=iframe.closest('.chart-cell')?.querySelector('.chart-live');
+    if(el){
+      safeText(el,x.type==='error'?'⚠ Error':message.startsWith('LIVE')?'● Live':x.type==='loading'?'Loading…':x.type==='data-status'?'● Data':'● Ready');
+      el.style.color=x.type==='error'?'#ff8a91':'#60c6a4';
+    }
+  }
  });
- fetch('./catalogs.json').then(r=>r.ok?r.json():null).then(c=>{if(!c)return;lists.tradecanvas={...c.tradecanvas,source:'Official source catalog — runtime not yet confirmed'};lists.kline={...c.kline,source:'Official source toolbar list — runtime not yet confirmed'};render()}).catch(()=>{});
+ fetch('./catalogs.json').then(res=>res.ok?res.json():null).then(c=>{
+  if(!c)return;
+  lists.tradecanvas={...c.tradecanvas,source:'Official source catalog, not runtime registry'};
+  lists.kline={...c.kline,source:'Official Pro toolbar catalog'};
+  render();
+ }).catch(()=>{});
+ window.addEventListener('resize',()=>{
+  const old=isNarrow()?'mobile':'desktop';
+  if(old!==window.__labViewport){
+   window.__labViewport=old;
+   chartHeight=readInt('hidedex_chartlab_height_'+old,old==='mobile'?280:380,240,800);
+   assignHeight();
+  }
+ });
+ window.__labViewport=viewportKey();
  switchEngine('vibe');
 }
 </script>
