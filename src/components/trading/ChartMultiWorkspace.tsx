@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
-import {Maximize2,Minimize2,Search,ChevronDown,Check} from "lucide-react";
+import {Maximize2,Minimize2,Search,ChevronDown,Check,X} from "lucide-react";
 import type {TokenMetadata,Position,OpenOrder,TradeHistoryItem} from "../../types";
 import {getSpotAssetData} from "../../lib/hyperliquid";
 import {buildChartLines} from "../../lib/chartLines";
@@ -15,11 +15,23 @@ type MarketMode="perp"|"spot";
 type Slot={symbol:string;mode:MarketMode;engine:Engine};
 const LAYOUT_KEY="hidedex_vibe_chart_layout";
 const SLOTS_KEY="hidedex_chart_slots_v2";
+const VISIBLE_KEY="hidedex_chart_visible_slots_v1";
 const HEIGHT_KEY="hidedex_chart_workspace_height_v4";
 const MIN_CHART_HEIGHT=240;
 const validCoin=(coin:string)=>/^[A-Za-z0-9:_-]{1,80}$/.test(coin)||/^@[0-9]{1,6}$/.test(coin)||coin==="PURR/USDC";
 function readLayout(){
   try{const n=Number(localStorage.getItem(LAYOUT_KEY));return n>=1&&n<=4?Math.trunc(n):1}catch{return 1}
+}
+function readVisibleSlots():number[]{
+  try{
+    const stored=JSON.parse(localStorage.getItem(VISIBLE_KEY)||"null");
+    if(Array.isArray(stored)){
+      const valid=stored.filter((id):id is number=>Number.isInteger(id)&&id>=0&&id<4);
+      const unique=Array.from(new Set([0,...valid]));
+      return unique.slice(0,4);
+    }
+  }catch{}
+  return Array.from({length:readLayout()},(_,i)=>i);
 }
 function readSlots(initial:string,initialMode:MarketMode):Slot[]{
   let saved:unknown=null;
@@ -36,12 +48,12 @@ function readSlots(initial:string,initialMode:MarketMode):Slot[]{
 }
 const norm=(s:string)=>String(s||"").replace(/-PERP$|-SPOT$|\/USDC$/gi,"").toUpperCase();
 function MarketChartSlot({
-  slot,index,tokens,selectedSymbol,positions,orders,tradeHistory,
-  height,focused,onFocus,onSlotChange,onPicker,layoutControl,onClosePosition,
+  slot,index,displayIndex,tokens,selectedSymbol,positions,orders,tradeHistory,
+  height,focused,onFocus,onClose,onSlotChange,onPicker,layoutControl,onClosePosition,
 }:{
-  slot:Slot;index:number;tokens:TokenMetadata[];selectedSymbol:string;
+  slot:Slot;index:number;displayIndex:number;tokens:TokenMetadata[];selectedSymbol:string;
   positions:Position[];orders:OpenOrder[];tradeHistory:TradeHistoryItem[];
-  height:number;focused:boolean;onFocus:()=>void;onSlotChange:(s:Partial<Slot>)=>void;
+  height:number;focused:boolean;onFocus:()=>void;onClose?:()=>void;onSlotChange:(s:Partial<Slot>)=>void;
   onPicker:()=>void;layoutControl?:React.ReactNode;
   onClosePosition:(position:Position)=>void;
 }){
@@ -88,19 +100,24 @@ function MarketChartSlot({
   const originalHistory=activeMarket&&sameSpot?tradeHistory:[];
   const unavailable=useCallback(()=>setFailedCoin(marketCoin),[marketCoin]);
   const noop=useCallback(()=>{},[]);
-  return <section className="relative min-w-0 overflow-visible border border-brand-border bg-brand-bg" data-chart-slot={index+1} data-chart-symbol={slot.symbol}>
+  return <section className="relative min-w-0 overflow-visible border border-brand-border bg-brand-bg" data-chart-slot={displayIndex+1} data-chart-slot-id={index} data-chart-symbol={slot.symbol}>
     <div className="relative z-[60] flex h-[38px] w-full min-w-0 items-center gap-1 border-b border-brand-border bg-brand-surface px-1">
-      <span className="shrink-0 text-[10px] font-semibold text-brand-muted">#{index+1}</span>
-      <button type="button" aria-label={`Choose market for chart ${index+1}`} onClick={onPicker}
+      <span className="shrink-0 text-[10px] font-semibold text-brand-muted">#{displayIndex+1}</span>
+      <button type="button" aria-label={`Choose market for chart ${displayIndex+1}`} onClick={onPicker}
         className="flex min-w-0 max-w-[27%] shrink items-center gap-1 rounded border border-brand-border px-1 py-1 text-[11px] font-semibold text-brand-text hover:bg-brand-overlay-normal">
         <Search size={12} className="shrink-0"/><span className="min-w-0 truncate">{symbolLabel}</span>
         <span className="shrink-0 text-[9px] font-normal text-brand-muted">{isSpot?"Spot":"Perp"}</span>
       </button>
+      {onClose&&<button type="button" aria-label={`Close chart ${displayIndex+1}`}
+        title="Close this chart" onClick={onClose}
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-brand-border text-brand-sub transition-colors hover:border-brand-loss/60 hover:bg-brand-loss/10 hover:text-brand-loss focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary">
+        <X size={15} strokeWidth={2}/>
+      </button>}
       {layoutControl}
       <div className="ml-auto shrink-0">
         <ChartModeToggle inline active={engine} advancedAvailable={advancedReady} onChange={next=>onSlotChange({engine:next})}/>
       </div>
-      <button type="button" title={focused?"Restore all charts":"Maximize this chart"} aria-label={focused?"Restore all charts":`Maximize chart ${index+1}`}
+      <button type="button" title={focused?"Restore all charts":"Maximize this chart"} aria-label={focused?"Restore all charts":`Maximize chart ${displayIndex+1}`}
         onClick={onFocus} className="shrink-0 rounded border border-brand-border p-1.5 text-brand-sub hover:text-brand-text">
         {focused?<Minimize2 size={14}/>:<Maximize2 size={14}/>}
       </button>
@@ -139,7 +156,11 @@ export default function ChartMultiWorkspace({
   onPrepareOrder:(side:"BUY"|"SELL",token:TokenMetadata,mode:MarketMode)=>void;
   onClosePosition:(position:Position)=>void;
 }){
-  const [count,setCount]=useState(readLayout);
+  // Visible IDs are stable chart identities, not their current grid positions.
+  // Removing chart #2 must never reassign #3's saved coin, drawing storage, or
+  // Advanced/Original engine to a different chart.
+  const [visibleSlotIds,setVisibleSlotIds]=useState<number[]>(readVisibleSlots);
+  const count=visibleSlotIds.length;
   const [layoutOpen,setLayoutOpen]=useState(false);
   const layoutRef=useRef<HTMLDivElement|null>(null);
   useEffect(()=>{
@@ -172,8 +193,12 @@ export default function ChartMultiWorkspace({
   const drag=useRef<{y:number;h:number}|null>(null);
   const [resizing,setResizing]=useState(false);
   useEffect(()=>{
-    try{localStorage.setItem(LAYOUT_KEY,String(count));localStorage.setItem(SLOTS_KEY,JSON.stringify(slots))}catch{}
-  },[slots,count]);
+    try{
+      localStorage.setItem(LAYOUT_KEY,String(count));
+      localStorage.setItem(SLOTS_KEY,JSON.stringify(slots));
+      localStorage.setItem(VISIBLE_KEY,JSON.stringify(visibleSlotIds));
+    }catch{}
+  },[slots,count,visibleSlotIds]);
   // Global market changes reset only the first pane if it still follows
   // its previous global selection. Other panes retain independent markets.
   const prevGlobal=useRef(selectedSymbol);
@@ -185,6 +210,24 @@ export default function ChartMultiWorkspace({
     }
   },[selectedSymbol,initialMode]);
   const patchSlot=(index:number,changes:Partial<Slot>)=>setSlots(prev=>prev.map((s,i)=>i===index?{...s,...changes}:s));
+  const chooseCount=(nextCount:number)=>{
+    const target=Math.max(1,Math.min(4,nextCount));
+    setVisibleSlotIds(previous=>{
+      if(previous.length>=target)return previous.slice(0,target);
+      const next=[...previous];
+      for(let id=0;id<4&&next.length<target;id++)if(!next.includes(id))next.push(id);
+      return next;
+    });
+    setFocus(null);
+    setLayoutOpen(false);
+  };
+  const closeChart=(slotId:number)=>{
+    if(slotId===0)return; // Primary chart is always available.
+    setVisibleSlotIds(prev=>prev.filter(id=>id!==slotId));
+    setFocus(prev=>prev===slotId?null:prev);
+    setPicker(prev=>prev===slotId?null:prev);
+    setLayoutOpen(false);
+  };
   const changeHeight=(newH:number)=>{
     const next=Math.max(MIN_CHART_HEIGHT,Math.min(800,Math.round(newH)));setHeight(next);
     try{localStorage.setItem(HEIGHT_KEY,String(next))}catch{}
@@ -202,7 +245,7 @@ export default function ChartMultiWorkspace({
       className="absolute left-0 top-[calc(100%+7px)] z-[100] w-[192px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border border-brand-border bg-brand-card p-1.5 text-brand-text shadow-xl">
       <div className="border-b border-brand-border px-2 py-1.5 text-[11px] font-semibold text-brand-sub">CHART LAYOUT</div>
       {[1,2,3,4].map(n=><button key={n} type="button" role="menuitemradio" aria-checked={count===n}
-        onClick={()=>{setCount(n);setFocus(null);setLayoutOpen(false)}}
+        onClick={()=>chooseCount(n)}
         className={`flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left text-xs hover:bg-brand-overlay-normal ${count===n?"bg-brand-overlay-active text-brand-primary":"text-brand-text"}`}>
         <span aria-hidden="true" className={`grid h-[27px] w-[34px] shrink-0 gap-[2px] rounded border border-brand-border p-[3px] ${n>1?"grid-cols-2":"grid-cols-1"}`}>
           {Array.from({length:n},(_,i)=><span key={i} className="rounded-[2px] border border-current/40 bg-brand-overlay-normal"/>)}
@@ -214,12 +257,13 @@ export default function ChartMultiWorkspace({
   </div>;
   return <div className="w-full min-w-0 bg-brand-bg text-brand-text" data-testid="chart-multi-workspace">
     <div className={`grid min-w-0 gap-1 p-1 ${count>1&&!globalFocus?"grid-cols-1 md:grid-cols-2":"grid-cols-1"}`}>
-      {slots.slice(0,count).map((slot,index)=><div key={index} className={`min-w-0 ${globalFocus&&index!==focus?"hidden":""}`}>
-        <MarketChartSlot slot={slot} index={index} tokens={tokens} selectedSymbol={selectedSymbol}
-          positions={positions} orders={orders} tradeHistory={tradeHistory} height={globalFocus&&focus===index?Math.max(560,height):height}
-          focused={focus===index} onFocus={()=>setFocus(focus===index?null:index)} onPicker={()=>setPicker(index)}
-          layoutControl={index===(focus??0)?layoutControl:undefined}
-          onSlotChange={changes=>patchSlot(index,changes)}
+      {visibleSlotIds.map((slotId,displayIndex)=><div key={slotId} className={`min-w-0 ${globalFocus&&slotId!==focus?"hidden":""}`}>
+        <MarketChartSlot slot={slots[slotId]} index={slotId} displayIndex={displayIndex} tokens={tokens} selectedSymbol={selectedSymbol}
+          positions={positions} orders={orders} tradeHistory={tradeHistory} height={globalFocus&&focus===slotId?Math.max(560,height):height}
+          focused={focus===slotId} onFocus={()=>setFocus(focus===slotId?null:slotId)} onPicker={()=>setPicker(slotId)}
+          onClose={slotId!==0?()=>closeChart(slotId):undefined}
+          layoutControl={slotId===0?layoutControl:undefined}
+          onSlotChange={changes=>patchSlot(slotId,changes)}
           onClosePosition={onClosePosition}/>
       </div>)}
     </div>
