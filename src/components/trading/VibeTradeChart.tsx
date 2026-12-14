@@ -387,6 +387,12 @@ export default function VibeTradeChart({
           onUnavailable={stableUnavailable} onReady={ready}/>
       </div>)}
     </div>
+    {position&&<div className="flex flex-wrap items-center gap-2 px-2 py-1.5 border-t border-brand-border bg-brand-surface text-[11px]">
+      <span className={position.type==="LONG"?"text-brand-profit":"text-brand-loss"}>{position.type}</span>
+      <span className="text-brand-sub">{fmt(position.size)} {symbol} @ {position.metricAvailability?.entry===false?"—":fmt(position.entryPrice)}</span>
+      {position.metricAvailability?.pnl!==false&&Number.isFinite(position.unrealizedPnl)&&<span className={position.unrealizedPnl>=0?"text-brand-profit":"text-brand-loss"}>PnL {position.unrealizedPnl>=0?"+":""}{fmt(position.unrealizedPnl)} USDC</span>}
+      <button type="button" onClick={()=>onRequestClose(position)} className="ml-auto rounded border border-brand-loss/50 text-brand-loss px-2 py-1 font-bold" title="Review a partial or full close in the existing confirmation modal">Close…</button>
+    </div>}
     <div role="separator" aria-label="Drag to resize chart height" aria-orientation="horizontal" tabIndex={0}
       className="hidedex-vibe-resize" title="Drag up/down to resize all chart panes"
       onPointerDown={beginResize} onPointerMove={moveResize} onPointerUp={endResize}
@@ -405,11 +411,6 @@ export default function VibeTradeChart({
       <span className="text-[9px]">▲</span><span className="grip"/><span className="text-[9px]">▼</span>
       <span className="hidden sm:inline">{resizing?`${chartHeight}px`:"Drag height"}</span>
     </div>
-    {position&&<div className="flex flex-wrap items-center gap-2 px-2 py-1.5 border-t border-brand-border bg-brand-surface text-[11px]">
-      <span className={position.type==="LONG"?"text-brand-profit":"text-brand-loss"}>{position.type}</span>
-      <span className="text-brand-sub">{fmt(position.size)} {symbol} @ {position.metricAvailability?.entry===false?"—":fmt(position.entryPrice)}</span>
-      {position.metricAvailability?.pnl!==false&&Number.isFinite(position.unrealizedPnl)&&<span className={position.unrealizedPnl>=0?"text-brand-profit":"text-brand-loss"}>PnL {position.unrealizedPnl>=0?"+":""}{fmt(position.unrealizedPnl)} USDC</span>}
-      <button type="button" onClick={()=>onRequestClose(position)} className="ml-auto rounded border border-brand-loss/50 text-brand-loss px-2 py-1 font-bold" title="Review a partial or full close in the existing confirmation modal">Close…</button>
-    </div>}
+
   </div>;
 }
