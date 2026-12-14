@@ -101,10 +101,8 @@ function VibePane({
       });
       chart=new Chart({
         container:el,datafeed,symbol:marketCoin,interval:["60","15","240","1D"][slot]||"60",theme:"dark",
-        options:{
-          handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
-          handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true}},
-        },
+        handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
+        handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
       const saved=localStorage.getItem(storageKey);
