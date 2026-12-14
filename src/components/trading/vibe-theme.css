@@ -483,3 +483,46 @@
 .hidedex-vibe-host .vc-legend-main .vc-legend-title {
   background: transparent;
 }
+
+
+/* Compact per-chart workspace: leave more horizontal room for candles while
+   retaining an independently scrollable drawing rail. Scoped to Advanced. */
+.hidedex-vibe-host .vc-left-toolbar{
+  width:38px!important;
+  min-width:38px!important;
+  flex:0 0 38px!important;
+}
+.hidedex-vibe-host .vc-left-toolbar .vc-tool-btn{
+  width:37px!important;
+  min-width:37px!important;
+  height:40px!important;
+  min-height:40px!important;
+  padding:7px!important;
+}
+.hidedex-vibe-host .vc-tool-group{
+  min-height:40px!important;
+}
+.hidedex-vibe-host .vc-left-toolbar .vc-icon,
+.hidedex-vibe-host .vc-left-toolbar .vc-icon svg{
+  width:20px!important;
+  height:20px!important;
+}
+/* "Go to date" is the calendar icon next to UTC. Its popup duplicates the
+   app's navigation, takes space on mobile, and is not used for market selection.
+   Keep 1D/5D/1M and other timeframe controls fully functional. */
+.hidedex-vibe-host .vc-bottom-bar .vc-goto-btn{
+  display:none!important;
+}
+@media(max-width:640px){
+  .hidedex-vibe-host .vc-left-toolbar{
+    width:38px!important;
+    min-width:38px!important;
+    flex-basis:38px!important;
+  }
+  .hidedex-vibe-host .vc-left-toolbar .vc-tool-btn{
+    width:37px!important;
+    min-width:37px!important;
+    height:40px!important;
+    min-height:40px!important;
+  }
+}
