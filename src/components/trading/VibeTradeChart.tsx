@@ -186,6 +186,16 @@ export function VibePane({
       const isDialog=node.classList.contains("vc-dialog-backdrop");
       const isMenu=node.classList.contains("vc-menu");
       if(!isDialog&&!isMenu)return;
+      // Some native chart actions (e.g. keyboard shortcuts or context-menu
+      // actions) can still request the bundled one-symbol search. Close it
+      // through the chart's own dialog button and open HideDex's complete
+      // selector. Never expose the misleading "1 symbol" search.
+      if(isDialog&&chooseMarketRef.current&&
+        node.querySelector(".vc-dialog-header")?.textContent?.trim()==="Symbol Search"){
+        node.querySelector<HTMLButtonElement>(".vc-dialog-close")?.click();
+        queueMicrotask(()=>{if(!cancelled)chooseMarketRef.current?.()});
+        return;
+      }
       const rect=node.getBoundingClientRect();
       updatePopupColors(node);
       if(isDialog)node.classList.add("hidedex-vibe-dialog-backdrop");
