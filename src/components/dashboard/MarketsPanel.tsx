@@ -725,7 +725,7 @@ export default function MarketsPanel({
               toolbarHostId="market-chart-toolbar-host"
             /> :
               <React.Suspense fallback={<div className="flex h-[280px] items-center justify-center text-xs text-brand-sub">Loading chart workspace…</div>}>
-                <ChartMultiWorkspace tokens={tokens} selectedSymbol={selectedSymbol}
+                <ChartMultiWorkspace tokens={tokens} selectedSymbol={selectedSymbol} initialMode={chartIsSpot?"spot":"perp"}
                   positions={positions} orders={openOrders} tradeHistory={tradeHistory}
                   onPrepareOrder={prepareOrderFromMarketChart} onClosePosition={setSelectedClosePosition}/>
               </React.Suspense>}
