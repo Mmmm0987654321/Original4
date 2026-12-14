@@ -39,21 +39,80 @@ html[data-mode="engine"] #engine-root{display:block}
 #engine-error{display:none;position:absolute;left:16px;right:16px;top:16px;background:#381e27;border:1px solid #be5265;padding:15px;border-radius:8px;z-index:99;overflow-wrap:anywhere}
 #engine-badge{position:absolute;bottom:6px;right:8px;background:#111b29d9;border-radius:4px;padding:3px 6px;font-size:10px;color:#d3dfee;pointer-events:none;z-index:20}
 @media(max-width:850px){#body{grid-template-columns:1fr}#catalog{border-left:0;border-top:1px solid #293244;max-height:460px;min-height:340px}#viewer{min-height:480px}#frame{min-height:420px}header{padding:12px} .engine-btn{min-width:120px;flex:1}}
+
+/* The chart engines provide their original trading terminal UI; the lab chrome stays compact. */
+html,body{margin:0;height:100%;overscroll-behavior:none}
+#dashboard{height:100dvh;min-height:460px;overflow:hidden}
+header{min-height:65px;flex-shrink:0;flex-wrap:nowrap;padding:7px 12px;gap:14px}
+.brand{flex-shrink:0}.brand h1{font-size:16px;white-space:nowrap;line-height:1.2}
+.brand h1 span{font-weight:500;color:#8f9db3}
+.brand small{display:block;font-size:10px;white-space:nowrap}
+#engines{min-width:0;flex:1;display:flex;gap:6px;flex-wrap:nowrap;overflow:auto;scrollbar-width:none}
+#engines::-webkit-scrollbar{display:none}
+.engine-btn{min-width:max-content;padding:7px 11px;flex:0 0 auto;white-space:nowrap;border-radius:7px}
+.engine-btn b{display:inline;font-size:12px}.engine-btn small{display:block;font-size:10px;margin-top:2px}
+.header-actions{display:flex;gap:7px;flex-shrink:0}
+.header-actions button,#exit-full,#close-tools{background:#1c2b3c;color:#d9edfd;border:1px solid #344459;border-radius:7px;padding:8px 12px;font-size:12px}
+#all-counts{color:#57d6b2;font-variant-numeric:tabular-nums}
+#body{min-height:0;flex:1}
+#viewer{padding:6px 8px;gap:6px;min-height:0;height:100%;overflow:hidden}
+#frame{min-height:0;flex:1;border-radius:6px}
+#meta{font-size:11px;min-height:18px}
+#below{display:flex;justify-content:space-between;gap:18px;color:#8190a6;font-size:10px;align-items:center;flex-wrap:wrap}
+#catalog{max-height:none;min-height:0;overflow:hidden}
+#catalog-head{padding:11px}
+#catalog-head h2{font-size:14px}
+.sheet-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#close-tools{display:none;padding:4px 10px;font-size:16px}
+#sheet-backdrop{display:none}
+#exit-full{display:none}
+body.full-chart #dashboard header,body.full-chart #meta,body.full-chart #below,body.full-chart #catalog{display:none}
+body.full-chart #viewer{padding:0;height:100dvh}
+body.full-chart #body{display:block}
+body.full-chart #dashboard{height:100dvh}
+body.full-chart #frame{border:0;border-radius:0;height:100dvh}
+body.full-chart #exit-full{position:fixed;z-index:200;bottom:12px;left:50%;transform:translateX(-50%);display:block;background:#142433df;border-color:#51647c}
+@media(max-width:900px){
+#dashboard{height:100dvh;min-height:0}
+header{height:96px;min-height:96px;flex-wrap:wrap;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:6px 10px;padding:7px 8px}
+.brand{grid-column:1;grid-row:1;min-width:0}
+.brand h1{font-size:14px}.brand small{font-size:9px}
+.header-actions{grid-column:2;grid-row:1;align-self:center}
+.header-actions button{padding:5px 7px;font-size:11px}
+#engines{grid-column:1 / -1;grid-row:2;width:100%;gap:5px;overflow-x:auto;max-height:36px}
+.engine-btn{padding:6px 8px;min-width:0;flex:1;text-align:center}
+.engine-btn b{font-size:11px}.engine-btn small{display:none}
+#body{display:block;height:calc(100dvh - 96px)}
+#viewer{height:100%;min-height:0;padding:3px;gap:2px}
+#meta{height:19px;min-height:19px;padding:0 5px;font-size:10px;white-space:nowrap}
+#status{overflow:hidden;text-overflow:ellipsis;text-align:right;max-width:55vw}
+#frame{width:100%;height:calc(100% - 24px);min-height:0;border:0;border-radius:0}
+#below{display:none}
+#sheet-backdrop{position:fixed;inset:0;background:#040811aa;z-index:101}
+#catalog{position:fixed;left:0;right:0;bottom:0;top:auto;display:flex;z-index:102;height:min(75dvh,700px);max-height:none;min-height:0;background:#101a28;transform:translateY(105%);transition:transform .18s ease;box-shadow:0 -12px 50px #0008;border:1px solid #40516b;border-radius:15px 15px 0 0}
+body.tools-open #catalog{transform:translateY(0)}
+body.tools-open #sheet-backdrop{display:block}
+#close-tools{display:block}
+body.full-chart #body{height:100dvh}
+body.full-chart #viewer{height:100dvh}
+body.full-chart #frame{height:100dvh}
+}
 </style></head><body>
 <div id="dashboard">
 <header>
-  <div><h1>HideDex · Chart Comparison Lab</h1><small>Separate test branch · simulated candles · no real orders or wallet connection</small></div>
-  <nav id="engines" aria-label="Select chart engine"></nav>
+ <div class="brand"><h1>HideDex <span>Chart Lab</span></h1><small>4 original chart terminals · demo data only</small></div>
+ <nav id="engines" aria-label="Switch chart engine"></nav>
+ <div class="header-actions"><button id="toggle-tools" type="button" aria-controls="catalog" aria-expanded="false">☷ Tools <span id="all-counts"></span></button><button id="toggle-full" type="button">⛶ Full chart</button></div>
 </header>
 <div id="body">
  <main id="viewer">
   <div id="meta"><span id="current">Loading...</span><span id="status" role="status">Choose engine</span></div>
   <iframe id="frame" title="Chart engine playground" loading="eager"></iframe>
-  <div class="hint">Use the actual chart toolbar to test drawings, studies, zoom and settings. Click a numbered item to apply it where the library supports a public API. CDN/network errors are shown explicitly.</div>
-  <div class="hint">Each provider's tools are its own. Catalog counts are not a guarantee every tool works; confirm visually inside the chart. <a id="source" target="_blank" rel="noopener noreferrer">Source code</a> · <a id="demo" target="_blank" rel="noopener noreferrer">Official demo</a></div>
+  <div id="below"><span>Use each provider's <b>original toolbar</b>. Numbered catalog is available from <b>☷ Tools</b>; selecting a listed tool works where its API permits.</span><span><a id="source" target="_blank" rel="noopener noreferrer">Source</a> · <a id="demo" target="_blank" rel="noopener noreferrer">Official demo</a></span></div>
  </main>
+ <div id="sheet-backdrop" aria-hidden="true"></div>
  <aside id="catalog">
-  <div id="catalog-head"><h2 id="counts">Indicators / Drawing tools</h2>
+  <div id="catalog-head"><div class="sheet-title"><h2 id="counts">Indicators / Drawing tools</h2><button id="close-tools" aria-label="Close numbered tools">✕</button></div>
    <div class="tabs"><button class="active" data-kind="indicators">Indicators <span id="ni">—</span></button><button data-kind="drawings">Drawings <span id="nd">—</span></button></div>
    <input id="filter" type="search" placeholder="Search indicator or drawing..." aria-label="Search tools">
   </div>
@@ -62,6 +121,7 @@ html[data-mode="engine"] #engine-root{display:block}
   <div id="foot">No changes to HideDex trading engine. This page loads the libraries only for comparison.</div>
  </aside>
 </div></div>
+<button id="exit-full" type="button">✕ Exit full chart</button>
 <div id="engine-root"><div id="engine-chart"></div><div id="engine-error" role="alert"></div><div id="engine-badge">Demo data only · not financial prices</div></div>
 <script type="module">
 const ENGINES={
@@ -118,7 +178,7 @@ if(mode){
    };
    const Klass=m.KLineChartPro||m.default?.KLineChartPro||m.default;
    if(typeof Klass!=='function')throw Error('KLineChartPro export was not available in pinned build');
-   new Klass({container:host,symbol:{ticker:'BTCUSDT',name:'Bitcoin demo',market:'crypto',exchange:'DEMO',priceCurrency:'USD'},period:{multiplier:1,timespan:'hour',text:'1h'},theme:'dark',datafeed:feed,drawingBarVisible:true});
+   new Klass({container:host,locale:'en-US',timezone:'Asia/Kolkata',watermark:'HideDex test chart',symbol:{ticker:'BTCUSDT',name:'Bitcoin demo',market:'crypto',exchange:'DEMO',priceCurrency:'USD'},period:{multiplier:1,timespan:'hour',text:'1h'},theme:'dark',datafeed:feed,drawingBarVisible:true});
    const c=await fetch('./catalogs.json').then(x=>x.json());
    post({type:'catalog',source:'KLineChart Pro source toolbar',indicators:c.kline.indicators,drawings:c.kline.drawings});
    controller={indicator:()=>{throw Error('Use built-in Indicators menu in KLineChart Pro')},drawing:()=>{throw Error('Use built-in drawing rail in KLineChart Pro')}};
@@ -129,6 +189,15 @@ if(mode){
 }else{
  const nav=document.getElementById('engines'),frame=document.getElementById('frame'),items=document.getElementById('items');
  let active='openalgo',kind='indicators',lists={},statusByEngine={};
+ function closeTools(){document.body.classList.remove('tools-open');document.getElementById('toggle-tools').setAttribute('aria-expanded','false')}
+ function openTools(){document.body.classList.add('tools-open');document.getElementById('toggle-tools').setAttribute('aria-expanded','true')}
+ document.getElementById('toggle-tools').addEventListener('click',()=>document.body.classList.contains('tools-open')?closeTools():openTools());
+ document.getElementById('close-tools').addEventListener('click',closeTools);
+ document.getElementById('sheet-backdrop').addEventListener('click',closeTools);
+ document.getElementById('toggle-full').addEventListener('click',()=>{closeTools();document.body.classList.add('full-chart')});
+ document.getElementById('exit-full').addEventListener('click',()=>document.body.classList.remove('full-chart'));
+ window.addEventListener('keydown',event=>{if(event.key==='Escape'){closeTools();document.body.classList.remove('full-chart')}});
+
  function safeText(el,value){el.textContent=String(value??'')}
  for(const [id,info] of Object.entries(ENGINES)){
   const b=document.createElement('button');b.className='engine-btn';b.dataset.engine=id;b.innerHTML='<b>'+info.name+'</b><small>v'+info.version+'</small>';b.addEventListener('click',()=>switchEngine(id));nav.append(b);
@@ -137,12 +206,14 @@ if(mode){
   active=id;safeText(document.getElementById('current'),ENGINES[id].name+' · v'+ENGINES[id].version);
   document.querySelectorAll('.engine-btn').forEach(b=>b.classList.toggle('active',b.dataset.engine===id));
   document.getElementById('source').href=ENGINES[id].source;document.getElementById('demo').href=ENGINES[id].demo;
+  if(matchMedia('(max-width: 900px)').matches)closeTools();
   frame.src='./index.html?engine='+encodeURIComponent(id);safeText(document.getElementById('status'),'Loading engine...');document.getElementById('status').className='';
   render();
  }
  function render(){
   const c=lists[active]||{},data=c[kind]||[];safeText(document.getElementById('counts'),ENGINES[active].name+' · tool catalog');
   safeText(document.getElementById('ni'),c.indicators?.length??'…');safeText(document.getElementById('nd'),c.drawings?.length??'…');
+  safeText(document.getElementById('all-counts'),(c.indicators?.length??'…')+' / '+(c.drawings?.length??'…'));
   const search=document.getElementById('filter').value.toLowerCase().trim();items.replaceChildren();
   if(!data.length){safeText(items,'Catalog loading. See chart or error message for details.');return}
   const fragment=document.createDocumentFragment();let found=0;
