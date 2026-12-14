@@ -103,10 +103,20 @@ body.full-chart #frame{height:100dvh}
 .engine-btn .engine-short{display:inline!important}
 .engine-btn .engine-long{display:none!important}
 }
+
+#vibe-zoom{position:absolute;left:56px;bottom:45px;z-index:45;display:flex;gap:4px;padding:4px;border:1px solid #334458;background:#111e2ae8;border-radius:9px;box-shadow:0 4px 14px #0007}
+#vibe-zoom[hidden]{display:none}
+#vibe-zoom button{min-width:32px;min-height:34px;padding:3px 6px;border:1px solid #40536b;border-radius:6px;background:#203146;color:#f2fbff;font-size:13px;font-weight:700}
+#vibe-zoom button:active{background:#176f62}
+#engine-badge{font-size:10px;color:#78dbbe;background:#0e1825c9}
+@media(max-width:900px){
+#vibe-zoom{left:49px;bottom:45px;gap:3px;padding:3px}
+#vibe-zoom button{min-width:30px;min-height:32px;font-size:12px}
+}
 </style></head><body>
 <div id="dashboard">
 <header>
- <div class="brand"><h1>HideDex <span>Chart Lab</span></h1><small>4 original chart terminals · demo data only</small></div>
+ <div class="brand"><h1>HideDex <span>Chart Lab</span></h1><small>Read-only charts · Hyperliquid market data</small></div>
  <nav id="engines" aria-label="Switch chart engine"></nav>
  <div class="header-actions"><button id="toggle-tools" type="button" aria-controls="catalog" aria-expanded="false">☷ Tools <span id="all-counts"></span></button><button id="toggle-full" type="button">⛶ Full chart</button></div>
 </header>
@@ -128,7 +138,17 @@ body.full-chart #frame{height:100dvh}
  </aside>
 </div></div>
 <button id="exit-full" type="button">✕ Exit full chart</button>
-<div id="engine-root"><div id="engine-chart"></div><div id="engine-error" role="alert"></div><div id="engine-badge">Demo data only · not financial prices</div></div>
+<div id="engine-root">
+ <div id="engine-chart"></div>
+ <div id="vibe-zoom" hidden aria-label="VibeChart zoom and scale">
+  <button type="button" data-vzoom="in" title="Zoom in">+</button>
+  <button type="button" data-vzoom="out" title="Zoom out">−</button>
+  <button type="button" data-vzoom="fit" title="Fit all candles">Fit</button>
+  <button type="button" data-vzoom="reset" title="Reset scale">Reset</button>
+ </div>
+ <div id="engine-error" role="alert"></div>
+ <div id="engine-badge">Read-only Hyperliquid market data · no trading</div>
+</div>
 <script type="module">
 const ENGINES={
  vibe:{name:'VibeChart',short:'Vibe',version:'0.1.1',source:'https://github.com/calvinkei/vibechart',demo:'https://github.com/calvinkei/vibechart'},
@@ -150,15 +170,66 @@ if(mode){
  (async()=>{
  try{
   post({type:'loading',message:'Loading pinned library from CDN...'});
+  const hl=await import('./hyperliquid-feed.js');
   if(mode==='vibe'){
    const m=await import('https://cdn.jsdelivr.net/npm/vibechart@0.1.1/dist/vibechart.mjs');
-   const chart=new m.Chart({container:'#engine-chart',datafeed:new m.SampleDatafeed(),symbol:'BTCUSD',interval:'60',theme:'dark'});
-   controller={indicator:id=>chart.addIndicator(id),drawing:id=>chart.setTool(id)};
+   const fixes=document.createElement('style');
+   fixes.textContent=`
+    .vc-tb-left{overflow-x:auto!important;overflow-y:hidden!important;touch-action:pan-x!important;scrollbar-width:thin!important;scrollbar-color:#516981 transparent}
+    .vc-chart-area,.vc-panes,.vc-pane{touch-action:none!important}
+    .vc-dialog{max-width:calc(100vw - 16px)!important;width:min(420px,calc(100vw - 16px))!important;box-sizing:border-box!important}
+    .vc-dialog *{min-width:0}
+    .vc-menu{max-width:calc(100vw - 16px)!important}
+    @media(max-width:700px){.vc-ind-dialog{height:min(80dvh,650px)!important;max-height:80dvh!important}}
+   `;
+   document.head.append(fixes);
+   const feed=new hl.HyperliquidDatafeed((state,detail)=>{
+    if(state==='history')post({type:'data-status',message:'Hyperliquid '+detail+' · historical'});
+    else if(state==='streaming')post({type:'data-status',message:'LIVE · Hyperliquid '+detail});
+    else if(state==='error'||state==='connection-error')post({type:'data-status',message:'Feed issue: '+detail});
+    else if(state==='reconnecting')post({type:'data-status',message:'Hyperliquid reconnecting...'});
+   });
+   const chart=new m.Chart({
+    container:'#engine-chart',datafeed:feed,symbol:'BTC',interval:'60',theme:'dark',
+    options:{handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}}}
+   });
+   const stateKey='hidedex-chart-lab-vibe-v1';
+   let saveTimer;
+   const save=()=>{try{localStorage.setItem(stateKey,JSON.stringify(chart.save()))}catch(e){}};
+   const scheduleSave=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(save,350)};
+   window.__saveVibeChart=save;
+   try{
+    const prior=JSON.parse(localStorage.getItem(stateKey)||'null');
+    if(prior&&prior.version===1&&prior.symbol)chart.load(prior);
+   }catch(e){post({type:'data-status',message:'Saved layout unavailable; fresh chart loaded'})}
+   for(const event of ['indicatorAdded','drawingCreated','symbolChanged','intervalChanged','chartTypeChanged'])chart.subscribe(event,scheduleSave);
+   for(const event of ['touchend','mouseup','wheel'])window.addEventListener(event,scheduleSave,{passive:true});
+   window.addEventListener('pagehide',()=>{save();feed.destroy()},{once:true});
+   const zoom=document.getElementById('vibe-zoom');zoom.hidden=false;
+   zoom.querySelectorAll('button').forEach(btn=>btn.addEventListener('click',()=>{
+    const action=btn.dataset.vzoom;
+    if(action==='in')chart.timeScale().zoomIn();
+    else if(action==='out')chart.timeScale().zoomOut();
+    else if(action==='fit')chart.timeScale().fitContent();
+    else if(action==='reset')chart.resetView();
+    scheduleSave();
+   }));
+   controller={indicator:id=>{const v=chart.addIndicator(id);scheduleSave();return v},drawing:id=>{chart.setTool(id);scheduleSave()}};
    post({type:'catalog',indicators:normalize(m.listIndicators()),drawings:normalize(m.listDrawingTools().map(d=>({id:d.toolId,name:d.toolName})))});
   }else if(mode==='tradecanvas'){
    const m=await import('https://esm.sh/@tradecanvas/chart@3.14.0/widget?bundle');
    const widget=new m.ChartWidget(host,{symbol:'BTCUSDT',timeframe:'1h',theme:'dark',locale:'en'});
-   widget.setData(candles());
+   const real=await hl.fetchHLCandles('BTC','1h',{count:420});
+   if(!real.length)throw Error('Hyperliquid BTC candles unavailable');
+   widget.setData(real);
+   const stop=hl.subscribeHLCandles('BTC','1h',bar=>{
+    const chart=widget.chart;if(!chart)return;
+    const arr=chart.getData?.()||[];
+    if(arr.length&&bar.time<=arr[arr.length-1].time)chart.updateLastBar(bar);
+    else chart.appendBar(bar);
+   });
+   window.addEventListener('pagehide',stop,{once:true});
+   post({type:'data-status',message:'LIVE · Hyperliquid BTC/USDC · 1h'});
    controller={indicator:id=>widget.chart.addIndicator(id),drawing:id=>widget.chart.setDrawingTool(id)};
    const c=await fetch('./catalogs.json').then(x=>x.json());
    post({type:'catalog',source:'repository catalog (not runtime registry)',indicators:c.tradecanvas.indicators,drawings:c.tradecanvas.drawings});
@@ -169,9 +240,14 @@ if(mode){
    const d=await import(baseURL+'openalgo-charts.draw.mjs');
    i.registerBuiltinIndicators();d.registerBuiltinDrawingTools();
    const w=await import(baseURL+'openalgo-charts.widget.mjs');
-   const widget=w.createWidget(host,{symbol:'BTCUSDT',exchange:'DEMO',interval:'1h',theme:'dark',mobile:'auto',persist:false});
-   widget.series.setData(candles().map(v=>({...v,time:Math.floor(v.time/1000)})));
+   const widget=w.createWidget(host,{symbol:'BTCUSDC',exchange:'HYPERLIQUID',interval:'1h',theme:'dark',mobile:'auto',persist:false});
+   const real=await hl.fetchHLCandles('BTC','1h',{count:420});
+   if(!real.length)throw Error('Hyperliquid BTC candles unavailable');
+   widget.series.setData(real.map(v=>({...v,time:Math.floor(v.time/1000)})));
    widget.chart.fitContent();
+   const stop=hl.subscribeHLCandles('BTC','1h',bar=>widget.series.update?.({...bar,time:Math.floor(bar.time/1000)}));
+   window.addEventListener('pagehide',stop,{once:true});
+   post({type:'data-status',message:'LIVE · Hyperliquid BTC/USDC · 1h'});
    controller={indicator:id=>widget.chart.addIndicator(id),drawing:id=>widget.draw.setTool(id)};
    post({type:'catalog',indicators:normalize(b.registeredIndicators()),drawings:normalize(d.registeredDrawingTools())});
   }else if(mode==='kline'){
@@ -182,20 +258,36 @@ if(mode){
     document.head.append(style);
    });
    const m=await import('https://esm.sh/@klinecharts/pro@0.1.1?bundle&deps=klinecharts@9.8.12');
-   const bars=candles().map(({time,...rest})=>({timestamp:time,...rest}));
+   let stopStream=null;
+   const sym={ticker:'BTCUSDC',name:'BTC / USDC perpetual',market:'crypto',exchange:'HYPERLIQUID',priceCurrency:'USDC'};
+   const intervals={minute:'m',hour:'h',day:'d',week:'w',month:'M'};
+   const getInterval=p=>String(p.multiplier||1)+(intervals[p.timespan]||'h');
    const feed={
-    async searchSymbols(){return [{ticker:'BTCUSDT',name:'Bitcoin demo',market:'crypto',exchange:'DEMO',priceCurrency:'USD'}]},
-    async getHistoryKLineData(){return bars},
-    subscribe(){},unsubscribe(){}
+    async searchSymbols(){return [sym]},
+    async getHistoryKLineData(_s,p,from,to){
+      const interval=getInterval(p);
+      const data=await hl.fetchHLCandles('BTC',interval,{startTime:from,endTime:to,count:500});
+      return data.map(({time,...rest})=>({timestamp:time,...rest}));
+    },
+    subscribe(_s,p,cb){
+      if(stopStream)stopStream();
+      const interval=getInterval(p);
+      stopStream=hl.subscribeHLCandles('BTC',interval,bar=>{
+        const {time,...rest}=bar;cb({timestamp:time,...rest});
+      });
+    },
+    unsubscribe(){if(stopStream){stopStream();stopStream=null}}
    };
+   window.addEventListener('pagehide',()=>feed.unsubscribe(),{once:true});
    const Klass=m.KLineChartPro||m.default?.KLineChartPro||m.default;
    if(typeof Klass!=='function')throw Error('KLineChartPro export was not available in pinned build');
-   new Klass({container:host,locale:'en-US',timezone:'Asia/Kolkata',watermark:'HideDex test chart',symbol:{ticker:'BTCUSDT',name:'Bitcoin demo',market:'crypto',exchange:'DEMO',priceCurrency:'USD'},period:{multiplier:1,timespan:'hour',text:'1h'},theme:'dark',datafeed:feed,drawingBarVisible:true});
+   new Klass({container:host,locale:'en-US',timezone:'Asia/Kolkata',watermark:'HideDex / Hyperliquid',symbol:sym,period:{multiplier:1,timespan:'hour',text:'1h'},theme:'dark',datafeed:feed,drawingBarVisible:true});
    const c=await fetch('./catalogs.json').then(x=>x.json());
    post({type:'catalog',source:'KLineChart Pro source toolbar',indicators:c.kline.indicators,drawings:c.kline.drawings});
+   post({type:'data-status',message:'Hyperliquid BTC/USDC · 1h · live stream connecting'});
    controller={indicator:()=>{throw Error('Use built-in Indicators menu in KLineChart Pro')},drawing:()=>{throw Error('Use built-in drawing rail in KLineChart Pro')}};
   }else throw Error('Unknown engine');
-  post({type:'ready',message:'Library initialized — verify tools visually'});
+  post({type:'ready',message:'Chart initialized · verifying real Hyperliquid data'});
  }catch(e){error(e)}
  })();
 }else{
@@ -215,6 +307,7 @@ if(mode){
   const b=document.createElement('button');b.className='engine-btn';b.dataset.engine=id;b.innerHTML='<b class="engine-long">'+info.name+'</b><b class="engine-short">'+info.short+'</b><small>v'+info.version+'</small>';b.title=info.name+' v'+info.version;b.addEventListener('click',()=>switchEngine(id));nav.append(b);
  }
  function switchEngine(id){
+  try{frame.contentWindow?.__saveVibeChart?.()}catch(e){}
   active=id;safeText(document.getElementById('current'),ENGINES[id].name+' · v'+ENGINES[id].version);
   document.querySelectorAll('.engine-btn').forEach(b=>b.classList.toggle('active',b.dataset.engine===id));
   document.getElementById('source').href=ENGINES[id].source;document.getElementById('demo').href=ENGINES[id].demo;
@@ -232,7 +325,10 @@ if(mode){
   for(let n=0;n<data.length;n++){const v=data[n];if(search&&!((v.name+' '+v.id).toLowerCase().includes(search)))continue;found++;
    const b=document.createElement('button');b.className='item';b.title='Select '+v.name+' in chart';const num=document.createElement('span');num.className='num';safeText(num,n+1);
    const words=document.createElement('span');const title=document.createElement('div');title.className='name';safeText(title,v.name);const sub=document.createElement('div');sub.className='id';safeText(sub,v.id);words.append(title,sub);
-   b.append(num,words);b.addEventListener('click',()=>frame.contentWindow?.postMessage({lab:'hidedex-chart-lab',type:'select-tool',kind,id:v.id},location.origin));fragment.append(b);
+   b.append(num,words);b.addEventListener('click',()=>{
+     frame.contentWindow?.postMessage({lab:'hidedex-chart-lab',type:'select-tool',kind,id:v.id},location.origin);
+     if(matchMedia('(max-width:900px)').matches)closeTools();
+    });fragment.append(b);
   }items.append(fragment);if(!found)safeText(items,'No matching tools');
   safeText(document.getElementById('catalog-sub'),(c.source||'Live runtime registry')+' · '+data.length+' '+kind+'. Numbering remains stable while filtering.');
  }
@@ -241,10 +337,10 @@ if(mode){
  window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.lab!=='hidedex-chart-lab'||event.data.engine!==active)return;
   const x=event.data;if(x.type==='catalog'){lists[active]={indicators:normalize(x.indicators),drawings:normalize(x.drawings),source:x.source||'Live runtime registry'};render()}
-  if(['loading','ready','error','action-result'].includes(x.type)){const stat=document.getElementById('status');safeText(stat,x.message);stat.className=x.type==='ready'?'ok':x.type==='error'?'bad':''}
+  if(['loading','ready','error','action-result','data-status'].includes(x.type)){const stat=document.getElementById('status');safeText(stat,x.message);stat.className=x.type==='ready'?'ok':x.type==='error'?'bad':''}
  });
  fetch('./catalogs.json').then(r=>r.ok?r.json():null).then(c=>{if(!c)return;lists.tradecanvas={...c.tradecanvas,source:'Official source catalog — runtime not yet confirmed'};lists.kline={...c.kline,source:'Official source toolbar list — runtime not yet confirmed'};render()}).catch(()=>{});
- switchEngine('openalgo');
+ switchEngine('vibe');
 }
 </script>
 </body></html>
