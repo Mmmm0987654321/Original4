@@ -20,7 +20,7 @@ const validCoin=(coin:string)=>/^[A-Za-z0-9:_-]{1,80}$/.test(coin)||/^@[0-9]{1,6
 function readLayout(){
   try{const n=Number(localStorage.getItem(LAYOUT_KEY));return n>=1&&n<=4?Math.trunc(n):1}catch{return 1}
 }
-function readSlots(initial:string):Slot[]{
+function readSlots(initial:string,initialMode:MarketMode):Slot[]{
   let saved:unknown=null;
   try{saved=JSON.parse(localStorage.getItem(SLOTS_KEY)||"null")}catch{}
   const arr=Array.isArray(saved)?saved:[];
@@ -28,7 +28,7 @@ function readSlots(initial:string):Slot[]{
     const entry=arr[i]&&typeof arr[i]==="object"?arr[i]:{};
     return {
       symbol:typeof entry.symbol==="string"&&entry.symbol.length<100?entry.symbol:initial,
-      mode:entry.mode==="spot"?"spot" as const:"perp" as const,
+      mode:entry.mode==="spot"?"spot" as const:entry.mode==="perp"?"perp" as const:initialMode,
       engine:entry.engine==="original"?"original" as const:"vibe" as const,
     };
   });
@@ -55,7 +55,7 @@ function MarketChartSlot({
     staleTime:60000,
     retry:1,
   });
-  const marketCoin=isSpot?(spotQuery.data?.spotSymbol||""):(token?.sourceCoin||"");
+  const marketCoin=isSpot?(spotQuery.data?.spotSymbol||""):(token?.sourceCoin||token?.displayBaseAsset||"");
   const valid=!!token&&!!marketCoin&&validCoin(marketCoin);
   const [failedCoin,setFailedCoin]=useState<string|null>(null);
   const advancedReady=valid&&failedCoin!==marketCoin;
@@ -129,16 +129,16 @@ function MarketChartSlot({
 }
 
 export default function ChartMultiWorkspace({
-  tokens,selectedSymbol,positions,orders,tradeHistory,
+  tokens,selectedSymbol,initialMode="perp",positions,orders,tradeHistory,
   onPrepareOrder,onClosePosition,
 }:{
-  tokens:TokenMetadata[];selectedSymbol:string;positions:Position[];orders:OpenOrder[];
+  tokens:TokenMetadata[];selectedSymbol:string;initialMode?:MarketMode;positions:Position[];orders:OpenOrder[];
   tradeHistory:TradeHistoryItem[];
   onPrepareOrder:(side:"BUY"|"SELL",token:TokenMetadata,mode:MarketMode)=>void;
   onClosePosition:(position:Position)=>void;
 }){
   const [count,setCount]=useState(readLayout);
-  const [slots,setSlots]=useState<Slot[]>(()=>readSlots(selectedSymbol));
+  const [slots,setSlots]=useState<Slot[]>(()=>readSlots(selectedSymbol,initialMode));
   const [focus,setFocus]=useState<number|null>(null);
   const [picker,setPicker]=useState<number|null>(null);
   const [height,setHeight]=useState(()=>{
@@ -156,9 +156,9 @@ export default function ChartMultiWorkspace({
     if(prevGlobal.current!==selectedSymbol){
       const prior=prevGlobal.current;prevGlobal.current=selectedSymbol;
       setSlots(s=>s.map((slot,i)=>(slot.symbol===prior&&(i===0||prior===""))?
-        {...slot,symbol:selectedSymbol,mode:tokens.find(t=>t.symbol===selectedSymbol)?.isSpotOnly?"spot":"perp"}:slot));
+        {...slot,symbol:selectedSymbol,mode:initialMode}:slot));
     }
-  },[selectedSymbol,tokens]);
+  },[selectedSymbol,initialMode]);
   const patchSlot=(index:number,changes:Partial<Slot>)=>setSlots(prev=>prev.map((s,i)=>i===index?{...s,...changes}:s));
   const changeHeight=(newH:number)=>{
     const next=Math.max(240,Math.min(800,Math.round(newH)));setHeight(next);
