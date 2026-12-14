@@ -294,7 +294,7 @@ export default function LeftSidebar({
     <>
       {/* Unified Overlay Drawer for All Viewports */}
       {isMobileOpen && (
-        <div className="fixed inset-0 z-50 flex">
+        <div className="fixed inset-0 z-[200] flex">
           {/* Backdrop */}
           <div 
             className="absolute inset-0 bg-black/70 backdrop-blur-sm" 
@@ -317,7 +317,7 @@ export default function LeftSidebar({
 
       {/* Watchlist Popup Modal */}
       {showWatchlistPopup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[210] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={() => setShowWatchlistPopup(false)} />
           <div className="relative bg-brand-bg border border-brand-border text-brand-text rounded-3xl p-6 w-full max-w-sm space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-2 border-b border-brand-border">
