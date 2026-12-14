@@ -4162,7 +4162,8 @@ export default function App() {
           {/* MARKETS TABLE SCREEN */}
           {activeTab === ActiveTab.Markets && selectedExchange === "hyperliquid" && !wideTradingViewport && (
             <MarketsPanel 
-              tokens={tokens} 
+              tokens={tokens}
+              setActiveTab={setActiveTab}
               onSelectToken={(sym) => setSelectedSymbol(sym)} 
               selectedSymbol={selectedSymbol}
               setSelectedSymbol={setSelectedSymbol}
