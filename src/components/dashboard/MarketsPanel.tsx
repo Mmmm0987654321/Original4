@@ -280,9 +280,9 @@ export default function MarketsPanel({
       currentToken?.sourceCoin,
     ]);
 
-  const canUseVibe = !chartIsSpot && !asterMarket && lighterMarketId===undefined &&
-    !!chartCandleCoin && /^[A-Za-z0-9:_-]{1,80}$/.test(chartCandleCoin) &&
-    !chartCandleCoin.startsWith("@") && unsupportedVibeCoin!==chartCandleCoin;
+  const canUseVibe = !asterMarket && lighterMarketId===undefined &&
+    !!chartCandleCoin && (/^[A-Za-z0-9:_-]{1,80}$/.test(chartCandleCoin) || /^@[0-9]{1,6}$/.test(chartCandleCoin) || chartCandleCoin==="PURR/USDC") &&
+    unsupportedVibeCoin!==chartCandleCoin;
   const chartEngine: "vibe"|"original" = canUseVibe && requestedChartEngine==="vibe"?"vibe":"original";
   const handleVibeUnavailable = React.useCallback(() => setUnsupportedVibeCoin(chartCandleCoin), [chartCandleCoin]);
   const prepareOrderFromMarketChart = (side:"BUY"|"SELL") => {
@@ -710,7 +710,7 @@ export default function MarketsPanel({
                 className={`px-2.5 py-1 text-[11px] rounded border ${chartEngine==="original"?"bg-brand-primary/20 text-brand-primary border-brand-primary/50 font-bold":"text-brand-sub border-brand-border"}`}>Original</button>
             </div>
             {chartEngine==="vibe"?<React.Suspense fallback={<div className="h-[280px] flex items-center justify-center text-xs text-brand-sub">Loading Advanced Chart…</div>}>
-              <VibeTradeChart marketCoin={chartCandleCoin} symbol={selectedSymbol}
+              <VibeTradeChart marketCoin={chartCandleCoin} symbol={selectedSymbol} marketKind={chartIsSpot?"spot":"perp"}
                 lines={buildChartLines({coin:chartCandleCoin,positions,orders:openOrders,mark:marketsCurrentPrice})}
                 positions={positions} onPrepareOrder={prepareOrderFromMarketChart}
                 onRequestClose={setSelectedClosePosition} onUnavailable={handleVibeUnavailable}/>
