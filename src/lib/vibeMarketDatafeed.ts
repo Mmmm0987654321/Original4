@@ -91,7 +91,9 @@ export class VibeMarketDatafeed implements Datafeed {
       const unique=bars.filter((bar,i)=>i===0 || bar.time!==bars[i-1].time);
       if(this.stopped)return;
       onResult(unique,{noData:unique.length===0});
-      if(!unique.length)this.onFailure("This market has no recent chart candles.");
+      // An empty historical window (especially All / 1M / old dates) is normal.
+      // VibeChart uses noData to stop fetching older windows. Never report it
+      // as a permanently unsupported market or disable the Advanced engine.
     }catch(err){
       if(this.stopped)return;
       const message=err instanceof Error?err.message:"Candle history unavailable";
