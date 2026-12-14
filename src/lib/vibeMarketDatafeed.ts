@@ -33,13 +33,18 @@ function barFrom(row:CandleResponse):Bar|null {
 export class VibeMarketDatafeed implements Datafeed {
   readonly coin:string;
   readonly display:string;
+  readonly referencePrice:number|null;
+  readonly pricePrecision:number;
   private stopped=false;
   private sockets=new Map<string,()=>void>();
   private onFailure:(message:string)=>void;
-  constructor(coin:string,onFailure:(message:string)=>void,displaySymbol?:string) {
+  constructor(coin:string,onFailure:(message:string)=>void,displaySymbol?:string,referencePrice?:number|null) {
     if(!validMarket(coin))throw Error("Unsupported chart market");
     this.coin=coin;
     this.display=(displaySymbol||coin.split(":").at(-1)||coin).replace(/[-/]?(USDC|USD|PERP)$/i,"").toUpperCase();
+    this.referencePrice=typeof referencePrice==="number"&&Number.isFinite(referencePrice)&&referencePrice>0?referencePrice:null;
+    const p=this.referencePrice;
+    this.pricePrecision=p!==null?(p>=10000?2:p>=100?2:p>=1?4:p>=0.01?6:8):/^(BTC|WBTC|UBTC)$/i.test(this.display)?2:5;
     this.onFailure=onFailure;
   }
   onReady(callback:OnReadyCallback):void {
@@ -60,7 +65,7 @@ export class VibeMarketDatafeed implements Datafeed {
     const info:SymbolInfo={
       name:this.display,ticker:this.coin,full_name:"HIDEDEX:"+this.display,description:this.display+"/USDC Market",
       type:"crypto",session:"24x7",timezone:"Etc/UTC",exchange:"HIDEDEX",listed_exchange:"HIDEDEX",
-      pricescale:100000,minmov:1,volume_precision:4,has_intraday:true,has_daily:true,
+      pricescale:Math.pow(10,this.pricePrecision),minmov:1,volume_precision:4,has_intraday:true,has_daily:true,
       has_weekly_and_monthly:true,supported_resolutions:Object.keys(RESOLUTIONS),
       data_status:"streaming",currency_code:"USDC",
     };
