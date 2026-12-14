@@ -66,12 +66,23 @@ function MarketChartSlot({
   const advancedReady=valid&&failedCoin!==marketCoin;
   const engine:Engine=slot.engine==="vibe"&&advancedReady?"vibe":"original";
   const symbolLabel=token?.displayBaseAsset||norm(token?.name||slot.symbol)||slot.symbol;
-  const lines=useMemo(
-    ()=>marketCoin?buildChartLines({coin:marketCoin,positions,orders,mark:nativePrice}):[],
-    [marketCoin,positions,orders,nativePrice],
-  );
+  // A position or its TP/SL must only appear on the matching PERP chart.
+  // Ignore completed positions/orders and unavailable exchange metrics.
   const matched=positions.find(p=>!isSpot&&p.status!=="CLOSED"&&p.size>0&&
-    (String(p.sourceCoin||"")===marketCoin||norm(p.symbol)===norm(token?.symbol||"")));
+    (String(p.sourceCoin||"").toUpperCase()===marketCoin.toUpperCase()||
+     norm(p.symbol)===norm(token?.symbol||"")));
+  const lines=useMemo(()=>{
+    if(!marketCoin||isSpot)return [];
+    return buildChartLines({
+      coin:marketCoin,
+      positions:positions.filter(p=>p.status!=="CLOSED"),
+      orders:orders.filter(o=>o.status==="OPEN"||o.status==="PARTIAL"),
+      mark:nativePrice,
+    }).filter(l=>!(
+      (l.kind==="entry"&&matched?.metricAvailability?.entry===false)||
+      (l.kind==="liq"&&matched?.metricAvailability?.liquidation===false)
+    ));
+  },[marketCoin,isSpot,positions,orders,nativePrice,matched?.metricAvailability?.entry,matched?.metricAvailability?.liquidation]);
   const activeMarket=slot.symbol===selectedSymbol;
   const sameSpot=isSpot===(token?.isSpotOnly===true);
   const originalHistory=activeMarket&&sameSpot?tradeHistory:[];
@@ -205,7 +216,7 @@ export default function ChartMultiWorkspace({
     <div className={`grid min-w-0 gap-1 p-1 ${count>1&&!globalFocus?"grid-cols-1 md:grid-cols-2":"grid-cols-1"}`}>
       {slots.slice(0,count).map((slot,index)=><div key={index} className={`min-w-0 ${globalFocus&&index!==focus?"hidden":""}`}>
         <MarketChartSlot slot={slot} index={index} tokens={tokens} selectedSymbol={selectedSymbol}
-          positions={positions} orders={orders} tradeHistory={tradeHistory} height={globalFocus&&focus===index?Math.max(560,height):count>1?Math.min(height,380):height}
+          positions={positions} orders={orders} tradeHistory={tradeHistory} height={globalFocus&&focus===index?Math.max(560,height):height}
           focused={focus===index} onFocus={()=>setFocus(focus===index?null:index)} onPicker={()=>setPicker(index)}
           layoutControl={index===(focus??0)?layoutControl:undefined}
           onSlotChange={changes=>patchSlot(index,changes)}
