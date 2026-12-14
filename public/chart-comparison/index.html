@@ -169,6 +169,12 @@ if(mode){
    controller={indicator:id=>widget.chart.addIndicator(id),drawing:id=>widget.draw.setTool(id)};
    post({type:'catalog',indicators:normalize(b.registeredIndicators()),drawings:normalize(d.registeredDrawingTools())});
   }else if(mode==='kline'){
+   await new Promise((resolve,reject)=>{
+    const style=document.createElement('link');style.rel='stylesheet';
+    style.href='https://cdn.jsdelivr.net/npm/@klinecharts/pro@0.1.1/dist/klinecharts-pro.css';
+    style.onload=resolve;style.onerror=()=>reject(Error('KLineChart Pro CSS failed to load'));
+    document.head.append(style);
+   });
    const m=await import('https://esm.sh/@klinecharts/pro@0.1.1?bundle&deps=klinecharts@9.8.12');
    const bars=candles().map(({time,...rest})=>({timestamp:time,...rest}));
    const feed={
