@@ -1,0 +1,121 @@
+/* HideDex Advanced chart: site-theme tokens rather than VibeChart's blue defaults.
+   Scoped: never alters the legacy TVChart, trading form, or order book. */
+.hidedex-vibe-host {
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  background: var(--bg-main);
+  color: var(--text-primary);
+}
+.hidedex-vibe-host .vc-root,
+.hidedex-vibe-host .vc-root.vc-theme-dark,
+.hidedex-vibe-host .vc-root.vc-theme-light {
+  --vc-bg: var(--bg-main);
+  --vc-bg2: var(--bg-secondary);
+  --vc-bg3: var(--bg-card);
+  --vc-text: var(--text-primary);
+  --vc-text2: var(--text-muted);
+  --vc-border: var(--border-brand);
+  --vc-accent: var(--accent-primary);
+  --vc-hover: var(--bg-overlay-normal);
+  --vc-active: var(--bg-overlay-active);
+  --vc-shadow: 0 3px 12px rgba(0,0,0,.15);
+  color: var(--text-primary);
+  background: var(--bg-main);
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+.hidedex-vibe-host .vc-top-toolbar {
+  background: var(--bg-main);
+  border-color: var(--border-brand);
+  max-width: 100%;
+  min-width: 0;
+}
+.hidedex-vibe-host .vc-tb-left {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  scrollbar-width: none;
+}
+.hidedex-vibe-host .vc-tb-left::-webkit-scrollbar,
+.hidedex-vibe-host .vc-tb-right::-webkit-scrollbar {
+  display: none;
+}
+.hidedex-vibe-host .vc-symbol-btn {
+  flex: 0 0 auto;
+  min-width: 57px !important;
+  width: auto !important;
+  padding: 0 8px !important;
+  margin-right: 4px;
+  white-space: nowrap;
+}
+.hidedex-vibe-host .vc-tb-left > .vc-btn,
+.hidedex-vibe-host .vc-tb-group > .vc-btn {
+  flex-shrink: 0;
+}
+.hidedex-vibe-host .vc-tb-right {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.hidedex-vibe-host .vc-btn:focus-visible,
+.hidedex-vibe-host button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+.hidedex-vibe-host .vc-left-toolbar,
+.hidedex-vibe-host .vc-bottom-toolbar,
+.hidedex-vibe-host .vc-time-axis,
+.hidedex-vibe-host .vc-price-axis-left,
+.hidedex-vibe-host .vc-price-axis-right {
+  background: var(--bg-main);
+  border-color: var(--border-brand);
+}
+@container (max-width: 640px) {
+  .hidedex-vibe-host .vc-top-toolbar {
+    gap: 4px;
+    padding: 0 5px;
+    height: 38px;
+  }
+  .hidedex-vibe-host .vc-tb-left {
+    flex: 1 1 auto;
+    width: 0;
+    max-width: none;
+  }
+  .hidedex-vibe-host .vc-tb-right {
+    max-width: 46%;
+    flex: 0 0 auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    scrollbar-width: none;
+  }
+  .hidedex-vibe-host .vc-tb-group {
+    gap: 3px;
+  }
+  .hidedex-vibe-host .vc-symbol-btn {
+    min-width: 60px !important;
+    margin-right: 7px;
+  }
+  .hidedex-vibe-host .vc-top-toolbar .vc-btn {
+    height: 28px;
+  }
+  .hidedex-vibe-host .vc-sep {
+    margin: 0 2px;
+  }
+  /* Keep the native left drawing tools, but don't shrink the plot with extra UI. */
+  .hidedex-vibe-host .vc-left-toolbar {
+    flex: 0 0 36px;
+    width: 36px;
+  }
+  .hidedex-vibe-host .vc-dialog {
+    width: min(420px, calc(100vw - 16px));
+    min-width: 0;
+    max-width: calc(100vw - 16px);
+    max-height: 85dvh;
+    box-sizing: border-box;
+  }
+}
