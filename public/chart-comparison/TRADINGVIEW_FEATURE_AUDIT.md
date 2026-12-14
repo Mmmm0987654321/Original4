@@ -26,7 +26,7 @@
 | Auto price fit | ✅ 🛠 | Auto sets `priceScale.setAutoScale(true)`; native auto price scale also exists. |
 | Recenter on latest candle | 🛠 | Center scrolls time scale to realtime and restores price autoscale. |
 | Reset all scales | ✅ 🛠 | Reset delegates to `chart.resetView()`. |
-| Resize chart layout / maximize chart area | 🛠 | Lab hides its own sidebar by default and reduces comparison header; native chart gets remaining width/height. Full chart mode still available. |
+| Resize chart layout / maximize chart area | ✅ 🛠 | Chart test defaults to HideDex main source's 280px mobile / 380px desktop chart height; 240–800px host height controls, separate focus/full-chart actions. Independent multi-chart cells remain resizable as a group. |
 | Mouse drag and wheel scroll | ✅ | Independently tested in browser. |
 | Mobile chart pinch | ✅ | Simulated Chromium mobile multi-touch tests changed candles. Does not prove all physical Android devices. |
 | Touch gesture on right price axis | 🛠 | Added touch-axis drag, mapping drag to price-scale `scaleAround`; needs physical-phone verification. |
@@ -76,7 +76,8 @@
 | Screeners, news, economic calendar | — | These need separate data products and services. |
 | Broker routing / order placement / wallet panel | — | Deliberately absent: this is a read-only lab, not production trading. |
 | Portfolio & financial reports | — | Outside chart rendering and live candle scope. |
-| Multi-chart layout grids with symbol/time sync | — | Four independent engine comparison tabs are **not** a multi-chart synced TradingView layout. |
+| Multi-chart layout grids | ✅ 🛠 | 1–4 **independent VibeCharts** on one page. Desktop 2×2 grid for four; mobile stacks four full-width. Other engine tabs remain single-chart. Browser tested 4 simultaneously. |
+| Symbol/interval sync across multiple charts | — | Not implemented intentionally: each chart keeps its own symbol/timeframe and separate saved drawing state. Do not mistake independent 4-chart support for TradingView sync. |
 | Bar replay | ◇ | VibeChart source provides ReplayController. History and behavior not end-to-end verified. |
 | Saved named templates | ◇ | Template dialogs in source; this lab only guarantees local chart state restore. |
 | Cross-device account cloud layouts | — | LocalStorage cannot sync between users/devices. |
@@ -89,12 +90,23 @@
 ## 4. UI corrections in this branch
 
 - Remove the duplicate floating `+ / − / Fit / Reset` bar, which partly covered chart candles; native VibeChart zoom controls remain.
-- Make four engine tabs a slim 44-pixel header. Remove the extra HideDex title, subtitle, separate status row height and permanent desktop catalog sidebar from the chart viewport.
+- Keep four engine tabs in a slim 44-pixel header. Remove extra title, subtitle, permanent desktop catalog sidebar and status overlay from the chart viewport. Add an optional Vibe-only 1–4 chart grid.
 - Keep numbered tool counts and original source intact, accessible behind the `Tools` drawer on both desktop and mobile.
 - Put expandable, initially **collapsed** controls beside the right price axis for vertical movement, height sizing, horizontal width sizing, horizontal navigation, Auto, Center and Reset.
 - Support touch gestures on axes without replacing the original chart or proprietary TradingView implementation.
-- Preserve sample-free live Hyperliquid feed, chart switching, per-browser chart state, indicators and drawings.
+- Keep the real read-only market feed. Show only HideDex chart labels (not the upstream provider name) in the chart interface. The public network request URLs remain inspectable in browser developer tools; UI rebranding does not hide technical source.
+- Give each Vibe pane a unique localStorage key so drawings, indicators, symbol and interval do not overwrite one another. Mobile and desktop default to site-matching heights, adjustable 240–800px.
+- Fix crowded BTC symbol and adjacent compare '+' button by enforcing distinct minimum widths and a tested 13px gap in mobile Chromium (390px). Maintain native horizontal toolbar scroll and functionality.
 
 ## 5. Remaining limitations
 
 This work **does not** clone every TradingView platform service or proprietary behavior. It addresses the verified **chart navigation, scales and mobile screen-space** problem in an isolated test branch and keeps other vendors' original chart engines intact for comparison. Run device-specific phone tests before merging anything into `main`. Any behavior not explicitly marked ✅ or 🛠 remains not independently verified.
+
+## 6. Multi-chart feature and cost/licensing reality check
+
+- **✅ Isolated lab implementation:** 1, 2, 3 or 4 VibeChart panes. Each remains interactive; own Vibe UI, overlays, drawings, indicators, symbol and timeframe. Do not claim TradingView drawing/interval sync (not added). Desktop shows 4 in a 2×2 grid; mobile stacks vertically. Chart height defaults **280px on mobile** and **380px desktop**, from HideDex main `TVChart.tsx`, adjustable **240–800px**, with focus/full chart separate.
+- **✅ Source licensing:** VibeChart source is MIT-licensed. Under the repository license commercial rebranding and modification are allowed as long as required copyright/licensing notices are retained. **No VibeChart per-user subscription fees** are prescribed by MIT. This says nothing about optional providers or hosting charges.
+- **⚠ Not unlimited without constraints:** 4 simultaneous chart panes consume four client-side chart instances, candle history requests, and public WebSocket subscriptions. Hyperliquid documents API weight limits (including `candleSnapshot` costs per 60 returned candles) and socket subscription limits: <https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/rate-limits-and-user-limits>. A high-traffic site may need connection fanout, caching, load management, and its own operating budget; don't claim unbounded free upstream data.
+- **✅ Existing HideDex responsive structure inspected:** `TVChart.tsx` in `main` uses an adjustable chart height (280px default mobile, 380px desktop, clamped 240–800px) and draggable resize handle; `HideDexTradeLayout.tsx` preserves desktop chart/order-book host (`hidden md:block`). This lab leaves the production chart, order book and mobile order panels untouched; final integration requires dedicated responsive application testing.
+- **ℹ Data provenance:** The testing UI shows HideDex-branded chart labels. The underlying public market data comes from Hyperliquid and is identifiable in network requests unless a separately designed proxy is implemented. Keep any required third-party license and data-rights notices; client branding is not proof of proprietary data.
+- **✅ Regression testing:** 390px mobile and 1366px desktop Chromium verified 4 chart instances, 280/380px defaults, selectable per-pane RSI, state restore after shrinking/re-expanding the grid, provider-neutral visible labels, and 13px nonoverlapping BTC/plus toolbar gap. Real device UI and systematic test of all 173 indicators and 91 drawings remain outstanding.
