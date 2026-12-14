@@ -28,7 +28,7 @@ function siteTheme(){
     accent:color("--accent-primary",light?"#3B82F6":"#00E878"),
   };
 }
-function syncChartTheme(chart:Chart){
+function syncChartTheme(chart:Chart,precision:number){
   const theme=siteTheme();
   chart.setTheme(theme.mode);
   chart.applyOptions({
@@ -46,6 +46,8 @@ function syncChartTheme(chart:Chart){
     rightPriceScale:{textColor:theme.muted,borderColor:theme.border},
     timeScale:{textColor:theme.muted,borderColor:theme.border},
     watermark:{visible:false},
+    symbol:{precision},
+    volume:{upColor:"rgba(8,153,129,0.34)",downColor:"rgba(242,54,69,0.34)",overlay:true,scaleMargins:{top:0.83,bottom:0}},
   });
 }
 function matchedPosition(positions:Position[],marketCoin:string):Position|null {
@@ -76,9 +78,9 @@ type Props={
 };
 type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;label:string;color:string;dashed:boolean};
 export function VibePane({
-  marketCoin,symbol,slot,height,lines,onUnavailable,onReady,selected,onSelect,onChooseMarket,showScaleButton=true,
+  marketCoin,symbol,slot,height,lines,referencePrice,onUnavailable,onReady,selected,onSelect,onChooseMarket,showScaleButton=true,
 }:{
-  marketCoin:string;symbol:string;slot:number;height:number;lines:ChartPriceLine[];
+  marketCoin:string;symbol:string;slot:number;height:number;lines:ChartPriceLine[];referencePrice?:number|null;
   onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;onChooseMarket?:()=>void;showScaleButton?:boolean;
 }){
   const mountRef=useRef<HTMLDivElement|null>(null);
@@ -91,6 +93,7 @@ export function VibePane({
   const [scaleOpen,setScaleOpen]=useState(false);
   const storageKey=useMemo(()=>`hidedex:vibe:v1:${marketCoin}:slot${slot}`,[marketCoin,slot]);
   const displayTicker=symbol.replace(/-SPOT$/i,"").replace(/\/(USDC|USD)$/i,"").trim()||marketCoin;
+  const pricePrecision=referencePrice&&referencePrice>0?(referencePrice>=10000?2:referencePrice>=100?2:referencePrice>=1?4:referencePrice>=0.01?6:8):/^(BTC|WBTC|UBTC)$/i.test(displayTicker)?2:5;
   const positionsRef=useRef(lines);
   positionsRef.current=lines;
   const paint=useCallback(()=>{
@@ -239,14 +242,52 @@ export function VibePane({
       timer=setTimeout(persist,350);
     };
     try{
+      // Persisted manual price ranges are not serialized by VibeChart:
+      // restore the instrument, timeframe, drawings and indicators, but never
+      // restore a manual price axis without its matching range. That leaves
+      // candles offscreen after Original -> Advanced and volume still visible.
+      // Use savedData on construction to avoid two competing candle requests
+      // (constructor initial load + chart.load immediately afterwards).
+      let restored:SavedChart|undefined;
+      try{
+        const saved=localStorage.getItem(storageKey);
+        if(saved&&saved.length<1_000_000){
+          const state=JSON.parse(saved) as SavedChart;
+          if(state.version===1&&(state.symbol===displayTicker||state.symbol===marketCoin)&&Array.isArray(state.drawings)&&state.drawings.length<1000){
+            restored={
+              ...state,
+              symbol:displayTicker,
+              options:{
+                ...state.options,
+                rightPriceScale:{...state.options?.rightPriceScale,autoScale:true},
+                symbol:{...state.options?.symbol,precision:pricePrecision},
+              },
+              panes:(state.panes||[]).map(p=>({
+                ...p,
+                collapsed:p.id==="main"?false:p.collapsed,
+                weight:Number.isFinite(p.weight)&&p.weight>=1?p.weight:3,
+                scales:Object.fromEntries(Object.entries(p.scales||{}).map(([id,scale])=>[
+                  id,{...scale,auto:id==="right"?true:scale.auto}
+                ])),
+              })),
+              timeScale:state.timeScale?{
+                ...state.timeScale,
+                barSpacing:Math.max(4,Math.min(32,Number(state.timeScale.barSpacing)||6)),
+              }:undefined,
+            };
+          }
+        }
+      }catch{/* Damaged local chart state must not break candlesticks. */}
       datafeed=new VibeMarketDatafeed(marketCoin,message=>{
         if(cancelled)return;
         setError(message);
-        // Keep legacy chart as a safe fallback if the market is unsupported.
         if(/invalid|unsupported|no recent chart candles/i.test(message))onUnavailable();
-      },displayTicker);
+      },displayTicker,referencePrice);
       chart=new Chart({
-        container:el,datafeed,symbol:displayTicker,interval:["60","15","240","1D"][slot]||"60",theme:siteTheme().mode,
+        container:el,datafeed,symbol:displayTicker,interval:["60","15","240","1D"][slot]||"60",
+        theme:siteTheme().mode,
+        symbolSettings:{precision:pricePrecision},
+        ...(restored?{savedData:restored}:{}),
         toolbar:{symbolSearch:false,compare:false},
         handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
@@ -319,18 +360,11 @@ export function VibePane({
         el.removeEventListener("pointerup",axisEnd,true);
         el.removeEventListener("pointercancel",axisEnd,true);
       });
-      const saved=localStorage.getItem(storageKey);
-      if(saved){
-        try{
-          const state=JSON.parse(saved) as SavedChart;
-          if(state.version===1 && (state.symbol===displayTicker || state.symbol===marketCoin) && Array.isArray(state.drawings) && state.drawings.length<1000)chart.load({...state,symbol:displayTicker});
-        }catch{/* Damaged chart preferences must not affect wallet or trading. */}
-      }
       // The app owns the palette. Repaint the canvas immediately when the global
       // appearance changes (including user-selected monochrome/light presets).
       const updateTheme=()=>{
         if(!cancelled && chart){
-          try{syncChartTheme(chart);for(const popup of popupNodes)updatePopupColors(popup);requestAnimationFrame(paint)}catch{/* Never block market data */ }
+          try{syncChartTheme(chart,pricePrecision);for(const popup of popupNodes)updatePopupColors(popup);requestAnimationFrame(paint)}catch{/* Never block market data */ }
         }
       };
       updateTheme();
@@ -361,7 +395,7 @@ export function VibePane({
       datafeed?.destroy();
       try{chart?.destroy()}catch{}
     };
-  },[marketCoin,slot,storageKey,paint,onUnavailable,onReady,displayTicker]);
+  },[marketCoin,slot,storageKey,paint,onUnavailable,onReady,displayTicker,referencePrice,pricePrecision]);
   return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
     <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
     {showScaleButton&&<button type="button" aria-label="Price and time scale controls" aria-expanded={scaleOpen}
