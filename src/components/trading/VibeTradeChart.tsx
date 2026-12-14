@@ -75,7 +75,7 @@ type Props={
   marketKind?:"perp"|"spot";
 };
 type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;label:string;color:string;dashed:boolean};
-function VibePane({
+export function VibePane({
   marketCoin,symbol,slot,height,lines,onUnavailable,onReady,selected,onSelect,
 }:{
   marketCoin:string;symbol:string;slot:number;height:number;lines:ChartPriceLine[];
@@ -208,6 +208,7 @@ function VibePane({
       },displayTicker);
       chart=new Chart({
         container:el,datafeed,symbol:displayTicker,interval:["60","15","240","1D"][slot]||"60",theme:siteTheme().mode,
+        toolbar:{symbolSearch:false,compare:false},
         handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
