@@ -479,7 +479,7 @@ if(mode){
    window.addEventListener('pagehide',()=>feed.unsubscribe(),{once:true});
    const Klass=m.KLineChartPro||m.default?.KLineChartPro||m.default;
    if(typeof Klass!=='function')throw Error('KLineChartPro export was not available in pinned build');
-   new Klass({container:host,locale:'en-US',timezone:'Asia/Kolkata',watermark:'HideDex / Hyperliquid',symbol:sym,period:{multiplier:1,timespan:'hour',text:'1h'},theme:'dark',datafeed:feed,drawingBarVisible:true});
+   new Klass({container:host,locale:'en-US',timezone:'Asia/Kolkata',watermark:'HideDex',symbol:sym,period:{multiplier:1,timespan:'hour',text:'1h'},theme:'dark',datafeed:feed,drawingBarVisible:true});
    const c=await fetch('./catalogs.json').then(x=>x.json());
    post({type:'catalog',source:'KLineChart Pro source toolbar',indicators:c.kline.indicators,drawings:c.kline.drawings});
    post({type:'data-status',message:'BTC/USDC · connecting 1h stream'});
