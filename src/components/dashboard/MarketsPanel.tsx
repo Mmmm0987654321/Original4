@@ -288,6 +288,7 @@ export default function MarketsPanel({
   const prepareOrderFromMarketChart = (side:"BUY"|"SELL") => {
     try { sessionStorage.setItem("hidedex_vibe_prepare_side",JSON.stringify({side,at:Date.now()})); } catch {}
     onSelectToken(selectedSymbol,"perp");
+    setActiveTab?.(ActiveTab.Perp);
   };
 
   const marketsLiveCoins =
