@@ -97,6 +97,12 @@ body.full-chart #body{height:100dvh}
 body.full-chart #viewer{height:100dvh}
 body.full-chart #frame{height:100dvh}
 }
+
+.engine-short{display:none!important}
+@media(max-width:900px){
+.engine-btn .engine-short{display:inline!important}
+.engine-btn .engine-long{display:none!important}
+}
 </style></head><body>
 <div id="dashboard">
 <header>
@@ -125,10 +131,10 @@ body.full-chart #frame{height:100dvh}
 <div id="engine-root"><div id="engine-chart"></div><div id="engine-error" role="alert"></div><div id="engine-badge">Demo data only · not financial prices</div></div>
 <script type="module">
 const ENGINES={
- vibe:{name:'VibeChart',version:'0.1.1',source:'https://github.com/calvinkei/vibechart',demo:'https://github.com/calvinkei/vibechart'},
- tradecanvas:{name:'TradeCanvas',version:'3.14.0',source:'https://github.com/bonguynvan/tradecanvas',demo:'https://tradecanvas.dev/chart/'},
- openalgo:{name:'OpenAlgo Charts',version:'2.7.5',source:'https://github.com/marketcalls/openalgo-charts',demo:'https://marketcalls.github.io/openalgo-charts/demos/drawings/index.html'},
- kline:{name:'KLineChart Pro',version:'0.1.1',source:'https://github.com/klinecharts/pro',demo:'https://pro.klinecharts.com/en-US'}
+ vibe:{name:'VibeChart',short:'Vibe',version:'0.1.1',source:'https://github.com/calvinkei/vibechart',demo:'https://github.com/calvinkei/vibechart'},
+ tradecanvas:{name:'TradeCanvas',short:'Trade',version:'3.14.0',source:'https://github.com/bonguynvan/tradecanvas',demo:'https://tradecanvas.dev/chart/'},
+ openalgo:{name:'OpenAlgo Charts',short:'OpenAlgo',version:'2.7.5',source:'https://github.com/marketcalls/openalgo-charts',demo:'https://marketcalls.github.io/openalgo-charts/demos/drawings/index.html'},
+ kline:{name:'KLineChart Pro',short:'KLine Pro',version:'0.1.1',source:'https://github.com/klinecharts/pro',demo:'https://pro.klinecharts.com/en-US'}
 };
 const params=new URLSearchParams(location.search);const mode=params.get('engine');
 function post(obj){if(window.parent!==window)window.parent.postMessage({lab:'hidedex-chart-lab',engine:mode,...obj},location.origin)}
@@ -206,7 +212,7 @@ if(mode){
 
  function safeText(el,value){el.textContent=String(value??'')}
  for(const [id,info] of Object.entries(ENGINES)){
-  const b=document.createElement('button');b.className='engine-btn';b.dataset.engine=id;b.innerHTML='<b>'+info.name+'</b><small>v'+info.version+'</small>';b.addEventListener('click',()=>switchEngine(id));nav.append(b);
+  const b=document.createElement('button');b.className='engine-btn';b.dataset.engine=id;b.innerHTML='<b class="engine-long">'+info.name+'</b><b class="engine-short">'+info.short+'</b><small>v'+info.version+'</small>';b.title=info.name+' v'+info.version;b.addEventListener('click',()=>switchEngine(id));nav.append(b);
  }
  function switchEngine(id){
   active=id;safeText(document.getElementById('current'),ENGINES[id].name+' · v'+ENGINES[id].version);
