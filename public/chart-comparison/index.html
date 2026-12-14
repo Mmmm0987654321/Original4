@@ -166,17 +166,85 @@ body.full-chart #dashboard #viewer{padding:0!important}
 #vibe-scale-controls{right:1px;top:48%}
 #vibe-scale-panel{width:130px}
 }
+
+/* Host-sized charts match the existing HideDex TVChart (280px mobile / 380px desktop). */
+:root{--lab-chart-height:380px}
+#dashboard{height:auto!important;min-height:100dvh!important;overflow:visible!important}
+#dashboard #body{height:auto!important;min-height:0!important;display:block!important;overflow:visible!important}
+#dashboard #viewer{height:auto!important;display:block!important;overflow:visible!important;min-height:0!important}
+#dashboard #meta{display:none!important}
+#dashboard #chart-grid{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:auto;gap:7px;width:100%;min-width:0;padding:6px}
+#dashboard #chart-grid.count-2,#dashboard #chart-grid.count-3,#dashboard #chart-grid.count-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+#dashboard .chart-cell{border:1px solid #283449;border-radius:8px;overflow:hidden;background:#0e1724;min-width:0}
+#dashboard .chart-cell.selected{border-color:#27765c}
+#dashboard .chart-cell-head{height:25px;display:flex;align-items:center;justify-content:space-between;gap:7px;padding:0 6px;background:#142132;color:#b9cfe5;font-size:11px;line-height:1}
+#dashboard .chart-cell-head button{background:transparent;color:#b0c8e6;padding:3px 7px;border:0;font-size:11px;border-radius:4px}
+#dashboard .chart-cell.selected .select-chart{color:#79e0b9;font-weight:700}
+#dashboard .chart-cell-head button:hover{background:#243951}
+#dashboard .chart-live{font-size:10px;color:#60c6a4;margin-left:auto}
+#dashboard .chart-cell iframe,#dashboard #frame{display:block;width:100%!important;height:var(--lab-chart-height)!important;max-height:none!important;min-height:0!important;flex:none!important;border:0!important;border-radius:0!important;background:#0c1420}
+#dashboard .chart-grid.focused{grid-template-columns:1fr!important}
+#dashboard .chart-grid.focused .chart-cell:not(.selected){display:none!important}
+#dashboard header{position:sticky;top:0;z-index:95}
+#layout-menu{position:fixed;right:9px;top:47px;z-index:110;width:min(320px,calc(100vw - 18px));background:#101e2d;border:1px solid #3e536b;border-radius:9px;padding:13px;box-shadow:0 12px 35px #000a}
+#layout-menu[hidden]{display:none!important}
+#layout-menu .layout-title{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:12px}
+#layout-menu button{border:1px solid #31475d;color:#dfeaff;background:#1b2d41;border-radius:6px;min-height:31px;font-size:12px;cursor:pointer}
+#layout-menu .layout-title button{border:0;background:none;font-size:18px;min-height:26px}
+#layout-menu .layout-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#layout-menu .layout-options button[aria-pressed=true]{background:#176c54;border-color:#49d5a4;color:white}
+#layout-menu .layout-height{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-top:12px;font-size:12px}
+#layout-menu .layout-height-actions{display:flex;gap:5px}
+#layout-menu .layout-height-actions button{min-width:34px;font-size:18px}
+#layout-menu output{font-variant-numeric:tabular-nums;color:#7de7c2}
+#layout-menu p{font-size:11px;color:#9fb2c7;line-height:1.5;margin:10px 0 0}
+#dashboard .header-actions #layout-open{font-size:12px!important;white-space:nowrap!important}
+#dashboard .header-actions #layout-open span{font-size:11px!important;color:#69dab5}
+body.full-chart #dashboard #chart-grid{height:100dvh!important;display:grid;grid-template-rows:repeat(2,minmax(0,1fr));padding:0!important;gap:0!important}
+body.full-chart #dashboard #chart-grid.count-1,body.full-chart #dashboard #chart-grid.focused{grid-template-rows:minmax(0,1fr)}
+body.full-chart #dashboard .chart-cell{min-height:0;display:flex;flex-direction:column;border-radius:0}
+body.full-chart #dashboard .chart-cell iframe,body.full-chart #dashboard #frame{height:100%!important;flex:1 1 auto!important}
+@media(max-width:900px){
+:root{--lab-chart-height:280px}
+#dashboard #chart-grid.count-2,#dashboard #chart-grid.count-3,#dashboard #chart-grid.count-4{grid-template-columns:minmax(0,1fr)}
+#dashboard .chart-cell-head{height:24px}
+#dashboard .header-actions #layout-open{font-size:13px!important}
+#dashboard .header-actions #layout-open span{font-size:11px!important}
+body.full-chart #dashboard #chart-grid{grid-template-rows:repeat(4,minmax(0,1fr))}
+body.full-chart #dashboard #chart-grid.count-1,body.full-chart #dashboard #chart-grid.focused{grid-template-rows:minmax(0,1fr)}
+}
 </style></head><body>
 <div id="dashboard">
 <header>
- <div class="brand"><h1>HideDex <span>Chart Lab</span></h1><small>Read-only charts · Hyperliquid market data</small></div>
+ <div class="brand"><h1>HideDex <span>Chart Lab</span></h1><small>Read-only chart preview · live candles</small></div>
  <nav id="engines" aria-label="Switch chart engine"></nav>
- <div class="header-actions"><button id="toggle-tools" type="button" aria-controls="catalog" aria-expanded="false">☷ Tools <span id="all-counts"></span></button><button id="toggle-full" type="button">⛶ Full chart</button></div>
+ <div class="header-actions">
+  <button id="layout-open" type="button" aria-controls="layout-menu" aria-expanded="false" title="Multi-chart layout and chart height">▦ <span id="layout-label">1</span></button>
+  <button id="toggle-tools" type="button" aria-controls="catalog" aria-expanded="false">☷ Tools <span id="all-counts"></span></button>
+  <button id="toggle-full" type="button">⛶ Full chart</button>
+ </div>
 </header>
+<div id="layout-menu" hidden>
+ <div class="layout-title">VibeChart layout <button type="button" id="layout-close" aria-label="Close layouts">✕</button></div>
+ <div class="layout-options" role="group" aria-label="Number of VibeChart charts">
+  <button type="button" data-count="1" aria-pressed="true">1 chart</button>
+  <button type="button" data-count="2" aria-pressed="false">2 charts</button>
+  <button type="button" data-count="3" aria-pressed="false">3 charts</button>
+  <button type="button" data-count="4" aria-pressed="false">4 charts</button>
+ </div>
+ <div class="layout-height"><span>Chart height <output id="layout-height-value">380px</output></span>
+ <div class="layout-height-actions"><button type="button" id="layout-height-less" title="Make each chart shorter">−</button><button type="button" id="layout-height-more" title="Make each chart taller">+</button></div></div>
+ <p>Same default height as HideDex: <b>280px mobile</b>, <b>380px desktop</b>. Each chart saves its own drawings.</p>
+</div>
 <div id="body">
  <main id="viewer">
   <div id="meta"><span id="current">Loading...</span><span id="status" role="status">Choose engine</span></div>
-  <iframe id="frame" title="Chart engine playground" loading="eager"></iframe>
+  <div id="chart-grid" class="chart-grid count-1">
+   <section class="chart-cell selected" data-slot="0">
+    <div class="chart-cell-head"><button type="button" class="select-chart" data-select-slot="0" title="Use tools on this chart">Chart 1</button><span class="chart-live">● Live</span><button type="button" class="focus-chart" data-focus-slot="0" title="Focus just this chart">⛶</button></div>
+    <iframe id="frame" title="VibeChart chart 1" loading="eager"></iframe>
+   </section>
+  </div>
   <div id="below"><span>Use each provider's <b>original toolbar</b>. Numbered catalog is available from <b>☷ Tools</b>; selecting a listed tool works where its API permits.</span><span><a id="source" target="_blank" rel="noopener noreferrer">Source</a> · <a id="demo" target="_blank" rel="noopener noreferrer">Official demo</a></span></div>
  </main>
  <div id="sheet-backdrop" aria-hidden="true"></div>
@@ -207,7 +275,7 @@ body.full-chart #dashboard #viewer{padding:0!important}
   </div>
  </div>
  <div id="engine-error" role="alert"></div>
- <div id="engine-badge">Read-only Hyperliquid market data · no trading</div>
+ <div id="engine-badge">Read-only chart · no trading</div>
 </div>
 <script type="module">
 const ENGINES={
@@ -216,8 +284,9 @@ const ENGINES={
  openalgo:{name:'OpenAlgo Charts',short:'OpenAlgo',version:'2.7.5',source:'https://github.com/marketcalls/openalgo-charts',demo:'https://marketcalls.github.io/openalgo-charts/demos/drawings/index.html'},
  kline:{name:'KLineChart Pro',short:'KLine Pro',version:'0.1.1',source:'https://github.com/klinecharts/pro',demo:'https://pro.klinecharts.com/en-US'}
 };
-const params=new URLSearchParams(location.search);const mode=params.get('engine');
-function post(obj){if(window.parent!==window)window.parent.postMessage({lab:'hidedex-chart-lab',engine:mode,...obj},location.origin)}
+const params=new URLSearchParams(location.search);const mode=params.get('engine');const slot=Math.max(0,Math.min(3,Number(params.get('slot'))||0));
+function post(obj){if(window.parent!==window)window.parent.postMessage({lab:'hidedex-chart-lab',engine:mode,slot,...obj},location.origin)}
+if(mode)document.addEventListener('pointerdown',()=>post({type:'slot-selected'}),{capture:true,passive:true});
 function normalize(entries,idKey='id'){if(!Array.isArray(entries))return [];return entries.map((v,i)=>typeof v==='string'?{id:v,name:v}:{id:String(v[idKey]??v.id??v.type??i),name:String(v.name??v.title??v.shortName??v[idKey]??v.id??v.type??i)}).filter(v=>v.id&&v.name)}
 if(mode){
  const host=document.getElementById('engine-chart');
@@ -234,7 +303,11 @@ if(mode){
    const m=await import('https://cdn.jsdelivr.net/npm/vibechart@0.1.1/dist/vibechart.mjs');
    const fixes=document.createElement('style');
    fixes.textContent=`
-    .vc-tb-left{overflow-x:auto!important;overflow-y:hidden!important;touch-action:pan-x!important;scrollbar-width:thin!important;scrollbar-color:#516981 transparent}
+    .vc-tb-left{overflow-x:auto!important;overflow-y:hidden!important;touch-action:pan-x!important;scrollbar-width:thin!important;scrollbar-color:#516981 transparent;gap:8px!important;overscroll-behavior-x:contain!important}
+    .vc-tb-left>.vc-symbol-btn{flex:0 0 auto!important;min-width:56px!important;width:auto!important;padding-left:10px!important;padding-right:10px!important;margin-right:5px!important;justify-content:center!important;white-space:nowrap!important}
+    .vc-tb-left>.vc-icon-btn,.vc-tb-left>.vc-interval-btn{flex-shrink:0!important}
+    .vc-tb-right{flex-shrink:0!important}
+    .vc-top-toolbar{overflow:hidden!important}
     .vc-chart-area,.vc-panes,.vc-pane{touch-action:none!important}
     .vc-dialog{min-width:0!important;max-width:calc(100vw - 16px)!important;width:min(420px,calc(100vw - 16px))!important;box-sizing:border-box!important}
     .vc-dialog *{min-width:0}
@@ -243,16 +316,16 @@ if(mode){
    `;
    document.head.append(fixes);
    const feed=new hl.HyperliquidDatafeed((state,detail)=>{
-    if(state==='history')post({type:'data-status',message:'Hyperliquid '+detail+' · historical'});
-    else if(state==='streaming')post({type:'data-status',message:'LIVE · Hyperliquid '+detail});
-    else if(state==='error'||state==='connection-error')post({type:'data-status',message:'Feed issue: '+detail});
-    else if(state==='reconnecting')post({type:'data-status',message:'Hyperliquid reconnecting...'});
+    if(state==='history')post({type:'data-status',message:'Historical candles loaded'});
+    else if(state==='streaming')post({type:'data-status',message:'LIVE · '+detail.replace(/Hyperliquid/gi,'HideDex')});
+    else if(state==='error'||state==='connection-error')post({type:'data-status',message:'Market data connection issue'});
+    else if(state==='reconnecting')post({type:'data-status',message:'Market data reconnecting...'});
    });
    const chart=new m.Chart({
-    container:'#engine-chart',datafeed:feed,symbol:'BTC',interval:'60',theme:'dark',
+    container:'#engine-chart',datafeed:feed,symbol:'BTC',interval:(['60','15','240','1D'][slot]||'60'),theme:'dark',
     options:{handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}}}
    });
-   const stateKey='hidedex-chart-lab-vibe-v1';
+   const stateKey='hidedex-chart-lab-vibe-v1'+(slot?'-slot'+slot:'');
    let saveTimer;
    const save=()=>{try{localStorage.setItem(stateKey,JSON.stringify(chart.save()))}catch(e){}};
    const scheduleSave=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(save,350)};
@@ -346,11 +419,11 @@ if(mode){
     if(arr.length&&bar.time<=arr[arr.length-1].time)chart.updateLastBar(bar);
     else chart.appendBar(bar);
    },state=>{
-    if(state==='streaming')post({type:'data-status',message:'LIVE · Hyperliquid BTC/USDC · 1h'});
-    else if(state==='reconnecting'||state==='connection-error')post({type:'data-status',message:'Hyperliquid stream reconnecting'});
+    if(state==='streaming')post({type:'data-status',message:'LIVE · BTC/USDC · 1h'});
+    else if(state==='reconnecting'||state==='connection-error')post({type:'data-status',message:'Market data reconnecting'});
    });
    window.addEventListener('pagehide',stop,{once:true});
-   post({type:'data-status',message:'Hyperliquid BTC/USDC · '+real.length+' real 1h candles'});
+   post({type:'data-status',message:'BTC/USDC · '+real.length+' candles loaded'});
    controller={indicator:id=>widget.chart.addIndicator(id),drawing:id=>widget.chart.setDrawingTool(id)};
    const c=await fetch('./catalogs.json').then(x=>x.json());
    post({type:'catalog',source:'repository catalog (not runtime registry)',indicators:c.tradecanvas.indicators,drawings:c.tradecanvas.drawings});
@@ -361,17 +434,17 @@ if(mode){
    const d=await import(baseURL+'openalgo-charts.draw.mjs');
    i.registerBuiltinIndicators();d.registerBuiltinDrawingTools();
    const w=await import(baseURL+'openalgo-charts.widget.mjs');
-   const widget=w.createWidget(host,{symbol:'BTCUSDC',exchange:'HYPERLIQUID',interval:'1h',theme:'dark',mobile:'auto',persist:false});
+   const widget=w.createWidget(host,{symbol:'BTCUSDC',exchange:'HIDEDEX',interval:'1h',theme:'dark',mobile:'auto',persist:false});
    const real=await hl.fetchHLCandles('BTC','1h',{count:420});
    if(!real.length)throw Error('Hyperliquid BTC candles unavailable');
    widget.series.setData(real.map(v=>({...v,time:Math.floor(v.time/1000)})));
    widget.chart.fitContent();
    const stop=hl.subscribeHLCandles('BTC','1h',bar=>widget.series.update?.({...bar,time:Math.floor(bar.time/1000)}),state=>{
-    if(state==='streaming')post({type:'data-status',message:'LIVE · Hyperliquid BTC/USDC · 1h'});
-    else if(state==='reconnecting'||state==='connection-error')post({type:'data-status',message:'Hyperliquid stream reconnecting'});
+    if(state==='streaming')post({type:'data-status',message:'LIVE · BTC/USDC · 1h'});
+    else if(state==='reconnecting'||state==='connection-error')post({type:'data-status',message:'Market data reconnecting'});
    });
    window.addEventListener('pagehide',stop,{once:true});
-   post({type:'data-status',message:'Hyperliquid BTC/USDC · '+real.length+' real 1h candles'});
+   post({type:'data-status',message:'BTC/USDC · '+real.length+' candles loaded'});
    controller={indicator:id=>widget.chart.addIndicator(id),drawing:id=>widget.draw.setTool(id)};
    post({type:'catalog',indicators:normalize(b.registeredIndicators()),drawings:normalize(d.registeredDrawingTools())});
   }else if(mode==='kline'){
@@ -383,7 +456,7 @@ if(mode){
    });
    const m=await import('https://esm.sh/@klinecharts/pro@0.1.1?bundle&deps=klinecharts@9.8.12');
    let stopStream=null;
-   const sym={ticker:'BTCUSDC',name:'BTC/USDC',market:'crypto',exchange:'HYPERLIQUID',priceCurrency:'USDC'};
+   const sym={ticker:'BTCUSDC',name:'BTC/USDC',market:'crypto',exchange:'HIDEDEX',priceCurrency:'USDC'};
    const intervals={minute:'m',hour:'h',day:'d',week:'w',month:'M'};
    const getInterval=p=>String(p.multiplier||1)+(intervals[p.timespan]||'h');
    const feed={
@@ -391,7 +464,7 @@ if(mode){
     async getHistoryKLineData(_s,p,from,to){
       const interval=getInterval(p);
       const data=await hl.fetchHLCandles('BTC',interval,{startTime:from,endTime:to,count:500});
-      if(data.length)post({type:'data-status',message:'Hyperliquid BTC/USDC · '+data.length+' real '+interval+' candles'});
+      if(data.length)post({type:'data-status',message:'BTC/USDC · '+data.length+' '+interval+' candles loaded'});
       return data.map(({time,...rest})=>({timestamp:time,...rest}));
     },
     subscribe(_s,p,cb){
@@ -399,7 +472,7 @@ if(mode){
       const interval=getInterval(p);
       stopStream=hl.subscribeHLCandles('BTC',interval,bar=>{
         const {time,...rest}=bar;cb({timestamp:time,...rest});
-      },state=>{if(state==='streaming')post({type:'data-status',message:'LIVE · Hyperliquid BTC/USDC · '+interval});});
+      },state=>{if(state==='streaming')post({type:'data-status',message:'LIVE · BTC/USDC · '+interval});});
     },
     unsubscribe(){if(stopStream){stopStream();stopStream=null}}
    };
@@ -409,10 +482,10 @@ if(mode){
    new Klass({container:host,locale:'en-US',timezone:'Asia/Kolkata',watermark:'HideDex / Hyperliquid',symbol:sym,period:{multiplier:1,timespan:'hour',text:'1h'},theme:'dark',datafeed:feed,drawingBarVisible:true});
    const c=await fetch('./catalogs.json').then(x=>x.json());
    post({type:'catalog',source:'KLineChart Pro source toolbar',indicators:c.kline.indicators,drawings:c.kline.drawings});
-   post({type:'data-status',message:'Hyperliquid BTC/USDC · connecting 1h stream'});
+   post({type:'data-status',message:'BTC/USDC · connecting 1h stream'});
    controller={indicator:()=>{throw Error('Use built-in Indicators menu in KLineChart Pro')},drawing:()=>{throw Error('Use built-in drawing rail in KLineChart Pro')}};
   }else throw Error('Unknown engine');
-  if(mode==='vibe')post({type:'ready',message:'VibeChart initialized · connecting Hyperliquid'});
+  if(mode==='vibe')post({type:'ready',message:'VibeChart ready · connecting market data'});
  }catch(e){error(e)}
  })();
 }else{
