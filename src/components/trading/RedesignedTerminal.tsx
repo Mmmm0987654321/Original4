@@ -1571,8 +1571,8 @@ export default function RedesignedTerminal({
       currentToken?.sourceCoin,
       spotAssetData?.spotSymbol,
     ]);
-  const isVibeEligible = !!isPerp && /^[A-Za-z0-9:_-]{1,80}$/.test(chartCandleCoin) &&
-    !chartCandleCoin.startsWith("@") && vibeUnavailableCoin !== chartCandleCoin;
+  const isVibeEligible = !!chartCandleCoin && (/^[A-Za-z0-9:_-]{1,80}$/.test(chartCandleCoin) || /^@[0-9]{1,6}$/.test(chartCandleCoin) || chartCandleCoin==="PURR/USDC") &&
+    vibeUnavailableCoin !== chartCandleCoin;
   const chartEngine: "vibe" | "original" =
     requestedChartEngine === "vibe" && isVibeEligible ? "vibe" : "original";
   const setChartEngine = (engine: "vibe" | "original") => {
@@ -4594,7 +4594,7 @@ export default function RedesignedTerminal({
               priceLines={chartPriceLines.filter(line => line.kind !== "entry" && line.kind !== "liq")} tradeHistory={tradeHistory}
               toolbarHostId="market-chart-toolbar-host"/> :
               <React.Suspense fallback={<div className="min-h-[280px] text-brand-sub text-xs flex items-center justify-center">Loading Advanced Chart…</div>}>
-                <VibeTradeChart marketCoin={chartCandleCoin} symbol={symbol}
+                <VibeTradeChart marketCoin={chartCandleCoin} symbol={symbol} marketKind={isPerp?"perp":"spot"}
                   lines={chartPriceLines} positions={positions}
                   onPrepareOrder={prepareOrderFromChart}
                   onRequestClose={setChartCloseCandidate}
