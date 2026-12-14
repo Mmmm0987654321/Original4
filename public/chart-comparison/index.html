@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HideDex Chart Comparison Lab — 4 Engines</title>
+<script>document.documentElement.dataset.mode=new URLSearchParams(location.search).has('engine')?'engine':'dashboard';</script>
+<style>
+:root{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:dark;background:#090d15;color:#e7edf7}
+*{box-sizing:border-box}body{margin:0}button,input{font:inherit}button{cursor:pointer}
+#dashboard{min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;gap:16px;align-items:center;padding:15px 22px;border-bottom:1px solid #293244;background:#121824;flex-wrap:wrap}
+h1{font-size:19px;margin:0}header small,.muted{color:#98a8bf} .label{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#95a8c4}
+#engines{display:flex;gap:8px;flex-wrap:wrap}
+.engine-btn{color:#d2dbea;background:#1a2332;border:1px solid #364458;border-radius:9px;padding:10px 12px;text-align:left;min-width:130px}
+.engine-btn.active{border-color:#44d5a8;background:#16352e;color:#aaf8de}
+.engine-btn b{display:block;font-size:14px}.engine-btn small{color:#aabbd0}
+#body{display:grid;grid-template-columns:minmax(0,1fr) 330px;flex:1;min-height:0}
+#viewer{padding:12px;display:flex;flex-direction:column;min-height:620px;gap:10px}
+#meta{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px}
+#status{color:#eab96f}#status.ok{color:#65e5bb}#status.bad{color:#ff929b}
+#frame{flex:1;width:100%;min-height:560px;border:1px solid #263346;border-radius:12px;background:#101722}
+#catalog{border-left:1px solid #293244;background:#111826;display:flex;flex-direction:column;max-height:calc(100vh - 126px);min-height:600px}
+#catalog-head{padding:15px;border-bottom:1px solid #293244}
+#catalog-head h2{margin:0 0 10px;font-size:16px}
+.tabs{display:flex;gap:7px}.tabs button{background:#263246;border:1px solid #344359;color:#e7edf7;border-radius:6px;padding:8px;flex:1;font-size:12px}
+.tabs button.active{background:#147d64;border-color:#44d5a8}
+#filter{width:100%;margin-top:10px;background:#08101d;border:1px solid #354358;border-radius:7px;color:#fff;padding:9px}
+#catalog-sub{padding:8px 15px;color:#9fafc6;font-size:11px;border-bottom:1px solid #253247}
+#items{overflow:auto;flex:1;padding:6px}
+.item{border:0;background:transparent;color:#dae5f6;width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:9px;border-radius:6px}
+.item:hover,.item:focus-visible{background:#243349;outline:none}.item .num{background:#26374c;min-width:33px;border-radius:5px;font-size:11px;text-align:center;padding:5px;color:#a9eada}
+.item .name{font-size:12px}.item .id{color:#7f94ae;font-size:10px}
+#foot{font-size:11px;color:#9bb0ca;padding:10px 17px;border-top:1px solid #253247}
+a{color:#76dbed} .hint{font-size:11px;color:#91a4bd}
+html[data-mode="engine"] #dashboard{display:none}
+#engine-root{display:none;position:relative;height:100vh;width:100vw;background:#101722;overflow:hidden}
+html[data-mode="engine"] #engine-root{display:block}
+#engine-chart{height:100%;width:100%;min-height:300px}
+#engine-error{display:none;position:absolute;left:16px;right:16px;top:16px;background:#381e27;border:1px solid #be5265;padding:15px;border-radius:8px;z-index:99;overflow-wrap:anywhere}
+#engine-badge{position:absolute;bottom:6px;right:8px;background:#111b29d9;border-radius:4px;padding:3px 6px;font-size:10px;color:#d3dfee;pointer-events:none;z-index:20}
+@media(max-width:850px){#body{grid-template-columns:1fr}#catalog{border-left:0;border-top:1px solid #293244;max-height:460px;min-height:340px}#viewer{min-height:480px}#frame{min-height:420px}header{padding:12px} .engine-btn{min-width:120px;flex:1}}
+</style></head><body>
+<div id="dashboard">
+<header>
+  <div><h1>HideDex · Chart Comparison Lab</h1><small>Separate test branch · simulated candles · no real orders or wallet connection</small></div>
+  <nav id="engines" aria-label="Select chart engine"></nav>
+</header>
+<div id="body">
+ <main id="viewer">
+  <div id="meta"><span id="current">Loading...</span><span id="status" role="status">Choose engine</span></div>
+  <iframe id="frame" title="Chart engine playground" loading="eager"></iframe>
+  <div class="hint">Use the actual chart toolbar to test drawings, studies, zoom and settings. Click a numbered item to apply it where the library supports a public API. CDN/network errors are shown explicitly.</div>
+  <div class="hint">Each provider's tools are its own. Catalog counts are not a guarantee every tool works; confirm visually inside the chart. <a id="source" target="_blank" rel="noopener noreferrer">Source code</a> · <a id="demo" target="_blank" rel="noopener noreferrer">Official demo</a></div>
+ </main>
+ <aside id="catalog">
+  <div id="catalog-head"><h2 id="counts">Indicators / Drawing tools</h2>
+   <div class="tabs"><button class="active" data-kind="indicators">Indicators <span id="ni">—</span></button><button data-kind="drawings">Drawings <span id="nd">—</span></button></div>
+   <input id="filter" type="search" placeholder="Search indicator or drawing..." aria-label="Search tools">
+  </div>
+  <div id="catalog-sub">Numbers are sequential within each engine's registered/source catalog.</div>
+  <div id="items" aria-live="polite"></div>
+  <div id="foot">No changes to HideDex trading engine. This page loads the libraries only for comparison.</div>
+ </aside>
+</div></div>
+<div id="engine-root"><div id="engine-chart"></div><div id="engine-error" role="alert"></div><div id="engine-badge">Demo data only · not financial prices</div></div>
+<script type="module">
+const ENGINES={
+ vibe:{name:'VibeChart',version:'0.2.0',source:'https://github.com/calvinkei/vibechart',demo:'https://github.com/calvinkei/vibechart'},
+ tradecanvas:{name:'TradeCanvas',version:'3.14.0',source:'https://github.com/bonguynvan/tradecanvas',demo:'https://tradecanvas.dev/chart/'},
+ openalgo:{name:'OpenAlgo Charts',version:'2.7.5',source:'https://github.com/marketcalls/openalgo-charts',demo:'https://marketcalls.github.io/openalgo-charts/demos/drawings/index.html'},
+ kline:{name:'KLineChart Pro',version:'0.1.1',source:'https://github.com/klinecharts/pro',demo:'https://pro.klinecharts.com/en-US'}
+};
+const params=new URLSearchParams(location.search);const mode=params.get('engine');
+function post(obj){if(window.parent!==window)window.parent.postMessage({lab:'hidedex-chart-lab',engine:mode,...obj},location.origin)}
+function candles(){let t=Date.now()-400*3600000,p=64000,seed=298143;const arr=[];for(let i=0;i<400;i++){seed=(seed*1664525+1013904223)>>>0;const n=seed/4294967296-.5;const op=p;p=Math.max(1000,op+Math.sin(i/11)*110+n*410);const hi=Math.max(op,p)+75+Math.abs(n)*180,lo=Math.min(op,p)-75-Math.abs(n)*130;arr.push({time:t+i*3600000,open:+op.toFixed(2),high:+hi.toFixed(2),low:+lo.toFixed(2),close:+p.toFixed(2),volume:Math.floor(25+Math.abs(n)*250)});}return arr;}
+function normalize(entries,idKey='id'){if(!Array.isArray(entries))return [];return entries.map((v,i)=>typeof v==='string'?{id:v,name:v}:{id:String(v[idKey]??v.id??v.type??i),name:String(v.name??v.title??v.shortName??v[idKey]??v.id??v.type??i)}).filter(v=>v.id&&v.name)}
+if(mode){
+ const host=document.getElementById('engine-chart');
+ const error=err=>{const txt=String(err?.stack||err?.message||err);document.getElementById('engine-error').style.display='block';document.getElementById('engine-error').textContent='Library failed to load: '+txt;post({type:'error',message:txt})};
+ window.addEventListener('error',e=>error(e.error||e.message));window.addEventListener('unhandledrejection',e=>error(e.reason));
+ let controller=null;
+ const activate=(kind,id)=>{if(!controller)return false;try{if(kind==='indicators'&&controller.indicator)controller.indicator(id);else if(kind==='drawings'&&controller.drawing)controller.drawing(id);else throw Error('Use this chart\'s native toolbar for this item.');post({type:'action-result',message:'Selected '+id});return true}catch(e){post({type:'action-result',message:String(e.message||e)});return false}};
+ window.addEventListener('message',event=>{if(event.origin!==location.origin||event.data?.lab!=='hidedex-chart-lab'||event.data.type!=='select-tool')return;activate(event.data.kind,event.data.id)});
+ (async()=>{
+ try{
+  post({type:'loading',message:'Loading pinned library from CDN...'});
+  if(mode==='vibe'){
+   const m=await import('https://cdn.jsdelivr.net/npm/vibechart@0.2.0/dist/vibechart.mjs');
+   const chart=new m.Chart({container:'#engine-chart',datafeed:new m.SampleDatafeed(),symbol:'BTCUSD',interval:'60',theme:'dark'});
+   controller={indicator:id=>chart.addIndicator(id),drawing:id=>chart.setTool(id)};
+   post({type:'catalog',indicators:normalize(m.listIndicators()),drawings:normalize(m.listDrawingTools().map(d=>({id:d.toolId,name:d.toolName})))});
+  }else if(mode==='tradecanvas'){
+   const m=await import('https://esm.sh/@tradecanvas/chart@3.14.0/widget?bundle');
+   const widget=new m.ChartWidget(host,{symbol:'BTCUSDT',timeframe:'1h',theme:'dark',locale:'en'});
+   widget.setData(candles());
+   controller={indicator:id=>widget.chart.addIndicator(id),drawing:id=>widget.chart.setDrawingTool(id)};
+   const c=await fetch('./catalogs.json').then(x=>x.json());
+   post({type:'catalog',source:'repository catalog (not runtime registry)',indicators:c.tradecanvas.indicators,drawings:c.tradecanvas.drawings});
+  }else if(mode==='openalgo'){
+   const baseURL='https://unpkg.com/openalgo-charts@2.7.5/dist/';
+   const b=await import(baseURL+'openalgo-charts.mjs');
+   const i=await import(baseURL+'openalgo-charts.indicators.mjs');
+   const d=await import(baseURL+'openalgo-charts.draw.mjs');
+   i.registerBuiltinIndicators();d.registerBuiltinDrawingTools();
+   const w=await import(baseURL+'openalgo-charts.widget.mjs');
+   const widget=w.createWidget(host,{symbol:'BTCUSDT',exchange:'DEMO',interval:'1h',theme:'dark',mobile:'auto',persist:false});
+   widget.series.setData(candles().map(v=>({...v,time:Math.floor(v.time/1000)})));
+   widget.chart.fitContent();
+   controller={indicator:id=>widget.chart.addIndicator(id),drawing:id=>widget.draw.setTool(id)};
+   post({type:'catalog',indicators:normalize(b.registeredIndicators()),drawings:normalize(d.registeredDrawingTools())});
+  }else if(mode==='kline'){
+   const m=await import('https://esm.sh/@klinecharts/pro@0.1.1?bundle');
+   const bars=candles().map(({time,...rest})=>({timestamp:time,...rest}));
+   const feed={
+    async searchSymbols(){return [{ticker:'BTCUSDT',name:'Bitcoin demo',market:'crypto',exchange:'DEMO',priceCurrency:'USD'}]},
+    async getHistoryKLineData(){return bars},
+    subscribe(){},unsubscribe(){}
+   };
+   const Klass=m.KLineChartPro||m.default?.KLineChartPro||m.default;
+   if(typeof Klass!=='function')throw Error('KLineChartPro export was not available in pinned build');
+   new Klass({container:host,symbol:{ticker:'BTCUSDT',name:'Bitcoin demo',market:'crypto',exchange:'DEMO',priceCurrency:'USD'},period:{multiplier:1,timespan:'hour',text:'1h'},theme:'dark',datafeed:feed,drawingBarVisible:true});
+   const c=await fetch('./catalogs.json').then(x=>x.json());
+   post({type:'catalog',source:'KLineChart Pro source toolbar',indicators:c.kline.indicators,drawings:c.kline.drawings});
+   controller={indicator:()=>{throw Error('Use built-in Indicators menu in KLineChart Pro')},drawing:()=>{throw Error('Use built-in drawing rail in KLineChart Pro')}};
+  }else throw Error('Unknown engine');
+  post({type:'ready',message:'Library initialized — verify tools visually'});
+ }catch(e){error(e)}
+ })();
+}else{
+ const nav=document.getElementById('engines'),frame=document.getElementById('frame'),items=document.getElementById('items');
+ let active='openalgo',kind='indicators',lists={},statusByEngine={};
+ function safeText(el,value){el.textContent=String(value??'')}
+ for(const [id,info] of Object.entries(ENGINES)){
+  const b=document.createElement('button');b.className='engine-btn';b.dataset.engine=id;b.innerHTML='<b>'+info.name+'</b><small>v'+info.version+'</small>';b.addEventListener('click',()=>switchEngine(id));nav.append(b);
+ }
+ function switchEngine(id){
+  active=id;safeText(document.getElementById('current'),ENGINES[id].name+' · v'+ENGINES[id].version);
+  document.querySelectorAll('.engine-btn').forEach(b=>b.classList.toggle('active',b.dataset.engine===id));
+  document.getElementById('source').href=ENGINES[id].source;document.getElementById('demo').href=ENGINES[id].demo;
+  frame.src='./index.html?engine='+encodeURIComponent(id);safeText(document.getElementById('status'),'Loading engine...');document.getElementById('status').className='';
+  render();
+ }
+ function render(){
+  const c=lists[active]||{},data=c[kind]||[];safeText(document.getElementById('counts'),ENGINES[active].name+' · tool catalog');
+  safeText(document.getElementById('ni'),c.indicators?.length??'…');safeText(document.getElementById('nd'),c.drawings?.length??'…');
+  const search=document.getElementById('filter').value.toLowerCase().trim();items.replaceChildren();
+  if(!data.length){safeText(items,'Catalog loading. See chart or error message for details.');return}
+  const fragment=document.createDocumentFragment();let found=0;
+  for(let n=0;n<data.length;n++){const v=data[n];if(search&&!((v.name+' '+v.id).toLowerCase().includes(search)))continue;found++;
+   const b=document.createElement('button');b.className='item';b.title='Select '+v.name+' in chart';const num=document.createElement('span');num.className='num';safeText(num,n+1);
+   const words=document.createElement('span');const title=document.createElement('div');title.className='name';safeText(title,v.name);const sub=document.createElement('div');sub.className='id';safeText(sub,v.id);words.append(title,sub);
+   b.append(num,words);b.addEventListener('click',()=>frame.contentWindow?.postMessage({lab:'hidedex-chart-lab',type:'select-tool',kind,id:v.id},location.origin));fragment.append(b);
+  }items.append(fragment);if(!found)safeText(items,'No matching tools');
+  safeText(document.getElementById('catalog-sub'),(c.source||'Live runtime registry')+' · '+data.length+' '+kind+'. Numbering remains stable while filtering.');
+ }
+ document.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>{kind=b.dataset.kind;document.querySelectorAll('[data-kind]').forEach(x=>x.classList.toggle('active',x===b));render()}));
+ document.getElementById('filter').addEventListener('input',render);
+ window.addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.lab!=='hidedex-chart-lab'||event.data.engine!==active)return;
+  const x=event.data;if(x.type==='catalog'){lists[active]={indicators:normalize(x.indicators),drawings:normalize(x.drawings),source:x.source||'Live runtime registry'};render()}
+  if(['loading','ready','error','action-result'].includes(x.type)){const stat=document.getElementById('status');safeText(stat,x.message);stat.className=x.type==='ready'?'ok':x.type==='error'?'bad':''}
+ });
+ fetch('./catalogs.json').then(r=>r.ok?r.json():null).then(c=>{if(!c)return;lists.tradecanvas={...c.tradecanvas,source:'Official source catalog — runtime not yet confirmed'};lists.kline={...c.kline,source:'Official source toolbar list — runtime not yet confirmed'};render()}).catch(()=>{});
+ switchEngine('openalgo');
+}
+</script>
+</body></html>
