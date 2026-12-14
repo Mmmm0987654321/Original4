@@ -33,8 +33,7 @@ import { getSpotAssetData } from "../../lib/hyperliquid";
 import { useLiveAssetCtxs, useLivePrices } from "../../providers/WebSocketProvider";
 
 import TVChart from "../trading/TVChart";
-const VibeTradeChart = React.lazy(() => import("../trading/VibeTradeChart"));
-import ChartModeToggle from "../trading/ChartModeToggle";
+const ChartMultiWorkspace = React.lazy(() => import("../trading/ChartMultiWorkspace"));
 import { buildChartLines } from "../../lib/chartLines";
 import OrderBook from "../trading/OrderBook";
 import TopOrderBookView from "../trading/TopOrderBookView";
@@ -286,10 +285,12 @@ export default function MarketsPanel({
     unsupportedVibeCoin!==chartCandleCoin;
   const chartEngine: "vibe"|"original" = canUseVibe && requestedChartEngine==="vibe"?"vibe":"original";
   const handleVibeUnavailable = React.useCallback(() => setUnsupportedVibeCoin(chartCandleCoin), [chartCandleCoin]);
-  const prepareOrderFromMarketChart = (side:"BUY"|"SELL") => {
+  const prepareOrderFromMarketChart = (side:"BUY"|"SELL",token:TokenMetadata,mode:"spot"|"perp") => {
+    // Never execute an order from the chart. Only select the verified market
+    // and navigate to the unchanged wallet-validated trading form.
     try { sessionStorage.setItem("hidedex_vibe_prepare_side",JSON.stringify({side,at:Date.now()})); } catch {}
-    onSelectToken(selectedSymbol,"perp");
-    setActiveTab?.(ActiveTab.Perp);
+    onSelectToken(token.symbol,mode);
+    setActiveTab?.(mode==="spot"?ActiveTab.Spot:ActiveTab.Perp);
   };
 
   const marketsLiveCoins =
@@ -685,7 +686,7 @@ export default function MarketsPanel({
         </AnimatePresence>
 
         {/* Below ROW 1: thin divider and ROW 2 host for chart toolbar */}
-        {activeCenterTab === "CHART" && chartEngine==="original" && (
+        {activeCenterTab === "CHART" && (asterMarket || lighterMarketId !== undefined) && (
           <>
             <div className="w-full h-px bg-brand-border/60 my-0.5" />
             <div id="market-chart-toolbar-host" className="w-full flex items-center min-h-[28px]" />
@@ -701,13 +702,8 @@ export default function MarketsPanel({
         <div className="w-full space-y-0">
           {/* Full Width Trading Chart - Max available area with no extra gap */}
           <div className="relative w-full bg-brand-bg border-b border-brand-border rounded-none p-0 shadow-none overflow-hidden" id="desktop-main-chart">
-            <ChartModeToggle active={chartEngine} advancedAvailable={canUseVibe} onChange={setChartEngine}/>
-            {chartEngine==="vibe"?<React.Suspense fallback={<div className="h-[280px] flex items-center justify-center text-xs text-brand-sub">Loading Advanced Chart…</div>}>
-              <VibeTradeChart marketCoin={chartCandleCoin} symbol={selectedSymbol} marketKind={chartIsSpot?"spot":"perp"}
-                lines={buildChartLines({coin:chartCandleCoin,positions,orders:openOrders,mark:marketsCurrentPrice})}
-                positions={positions} onPrepareOrder={prepareOrderFromMarketChart}
-                onRequestClose={setSelectedClosePosition} onUnavailable={handleVibeUnavailable}/>
-            </React.Suspense>:            <TVChart
+            {asterMarket || lighterMarketId !== undefined ?
+              <TVChart
               key={asterMarket ? `aster-market-${asterMarket.kind}-${asterMarket.symbol}` : lighterMarketId !== undefined ? `lighter-${lighterMarketId}` : undefined}
               symbol={asterMarket ? String(currentToken?.name ?? selectedSymbol).replace(/-SPOT$/,"") : lighterMarketId !== undefined
                 ? String(currentToken?.displayBaseAsset ?? selectedSymbol).replace(/\/USDC$/i, "")
@@ -727,7 +723,12 @@ export default function MarketsPanel({
               change24h={currentToken?.change24h ?? null}
               tradeHistory={asterMarket || lighterMarketId !== undefined ? [] : tradeHistory}
               toolbarHostId="market-chart-toolbar-host"
-            />}
+            /> :
+              <React.Suspense fallback={<div className="flex h-[280px] items-center justify-center text-xs text-brand-sub">Loading chart workspace…</div>}>
+                <ChartMultiWorkspace tokens={tokens} selectedSymbol={selectedSymbol}
+                  positions={positions} orders={openOrders} tradeHistory={tradeHistory}
+                  onPrepareOrder={prepareOrderFromMarketChart} onClosePosition={setSelectedClosePosition}/>
+              </React.Suspense>}
           </div>
 
           {/* BOTTOM SECTION: POSITIONS / OPEN ORDERS / HISTORY TABS */}
