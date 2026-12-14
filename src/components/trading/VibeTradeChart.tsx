@@ -86,6 +86,7 @@ function VibePane({
   const [marks,setMarks]=useState<DrawLine[]>([]);
   const [error,setError]=useState<string|null>(null);
   const [ready,setReady]=useState(false);
+  const [scaleOpen,setScaleOpen]=useState(false);
   const storageKey=useMemo(()=>`hidedex:vibe:v1:${marketCoin}:slot${slot}`,[marketCoin,slot]);
   const displayTicker=symbol.replace(/-SPOT$/i,"").replace(/\/(USDC|USD)$/i,"").trim()||marketCoin;
   const positionsRef=useRef(lines);
@@ -112,6 +113,29 @@ function VibePane({
     });
   },[]);
   useEffect(()=>{paint()},[lines,paint]);
+  const scaleAction=useCallback((action:string)=>{
+    const chart=chartRef.current;
+    if(!chart)return;
+    try{
+      const time=chart.timeScale(),price=chart.priceScale("main","right"),raw=price.raw;
+      const mid=raw.height/2;
+      if(action==="up")raw.scrollByPixels(-34);
+      else if(action==="down")raw.scrollByPixels(34);
+      else if(action==="taller")raw.scaleAround(mid,.84);
+      else if(action==="shorter")raw.scaleAround(mid,1.19);
+      else if(action==="wider")time.zoomIn();
+      else if(action==="narrower")time.zoomOut();
+      else if(action==="left"||action==="right"){
+        const range=time.getVisibleLogicalRange();
+        if(range){const shift=action==="left"?-8:8;time.setVisibleLogicalRange(range.from+shift,range.to+shift)}
+      }else if(action==="auto")price.setAutoScale(true);
+      else if(action==="center"){time.scrollToRealtime();price.setAutoScale(true)}
+      else if(action==="reset")chart.resetView();
+      chart.requestRender("full");
+      requestAnimationFrame(paint);
+      try{localStorage.setItem(storageKey,JSON.stringify(chart.save()))}catch{}
+    }catch{/* UI controls must never interfere with order state. */}
+  },[paint,storageKey]);
   useEffect(()=>{
     const el=mountRef.current;
     if(!el)return;
@@ -119,6 +143,51 @@ function VibePane({
     let datafeed:VibeMarketDatafeed|null=null;
     let timer:ReturnType<typeof setTimeout>|null=null;
     const disposers:Array<()=>void>=[];
+    const popupNodes=new Set<HTMLElement>();
+    const portalVars=["--vc-bg","--vc-bg2","--vc-bg3","--vc-text","--vc-text2",
+      "--vc-border","--vc-accent","--vc-hover","--vc-active","--vc-shadow"];
+    const updatePopupColors=(node:HTMLElement)=>{
+      const root=el.querySelector<HTMLElement>(".vc-root");
+      if(!root)return;
+      const computed=getComputedStyle(root);
+      for(const prop of portalVars)node.style.setProperty(prop,computed.getPropertyValue(prop).trim());
+    };
+    const portalPopup=(node:HTMLElement)=>{
+      if(popupNodes.has(node))return;
+      const isDialog=node.classList.contains("vc-dialog-backdrop");
+      const isMenu=node.classList.contains("vc-menu");
+      if(!isDialog&&!isMenu)return;
+      const rect=node.getBoundingClientRect();
+      updatePopupColors(node);
+      if(isDialog)node.classList.add("hidedex-vibe-dialog-backdrop");
+      else{
+        node.classList.add("hidedex-vibe-menu");
+        const width=Math.min(Math.max(rect.width,185),innerWidth-16);
+        const left=Math.max(8,Math.min(rect.left,innerWidth-width-8));
+        const top=Math.max(8,Math.min(rect.top,innerHeight-Math.min(480,innerHeight*.65)-8));
+        node.style.left=left+"px";
+        node.style.top=top+"px";
+        node.style.width=width+"px";
+      }
+      // This keeps native buttons, callbacks and chart state intact. Only
+      // the presentation layer is moved outside the short chart viewport.
+      popupNodes.add(node);
+      document.body.appendChild(node);
+    };
+    const popupWatcher=new MutationObserver(records=>{
+      for(const record of records)for(const added of record.addedNodes){
+        if(!(added instanceof HTMLElement))continue;
+        if(added.matches(".vc-dialog-backdrop,.vc-menu"))portalPopup(added);
+        added.querySelectorAll<HTMLElement>(".vc-dialog-backdrop,.vc-menu").forEach(portalPopup);
+      }
+    });
+    popupWatcher.observe(el,{subtree:true,childList:true});
+    disposers.push(()=>{
+      popupWatcher.disconnect();
+      // Library may already have removed some of these on dialog close.
+      for(const popup of popupNodes)popup.remove();
+      popupNodes.clear();
+    });
     const persist=()=>{
       if(!chart||cancelled)return;
       try{
@@ -154,7 +223,7 @@ function VibePane({
       // appearance changes (including user-selected monochrome/light presets).
       const updateTheme=()=>{
         if(!cancelled && chart){
-          try{syncChartTheme(chart);requestAnimationFrame(paint)}catch{/* Never block market data */ }
+          try{syncChartTheme(chart);for(const popup of popupNodes)updatePopupColors(popup);requestAnimationFrame(paint)}catch{/* Never block market data */ }
         }
       };
       updateTheme();
@@ -188,6 +257,36 @@ function VibePane({
   },[marketCoin,slot,storageKey,paint,onUnavailable,onReady,displayTicker]);
   return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
     <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
+    <button type="button" aria-label="Price and time scale controls" aria-expanded={scaleOpen}
+      title="Price and time scale controls" className="hidedex-vibe-scale-trigger"
+      onClick={()=>setScaleOpen(v=>!v)}>↕</button>
+    {scaleOpen&&<div className="hidedex-vibe-scale-panel" role="group" aria-label="Move and resize chart">
+      <div className="scale-title">PRICE / HEIGHT</div>
+      <div className="scale-row">
+        <button type="button" title="Move price chart up" onClick={()=>scaleAction("up")}>↑</button>
+        <button type="button" title="Move price chart down" onClick={()=>scaleAction("down")}>↓</button>
+      </div>
+      <div className="scale-row">
+        <button type="button" title="Taller candles" onClick={()=>scaleAction("taller")}>H+</button>
+        <button type="button" title="Shorter candles" onClick={()=>scaleAction("shorter")}>H−</button>
+      </div>
+      <div className="scale-title" style={{marginTop:6}}>TIME / WIDTH</div>
+      <div className="scale-row">
+        <button type="button" title="Wider candles" onClick={()=>scaleAction("wider")}>W+</button>
+        <button type="button" title="Narrower candles" onClick={()=>scaleAction("narrower")}>W−</button>
+      </div>
+      <div className="scale-row">
+        <button type="button" title="Older candles" onClick={()=>scaleAction("left")}>←</button>
+        <button type="button" title="Newer candles" onClick={()=>scaleAction("right")}>→</button>
+      </div>
+      <div className="scale-row">
+        <button type="button" title="Automatic price fit" onClick={()=>scaleAction("auto")}>Auto</button>
+        <button type="button" title="Latest candle and auto price fit" onClick={()=>scaleAction("center")}>Center</button>
+      </div>
+      <div className="scale-row">
+        <button type="button" title="Reset chart scales" style={{gridColumn:"1/-1"}} onClick={()=>scaleAction("reset")}>Reset axes</button>
+      </div>
+    </div>}
     {/* Read-only live entry, liquidation, TP, SL and open-order labels.
         These are deliberately not draggable executable orders. */}
     <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
@@ -209,6 +308,8 @@ export default function VibeTradeChart({
   const [focused,setFocused]=useState<number|null>(null);
   const [selected,setSelected]=useState(0);
   const [tradeMenuOpen,setTradeMenuOpen]=useState(false);
+  const [resizing,setResizing]=useState(false);
+  const resizeStart=useRef<{y:number;height:number}|null>(null);
   const [chartHeight,setChartHeight]=useState(()=>{
     try{
       const h=Number(localStorage.getItem(VIBE_HEIGHT_KEY));
@@ -224,6 +325,26 @@ export default function VibeTradeChart({
   },[lines,position]);
   const stableUnavailable=useCallback(()=>onUnavailable(),[onUnavailable]);
   const ready=useCallback(()=>{},[]);
+  const clampHeight=(h:number)=>Math.max(240,Math.min(800,Math.round(h)));
+  const beginResize=(event:React.PointerEvent<HTMLDivElement>)=>{
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeStart.current={y:event.clientY,height:chartHeight};
+    setResizing(true);
+  };
+  const moveResize=(event:React.PointerEvent<HTMLDivElement>)=>{
+    if(!resizeStart.current)return;
+    const newHeight=clampHeight(resizeStart.current.height+event.clientY-resizeStart.current.y);
+    setChartHeight(newHeight);
+  };
+  const endResize=(event:React.PointerEvent<HTMLDivElement>)=>{
+    if(!resizeStart.current)return;
+    resizeStart.current=null;
+    if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);
+    setResizing(false);
+    try{localStorage.setItem(VIBE_HEIGHT_KEY,String(chartHeight))}catch{}
+  };
   const adjustHeight=(step:number)=>{
     setChartHeight(prev=>{
       const next=Math.max(240,Math.min(800,prev+step));
@@ -241,9 +362,7 @@ export default function VibeTradeChart({
         }}>
           {[1,2,3,4].map(n=><option value={n} key={n}>{n}</option>)}
         </select>
-        <button type="button" onClick={()=>adjustHeight(-40)} title="Make chart shorter" className="px-2 py-1 border border-brand-border text-brand-text hover:bg-brand-overlay-normal rounded">H−</button>
-        <button type="button" onClick={()=>adjustHeight(40)} title="Make chart taller" className="px-2 py-1 border border-brand-border text-brand-text hover:bg-brand-overlay-normal rounded">H+</button>
-      </div>
+                </div>
       <div className="relative flex items-center gap-2">
         <span className="hidden sm:inline text-[10px] text-brand-muted">Separate drawings</span>
         <button type="button" aria-expanded={tradeMenuOpen} onClick={()=>setTradeMenuOpen(prev=>!prev)}
@@ -267,6 +386,24 @@ export default function VibeTradeChart({
           lines={visibleLines} selected={selected===slot} onSelect={()=>setSelected(slot)}
           onUnavailable={stableUnavailable} onReady={ready}/>
       </div>)}
+    </div>
+    <div role="separator" aria-label="Drag to resize chart height" aria-orientation="horizontal" tabIndex={0}
+      className="hidedex-vibe-resize" title="Drag up/down to resize all chart panes"
+      onPointerDown={beginResize} onPointerMove={moveResize} onPointerUp={endResize}
+      onPointerCancel={endResize}
+      onKeyDown={event=>{
+        if(event.key==="ArrowUp"||event.key==="ArrowDown"){
+          event.preventDefault();adjustHeight(event.key==="ArrowUp"?-20:20);
+        }
+      }}>
+      <div className="absolute left-1 flex gap-1 items-center">
+        <button type="button" aria-label="Decrease chart height" title="Decrease chart height" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();adjustHeight(-40)}}
+          className="rounded border border-brand-border px-2 py-0.5 text-[11px] text-brand-text hover:bg-brand-overlay-normal">−</button>
+        <button type="button" aria-label="Increase chart height" title="Increase chart height" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();adjustHeight(40)}}
+          className="rounded border border-brand-border px-2 py-0.5 text-[11px] text-brand-text hover:bg-brand-overlay-normal">+</button>
+      </div>
+      <span className="text-[9px]">▲</span><span className="grip"/><span className="text-[9px]">▼</span>
+      <span className="hidden sm:inline">{resizing?`${chartHeight}px`:"Drag height"}</span>
     </div>
     {position&&<div className="flex flex-wrap items-center gap-2 px-2 py-1.5 border-t border-brand-border bg-brand-surface text-[11px]">
       <span className={position.type==="LONG"?"text-brand-profit":"text-brand-loss"}>{position.type}</span>
