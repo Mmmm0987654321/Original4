@@ -93,6 +93,8 @@ import MarketSelector, {
 } from "./MarketSelector";
 import ShareCardPopup from "./share/ShareCardManager";
 import TVChart from "./TVChart";
+import ClosePositionModal from "./ClosePositionModal";
+const VibeTradeChart = React.lazy(() => import("./VibeTradeChart"));
 import {
   buildChartLines,
 } from "../../lib/chartLines";
@@ -651,6 +653,14 @@ export default function RedesignedTerminal({
 
   // Top View Mode (CHART, ORDER BOOK, TRADES) for Desktop/Tablet/Laptop
   const [topViewMode, setTopViewMode] = useState<"chart" | "orderbook" | "trades">("chart");
+  // Original chart stays fully intact. VibeChart is an optional presentation
+  // layer only; no exchange order/signing functions are changed.
+  const [requestedChartEngine, setRequestedChartEngine] = useState<"vibe" | "original">(() => {
+    try { return localStorage.getItem("hidedex_chart_engine") === "original" ? "original" : "vibe"; }
+    catch { return "vibe"; }
+  });
+  const [vibeUnavailableCoin, setVibeUnavailableCoin] = useState<string | null>(null);
+  const [chartCloseCandidate, setChartCloseCandidate] = useState<Position | null>(null);
 
   // Search navigation uses the same real chart/orderbook views.
   useEffect(() => {
@@ -1544,6 +1554,25 @@ export default function RedesignedTerminal({
       currentToken?.sourceCoin,
       spotAssetData?.spotSymbol,
     ]);
+  const isVibeEligible = !!isPerp && /^[A-Za-z0-9:_-]{1,80}$/.test(chartCandleCoin) &&
+    !chartCandleCoin.startsWith("@") && vibeUnavailableCoin !== chartCandleCoin;
+  const chartEngine: "vibe" | "original" =
+    requestedChartEngine === "vibe" && isVibeEligible ? "vibe" : "original";
+  const setChartEngine = (engine: "vibe" | "original") => {
+    setRequestedChartEngine(engine);
+    try { localStorage.setItem("hidedex_chart_engine", engine); } catch { /* storage optional */ }
+  };
+  const handleVibeUnavailable = useCallback(() => {
+    setVibeUnavailableCoin(chartCandleCoin);
+  }, [chartCandleCoin]);
+  const prepareOrderFromChart = useCallback((side: "BUY" | "SELL") => {
+    // This only selects the order-form side. Size, wallet approvals, execution,
+    // reduce-only, TIF and final submit still use existing terminal controls.
+    setOrderSide(side);
+    setSelectedPercentage(0);
+    requestAnimationFrame(() => document.getElementById("terminal-order-form")
+      ?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+  }, []);
 
   const orderBook =
     useOrderBook(
@@ -4493,7 +4522,7 @@ export default function RedesignedTerminal({
           onSwitch:canToggleSpot?()=>setIsPerp(!isPerp):undefined,
           badge:isSpotOnly?<span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono text-[9px] font-bold uppercase">SPOT</span>:undefined,
         }}
-        showChartToolbar={topViewMode==="chart"}
+        showChartToolbar={topViewMode==="chart" && chartEngine==="original"}
       />
 
       {/* SHARED TRADE MARKET SELECTOR — MOBILE + DESKTOP */}
@@ -4524,13 +4553,37 @@ export default function RedesignedTerminal({
       <HideDexUnifiedTradeCanvas
         marketView={<HideDexUnifiedMarketView
           view={topViewMode}
-          chart={<TVChart symbol={symbol} marketCoin={chartCandleCoin}
-            isSpot={!isPerp} currentPrice={realCurrentPrice}
-            high24h={currentToken.high24h} low24h={currentToken.low24h}
-            volume24h={effectiveVolume24h} fundingRate={effectiveFundingRate}
-            openInterest={effectiveOpenInterest} change24h={effectiveChange24h}
-            priceLines={chartPriceLines.filter(line => line.kind !== "entry" && line.kind !== "liq")} tradeHistory={tradeHistory}
-            toolbarHostId="market-chart-toolbar-host"/>}
+          chart={<div className="w-full min-w-0" id="hidedex-chart-engine-container">
+            <div className="flex items-center gap-1 py-1 px-2 bg-brand-bg border-b border-brand-border">
+              <span className="text-[10px] font-semibold text-brand-muted mr-1">Chart</span>
+              <button type="button" aria-pressed={chartEngine==="vibe"} disabled={!isVibeEligible}
+                onClick={() => setChartEngine("vibe")}
+                title={!isVibeEligible ? "This market uses the original chart until its VibeChart feed is verified" : "Advanced VibeChart"}
+                className={`px-2.5 py-1 text-[11px] rounded border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${chartEngine==="vibe" ? "bg-brand-primary/20 border-brand-primary/50 text-brand-primary font-bold" : "border-brand-border text-brand-sub hover:text-brand-text"}`}>
+                Advanced
+              </button>
+              <button type="button" aria-pressed={chartEngine==="original"}
+                onClick={() => setChartEngine("original")}
+                className={`px-2.5 py-1 text-[11px] rounded border transition-colors ${chartEngine==="original" ? "bg-brand-primary/20 border-brand-primary/50 text-brand-primary font-bold" : "border-brand-border text-brand-sub hover:text-brand-text"}`}>
+                Original
+              </button>
+              <span className="ml-auto text-[10px] text-brand-muted">Existing trading controls unchanged</span>
+            </div>
+            {chartEngine==="original" ? <TVChart symbol={symbol} marketCoin={chartCandleCoin}
+              isSpot={!isPerp} currentPrice={realCurrentPrice}
+              high24h={currentToken.high24h} low24h={currentToken.low24h}
+              volume24h={effectiveVolume24h} fundingRate={effectiveFundingRate}
+              openInterest={effectiveOpenInterest} change24h={effectiveChange24h}
+              priceLines={chartPriceLines.filter(line => line.kind !== "entry" && line.kind !== "liq")} tradeHistory={tradeHistory}
+              toolbarHostId="market-chart-toolbar-host"/> :
+              <React.Suspense fallback={<div className="min-h-[280px] text-brand-sub text-xs flex items-center justify-center">Loading Advanced Chart…</div>}>
+                <VibeTradeChart marketCoin={chartCandleCoin} symbol={symbol}
+                  lines={chartPriceLines} positions={positions}
+                  onPrepareOrder={prepareOrderFromChart}
+                  onRequestClose={setChartCloseCandidate}
+                  onUnavailable={handleVibeUnavailable}/>
+              </React.Suspense>}
+          </div>}
           orderBook={<TopOrderBookView symbol={symbol}
             currentToken={{...currentToken,price:realCurrentPrice}}
             asks={asks} bids={bids}
@@ -4920,6 +4973,15 @@ export default function RedesignedTerminal({
       />
 </>}
       />
+      {/* Chart close action reuses the original confirmation modal and same
+          wallet-scoped onClosePosition handler; never submits an order itself. */}
+      {chartCloseCandidate && onClosePosition && positions.some(p => p.id === chartCloseCandidate.id) && (
+        <ClosePositionModal
+          position={positions.find(p => p.id === chartCloseCandidate.id)!}
+          onClose={() => setChartCloseCandidate(null)}
+          onConfirmClose={(position,percent) => onClosePosition(position,percent)}
+        />
+      )}
       {/* SHARE POSITION CARD MODAL */}
       {selectedSharePosition && (
         <ShareCardPopup
