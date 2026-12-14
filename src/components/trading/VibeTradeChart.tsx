@@ -76,10 +76,10 @@ type Props={
 };
 type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;label:string;color:string;dashed:boolean};
 export function VibePane({
-  marketCoin,symbol,slot,height,lines,onUnavailable,onReady,selected,onSelect,
+  marketCoin,symbol,slot,height,lines,onUnavailable,onReady,selected,onSelect,showScaleButton=true,
 }:{
   marketCoin:string;symbol:string;slot:number;height:number;lines:ChartPriceLine[];
-  onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;
+  onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;showScaleButton?:boolean;
 }){
   const mountRef=useRef<HTMLDivElement|null>(null);
   const chartRef=useRef<Chart|null>(null);
@@ -258,10 +258,10 @@ export function VibePane({
   },[marketCoin,slot,storageKey,paint,onUnavailable,onReady,displayTicker]);
   return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
     <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
-    <button type="button" aria-label="Price and time scale controls" aria-expanded={scaleOpen}
+    {showScaleButton&&<button type="button" aria-label="Price and time scale controls" aria-expanded={scaleOpen}
       title="Price and time scale controls" className="hidedex-vibe-scale-trigger"
-      onClick={()=>setScaleOpen(v=>!v)}>↕</button>
-    {scaleOpen&&<div className="hidedex-vibe-scale-panel" role="group" aria-label="Move and resize chart">
+      onClick={()=>setScaleOpen(v=>!v)}>↕</button>}
+    {showScaleButton&&scaleOpen&&<div className="hidedex-vibe-scale-panel" role="group" aria-label="Move and resize chart">
       <div className="scale-title">PRICE / HEIGHT</div>
       <div className="scale-row">
         <button type="button" title="Move price chart up" onClick={()=>scaleAction("up")}>↑</button>
