@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
-import {Maximize2,Minimize2,Search} from "lucide-react";
+import {Maximize2,Minimize2,Search,ChevronDown,Check} from "lucide-react";
 import type {TokenMetadata,Position,OpenOrder,TradeHistoryItem} from "../../types";
 import {getSpotAssetData} from "../../lib/hyperliquid";
 import {buildChartLines} from "../../lib/chartLines";
@@ -106,7 +106,7 @@ function MarketChartSlot({
       {isSpot&&spotQuery.isPending?"Loading exact Spot market…":isSpot&&spotQuery.isError?"Spot market not available; choose another listed market.":"This market has no verified chart feed; choose another market."}
     </div>:engine==="vibe"?<React.Suspense fallback={<div className="flex items-center justify-center text-xs text-brand-muted" style={{height}}>Loading Advanced chart…</div>}>
       <AdvancedPane key={marketCoin+":"+index} marketCoin={marketCoin} symbol={symbolLabel} slot={index} height={height}
-        lines={lines} selected={true} onSelect={noop} onReady={noop} showScaleButton={false} onUnavailable={unavailable}/>
+        lines={lines} selected={true} onSelect={noop} onReady={noop} onChooseMarket={onPicker} showScaleButton={false} onUnavailable={unavailable}/>
     </React.Suspense>:<TVChart key={marketCoin+":"+index} symbol={slot.symbol} marketCoin={marketCoin}
       isSpot={isSpot} currentPrice={nativePrice}
       high24h={activeMarket&&sameSpot?token?.high24h??null:null}
@@ -141,6 +141,23 @@ export default function ChartMultiWorkspace({
   onClosePosition:(position:Position)=>void;
 }){
   const [count,setCount]=useState(readLayout);
+  const [layoutOpen,setLayoutOpen]=useState(false);
+  const layoutRef=useRef<HTMLDivElement|null>(null);
+  useEffect(()=>{
+    if(!layoutOpen)return;
+    const outside=(event:PointerEvent)=>{
+      if(!layoutRef.current?.contains(event.target as Node))setLayoutOpen(false);
+    };
+    const escape=(event:KeyboardEvent)=>{
+      if(event.key==="Escape"){setLayoutOpen(false);layoutRef.current?.querySelector<HTMLButtonElement>("#chart-workspace-count")?.focus()}
+    };
+    document.addEventListener("pointerdown",outside);
+    document.addEventListener("keydown",escape);
+    return()=>{
+      document.removeEventListener("pointerdown",outside);
+      document.removeEventListener("keydown",escape);
+    };
+  },[layoutOpen]);
   const [slots,setSlots]=useState<Slot[]>(()=>readSlots(selectedSymbol,initialMode));
   const [focus,setFocus]=useState<number|null>(null);
   const [picker,setPicker]=useState<number|null>(null);
@@ -170,11 +187,27 @@ export default function ChartMultiWorkspace({
   const globalFocus=focus!==null;
   return <div className="w-full min-w-0 bg-brand-bg text-brand-text" data-testid="chart-multi-workspace">
     <div className="flex min-h-[35px] items-center gap-2 border-b border-brand-border bg-brand-surface px-2 text-xs">
-      <label htmlFor="chart-workspace-count" className="text-brand-sub">Charts</label>
-      <select id="chart-workspace-count" aria-label="Number of charts" className="rounded border border-brand-border bg-brand-card px-1 py-1 text-brand-text"
-        value={count} onChange={e=>{setCount(Number(e.target.value));setFocus(null)}}>
-        {[1,2,3,4].map(n=><option key={n} value={n}>{n}</option>)}
-      </select>
+      <span className="text-brand-sub">Charts</span>
+      <div ref={layoutRef} className="relative">
+        <button type="button" id="chart-workspace-count" aria-label="Number of charts"
+          aria-haspopup="menu" aria-expanded={layoutOpen}
+          onClick={()=>setLayoutOpen(v=>!v)}
+          className="flex min-w-[58px] items-center justify-between gap-2 rounded-lg border border-brand-border bg-brand-card px-2 py-1.5 font-semibold text-brand-text shadow-sm hover:bg-brand-overlay-normal">
+          {count} <ChevronDown size={14} className={layoutOpen?"rotate-180 transition-transform":"transition-transform"}/>
+        </button>
+        {layoutOpen&&<div role="menu" aria-label="Chart layout" className="absolute left-0 top-[calc(100%+7px)] z-[90] w-[192px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border border-brand-border bg-brand-card p-1.5 text-brand-text shadow-xl">
+          <div className="border-b border-brand-border px-2 py-1.5 text-[11px] font-semibold text-brand-sub">CHART LAYOUT</div>
+          {[1,2,3,4].map(n=><button key={n} type="button" role="menuitemradio" aria-checked={count===n}
+            onClick={()=>{setCount(n);setFocus(null);setLayoutOpen(false)}}
+            className={`flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left text-xs hover:bg-brand-overlay-normal ${count===n?"bg-brand-overlay-active text-brand-primary":"text-brand-text"}`}>
+            <span aria-hidden="true" className={`grid h-[27px] w-[34px] shrink-0 gap-[2px] rounded border border-brand-border p-[3px] ${n>1?"grid-cols-2":"grid-cols-1"}`}>
+              {Array.from({length:n},(_,i)=><span key={i} className="rounded-[2px] border border-current/40 bg-brand-overlay-normal"/>)}
+            </span>
+            <span className="flex-1">{n} {n===1?"Chart":"Charts"}</span>
+            {count===n&&<Check size={15} className="shrink-0"/>}
+          </button>)}
+        </div>}
+      </div>
       <span className="ml-auto truncate text-[10px] text-brand-muted">{globalFocus?"Focus view · restore to show all":"Independent markets · drawings · engines"}</span>
     </div>
     <div className={`grid min-w-0 gap-1 p-1 ${count>1&&!globalFocus?"grid-cols-1 md:grid-cols-2":"grid-cols-1"}`}>
