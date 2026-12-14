@@ -103,7 +103,7 @@ function MarketChartSlot({
       {isSpot&&spotQuery.isPending?"Loading exact Spot market…":isSpot&&spotQuery.isError?"Spot market not available; choose another listed market.":"This market has no verified chart feed; choose another market."}
     </div>:engine==="vibe"?<React.Suspense fallback={<div className="flex items-center justify-center text-xs text-brand-muted" style={{height}}>Loading Advanced chart…</div>}>
       <AdvancedPane key={marketCoin+":"+index} marketCoin={marketCoin} symbol={symbolLabel} slot={index} height={height}
-        lines={lines} selected={true} onSelect={noop} onReady={noop} onUnavailable={unavailable}/>
+        lines={lines} selected={true} onSelect={noop} onReady={noop} showScaleButton={false} onUnavailable={unavailable}/>
     </React.Suspense>:<TVChart key={marketCoin+":"+index} symbol={slot.symbol} marketCoin={marketCoin}
       isSpot={isSpot} currentPrice={nativePrice}
       high24h={activeMarket&&sameSpot?token?.high24h??null:null}
@@ -155,7 +155,8 @@ export default function ChartMultiWorkspace({
   useEffect(()=>{
     if(prevGlobal.current!==selectedSymbol){
       const prior=prevGlobal.current;prevGlobal.current=selectedSymbol;
-      setSlots(s=>s.map((slot,i)=>i===0&&slot.symbol===prior?{...slot,symbol:selectedSymbol,mode:tokens.find(t=>t.symbol===selectedSymbol)?.isSpotOnly?"spot":"perp"}:slot));
+      setSlots(s=>s.map((slot,i)=>(slot.symbol===prior&&(i===0||prior===""))?
+        {...slot,symbol:selectedSymbol,mode:tokens.find(t=>t.symbol===selectedSymbol)?.isSpotOnly?"spot":"perp"}:slot));
     }
   },[selectedSymbol,tokens]);
   const patchSlot=(index:number,changes:Partial<Slot>)=>setSlots(prev=>prev.map((s,i)=>i===index?{...s,...changes}:s));
