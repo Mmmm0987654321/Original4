@@ -175,7 +175,7 @@ function VibePane({
       document.body.appendChild(node);
     };
     const popupWatcher=new MutationObserver(records=>{
-      for(const record of records)for(const added of record.addedNodes){
+      for(const record of records)for(const added of Array.from(record.addedNodes)){
         if(!(added instanceof HTMLElement))continue;
         if(added.matches(".vc-dialog-backdrop,.vc-menu"))portalPopup(added);
         added.querySelectorAll<HTMLElement>(".vc-dialog-backdrop,.vc-menu").forEach(portalPopup);
