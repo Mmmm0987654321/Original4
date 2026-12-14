@@ -13,7 +13,7 @@ const INTERVAL_MS = Object.freeze({
   '3d':259200000,'1w':604800000,'1M':2592000000,
 });
 const ASSETS = ['BTC','ETH','SOL','HYPE','XRP','DOGE','AVAX','LINK','SUI','BNB','LTC','AAVE','ARB','OP','PEPE','WIF'];
-const assetName = value => String(value || '').toUpperCase().replace(/^HYPERLIQUID:/,'').replace(/[-/](USDC|USD|PERP)$/,'').replace(/[^A-Z0-9:_]/g,'').slice(0,24);
+const assetName = value => String(value || '').toUpperCase().replace(/^(HIDEDEX|HYPERLIQUID):/,'').replace(/[-/](USDC|USD|PERP)$/,'').replace(/[^A-Z0-9:_]/g,'').slice(0,24);
 const msFor = interval => INTERVAL_MS[interval] || 3600000;
 export function intervalForResolution(r) {
   const key=String(r||'60').toUpperCase();
@@ -91,23 +91,23 @@ export class HyperliquidDatafeed {
   onReady(cb) {queueMicrotask(()=>cb({
     supported_resolutions:Object.keys(RESOLUTIONS),
     supports_marks:false,supports_timescale_marks:false,supports_time:true,
-    exchanges:[{value:'HYPERLIQUID',name:'Hyperliquid',desc:'Hyperliquid perpetuals'}],
+    exchanges:[{value:'HIDEDEX',name:'HideDex',desc:'Perpetual markets'}],
     symbols_types:[{name:'Crypto perpetual',value:'crypto'}]
   }));}
   searchSymbols(input,exchange,_type,cb) {
     const q=String(input||'').toUpperCase().trim();
-    cb(ASSETS.filter(a=>a.includes(q)&&(!exchange||exchange==='HYPERLIQUID'))
-      .map(a=>({symbol:a,full_name:'HYPERLIQUID:'+a,description:a+'/USDC Perpetual',exchange:'HYPERLIQUID',ticker:a,type:'crypto'})));
+    cb(ASSETS.filter(a=>a.includes(q)&&(!exchange||exchange==='HIDEDEX'))
+      .map(a=>({symbol:a,full_name:'HIDEDEX:'+a,description:a+'/USDC Perpetual',exchange:'HIDEDEX',ticker:a,type:'crypto'})));
   }
   resolveSymbol(request,onResolve,onError) {
     const coin=assetName(request);
     if(!coin || !ASSETS.includes(coin)){onError('Symbol unavailable in this demo: '+request);return}
     this.activeCoin=coin;
     onResolve({
-      name:coin,ticker:coin,full_name:'HYPERLIQUID:'+coin,
+      name:coin,ticker:coin,full_name:'HIDEDEX:'+coin,
       description:coin+'/USDC Perpetual',type:'crypto',
       session:'24x7',timezone:'Etc/UTC',
-      exchange:'HYPERLIQUID',listed_exchange:'HYPERLIQUID',
+      exchange:'HIDEDEX',listed_exchange:'HIDEDEX',
       minmov:1,pricescale:coin==='PEPE'?100000000:1000,
       volume_precision:3,has_intraday:true,has_daily:true,has_weekly_and_monthly:true,
       supported_resolutions:Object.keys(RESOLUTIONS),data_status:'streaming',currency_code:'USDC'
