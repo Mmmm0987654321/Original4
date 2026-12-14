@@ -58,18 +58,21 @@ function MarketChartSlot({
   const marketCoin=isSpot?(spotQuery.data?.spotSymbol||""):(token?.sourceCoin||token?.displayBaseAsset||"");
   const valid=!!token&&!!marketCoin&&validCoin(marketCoin);
   const [failedCoin,setFailedCoin]=useState<string|null>(null);
+  // Spot and perpetuals must never show the other's price. The spot context
+  // comes from the exact spot instrument resolved above, not perp token.price.
+  const rawPrice=isSpot?(spotQuery.data?.midPx??spotQuery.data?.markPx):token?.price;
+  const nativePrice=typeof rawPrice==="number"&&Number.isFinite(rawPrice)&&rawPrice>0?rawPrice:null;
   const advancedReady=valid&&failedCoin!==marketCoin;
   const engine:Engine=slot.engine==="vibe"&&advancedReady?"vibe":"original";
   const symbolLabel=token?.displayBaseAsset||norm(token?.name||slot.symbol)||slot.symbol;
   const lines=useMemo(
-    ()=>marketCoin?buildChartLines({coin:marketCoin,positions,orders,mark:typeof token?.price==="number"?token.price:null}):[],
-    [marketCoin,positions,orders,token?.price],
+    ()=>marketCoin?buildChartLines({coin:marketCoin,positions,orders,mark:nativePrice}):[],
+    [marketCoin,positions,orders,nativePrice],
   );
   const matched=positions.find(p=>!isSpot&&p.status!=="CLOSED"&&p.size>0&&
     (String(p.sourceCoin||"")===marketCoin||norm(p.symbol)===norm(token?.symbol||"")));
   const activeMarket=slot.symbol===selectedSymbol;
-  const sameSpot=isSpot===token?.isSpotOnly;
-  const nativePrice=activeMarket&&sameSpot?(token?.price||null):null;
+  const sameSpot=isSpot===(token?.isSpotOnly===true);
   const originalHistory=activeMarket&&sameSpot?tradeHistory:[];
   const unavailable=useCallback(()=>setFailedCoin(marketCoin),[marketCoin]);
   const noop=useCallback(()=>{},[]);
