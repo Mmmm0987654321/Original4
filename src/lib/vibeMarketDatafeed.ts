@@ -23,7 +23,7 @@ const INTERVAL_MS: Record<string,number> = {
 };
 type CandleResponse = { t?:number|string; o?:number|string; h?:number|string; l?:number|string; c?:number|string; v?:number|string; s?:string; i?:string };
 function validMarket(coin:string):boolean {
-  return coin.length>0 && coin.length<=80 && /^[a-zA-Z0-9:_-]+$/.test(coin) && !coin.startsWith("@");
+  return coin.length>0 && coin.length<=80 && (/^[a-zA-Z0-9:_-]+$/.test(coin) || /^@[0-9]{1,6}$/.test(coin) || coin==="PURR/USDC");
 }
 function barFrom(row:CandleResponse):Bar|null {
   const bar={time:Number(row?.t),open:Number(row?.o),high:Number(row?.h),low:Number(row?.l),close:Number(row?.c),volume:Number(row?.v)};
@@ -36,10 +36,10 @@ export class VibeMarketDatafeed implements Datafeed {
   private stopped=false;
   private sockets=new Map<string,()=>void>();
   private onFailure:(message:string)=>void;
-  constructor(coin:string,onFailure:(message:string)=>void) {
+  constructor(coin:string,onFailure:(message:string)=>void,displaySymbol?:string) {
     if(!validMarket(coin))throw Error("Unsupported chart market");
     this.coin=coin;
-    this.display=coin.split(":").at(-1)?.toUpperCase()||coin;
+    this.display=(displaySymbol||coin.split(":").at(-1)||coin).replace(/[-/]?(USDC|USD|PERP)$/i,"").toUpperCase();
     this.onFailure=onFailure;
   }
   onReady(callback:OnReadyCallback):void {
@@ -58,7 +58,7 @@ export class VibeMarketDatafeed implements Datafeed {
     const normalized=String(request||"").replace(/^HIDEDEX:/i,"");
     if(normalized!==this.coin && normalized!==this.display){onError("Use the HideDex market selector to change the trading market.");return}
     const info:SymbolInfo={
-      name:this.coin,ticker:this.coin,full_name:"HIDEDEX:"+this.coin,description:this.display+"/USDC Perpetual",
+      name:this.display,ticker:this.coin,full_name:"HIDEDEX:"+this.display,description:this.display+"/USDC Market",
       type:"crypto",session:"24x7",timezone:"Etc/UTC",exchange:"HIDEDEX",listed_exchange:"HIDEDEX",
       pricescale:100000,minmov:1,volume_precision:4,has_intraday:true,has_daily:true,
       has_weekly_and_monthly:true,supported_resolutions:Object.keys(RESOLUTIONS),
