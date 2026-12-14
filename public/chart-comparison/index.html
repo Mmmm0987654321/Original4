@@ -65,7 +65,7 @@ html[data-mode="engine"] #engine-root{display:block}
 <div id="engine-root"><div id="engine-chart"></div><div id="engine-error" role="alert"></div><div id="engine-badge">Demo data only · not financial prices</div></div>
 <script type="module">
 const ENGINES={
- vibe:{name:'VibeChart',version:'0.2.0',source:'https://github.com/calvinkei/vibechart',demo:'https://github.com/calvinkei/vibechart'},
+ vibe:{name:'VibeChart',version:'0.1.1',source:'https://github.com/calvinkei/vibechart',demo:'https://github.com/calvinkei/vibechart'},
  tradecanvas:{name:'TradeCanvas',version:'3.14.0',source:'https://github.com/bonguynvan/tradecanvas',demo:'https://tradecanvas.dev/chart/'},
  openalgo:{name:'OpenAlgo Charts',version:'2.7.5',source:'https://github.com/marketcalls/openalgo-charts',demo:'https://marketcalls.github.io/openalgo-charts/demos/drawings/index.html'},
  kline:{name:'KLineChart Pro',version:'0.1.1',source:'https://github.com/klinecharts/pro',demo:'https://pro.klinecharts.com/en-US'}
@@ -85,7 +85,7 @@ if(mode){
  try{
   post({type:'loading',message:'Loading pinned library from CDN...'});
   if(mode==='vibe'){
-   const m=await import('https://cdn.jsdelivr.net/npm/vibechart@0.2.0/dist/vibechart.mjs');
+   const m=await import('https://cdn.jsdelivr.net/npm/vibechart@0.1.1/dist/vibechart.mjs');
    const chart=new m.Chart({container:'#engine-chart',datafeed:new m.SampleDatafeed(),symbol:'BTCUSD',interval:'60',theme:'dark'});
    controller={indicator:id=>chart.addIndicator(id),drawing:id=>chart.setTool(id)};
    post({type:'catalog',indicators:normalize(m.listIndicators()),drawings:normalize(m.listDrawingTools().map(d=>({id:d.toolId,name:d.toolName})))});
@@ -109,7 +109,7 @@ if(mode){
    controller={indicator:id=>widget.chart.addIndicator(id),drawing:id=>widget.draw.setTool(id)};
    post({type:'catalog',indicators:normalize(b.registeredIndicators()),drawings:normalize(d.registeredDrawingTools())});
   }else if(mode==='kline'){
-   const m=await import('https://esm.sh/@klinecharts/pro@0.1.1?bundle');
+   const m=await import('https://esm.sh/@klinecharts/pro@0.1.1?bundle&deps=klinecharts@9.8.12');
    const bars=candles().map(({time,...rest})=>({timestamp:time,...rest}));
    const feed={
     async searchSymbols(){return [{ticker:'BTCUSDT',name:'Bitcoin demo',market:'crypto',exchange:'DEMO',priceCurrency:'USD'}]},
