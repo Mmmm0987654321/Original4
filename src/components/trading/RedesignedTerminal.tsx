@@ -370,6 +370,23 @@ export default function RedesignedTerminal({
   const isLockedMode = (mode === "PRIVATE" || mode === "ANONYMOUS") && hasPassword && !fundsUnlocked;
   // --- UI Layout and Input States ---
   const [orderSide, setOrderSide] = useState<"BUY" | "SELL">("BUY");
+  // Consumes a one-time, short-lived market-chart side selection from mobile.
+  // No trade is submitted; the existing validated order form stays in charge.
+  useEffect(() => {
+    if (!isPerp) return;
+    try {
+      const raw = sessionStorage.getItem("hidedex_vibe_prepare_side");
+      if (!raw) return;
+      sessionStorage.removeItem("hidedex_vibe_prepare_side");
+      const choice: unknown = JSON.parse(raw);
+      if (choice && typeof choice === "object" && "side" in choice && "at" in choice) {
+        const intent = choice as { side: unknown; at: unknown };
+        if ((intent.side === "BUY" || intent.side === "SELL") &&
+            Number.isFinite(Number(intent.at)) && Date.now() - Number(intent.at) < 15_000 &&
+            Date.now() >= Number(intent.at)) setOrderSide(intent.side);
+      }
+    } catch { /* navigation hint is optional, never an order command */ }
+  }, [isPerp]);
   const [orderType, setOrderType] = useState<"LIMIT" | "MARKET" | "STOP_LIMIT" | "STOP_MARKET" | "TAKE_LIMIT" | "TAKE_MARKET">(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("pref_order_type");
