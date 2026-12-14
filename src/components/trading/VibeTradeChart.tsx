@@ -87,6 +87,7 @@ function VibePane({
   const [error,setError]=useState<string|null>(null);
   const [ready,setReady]=useState(false);
   const storageKey=useMemo(()=>`hidedex:vibe:v1:${marketCoin}:slot${slot}`,[marketCoin,slot]);
+  const displayTicker=symbol.replace(/-SPOT$/i,"").replace(/\/(USDC|USD)$/i,"").trim()||marketCoin;
   const positionsRef=useRef(lines);
   positionsRef.current=lines;
   const paint=useCallback(()=>{
@@ -135,9 +136,9 @@ function VibePane({
         setError(message);
         // Keep legacy chart as a safe fallback if the market is unsupported.
         if(/invalid|unsupported|no recent chart candles/i.test(message))onUnavailable();
-      },symbol);
+      },displayTicker);
       chart=new Chart({
-        container:el,datafeed,symbol:marketCoin,interval:["60","15","240","1D"][slot]||"60",theme:siteTheme().mode,
+        container:el,datafeed,symbol:displayTicker,interval:["60","15","240","1D"][slot]||"60",theme:siteTheme().mode,
         handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
@@ -146,7 +147,7 @@ function VibePane({
       if(saved){
         try{
           const state=JSON.parse(saved) as SavedChart;
-          if(state.version===1 && state.symbol===marketCoin && Array.isArray(state.drawings) && state.drawings.length<1000)chart.load(state);
+          if(state.version===1 && (state.symbol===displayTicker || state.symbol===marketCoin) && Array.isArray(state.drawings) && state.drawings.length<1000)chart.load({...state,symbol:displayTicker});
         }catch{/* Damaged chart preferences must not affect wallet or trading. */}
       }
       // The app owns the palette. Repaint the canvas immediately when the global
@@ -184,7 +185,7 @@ function VibePane({
       datafeed?.destroy();
       try{chart?.destroy()}catch{}
     };
-  },[marketCoin,slot,storageKey,paint,onUnavailable,onReady]);
+  },[marketCoin,slot,storageKey,paint,onUnavailable,onReady,displayTicker]);
   return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
     <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
     {/* Read-only live entry, liquidation, TP, SL and open-order labels.
