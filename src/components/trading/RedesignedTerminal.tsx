@@ -94,8 +94,7 @@ import MarketSelector, {
 import ShareCardPopup from "./share/ShareCardManager";
 import TVChart from "./TVChart";
 import ClosePositionModal from "./ClosePositionModal";
-const VibeTradeChart = React.lazy(() => import("./VibeTradeChart"));
-import ChartModeToggle from "./ChartModeToggle";
+const ChartMultiWorkspace = React.lazy(() => import("./ChartMultiWorkspace"));
 import {
   buildChartLines,
 } from "../../lib/chartLines";
@@ -1583,14 +1582,16 @@ export default function RedesignedTerminal({
   const handleVibeUnavailable = useCallback(() => {
     setVibeUnavailableCoin(chartCandleCoin);
   }, [chartCandleCoin]);
-  const prepareOrderFromChart = useCallback((side: "BUY" | "SELL") => {
-    // This only selects the order-form side. Size, wallet approvals, execution,
-    // reduce-only, TIF and final submit still use existing terminal controls.
+  const prepareOrderFromChart = useCallback((side:"BUY"|"SELL",token:TokenMetadata,mode:"spot"|"perp")=>{
+    // Chart comparison never signs or submits orders. Choosing Trade only
+    // selects the corresponding real market and prepares the existing form.
+    onSelectToken(token.symbol);
+    setIsPerp(mode==="perp");
     setOrderSide(side);
     setSelectedPercentage(0);
-    requestAnimationFrame(() => document.getElementById("terminal-order-form")
-      ?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
-  }, []);
+    requestAnimationFrame(()=>document.getElementById("terminal-order-form")
+      ?.scrollIntoView({behavior:"smooth",block:"nearest"}));
+  },[onSelectToken]);
 
   const orderBook =
     useOrderBook(
@@ -4540,7 +4541,7 @@ export default function RedesignedTerminal({
           onSwitch:canToggleSpot?()=>setIsPerp(!isPerp):undefined,
           badge:isSpotOnly?<span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono text-[9px] font-bold uppercase">SPOT</span>:undefined,
         }}
-        showChartToolbar={topViewMode==="chart" && chartEngine==="original"}
+        showChartToolbar={false}
       />
 
       {/* SHARED TRADE MARKET SELECTOR — MOBILE + DESKTOP */}
@@ -4572,21 +4573,11 @@ export default function RedesignedTerminal({
         marketView={<HideDexUnifiedMarketView
           view={topViewMode}
           chart={<div className="relative w-full min-w-0" id="hidedex-chart-engine-container">
-            <ChartModeToggle active={chartEngine} advancedAvailable={isVibeEligible} onChange={setChartEngine}/>
-            {chartEngine==="original" ? <TVChart symbol={symbol} marketCoin={chartCandleCoin}
-              isSpot={!isPerp} currentPrice={realCurrentPrice}
-              high24h={currentToken.high24h} low24h={currentToken.low24h}
-              volume24h={effectiveVolume24h} fundingRate={effectiveFundingRate}
-              openInterest={effectiveOpenInterest} change24h={effectiveChange24h}
-              priceLines={chartPriceLines.filter(line => line.kind !== "entry" && line.kind !== "liq")} tradeHistory={tradeHistory}
-              toolbarHostId="market-chart-toolbar-host"/> :
-              <React.Suspense fallback={<div className="min-h-[280px] text-brand-sub text-xs flex items-center justify-center">Loading Advanced Chart…</div>}>
-                <VibeTradeChart marketCoin={chartCandleCoin} symbol={symbol} marketKind={isPerp?"perp":"spot"}
-                  lines={chartPriceLines} positions={positions}
-                  onPrepareOrder={prepareOrderFromChart}
-                  onRequestClose={setChartCloseCandidate}
-                  onUnavailable={handleVibeUnavailable}/>
-              </React.Suspense>}
+            <React.Suspense fallback={<div className="flex min-h-[280px] items-center justify-center text-xs text-brand-sub">Loading chart workspace…</div>}>
+              <ChartMultiWorkspace tokens={tokens} selectedSymbol={symbol}
+                positions={positions} orders={openOrders} tradeHistory={tradeHistory}
+                onPrepareOrder={prepareOrderFromChart} onClosePosition={setChartCloseCandidate}/>
+            </React.Suspense>
           </div>}
           orderBook={<TopOrderBookView symbol={symbol}
             currentToken={{...currentToken,price:realCurrentPrice}}
