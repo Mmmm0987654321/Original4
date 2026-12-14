@@ -113,6 +113,7 @@ body.full-chart #frame{height:100dvh}
 #vibe-zoom{left:49px;bottom:45px;gap:3px;padding:3px}
 #vibe-zoom button{min-width:30px;min-height:32px;font-size:12px}
 }
+#engine-badge{display:none!important}
 </style></head><body>
 <div id="dashboard">
 <header>
@@ -158,7 +159,6 @@ const ENGINES={
 };
 const params=new URLSearchParams(location.search);const mode=params.get('engine');
 function post(obj){if(window.parent!==window)window.parent.postMessage({lab:'hidedex-chart-lab',engine:mode,...obj},location.origin)}
-function candles(){let t=Date.now()-400*3600000,p=64000,seed=298143;const arr=[];for(let i=0;i<400;i++){seed=(seed*1664525+1013904223)>>>0;const n=seed/4294967296-.5;const op=p;p=Math.max(1000,op+Math.sin(i/11)*110+n*410);const hi=Math.max(op,p)+75+Math.abs(n)*180,lo=Math.min(op,p)-75-Math.abs(n)*130;arr.push({time:t+i*3600000,open:+op.toFixed(2),high:+hi.toFixed(2),low:+lo.toFixed(2),close:+p.toFixed(2),volume:Math.floor(25+Math.abs(n)*250)});}return arr;}
 function normalize(entries,idKey='id'){if(!Array.isArray(entries))return [];return entries.map((v,i)=>typeof v==='string'?{id:v,name:v}:{id:String(v[idKey]??v.id??v.type??i),name:String(v.name??v.title??v.shortName??v[idKey]??v.id??v.type??i)}).filter(v=>v.id&&v.name)}
 if(mode){
  const host=document.getElementById('engine-chart');
@@ -218,7 +218,7 @@ if(mode){
    post({type:'catalog',indicators:normalize(m.listIndicators()),drawings:normalize(m.listDrawingTools().map(d=>({id:d.toolId,name:d.toolName})))});
   }else if(mode==='tradecanvas'){
    const m=await import('https://esm.sh/@tradecanvas/chart@3.14.0/widget?bundle');
-   const widget=new m.ChartWidget(host,{symbol:'BTCUSDT',timeframe:'1h',theme:'dark',locale:'en'});
+   const widget=new m.ChartWidget(host,{symbol:'BTCUSDC',timeframe:'1h',theme:'dark',locale:'en'});
    const real=await hl.fetchHLCandles('BTC','1h',{count:420});
    if(!real.length)throw Error('Hyperliquid BTC candles unavailable');
    widget.setData(real);
@@ -265,7 +265,7 @@ if(mode){
    });
    const m=await import('https://esm.sh/@klinecharts/pro@0.1.1?bundle&deps=klinecharts@9.8.12');
    let stopStream=null;
-   const sym={ticker:'BTCUSDC',name:'BTC / USDC perpetual',market:'crypto',exchange:'HYPERLIQUID',priceCurrency:'USDC'};
+   const sym={ticker:'BTCUSDC',name:'BTC/USDC',market:'crypto',exchange:'HYPERLIQUID',priceCurrency:'USDC'};
    const intervals={minute:'m',hour:'h',day:'d',week:'w',month:'M'};
    const getInterval=p=>String(p.multiplier||1)+(intervals[p.timespan]||'h');
    const feed={
