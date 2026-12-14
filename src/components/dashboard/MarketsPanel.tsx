@@ -34,6 +34,7 @@ import { useLiveAssetCtxs, useLivePrices } from "../../providers/WebSocketProvid
 
 import TVChart from "../trading/TVChart";
 const VibeTradeChart = React.lazy(() => import("../trading/VibeTradeChart"));
+import ChartModeToggle from "../trading/ChartModeToggle";
 import { buildChartLines } from "../../lib/chartLines";
 import OrderBook from "../trading/OrderBook";
 import TopOrderBookView from "../trading/TopOrderBookView";
@@ -699,16 +700,8 @@ export default function MarketsPanel({
       {activeCenterTab === "CHART" && (
         <div className="w-full space-y-0">
           {/* Full Width Trading Chart - Max available area with no extra gap */}
-          <div className="w-full bg-brand-bg border-b border-brand-border rounded-none p-0 shadow-none overflow-hidden" id="desktop-main-chart">
-            <div className="flex items-center gap-1 border-b border-brand-border py-1 px-2">
-              <span className="text-[10px] font-semibold text-brand-muted mr-1">Chart</span>
-              <button type="button" disabled={!canUseVibe} aria-pressed={chartEngine==="vibe"}
-                title={!canUseVibe?"This market uses the original chart":"Advanced VibeChart"}
-                onClick={()=>setChartEngine("vibe")}
-                className={`px-2.5 py-1 text-[11px] rounded border disabled:opacity-40 ${chartEngine==="vibe"?"bg-brand-primary/20 text-brand-primary border-brand-primary/50 font-bold":"text-brand-sub border-brand-border"}`}>Advanced</button>
-              <button type="button" aria-pressed={chartEngine==="original"} onClick={()=>setChartEngine("original")}
-                className={`px-2.5 py-1 text-[11px] rounded border ${chartEngine==="original"?"bg-brand-primary/20 text-brand-primary border-brand-primary/50 font-bold":"text-brand-sub border-brand-border"}`}>Original</button>
-            </div>
+          <div className="relative w-full bg-brand-bg border-b border-brand-border rounded-none p-0 shadow-none overflow-hidden" id="desktop-main-chart">
+            <ChartModeToggle active={chartEngine} advancedAvailable={canUseVibe} onChange={setChartEngine}/>
             {chartEngine==="vibe"?<React.Suspense fallback={<div className="h-[280px] flex items-center justify-center text-xs text-brand-sub">Loading Advanced Chart…</div>}>
               <VibeTradeChart marketCoin={chartCandleCoin} symbol={selectedSymbol} marketKind={chartIsSpot?"spot":"perp"}
                 lines={buildChartLines({coin:chartCandleCoin,positions,orders:openOrders,mark:marketsCurrentPrice})}
