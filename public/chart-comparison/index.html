@@ -177,7 +177,7 @@ if(mode){
    fixes.textContent=`
     .vc-tb-left{overflow-x:auto!important;overflow-y:hidden!important;touch-action:pan-x!important;scrollbar-width:thin!important;scrollbar-color:#516981 transparent}
     .vc-chart-area,.vc-panes,.vc-pane{touch-action:none!important}
-    .vc-dialog{max-width:calc(100vw - 16px)!important;width:min(420px,calc(100vw - 16px))!important;box-sizing:border-box!important}
+    .vc-dialog{min-width:0!important;max-width:calc(100vw - 16px)!important;width:min(420px,calc(100vw - 16px))!important;box-sizing:border-box!important}
     .vc-dialog *{min-width:0}
     .vc-menu{max-width:calc(100vw - 16px)!important}
     @media(max-width:700px){.vc-ind-dialog{height:min(80dvh,650px)!important;max-height:80dvh!important}}
@@ -227,9 +227,12 @@ if(mode){
     const arr=chart.getData?.()||[];
     if(arr.length&&bar.time<=arr[arr.length-1].time)chart.updateLastBar(bar);
     else chart.appendBar(bar);
+   },state=>{
+    if(state==='streaming')post({type:'data-status',message:'LIVE · Hyperliquid BTC/USDC · 1h'});
+    else if(state==='reconnecting'||state==='connection-error')post({type:'data-status',message:'Hyperliquid stream reconnecting'});
    });
    window.addEventListener('pagehide',stop,{once:true});
-   post({type:'data-status',message:'LIVE · Hyperliquid BTC/USDC · 1h'});
+   post({type:'data-status',message:'Hyperliquid BTC/USDC · '+real.length+' real 1h candles'});
    controller={indicator:id=>widget.chart.addIndicator(id),drawing:id=>widget.chart.setDrawingTool(id)};
    const c=await fetch('./catalogs.json').then(x=>x.json());
    post({type:'catalog',source:'repository catalog (not runtime registry)',indicators:c.tradecanvas.indicators,drawings:c.tradecanvas.drawings});
@@ -245,9 +248,12 @@ if(mode){
    if(!real.length)throw Error('Hyperliquid BTC candles unavailable');
    widget.series.setData(real.map(v=>({...v,time:Math.floor(v.time/1000)})));
    widget.chart.fitContent();
-   const stop=hl.subscribeHLCandles('BTC','1h',bar=>widget.series.update?.({...bar,time:Math.floor(bar.time/1000)}));
+   const stop=hl.subscribeHLCandles('BTC','1h',bar=>widget.series.update?.({...bar,time:Math.floor(bar.time/1000)}),state=>{
+    if(state==='streaming')post({type:'data-status',message:'LIVE · Hyperliquid BTC/USDC · 1h'});
+    else if(state==='reconnecting'||state==='connection-error')post({type:'data-status',message:'Hyperliquid stream reconnecting'});
+   });
    window.addEventListener('pagehide',stop,{once:true});
-   post({type:'data-status',message:'LIVE · Hyperliquid BTC/USDC · 1h'});
+   post({type:'data-status',message:'Hyperliquid BTC/USDC · '+real.length+' real 1h candles'});
    controller={indicator:id=>widget.chart.addIndicator(id),drawing:id=>widget.draw.setTool(id)};
    post({type:'catalog',indicators:normalize(b.registeredIndicators()),drawings:normalize(d.registeredDrawingTools())});
   }else if(mode==='kline'){
@@ -267,6 +273,7 @@ if(mode){
     async getHistoryKLineData(_s,p,from,to){
       const interval=getInterval(p);
       const data=await hl.fetchHLCandles('BTC',interval,{startTime:from,endTime:to,count:500});
+      if(data.length)post({type:'data-status',message:'Hyperliquid BTC/USDC · '+data.length+' real '+interval+' candles'});
       return data.map(({time,...rest})=>({timestamp:time,...rest}));
     },
     subscribe(_s,p,cb){
@@ -274,7 +281,7 @@ if(mode){
       const interval=getInterval(p);
       stopStream=hl.subscribeHLCandles('BTC',interval,bar=>{
         const {time,...rest}=bar;cb({timestamp:time,...rest});
-      });
+      },state=>{if(state==='streaming')post({type:'data-status',message:'LIVE · Hyperliquid BTC/USDC · '+interval});});
     },
     unsubscribe(){if(stopStream){stopStream();stopStream=null}}
    };
@@ -284,10 +291,10 @@ if(mode){
    new Klass({container:host,locale:'en-US',timezone:'Asia/Kolkata',watermark:'HideDex / Hyperliquid',symbol:sym,period:{multiplier:1,timespan:'hour',text:'1h'},theme:'dark',datafeed:feed,drawingBarVisible:true});
    const c=await fetch('./catalogs.json').then(x=>x.json());
    post({type:'catalog',source:'KLineChart Pro source toolbar',indicators:c.kline.indicators,drawings:c.kline.drawings});
-   post({type:'data-status',message:'Hyperliquid BTC/USDC · 1h · live stream connecting'});
+   post({type:'data-status',message:'Hyperliquid BTC/USDC · connecting 1h stream'});
    controller={indicator:()=>{throw Error('Use built-in Indicators menu in KLineChart Pro')},drawing:()=>{throw Error('Use built-in drawing rail in KLineChart Pro')}};
   }else throw Error('Unknown engine');
-  post({type:'ready',message:'Chart initialized · verifying real Hyperliquid data'});
+  if(mode==='vibe')post({type:'ready',message:'VibeChart initialized · connecting Hyperliquid'});
  }catch(e){error(e)}
  })();
 }else{
@@ -337,7 +344,7 @@ if(mode){
  window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.lab!=='hidedex-chart-lab'||event.data.engine!==active)return;
   const x=event.data;if(x.type==='catalog'){lists[active]={indicators:normalize(x.indicators),drawings:normalize(x.drawings),source:x.source||'Live runtime registry'};render()}
-  if(['loading','ready','error','action-result','data-status'].includes(x.type)){const stat=document.getElementById('status');safeText(stat,x.message);stat.className=x.type==='ready'?'ok':x.type==='error'?'bad':''}
+  if(['loading','ready','error','action-result','data-status'].includes(x.type)){const stat=document.getElementById('status');safeText(stat,x.message);stat.className=(x.type==='ready'||(x.type==='data-status'&&x.message.startsWith('LIVE')))?'ok':x.type==='error'?'bad':''}
  });
  fetch('./catalogs.json').then(r=>r.ok?r.json():null).then(c=>{if(!c)return;lists.tradecanvas={...c.tradecanvas,source:'Official source catalog — runtime not yet confirmed'};lists.kline={...c.kline,source:'Official source toolbar list — runtime not yet confirmed'};render()}).catch(()=>{});
  switchEngine('vibe');
