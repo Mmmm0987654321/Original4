@@ -33,6 +33,7 @@ import { getSpotAssetData } from "../../lib/hyperliquid";
 import { useLiveAssetCtxs, useLivePrices } from "../../providers/WebSocketProvider";
 
 import TVChart from "../trading/TVChart";
+const VibeTradeChart = React.lazy(() => import("../trading/VibeTradeChart"));
 import { buildChartLines } from "../../lib/chartLines";
 import OrderBook from "../trading/OrderBook";
 import TopOrderBookView from "../trading/TopOrderBookView";
@@ -124,6 +125,15 @@ export default function MarketsPanel({
 }: MarketsPanelProps) {
   // Navigation tabs inside the terminal
   const [activeCenterTab, setActiveCenterTab] = useState<"CHART" | "ORDER_BOOK">("CHART");
+  const [requestedChartEngine, setRequestedChartEngine] = useState<"vibe"|"original">(() => {
+    try { return localStorage.getItem("hidedex_chart_engine") === "original" ? "original" : "vibe"; }
+    catch { return "vibe"; }
+  });
+  const [unsupportedVibeCoin, setUnsupportedVibeCoin] = useState<string|null>(null);
+  const setChartEngine = (next: "vibe" | "original") => {
+    setRequestedChartEngine(next);
+    try { localStorage.setItem("hidedex_chart_engine", next); } catch {}
+  };
 
   // Close Position Modal state
   const [selectedClosePosition, setSelectedClosePosition] = useState<Position | null>(null);
@@ -269,6 +279,16 @@ export default function MarketsPanel({
       marketsSpotAssetData?.spotSymbol,
       currentToken?.sourceCoin,
     ]);
+
+  const canUseVibe = !chartIsSpot && !asterMarket && lighterMarketId===undefined &&
+    !!chartCandleCoin && /^[A-Za-z0-9:_-]{1,80}$/.test(chartCandleCoin) &&
+    !chartCandleCoin.startsWith("@") && unsupportedVibeCoin!==chartCandleCoin;
+  const chartEngine: "vibe"|"original" = canUseVibe && requestedChartEngine==="vibe"?"vibe":"original";
+  const handleVibeUnavailable = React.useCallback(() => setUnsupportedVibeCoin(chartCandleCoin), [chartCandleCoin]);
+  const prepareOrderFromMarketChart = (side:"BUY"|"SELL") => {
+    try { sessionStorage.setItem("hidedex_vibe_prepare_side",JSON.stringify({side,at:Date.now()})); } catch {}
+    onSelectToken(selectedSymbol,"perp");
+  };
 
   const marketsLiveCoins =
     React.useMemo(
@@ -663,7 +683,7 @@ export default function MarketsPanel({
         </AnimatePresence>
 
         {/* Below ROW 1: thin divider and ROW 2 host for chart toolbar */}
-        {activeCenterTab === "CHART" && (
+        {activeCenterTab === "CHART" && chartEngine==="original" && (
           <>
             <div className="w-full h-px bg-brand-border/60 my-0.5" />
             <div id="market-chart-toolbar-host" className="w-full flex items-center min-h-[28px]" />
@@ -679,7 +699,21 @@ export default function MarketsPanel({
         <div className="w-full space-y-0">
           {/* Full Width Trading Chart - Max available area with no extra gap */}
           <div className="w-full bg-brand-bg border-b border-brand-border rounded-none p-0 shadow-none overflow-hidden" id="desktop-main-chart">
-            <TVChart
+            <div className="flex items-center gap-1 border-b border-brand-border py-1 px-2">
+              <span className="text-[10px] font-semibold text-brand-muted mr-1">Chart</span>
+              <button type="button" disabled={!canUseVibe} aria-pressed={chartEngine==="vibe"}
+                title={!canUseVibe?"This market uses the original chart":"Advanced VibeChart"}
+                onClick={()=>setChartEngine("vibe")}
+                className={`px-2.5 py-1 text-[11px] rounded border disabled:opacity-40 ${chartEngine==="vibe"?"bg-brand-primary/20 text-brand-primary border-brand-primary/50 font-bold":"text-brand-sub border-brand-border"}`}>Advanced</button>
+              <button type="button" aria-pressed={chartEngine==="original"} onClick={()=>setChartEngine("original")}
+                className={`px-2.5 py-1 text-[11px] rounded border ${chartEngine==="original"?"bg-brand-primary/20 text-brand-primary border-brand-primary/50 font-bold":"text-brand-sub border-brand-border"}`}>Original</button>
+            </div>
+            {chartEngine==="vibe"?<React.Suspense fallback={<div className="h-[280px] flex items-center justify-center text-xs text-brand-sub">Loading Advanced Chart…</div>}>
+              <VibeTradeChart marketCoin={chartCandleCoin} symbol={selectedSymbol}
+                lines={buildChartLines({coin:chartCandleCoin,positions,orders:openOrders,mark:marketsCurrentPrice})}
+                positions={positions} onPrepareOrder={prepareOrderFromMarketChart}
+                onRequestClose={setSelectedClosePosition} onUnavailable={handleVibeUnavailable}/>
+            </React.Suspense>:            <TVChart
               key={asterMarket ? `aster-market-${asterMarket.kind}-${asterMarket.symbol}` : lighterMarketId !== undefined ? `lighter-${lighterMarketId}` : undefined}
               symbol={asterMarket ? String(currentToken?.name ?? selectedSymbol).replace(/-SPOT$/,"") : lighterMarketId !== undefined
                 ? String(currentToken?.displayBaseAsset ?? selectedSymbol).replace(/\/USDC$/i, "")
@@ -699,7 +733,7 @@ export default function MarketsPanel({
               change24h={currentToken?.change24h ?? null}
               tradeHistory={asterMarket || lighterMarketId !== undefined ? [] : tradeHistory}
               toolbarHostId="market-chart-toolbar-host"
-            />
+            />}
           </div>
 
           {/* BOTTOM SECTION: POSITIONS / OPEN ORDERS / HISTORY TABS */}
