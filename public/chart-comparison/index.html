@@ -114,6 +114,58 @@ body.full-chart #frame{height:100dvh}
 #vibe-zoom button{min-width:30px;min-height:32px;font-size:12px}
 }
 #engine-badge{display:none!important}
+
+/* Compact original-chart-first layout: the comparison UI should not resize or cover candles. */
+#dashboard{height:100dvh!important;min-height:0!important;position:relative}
+#dashboard header{height:44px!important;min-height:44px!important;max-height:44px!important;flex:0 0 44px!important;display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:8px!important;padding:4px 7px!important;border-bottom:1px solid #263344}
+#dashboard .brand{display:none!important}
+#dashboard #engines{min-width:0!important;flex:1 1 auto!important;display:flex!important;gap:3px!important;grid-row:auto;grid-column:auto;overflow-x:auto}
+#dashboard .engine-btn{flex:1 1 0!important;min-width:0!important;padding:6px 5px!important;display:flex!important;justify-content:center;align-items:center;border-radius:6px}
+#dashboard .engine-btn small{display:none!important}
+#dashboard .engine-btn b{font-size:12px!important;white-space:nowrap}
+#dashboard .header-actions{display:flex!important;flex-shrink:0!important;gap:4px!important;grid-column:auto;grid-row:auto}
+#dashboard .header-actions button{padding:7px 8px!important;height:32px!important;min-width:36px;font-size:11px!important}
+#dashboard #all-counts{font-size:10px}
+#dashboard #body{display:block!important;height:calc(100dvh - 44px)!important;flex:1 1 auto!important;min-height:0!important}
+#dashboard #viewer{min-height:0!important;height:100%!important;padding:0!important;gap:0!important;display:flex}
+#dashboard #frame{width:100%!important;height:100%!important;flex:1 1 auto!important;min-height:0!important;border:0!important;border-radius:0!important}
+#dashboard #meta{position:absolute!important;bottom:2px;right:8px;z-index:5;min-height:0!important;height:auto!important;padding:2px 6px!important;pointer-events:none;background:#0b1722c5;border-radius:4px;max-width:72vw;opacity:.82}
+#dashboard #current{display:none!important}
+#dashboard #status{font-size:10px;white-space:nowrap;max-width:68vw;overflow:hidden;text-overflow:ellipsis}
+#dashboard #below{display:none!important}
+#dashboard #sheet-backdrop{position:fixed!important;inset:0!important;background:#020814a8!important;z-index:101!important}
+#dashboard #catalog{position:fixed!important;top:0!important;right:0!important;left:auto!important;bottom:0!important;width:min(420px,100vw)!important;height:100dvh!important;max-height:100dvh!important;min-height:0!important;z-index:102!important;background:#101826;transform:translateX(105%)!important;transition:transform .18s ease!important;border:1px solid #39475a;border-radius:12px 0 0 12px;box-shadow:-12px 0 30px #000a}
+body.tools-open #dashboard #catalog{transform:translateX(0)!important}
+body.tools-open #dashboard #sheet-backdrop{display:block!important}
+#dashboard #close-tools{display:block!important}
+body.full-chart #dashboard header,body.full-chart #dashboard #meta{display:none!important}
+body.full-chart #dashboard #body,body.full-chart #dashboard #viewer,body.full-chart #dashboard #frame{height:100dvh!important}
+body.full-chart #dashboard #viewer{padding:0!important}
+#vibe-zoom{display:none!important}
+#vibe-scale-controls{position:absolute;right:2px;top:43%;transform:translateY(-20%);z-index:52;display:flex;align-items:flex-end;flex-direction:row;gap:4px}
+#vibe-scale-controls[hidden],#vibe-scale-panel[hidden]{display:none!important}
+#vibe-scale-toggle,#vibe-scale-panel button{border:1px solid #41536a;background:#142438ed;color:#e7f2ff;cursor:pointer;touch-action:manipulation}
+#vibe-scale-toggle{font-size:18px;font-weight:bold;width:28px;height:36px;border-radius:7px;box-shadow:0 1px 5px #0007}
+#vibe-scale-panel{display:flex;flex-direction:column;gap:4px;padding:7px;width:145px;background:#101d2af7;border:1px solid #33475e;border-radius:9px;box-shadow:0 6px 18px #0009}
+#vibe-scale-panel button{min-height:31px;flex:1;border-radius:5px;font-size:12px;font-weight:600}
+#vibe-scale-panel button:focus-visible,#vibe-scale-toggle:focus-visible{outline:2px solid #58d9b4}
+#vibe-scale-panel button:active{background:#176e5d}
+.scale-row{display:flex;gap:4px}
+.scale-group-label{font-size:9px;letter-spacing:.12em;color:#91a6bb;text-align:center}
+#vibe-scale-panel .scale-reset{min-height:30px;width:100%}
+@media(max-width:900px){
+#dashboard .engine-btn .engine-short{display:inline!important}
+#dashboard .engine-btn .engine-long{display:none!important}
+#dashboard .header-actions button{font-size:0!important;padding:5px 6px!important}
+#dashboard #toggle-tools{font-size:0!important}
+#dashboard #toggle-tools::first-letter{font-size:15px}
+#dashboard #all-counts{font-size:0!important}
+#dashboard #toggle-tools:after{content:"☷";font-size:17px}
+#dashboard #toggle-full{font-size:0!important}
+#dashboard #toggle-full:after{content:"⛶";font-size:18px}
+#vibe-scale-controls{right:1px;top:48%}
+#vibe-scale-panel{width:130px}
+}
 </style></head><body>
 <div id="dashboard">
 <header>
@@ -141,11 +193,18 @@ body.full-chart #frame{height:100dvh}
 <button id="exit-full" type="button">✕ Exit full chart</button>
 <div id="engine-root">
  <div id="engine-chart"></div>
- <div id="vibe-zoom" hidden aria-label="VibeChart zoom and scale">
-  <button type="button" data-vzoom="in" title="Zoom in">+</button>
-  <button type="button" data-vzoom="out" title="Zoom out">−</button>
-  <button type="button" data-vzoom="fit" title="Fit all candles">Fit</button>
-  <button type="button" data-vzoom="reset" title="Reset scale">Reset</button>
+ <div id="vibe-scale-controls" hidden aria-label="Chart scale and position controls">
+  <button type="button" id="vibe-scale-toggle" aria-expanded="false" aria-controls="vibe-scale-panel" title="Show price and time scale controls" aria-label="Price scale controls">↕</button>
+  <div id="vibe-scale-panel" hidden>
+    <div class="scale-group-label">PRICE</div>
+    <div class="scale-row"><button type="button" data-scale-action="up" title="Move candles up" aria-label="Move chart up">↑</button><button type="button" data-scale-action="down" title="Move candles down" aria-label="Move chart down">↓</button></div>
+    <div class="scale-row"><button type="button" data-scale-action="taller" title="Make candles taller" aria-label="Increase vertical candle size">H+</button><button type="button" data-scale-action="shorter" title="Make candles shorter" aria-label="Decrease vertical candle size">H−</button></div>
+    <div class="scale-group-label">TIME</div>
+    <div class="scale-row"><button type="button" data-scale-action="wider" title="Make candles wider" aria-label="Make candles wider">W+</button><button type="button" data-scale-action="narrower" title="Make candles narrower" aria-label="Make candles narrower">W−</button></div>
+    <div class="scale-row"><button type="button" data-scale-action="left" title="Move to older candles" aria-label="Move chart left">←</button><button type="button" data-scale-action="right" title="Move to newer candles" aria-label="Move chart right">→</button></div>
+    <div class="scale-row"><button type="button" data-scale-action="auto" title="Fit price to visible candles" aria-label="Automatic price scale">Auto</button><button type="button" data-scale-action="center" title="Return to the latest candle and fit price" aria-label="Center on latest candle">Center</button></div>
+    <button type="button" class="scale-reset" data-scale-action="reset" title="Reset both axes">Reset both axes</button>
+  </div>
  </div>
  <div id="engine-error" role="alert"></div>
  <div id="engine-badge">Read-only Hyperliquid market data · no trading</div>
@@ -205,15 +264,74 @@ if(mode){
    for(const event of ['indicatorAdded','drawingCreated','symbolChanged','intervalChanged','chartTypeChanged'])chart.subscribe(event,scheduleSave);
    for(const event of ['touchend','mouseup','wheel'])window.addEventListener(event,scheduleSave,{passive:true});
    window.addEventListener('pagehide',()=>{save();feed.destroy()},{once:true});
-   const zoom=document.getElementById('vibe-zoom');zoom.hidden=false;
-   zoom.querySelectorAll('button').forEach(btn=>btn.addEventListener('click',()=>{
-    const action=btn.dataset.vzoom;
-    if(action==='in')chart.timeScale().zoomIn();
-    else if(action==='out')chart.timeScale().zoomOut();
-    else if(action==='fit')chart.timeScale().fitContent();
-    else if(action==='reset')chart.resetView();
-    scheduleSave();
+   // The source library already contains its own zoom/navigation controls.
+   // This is a compact vertical price/time-axis controller, collapsed by default.
+   const scaleBox=document.getElementById('vibe-scale-controls');
+   const toggle=document.getElementById('vibe-scale-toggle');
+   const panel=document.getElementById('vibe-scale-panel');
+   scaleBox.hidden=false;
+   toggle.addEventListener('click',()=>{
+     const willOpen=panel.hidden;
+     panel.hidden=!willOpen;
+     toggle.setAttribute('aria-expanded',String(willOpen));
+     toggle.title=willOpen?'Hide price and time scale controls':'Show price and time scale controls';
+   });
+   panel.querySelectorAll('[data-scale-action]').forEach(btn=>btn.addEventListener('click',()=>{
+     try{
+       const action=btn.dataset.scaleAction;
+       const price=chart.priceScale('main','right');
+       const raw=price.raw;
+       const mid=Math.max(1,raw.height)/2;
+       if(action==='up')raw.scrollByPixels(-Math.max(24,raw.height*0.12));
+       else if(action==='down')raw.scrollByPixels(Math.max(24,raw.height*0.12));
+       else if(action==='taller')raw.scaleAround(mid,0.8);
+       else if(action==='shorter')raw.scaleAround(mid,1.25);
+       else if(action==='wider')chart.timeScale().zoomIn();
+       else if(action==='narrower')chart.timeScale().zoomOut();
+       else if(action==='left')chart.model.timeScale.scrollBy(-95);
+       else if(action==='right')chart.model.timeScale.scrollBy(95);
+       else if(action==='auto')price.setAutoScale(true);
+       else if(action==='center'){chart.timeScale().scrollToRealtime();price.setAutoScale(true)}
+       else if(action==='reset')chart.resetView();
+       chart.requestRender('full');
+       scheduleSave();
+     }catch(e){post({type:'action-result',message:'Scale action failed: '+String(e.message||e)})}
    }));
+   // The stock VibeChart 0.1.1 binds mouse axis drags, but does not bind touch-axis drags.
+   // Make one-finger price/time axis scaling work on Android without altering the library source.
+   let axisDrag=null,axisLastTap=0;
+   const area=chart.chartAreaEl;
+   area.addEventListener('touchstart',event=>{
+     if(event.touches.length!==1){axisDrag=null;return}
+     const target=event.target instanceof Element?event.target:null;
+     const priceAxis=target?.closest('.vc-price-axis-right,.vc-price-axis-left');
+     const timeAxis=target?.closest('.vc-time-axis');
+     if(!priceAxis&&!timeAxis)return;
+     const now=Date.now();
+     const kind=priceAxis?'price':'time';
+     if(now-axisLastTap<330){if(kind==='price')chart.priceScale().setAutoScale(true);else chart.timeScale().fitContent();axisDrag=null;event.preventDefault();scheduleSave();return}
+     axisLastTap=now;
+     axisDrag={kind,lastX:event.touches[0].clientX,lastY:event.touches[0].clientY,spacing:chart.timeScale().barSpacing()};
+     event.preventDefault();
+   },{passive:false});
+   area.addEventListener('touchmove',event=>{
+     if(!axisDrag||event.touches.length!==1)return;
+     const touch=event.touches[0];
+     if(axisDrag.kind==='price'){
+       const raw=chart.priceScale().raw;
+       const dy=touch.clientY-axisDrag.lastY;
+       if(dy)raw.scaleAround(Math.max(1,raw.height)/2,Math.exp(dy/150));
+       axisDrag.lastY=touch.clientY;
+     }else{
+       const dx=touch.clientX-axisDrag.lastX;
+       const factor=Math.exp(-dx/200);
+       chart.timeScale().setBarSpacing(chart.timeScale().barSpacing()*factor);
+       axisDrag.lastX=touch.clientX;
+     }
+     chart.requestRender('full');event.preventDefault();
+   },{passive:false});
+   area.addEventListener('touchend',()=>{if(axisDrag){axisDrag=null;scheduleSave()}},{passive:true});
+   area.addEventListener('touchcancel',()=>{axisDrag=null},{passive:true});
    controller={indicator:id=>{const v=chart.addIndicator(id);scheduleSave();return v},drawing:id=>{chart.setTool(id);scheduleSave()}};
    post({type:'catalog',indicators:normalize(m.listIndicators()),drawings:normalize(m.listDrawingTools().map(d=>({id:d.toolId,name:d.toolName})))});
   }else if(mode==='tradecanvas'){
