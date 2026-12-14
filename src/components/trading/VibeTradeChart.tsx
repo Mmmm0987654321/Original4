@@ -76,13 +76,15 @@ type Props={
 };
 type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;label:string;color:string;dashed:boolean};
 export function VibePane({
-  marketCoin,symbol,slot,height,lines,onUnavailable,onReady,selected,onSelect,showScaleButton=true,
+  marketCoin,symbol,slot,height,lines,onUnavailable,onReady,selected,onSelect,onChooseMarket,showScaleButton=true,
 }:{
   marketCoin:string;symbol:string;slot:number;height:number;lines:ChartPriceLine[];
-  onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;showScaleButton?:boolean;
+  onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;onChooseMarket?:()=>void;showScaleButton?:boolean;
 }){
   const mountRef=useRef<HTMLDivElement|null>(null);
   const chartRef=useRef<Chart|null>(null);
+  const chooseMarketRef=useRef(onChooseMarket);
+  chooseMarketRef.current=onChooseMarket;
   const [marks,setMarks]=useState<DrawLine[]>([]);
   const [error,setError]=useState<string|null>(null);
   const [ready,setReady]=useState(false);
@@ -143,6 +145,33 @@ export function VibePane({
     let datafeed:VibeMarketDatafeed|null=null;
     let timer:ReturnType<typeof setTimeout>|null=null;
     const disposers:Array<()=>void>=[];
+    // VibeChart keeps an independent (one-symbol) search action in its chart
+    // legend even when toolbar.symbolSearch is disabled. Route that action to
+    // HideDex's complete original market selector BEFORE the library sees it.
+    const legendSelector=".vc-legend-main .vc-legend-title, .vc-symbol-btn";
+    const captureLegendClick=(event:MouseEvent)=>{
+      const target=event.target;
+      if(!(target instanceof Element)||!target.closest(legendSelector))return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      chooseMarketRef.current?.();
+    };
+    const captureLegendKey=(event:KeyboardEvent)=>{
+      const target=event.target;
+      if(!(target instanceof Element)||!target.closest(legendSelector))return;
+      if(event.key!=="Enter"&&event.key!==" ")return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      chooseMarketRef.current?.();
+    };
+    el.addEventListener("click",captureLegendClick,true);
+    el.addEventListener("keydown",captureLegendKey,true);
+    disposers.push(()=>{
+      el.removeEventListener("click",captureLegendClick,true);
+      el.removeEventListener("keydown",captureLegendKey,true);
+    });
     const popupNodes=new Set<HTMLElement>();
     const portalVars=["--vc-bg","--vc-bg2","--vc-bg3","--vc-text","--vc-text2",
       "--vc-border","--vc-accent","--vc-hover","--vc-active","--vc-shadow"];
@@ -213,6 +242,52 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
+      // Native chart supports price-scale dragging with MOUSE only. On mobile
+      // the axis receives PointerEvents but the library has no touch-axis
+      // handler. Use its own priceScale.scaleAround() for TradingView-style
+      // vertical pinch/drag scaling (without an obstructive extra button).
+      let axisTouch:{pointerId:number;lastY:number;paneId:string;side:"left"|"right"}|null=null;
+      const axisStart=(event:PointerEvent)=>{
+        if(event.pointerType==="mouse"||!event.isPrimary)return;
+        const element=event.target instanceof Element?event.target.closest<HTMLElement>(".vc-price-axis"):null;
+        if(!element||!el.contains(element)||element.getBoundingClientRect().width<12)return;
+        const row=element.closest<HTMLElement>(".vc-pane-row");
+        const side=element.classList.contains("vc-price-axis-left")?"left":"right";
+        axisTouch={pointerId:event.pointerId,lastY:event.clientY,paneId:row?.dataset.pane||"main",side};
+        event.preventDefault();
+        event.stopPropagation();
+        try{element.setPointerCapture(event.pointerId)}catch{}
+      };
+      const axisMove=(event:PointerEvent)=>{
+        if(!axisTouch||event.pointerId!==axisTouch.pointerId||!chart)return;
+        event.preventDefault();
+        event.stopPropagation();
+        const dy=event.clientY-axisTouch.lastY;
+        axisTouch.lastY=event.clientY;
+        if(Math.abs(dy)<.01)return;
+        try{
+          const scale=chart.priceScale(axisTouch.paneId,axisTouch.side).raw;
+          // Signed drag ratio matches VibeChart's desktop price axis.
+          scale.scaleAround(scale.height/2,Math.exp(Math.max(-120,Math.min(120,dy))/150));
+          chart.requestRender("full");
+          requestAnimationFrame(paint);
+        }catch{}
+      };
+      const axisEnd=(event:PointerEvent)=>{
+        if(!axisTouch||axisTouch.pointerId!==event.pointerId)return;
+        axisTouch=null;
+        schedule();
+      };
+      el.addEventListener("pointerdown",axisStart,true);
+      el.addEventListener("pointermove",axisMove,true);
+      el.addEventListener("pointerup",axisEnd,true);
+      el.addEventListener("pointercancel",axisEnd,true);
+      disposers.push(()=>{
+        el.removeEventListener("pointerdown",axisStart,true);
+        el.removeEventListener("pointermove",axisMove,true);
+        el.removeEventListener("pointerup",axisEnd,true);
+        el.removeEventListener("pointercancel",axisEnd,true);
+      });
       const saved=localStorage.getItem(storageKey);
       if(saved){
         try{
