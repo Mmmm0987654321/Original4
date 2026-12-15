@@ -316,7 +316,7 @@ export default function ChartMultiWorkspace({
           positions={positions} orders={orders} tradeHistory={tradeHistory} height={globalFocus&&focus===slotId?Math.max(560,height):height}
           focused={focus===slotId} onFocus={slotActions[slotId].onFocus} onPicker={slotActions[slotId].onPicker}
           onClose={count>1?slotActions[slotId].onClose:undefined}
-          layoutControl={slotId===0?layoutControl:undefined}
+          layoutControl={displayIndex===0?layoutControl:undefined}
           onSlotChange={slotActions[slotId].onSlotChange}
           onClosePosition={onClosePosition}/>
       </div>)}
