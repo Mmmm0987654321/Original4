@@ -232,7 +232,6 @@ export default function ChartPositionHud({
               className="min-h-10 rounded-md border border-rose-400/70 bg-rose-500/15 px-2 py-2 font-bold text-white active:bg-rose-500/30" style={{color:"#ffffff"}}>
               Set SL
             </button>
-}
             <button type="button" onClick={()=>{
               setPositionMenuOpen(false);
               onReviewClose(current);
