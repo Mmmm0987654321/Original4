@@ -16,13 +16,14 @@ type ChartAction=
 export type ChartLineAction={kind:"entry"|"close"|"bracket"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number;isDrag?:boolean};
 
 export default function ChartPositionHud({
-  position,positionSymbol,orders=[],onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,
+  position,positionSymbol,orders=[],onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,onFitPosition,
   requestedLineAction,
 }:{
   position:Position|null;
   positionSymbol:string;
   orders?:OpenOrder[];
   onReviewClose:(position:Position)=>void;
+  onFitPosition?:()=>void;
   onSavePositionTpSl?:(position:Position,tp:number|null,sl:number|null)=>Promise<void>|void;
   onCancelOrder?:(id:string)=>Promise<void>|void;
   onModifyOrder?:(id:string,price:number,size:number)=>Promise<void>|void;
@@ -235,6 +236,14 @@ export default function ChartPositionHud({
               className="col-span-2 min-h-10 rounded-md border border-white/45 bg-white/10 px-2 py-2 font-semibold text-white">
               Set TP + SL together
             </button>
+            {onFitPosition&&<button type="button" onClick={()=>{
+              setPositionMenuOpen(false);
+              onFitPosition();
+            }} title="Expand the chart price scale to include the real Entry price"
+              className="col-span-2 min-h-10 rounded-md border border-white/35 bg-white/5 px-2 py-2 font-semibold text-white">
+              Show full Entry line
+              <span className="ml-1 text-[10px] font-normal text-white/70">(rescale chart)</span>
+            </button>}
             <button type="button" onClick={()=>{
               setPositionMenuOpen(false);
               onReviewClose(current);
