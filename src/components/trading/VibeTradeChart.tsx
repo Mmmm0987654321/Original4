@@ -259,6 +259,7 @@ export function VibePane({
               symbol:displayTicker,
               options:{
                 ...state.options,
+                layout:{...state.options?.layout,fontSize:11},
                 rightPriceScale:{...state.options?.rightPriceScale,autoScale:true},
                 symbol:{...state.options?.symbol,precision:pricePrecision},
               },
@@ -286,6 +287,8 @@ export function VibePane({
       chart=new Chart({
         container:el,datafeed,symbol:displayTicker,interval:["60","15","240","1D"][slot]||"60",
         theme:siteTheme().mode,
+        // Less axis text width -> more usable candle area without cropping prices.
+        layout:{fontSize:11},
         symbolSettings:{precision:pricePrecision},
         ...(restored?{savedData:restored}:{}),
         toolbar:{symbolSearch:false,compare:false},
@@ -293,34 +296,9 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
-      // The lower date-range shortcuts are viewport controls, NOT candle intervals.
-      // VibeChart's built-in shortcut may also auto-select a coarser resolution.
-      // Preserve the user's separately chosen top-toolbar candle interval.
-      let rangeInterval: string | null = null;
-      let rangeGuardUntil = 0;
-      let restoringRangeInterval = false;
-      const onRangePointerDown = (event: PointerEvent) => {
-        const target = event.target;
-        if (!(target instanceof Element) || !target.closest(".vc-bottom-bar .vc-range-btn")) return;
-        try {
-          rangeInterval = String(chart!.save().interval || "");
-          rangeGuardUntil = Date.now() + 2500;
-        } catch { rangeInterval = null; }
-      };
-      const onRangeIntervalChanged = () => {
-        if (!chart || !rangeInterval || restoringRangeInterval || Date.now() > rangeGuardUntil) return;
-        let current = "";
-        try { current = String(chart.save().interval || ""); } catch { return; }
-        if (!current || current === rangeInterval) return;
-        restoringRangeInterval = true;
-        try { chart.setResolution(rangeInterval); }
-        finally {
-          queueMicrotask(() => { restoringRangeInterval = false; });
-        }
-      };
-      el.addEventListener("pointerdown", onRangePointerDown, true);
-      disposers.push(() => el.removeEventListener("pointerdown", onRangePointerDown, true));
-      disposers.push(chart.subscribe("intervalChanged", onRangeIntervalChanged));
+      // Use VibeChart's native preset mapping: e.g. 5D -> 5m candles,
+      // 1M -> 30m candles. Its internal expectedInterval logic keeps
+      // the lower preset visibly selected; no competing interval guard.
       const labelObserver=new MutationObserver(()=>{
         const label=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
         if(label && label.getAttribute("role")!=="button"){
