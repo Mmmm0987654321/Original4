@@ -572,3 +572,16 @@
   font-weight: 750 !important;
   opacity: 1 !important;
 }
+
+/* Quiet symbol / candle-interval / brand legend like the Volume caption.
+   Visual only: preserve pointer handling and native chart geometry. */
+.hidedex-vibe-host .vc-legend-main .vc-legend-title,
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-int,
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-exch {
+  font-weight: 400 !important;
+  opacity: .82 !important;
+  letter-spacing: 0 !important;
+}
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-exch {
+  color: var(--text-muted) !important;
+}
