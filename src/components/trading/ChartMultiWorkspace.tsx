@@ -273,12 +273,6 @@ export default function ChartMultiWorkspace({
       onPointerUp={e=>{drag.current=null;setResizing(false);if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}
       onPointerCancel={()=>{drag.current=null;setResizing(false)}}
       onKeyDown={e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();changeHeight(height+(e.key==="ArrowDown"?20:-20))}}}>
-      <div className="absolute left-1 flex items-center gap-1">
-        <button type="button" aria-label="Decrease chart height" onClick={()=>changeHeight(height-40)}
-          className="rounded border border-brand-border px-2 py-0.5 text-brand-text">−</button>
-        <button type="button" aria-label="Increase chart height" onClick={()=>changeHeight(height+40)}
-          className="rounded border border-brand-border px-2 py-0.5 text-brand-text">+</button>
-      </div>
       <span>▲</span><span className="grip"/><span>▼</span>
       <span className="hidden sm:inline">{resizing?height+"px":"Drag height"}</span>
     </div>
