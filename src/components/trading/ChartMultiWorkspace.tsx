@@ -102,8 +102,8 @@ function MarketChartSlot({
     (o.status==="OPEN"||o.status==="PARTIAL")&&
     belongsToPerpMarket(o,marketCoin,displayMarketSymbol)
   ),[isSpot,orders,marketCoin,displayMarketSymbol]);
-  const onChartLineAction=useCallback((kind:ChartLineAction["kind"],lineId:string,price:number,isDrag=false)=>{
-    setLineAction({kind,lineId,price,isDrag,nonce:++lineActionCounter.current});
+  const onChartLineAction=useCallback((kind:ChartLineAction["kind"],lineId:string,price:number,isDrag=false,levels?:{tp:number;sl:number})=>{
+    setLineAction({kind,lineId,price,isDrag,...levels,nonce:++lineActionCounter.current});
   },[]);
   const lines=useMemo(()=>{
     if(!marketCoin||isSpot)return [];

@@ -3,6 +3,7 @@ import React,{act} from "react";
 import {createRoot} from "react-dom/client";
 import {JSDOM} from "jsdom";
 import ChartPositionHud,{type ChartLineAction} from "../src/components/trading/ChartPositionHud";
+import ChartRiskRewardOverlay from "../src/components/trading/ChartRiskRewardOverlay";
 import type {Position} from "../src/types";
 
 // This DOM-level regression catches buttons that appear on screenshots but
@@ -53,6 +54,14 @@ await render(null);
 assert.equal(document.querySelector('[data-testid="chart-position-action-menu"]'),null);
 await render(action("entry",1));
 assert.ok(document.querySelector('[data-testid="chart-position-menu-backdrop"]'));
+const menu=document.querySelector('[data-testid="chart-position-action-menu"]')!;
+const options=[...menu.querySelectorAll("button")].map(x=>x.textContent?.trim())
+  .filter(x=>x==="Set TP"||x==="Set SL"||x?.startsWith("Close this position"));
+assert.deepEqual(options,["Set TP","Set SL","Close this position…"],
+  "Popup must retain only the original three position actions.");
+assert.ok([...menu.querySelectorAll("button")]
+ .filter(x=>x.textContent?.trim()==="Set TP"||x.textContent?.trim()==="Set SL"||x.textContent?.startsWith("Close this position"))
+ .every(x=>(x as HTMLElement).style.color==="rgb(255, 255, 255)"),"All three buttons must have white text.");
 await tap("Set TP");
 assert.ok(document.querySelector('[aria-label="Set TP/SL trigger"]'),"Set TP must open a real form.");
 assert.equal((document.querySelector('input[type="number"]') as HTMLInputElement).value,"82");
@@ -68,16 +77,53 @@ const closeBtn=[...document.querySelectorAll("button")].find(b=>b.textContent?.i
 assert.ok(closeBtn?.className.includes("text-white"),"Close must have readable white text.");
 await act(async()=>closeBtn!.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true})));
 assert.equal(closed,1,"Close must only invoke the selected position confirmation callback.");
-await render(action("bracket",4));
+await render({...action("bracket",4),tp:90,sl:51});
 assert.ok(document.querySelector('[aria-label="Set Take Profit and Stop Loss"]'));
 assert.equal(document.querySelectorAll('input[type="number"]').length,2);
 await tap("Confirm TP + SL");
-assert.deepEqual(saved[2],["demo-hype",82,55],"Long-hold editor must pass both prices together.");
+assert.deepEqual(saved[2],["demo-hype",90,51],"Risk/reward drag prices must reach the confirmed TP/SL handler together.");
 await render(action("entry",5),false);
 await tap("Set TP");
 assert.ok(document.querySelector('[aria-label="Set TP/SL trigger"]'),"Missing trading handler must NOT cause silent no-op.");
 assert.ok(document.querySelector('[role="alert"]')?.textContent?.includes("unavailable"));
 assert.equal(saved.length,3,"Unavailable handler cannot submit an order.");
+// Real React DOM pointer gestures: green/red planning tool should accept
+// manual price-handle drags without touching the trading callback.
+const holder=document.createElement("div");
+document.body.appendChild(holder);
+const riskRoot=createRoot(holder);
+let previewMove:{kind:string;y:number}|null=null;
+let reviewed=0,discarded=0;
+await act(async()=>riskRoot.render(React.createElement(ChartRiskRewardOverlay,{
+  draft:{positionId:position.id,entry:78.629,tp:82,sl:55,side:"LONG"},
+  layout:{left:90,width:190,entryY:150,tpY:100,slY:250},
+  onDrag:(kind,y)=>{previewMove={kind,y}},
+  onReview:()=>{reviewed++},
+  onCancel:()=>{discarded++},
+})));
+assert.ok(holder.querySelector('[data-testid="chart-profit-zone"]'));
+assert.ok(holder.querySelector('[data-testid="chart-loss-zone"]'));
+const tpHandle=holder.querySelector('[data-testid="risk-handle-tp"]')!;
+const emitPointer=(name:string,y:number)=>{
+  const event=new dom.window.Event(name,{bubbles:true,cancelable:true});
+  Object.defineProperty(event,"pointerId",{value:7});
+  Object.defineProperty(event,"clientY",{value:y});
+  tpHandle.dispatchEvent(event);
+};
+await act(async()=>{
+  emitPointer("pointerdown",110);
+  emitPointer("pointermove",122);
+  emitPointer("pointerup",122);
+});
+assert.deepEqual(previewMove,{kind:"tp",y:122},
+  "Draggable TP handle must generate the user's draft price movement.");
+assert.equal(saved.length,3,"Risk zone drag must never submit exchange orders.");
+await tap("Review TP/SL");
+await tap("Cancel");
+assert.equal(reviewed,1);
+assert.equal(discarded,1);
+await act(async()=>riskRoot.unmount());
+holder.remove();
 await act(async()=>root.unmount());
 dom.window.close();
 console.log("DOM click regression PASS: Set TP, Set SL, dual TP+SL, white Close, and unavailable-handler feedback.");
