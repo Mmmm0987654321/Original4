@@ -12,7 +12,7 @@ function formatPrice(value:number|null|undefined,decimals=6):string{
 type ChartAction=
   |{type:"trigger";kind:TriggerKind;positionId:string}
   |{type:"order";op:"cancel"|"edit";orderId:string};
-export type ChartLineAction={kind:"entry"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number};
+export type ChartLineAction={kind:"entry"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number;isDrag?:boolean};
 
 export default function ChartPositionHud({
   position,positionSymbol,orders=[],onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,
@@ -37,12 +37,12 @@ export default function ChartPositionHud({
   const selectedOrder=action?.type==="order"?pending.find(o=>o.id===action.orderId):undefined;
   const selectedPosition=action?.type==="trigger"&&current?.id===action.positionId?current:null;
 
-  const showTrigger=(kind:TriggerKind)=>{
+  const showTrigger=(kind:TriggerKind,proposedPrice?:number)=>{
     if(!current||!onSavePositionTpSl)return;
     const existing=pending.find(o=>o.tpsl===kind);
     const p=kind==="tp"?(existing?.triggerPrice??existing?.price??current.tpPrice)
       :(existing?.triggerPrice??existing?.price??current.slPrice);
-    setPriceInput(typeof p==="number"&&Number.isFinite(p)&&p>0?String(p):"");
+    setPriceInput(typeof proposedPrice==="number"&&Number.isFinite(proposedPrice)&&proposedPrice>0?String(proposedPrice):typeof p==="number"&&Number.isFinite(p)&&p>0?String(p):"");
     setError("");
     setAction({type:"trigger",kind,positionId:current.id});
   };
@@ -60,7 +60,7 @@ export default function ChartPositionHud({
     if(!requestedLineAction)return;
     if(requestedLineAction.kind==="entry"&&current){onReviewClose(current);return}
     if((requestedLineAction.kind==="tp"||requestedLineAction.kind==="sl")&&current){
-      showTrigger(requestedLineAction.kind);return;
+      showTrigger(requestedLineAction.kind,requestedLineAction.isDrag?requestedLineAction.price:undefined);return;
     }
     if(requestedLineAction.kind==="buy"||requestedLineAction.kind==="sell"){
       const order=pending.find(o=>("o"+String(o.oid??o.id))===requestedLineAction.lineId);
