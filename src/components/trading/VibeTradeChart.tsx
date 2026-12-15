@@ -101,6 +101,9 @@ export function VibePane({
   const suppressLineClick=useRef(false);
   const beginLineDrag=(event:React.PointerEvent<HTMLButtonElement>,mark:DrawLine)=>{
     event.stopPropagation();
+    // A touch browser may not synthesize click after a captured drag.
+    // Reset suppression on each new gesture so the next tap still works.
+    suppressLineClick.current=false;
     if(!onLineAction||mark.offscreen||(mark.kind!=="tp"&&mark.kind!=="sl"))return;
     if(event.pointerType==="mouse"&&event.button!==0)return;
     dragOriginRef.current={pointerId:event.pointerId,startY:event.clientY,kind:mark.kind,id:mark.key};
