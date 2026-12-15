@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "npm run test:position-integrity && npm run test:chart-positions && npm run test:security-guardrails && npm run test:market-security && npm run test:public-candles && npm run test:bulk-safety && npm run test:open-trading && npm run test:time-machine && npm run test:privacy-lock && vite build && node scripts/prerender-public-pages.mjs && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "build": "npm run test:position-integrity && npm run test:chart-positions && npm run test:security-guardrails && npm run test:market-security && npm run test:public-candles && npm run test:bulk-safety && npm run test:open-trading && npm run test:time-machine && npm run test:privacy-lock && npm run lint && vite build && node scripts/prerender-public-pages.mjs && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
