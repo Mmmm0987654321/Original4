@@ -125,14 +125,17 @@ function orderCoin(
 }
 
 /**
- * Entry color by live mark vs entry.
- * Green means position is on the profitable side of entry,
- * red means it is on the losing side.
+ * Color the actual chart position by its verified live unrealized PnL.
+ * Price-vs-entry is only a fallback when the PnL metric is unavailable.
  */
 function entryColor(
   pos: Position,
   mark: number | null,
 ): string {
+  if(pos.metricAvailability?.pnl!==false&&
+    typeof pos.unrealizedPnl==="number"&&Number.isFinite(pos.unrealizedPnl)){
+    return pos.unrealizedPnl>=0?UP:DOWN;
+  }
   const entry =
     Number(
       pos.entryPrice,
