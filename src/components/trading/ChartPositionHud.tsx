@@ -11,8 +11,9 @@ function formatPrice(value:number|null|undefined,decimals=6):string{
 }
 type ChartAction=
   |{type:"trigger";kind:TriggerKind;positionId:string}
+  |{type:"bracket";positionId:string}
   |{type:"order";op:"cancel"|"edit";orderId:string};
-export type ChartLineAction={kind:"entry"|"close"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number;isDrag?:boolean};
+export type ChartLineAction={kind:"entry"|"close"|"bracket"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number;isDrag?:boolean};
 
 export default function ChartPositionHud({
   position,positionSymbol,orders=[],onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,
@@ -29,6 +30,8 @@ export default function ChartPositionHud({
 }){
   const [action,setAction]=useState<ChartAction|null>(null);
   const [priceInput,setPriceInput]=useState("");
+  const [tpInput,setTpInput]=useState("");
+  const [slInput,setSlInput]=useState("");
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const [ordersOpen,setOrdersOpen]=useState(false);
@@ -38,16 +41,28 @@ export default function ChartPositionHud({
   const current=position&&position.status!=="CLOSED"&&Number(position.size)>0?position:null;
   const pending=orders.filter(o=>o.status==="OPEN"||o.status==="PARTIAL");
   const selectedOrder=action?.type==="order"?pending.find(o=>o.id===action.orderId):undefined;
-  const selectedPosition=action?.type==="trigger"&&current?.id===action.positionId?current:null;
+  const selectedPosition=action&&(action.type==="trigger"||action.type==="bracket")&&current?.id===action.positionId?current:null;
 
   const showTrigger=(kind:TriggerKind,proposedPrice?:number)=>{
-    if(!current||!onSavePositionTpSl)return;
+    if(!current)return;
     const existing=pending.find(o=>o.tpsl===kind);
     const p=kind==="tp"?(existing?.triggerPrice??existing?.price??current.tpPrice)
       :(existing?.triggerPrice??existing?.price??current.slPrice);
     setPriceInput(typeof proposedPrice==="number"&&Number.isFinite(proposedPrice)&&proposedPrice>0?String(proposedPrice):typeof p==="number"&&Number.isFinite(p)&&p>0?String(p):"");
-    setError("");
+    setError(onSavePositionTpSl?"":"TP/SL trading handler is unavailable. Check your connected trading wallet.");
     setAction({type:"trigger",kind,positionId:current.id});
+  };
+  const showBracket=()=>{
+    if(!current)return;
+    const tp=pending.find(o=>o.tpsl==="tp");
+    const sl=pending.find(o=>o.tpsl==="sl");
+    const priorTp=tp?.triggerPrice??tp?.price??current.tpPrice;
+    const priorSl=sl?.triggerPrice??sl?.price??current.slPrice;
+    setTpInput(typeof priorTp==="number"&&Number.isFinite(priorTp)&&priorTp>0?String(priorTp):"");
+    setSlInput(typeof priorSl==="number"&&Number.isFinite(priorSl)&&priorSl>0?String(priorSl):"");
+    setError(onSavePositionTpSl?"":"TP/SL trading handler is unavailable. Check your connected trading wallet.");
+    setPositionMenuOpen(false);
+    setAction({type:"bracket",positionId:current.id});
   };
   const showOrder=(order:OpenOrder,op:"cancel"|"edit")=>{
     if(!order.sourceCoin||typeof order.oid!=="number")return;
@@ -66,6 +81,10 @@ export default function ChartPositionHud({
       // floats over the candles until the user asks to manage this position.
       setOrdersOpen(false);
       setPositionMenuOpen(true);
+      return;
+    }
+    if(requestedLineAction.kind==="bracket"&&current){
+      showBracket();
       return;
     }
     if(requestedLineAction.kind==="close"&&current){
@@ -87,7 +106,7 @@ export default function ChartPositionHud({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[requestedLineAction?.nonce]);
   useEffect(()=>{
-    if(action?.type==="trigger"&&current?.id!==action.positionId)setAction(null);
+    if((action?.type==="trigger"||action?.type==="bracket")&&current?.id!==action.positionId)setAction(null);
     if(action?.type==="order"&&!pending.some(o=>o.id===action.orderId))setAction(null);
   },[action,current?.id,pending]);
   useEffect(()=>{
@@ -120,14 +139,34 @@ export default function ChartPositionHud({
   const save=async()=>{
     if(!action||busy)return;
     setError("");
-    if(action.type==="trigger"){
-      if(!selectedPosition||!onSavePositionTpSl){setError("Position is no longer available.");return}
-      const price=Number(priceInput);
-      const issue=validateChartTrigger(selectedPosition,action.kind,price);
-      if(issue){setError(issue);return}
+    if(action.type==="trigger"||action.type==="bracket"){
+      if(!selectedPosition){setError("Position is no longer available.");return}
+      if(!onSavePositionTpSl){setError("Trading setup unavailable. Reconnect trading wallet before placing TP/SL.");return}
+      let tp:number|null=null;
+      let sl:number|null=null;
+      if(action.type==="trigger"){
+        if(!priceInput.trim()){setError("Enter a trigger price.");return}
+        const px=Number(priceInput);
+        const issue=validateChartTrigger(selectedPosition,action.kind,px);
+        if(issue){setError(issue);return}
+        if(action.kind==="tp")tp=px;
+        else sl=px;
+      }else{
+        if(tpInput.trim()){
+          tp=Number(tpInput);
+          const issue=validateChartTrigger(selectedPosition,"tp",tp);
+          if(issue){setError("Take Profit: "+issue);return}
+        }
+        if(slInput.trim()){
+          sl=Number(slInput);
+          const issue=validateChartTrigger(selectedPosition,"sl",sl);
+          if(issue){setError("Stop Loss: "+issue);return}
+        }
+        if(tp===null&&sl===null){setError("Enter at least one TP or SL price.");return}
+      }
       setBusy(true);
       try{
-        await onSavePositionTpSl(selectedPosition,action.kind==="tp"?price:null,action.kind==="sl"?price:null);
+        await onSavePositionTpSl(selectedPosition,tp,sl);
         setAction(null);
       }catch(err){setError(err instanceof Error?err.message:"TP/SL request failed. Verify live orders before retrying.")}
       finally{setBusy(false)}
