@@ -46,18 +46,23 @@ assert.ok(lines.some(l=>l.kind==="tp"&&l.price===87));
 const btcLines=buildChartLines({coin:"BTC",positions:[position],orders:[order],mark:44000});
 assert.equal(btcLines.length,0,"Unrelated positions/orders must not become BTC lines.");
 
-// Render the real chart-position component. A single inline strip is only
-// present for the matched market; NO floating cross-market navigation.
+// The exact Entry price line now owns the NinjaTrader-style quantity, live
+// red/green PnL and ×. The in-chart toolbox has no duplicate position row.
+const entry=lines.find(l=>l.kind==="entry");
+assert.ok(entry);
+assert.equal(entry!.price,78.629);
+assert.ok(entry!.label.includes("LONG 0.13 HYPE"));
+assert.ok(entry!.label.includes("PnL -2.41"));
+assert.ok(entry!.label.includes("Entry 78.629"));
+assert.ok(entry!.label.endsWith(" ×"));
 const actualHud=renderToStaticMarkup(React.createElement(ChartPositionHud,{
   position,positionSymbol:"HYPE",onReviewClose:()=>{},
 }));
-assert.ok(actualHud.includes('data-testid="chart-position-onchart"'));
-assert.ok(actualHud.includes("LONG"));
-assert.ok(actualHud.includes("0.13 HYPE"));
-assert.ok(actualHud.includes("78.629"));
-assert.ok(actualHud.includes("-2.41"));
-assert.ok(actualHud.includes("Close"));
-assert.ok(!actualHud.includes("absolute bottom-10"));
+assert.ok(actualHud.includes('data-testid="chart-position-tools"'));
+assert.ok(actualHud.includes("+ TP"));
+assert.ok(actualHud.includes("+ SL"));
+assert.ok(!actualHud.includes("0.13 HYPE"));
+assert.ok(!actualHud.includes("Entry 78.629"));
 assert.ok(!actualHud.includes("View SOL"));
 const unmatchedHud=renderToStaticMarkup(React.createElement(ChartPositionHud,{
   position:null,positionSymbol:"BTC",onReviewClose:()=>{},
@@ -83,7 +88,9 @@ assert.ok(!workspace.includes("positionChoices"));
 assert.ok(!workspace.includes("availablePositionMarkets"));
 assert.ok(!workspace.includes("Connect wallet to display open Perp positions."));
 assert.ok(!workspace.includes("title=\"Review position close\""));
-assert.equal(workspace.split("<ChartPositionHud").length-1,1,"Exactly one position strip per chart slot.");
+assert.equal(workspace.split("<ChartPositionHud").length-1,1,"Exactly one in-chart management toolbox per chart slot.");
+assert.ok(workspace.includes('data-testid="chart-price-position-viewport"'));
+assert.ok(workspace.indexOf('data-testid="chart-price-position-viewport"')<workspace.indexOf("<ChartPositionHud"));
 
 const originalChart=readFileSync("src/components/trading/TVChart.tsx","utf8");
 const originalOverlay=readFileSync("src/lib/klineLines.ts","utf8");
@@ -108,10 +115,10 @@ const managementHud=renderToStaticMarkup(React.createElement(ChartPositionHud,{
   position,positionSymbol:"HYPE",orders:[{...order,oid:101}],
   onReviewClose:()=>{},onSavePositionTpSl:()=>{},onCancelOrder:()=>{},onModifyOrder:()=>{},
 }));
-assert.ok(managementHud.includes('>TP</button>'));
-assert.ok(managementHud.includes('>SL</button>'));
+assert.ok(managementHud.includes('>+ TP</button>'));
+assert.ok(managementHud.includes('>+ SL</button>'));
 assert.ok(managementHud.includes("Orders 1"));
-assert.ok(managementHud.includes("Close position"));
+assert.ok(!managementHud.includes('data-testid="chart-position-onchart"'));
 assert.ok(!managementHud.includes("View SOL"));
 const managementWorkspace=readFileSync("src/components/trading/ChartMultiWorkspace.tsx","utf8");
 assert.ok(managementWorkspace.includes('onPrepareOrder(side,token,isSpot?"spot":"perp")'));
@@ -123,6 +130,9 @@ assert.ok(terminal.includes('onSavePositionTpSl={onSavePositionTpSl} onCancelOrd
 assert.ok(terminal.includes('onModifyOrder={onModifyOrder}'));
 const chart=readFileSync("src/components/trading/VibeTradeChart.tsx","utf8");
 assert.ok(chart.includes('onLineAction(mark.kind,mark.key,mark.price)'));
+assert.ok(chart.includes('data-testid="chart-entry-price-control"'));
+assert.ok(chart.includes('onLineAction("entry",mark.key,mark.price)'));
+assert.ok(chart.includes('aria-label={"Review closing only "+symbol+" position"}'));
 const klinePane=readFileSync("src/components/trading/KLineChartPane.tsx","utf8");
 const klineOverlays=readFileSync("src/lib/klineLines.ts","utf8");
 assert.ok(klinePane.includes("onLineAction,"));
@@ -141,4 +151,9 @@ assert.ok(hudSource.includes("requestedLineAction.isDrag?requestedLineAction.pri
 assert.ok(hudSource.includes("onSavePositionTpSl(selectedPosition,action.kind"));
 assert.ok(hudSource.includes("await onModifyOrder!(selectedOrder.id,price,selectedOrder.size)"));
 assert.ok(hudSource.includes("await onCancelOrder!(selectedOrder.id)"));
-console.log("Original/Advanced label events, drag preview, explicit confirmation and validated exchange actions passed.");
+assert.ok(!hudSource.includes('className="flex min-h-9 min-w-0 items-center'));
+const terminalClose=readFileSync("src/components/trading/RedesignedTerminal.tsx","utf8");
+assert.ok(terminalClose.includes("position.sourceCoin!==chartCloseCandidate.sourceCoin"));
+assert.ok(terminalClose.includes("return onClosePosition(position,percent);"));
+assert.ok(!terminalClose.includes("return onCloseAllPositions(position,percent);"));
+console.log("Price-anchored SINGLE position controls, direct × confirmation, offscreen direction, TP/SL and protected order management passed.");
