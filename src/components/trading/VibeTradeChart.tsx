@@ -357,24 +357,45 @@ export function VibePane({
       disposers.push(chart.subscribe("indicatorRemoved",()=>requestAnimationFrame(compactPriceAxes)));
       // Restore VibeChart's native bottom range presets and their candle mapping.
       // No custom popup or per-click interception.
-      const labelObserver=new MutationObserver(()=>{
+      // OHLC stays available to traders, but its long text is collapsed
+      // on narrow mobile charts by default. The native live values are never
+      // duplicated or replaced; we only show/hide their existing DOM node.
+      const legendHost=el.closest<HTMLElement>(".hidedex-vibe-host");
+      let ohlcExpanded=false;
+      const decorateLegend=()=>{
         const label=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
-        if(label){
-          label.removeAttribute("role");
-          label.removeAttribute("tabindex");
-          label.removeAttribute("aria-label");
-          label.removeAttribute("title");
-        }
-      });
+        if(!label)return;
+        label.removeAttribute("role");
+        label.removeAttribute("tabindex");
+        label.removeAttribute("aria-label");
+        label.removeAttribute("title");
+        const row=label.closest<HTMLElement>(".vc-legend-main");
+        if(!row||row.querySelector(".hidedex-ohlc-toggle"))return;
+        const toggle=document.createElement("button");
+        toggle.type="button";
+        toggle.className="hidedex-ohlc-toggle";
+        toggle.textContent="OHLC";
+        toggle.title="Show or hide candle Open, High, Low and Close prices";
+        toggle.setAttribute("aria-label","Show candle Open, High, Low and Close prices");
+        toggle.setAttribute("aria-expanded",String(ohlcExpanded));
+        toggle.addEventListener("click",event=>{
+          event.preventDefault();
+          event.stopPropagation();
+          ohlcExpanded=!ohlcExpanded;
+          legendHost?.setAttribute("data-ohlc-expanded",String(ohlcExpanded));
+          toggle.setAttribute("aria-expanded",String(ohlcExpanded));
+          toggle.setAttribute("aria-label",(ohlcExpanded?"Hide":"Show")+" candle Open, High, Low and Close prices");
+        });
+        label.insertAdjacentElement("afterend",toggle);
+      };
+      const labelObserver=new MutationObserver(decorateLegend);
       labelObserver.observe(el,{childList:true,subtree:true});
-      disposers.push(()=>labelObserver.disconnect());
-      const initialLabel=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
-      if(initialLabel){
-        initialLabel.removeAttribute("role");
-        initialLabel.removeAttribute("tabindex");
-        initialLabel.removeAttribute("aria-label");
-        initialLabel.removeAttribute("title");
-      }
+      disposers.push(()=>{
+        labelObserver.disconnect();
+        legendHost?.removeAttribute("data-ohlc-expanded");
+      });
+      legendHost?.setAttribute("data-ohlc-expanded","false");
+      decorateLegend();
       // Native chart supports price-scale dragging with MOUSE only. On mobile
       // the axis receives PointerEvents but the library has no touch-axis
       // handler. Use its own priceScale.scaleAround() for TradingView-style
