@@ -146,6 +146,9 @@ function MarketChartSlot({
     </div>}
   </section>;
 }
+// Keep untouched chart panes from re-rendering when the chart-count dropdown
+// or another pane's local controls change.
+const MemoMarketChartSlot=React.memo(MarketChartSlot);
 
 export default function ChartMultiWorkspace({
   tokens,selectedSymbol,initialMode="perp",positions,orders,tradeHistory,
@@ -256,6 +259,22 @@ export default function ChartMultiWorkspace({
     drag.current=null;
     setResizing(false);
   };
+  // These handlers keep stable identities across layout menu toggles.
+  // Their state updates are functional, so they never capture stale focus
+  // or market selections while each chart retains independent state.
+  const slotActions=useMemo(()=>Array.from({length:4},(_,slotId)=>({
+    onFocus:()=>setFocus(current=>current===slotId?null:slotId),
+    onPicker:()=>setPicker(slotId),
+    onClose:()=>{
+      if(slotId===0)return;
+      setVisibleSlotIds(current=>current.filter(id=>id!==slotId));
+      setFocus(current=>current===slotId?null:current);
+      setPicker(current=>current===slotId?null:current);
+      setLayoutOpen(false);
+    },
+    onSlotChange:(changes:Partial<Slot>)=>
+      setSlots(current=>current.map((item,i)=>i===slotId?{...item,...changes}:item)),
+  })),[]);
   const globalFocus=focus!==null;
   const layoutControl=<div ref={layoutRef} className="relative z-[90] flex shrink-0 items-center gap-1">
     <span className="text-[10px] text-brand-sub">Charts</span>
@@ -282,12 +301,12 @@ export default function ChartMultiWorkspace({
   return <div className="w-full min-w-0 bg-brand-bg text-brand-text" data-testid="chart-multi-workspace">
     <div className={`grid min-w-0 gap-1 p-1 ${count>1&&!globalFocus?"grid-cols-1 md:grid-cols-2":"grid-cols-1"}`}>
       {visibleSlotIds.map((slotId,displayIndex)=><div key={slotId} className={`min-w-0 ${globalFocus&&slotId!==focus?"hidden":""}`}>
-        <MarketChartSlot slot={slots[slotId]} index={slotId} displayIndex={displayIndex} tokens={tokens} selectedSymbol={selectedSymbol}
+        <MemoMarketChartSlot slot={slots[slotId]} index={slotId} displayIndex={displayIndex} tokens={tokens} selectedSymbol={selectedSymbol}
           positions={positions} orders={orders} tradeHistory={tradeHistory} height={globalFocus&&focus===slotId?Math.max(560,height):height}
-          focused={focus===slotId} onFocus={()=>setFocus(focus===slotId?null:slotId)} onPicker={()=>setPicker(slotId)}
-          onClose={slotId!==0?()=>closeChart(slotId):undefined}
+          focused={focus===slotId} onFocus={slotActions[slotId].onFocus} onPicker={slotActions[slotId].onPicker}
+          onClose={slotId!==0?slotActions[slotId].onClose:undefined}
           layoutControl={slotId===0?layoutControl:undefined}
-          onSlotChange={changes=>patchSlot(slotId,changes)}
+          onSlotChange={slotActions[slotId].onSlotChange}
           onClosePosition={onClosePosition}/>
       </div>)}
     </div>
