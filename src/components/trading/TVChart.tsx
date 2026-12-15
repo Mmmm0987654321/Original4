@@ -95,6 +95,8 @@ interface TVChartProps {
   openInterest?: number | null;
   change24h?: number | null;
   priceLines?: ChartPriceLine[];
+  /** The trading workspace always presents live position/order lines. */
+  forceShowPositionLines?: boolean;
   tradeHistory?: TradeHistoryItem[];
   controlledHeight?: number;
   toolbarHostId?: string;
@@ -128,6 +130,7 @@ function TVChartComponent({
   openInterest,
   change24h,
   priceLines,
+  forceShowPositionLines=false,
   tradeHistory = [],
   controlledHeight,
   toolbarHostId,
@@ -249,7 +252,12 @@ function TVChartComponent({
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const isSpotMarket = isSpot === true || symbol.endsWith("-SPOT") || symbol.includes("/");
+  // An explicit Perp mode must take precedence over ticker formatting.
+  // Some HIP-3 Perp UI tickers contain "/", which previously hid all
+  // position/order overlays by incorrectly treating them as Spot pairs.
+  const isSpotMarket = typeof isSpot==="boolean"
+    ?isSpot
+    :symbol.endsWith("-SPOT")||symbol.includes("/");
 
   const displayTicker = symbol.replace("-PERP", "").replace("-SPOT", "").replace("/USDC", "");
 
@@ -1426,6 +1434,7 @@ function TVChartComponent({
                 <button
                   type="button"
                   onClick={() => {
+                    if(forceShowPositionLines)return;
                     const next = !showPositionLines;
                     saveShowPositionLines(next);
                     setShowPositionLines(next);
@@ -1434,7 +1443,7 @@ function TVChartComponent({
                 >
                   <span className="text-brand-sub">Positions & orders</span>
                   <span className={showPositionLines ? "font-bold text-accent" : "font-semibold text-brand-muted"}>
-                    {showPositionLines ? "On" : "Off"}
+                    {forceShowPositionLines||showPositionLines ? "On" : "Off"}
                   </span>
                 </button>
 
@@ -1557,7 +1566,7 @@ function TVChartComponent({
               }
               showLines={
                 !isSpotMarket &&
-                showPositionLines
+                (forceShowPositionLines||showPositionLines)
               }
               tradeMarkers={tradeMarkers}
               showTradeMarkers={showTradeMarkers}

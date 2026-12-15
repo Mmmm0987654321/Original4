@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import React from "react";
+import {renderToStaticMarkup} from "react-dom/server";
+import ChartPositionHud from "../src/components/trading/ChartPositionHud";
 import {belongsToPerpMarket,plainPerpTicker} from "../src/lib/chartPositionMatching";
 import {buildChartLines} from "../src/lib/chartLines";
 import type {Position,OpenOrder} from "../src/types";
@@ -55,4 +58,28 @@ assert.ok(workspace.includes('onSlotChange({symbol:choice.symbol,mode:"perp"})')
 const app=readFileSync("src/App.tsx","utf8");
 assert.ok(app.includes('positionFeedStatus={!normalizedTradingAddress?'));
 assert.ok(app.includes('chartMarketMode={activeTab === ActiveTab.Markets'));
-console.log("Perp position identity, entry/liq/TP lines, chart-mode restore and position-feed visibility checks passed.");
+
+// Render the real shared chart HUD as JSX, using the same position object
+// as the bottom Positions tab. This must not depend on chart canvas/settings.
+const actualHud=renderToStaticMarkup(React.createElement(ChartPositionHud,{
+  position,positionSymbol:"BTC",choices:[],feedStatus:"ready",first:true,
+  onSelect:()=>{},
+}));
+assert.ok(actualHud.includes('data-testid="chart-position-onchart"'));
+assert.ok(actualHud.includes("LONG"));
+assert.ok(actualHud.includes("94,000"));
+assert.ok(actualHud.includes("86,000"));
+assert.ok(actualHud.includes("PnL +50"));
+const otherMarketHud=renderToStaticMarkup(React.createElement(ChartPositionHud,{
+  position:null,positionSymbol:"ETH",
+  choices:[{id:position.id,symbol:"BTC",label:"BTC",side:"LONG"}],
+  feedStatus:"ready",first:true,onSelect:()=>{},
+}));
+assert.ok(otherMarketHud.includes('data-testid="chart-position-market-choices"'));
+assert.ok(otherMarketHud.includes("View BTC LONG"));
+const originalChart=readFileSync("src/components/trading/TVChart.tsx","utf8");
+assert.ok(originalChart.includes('typeof isSpot==="boolean"'));
+assert.ok(originalChart.includes('(forceShowPositionLines||showPositionLines)'));
+assert.ok(workspace.includes('forceShowPositionLines={lines.length>0}'));
+assert.ok(workspace.includes('<ChartPositionHud position={matched??null}'));
+console.log("Perp position data, real HUD SSR, original-chart line visibility and market choice checks passed.");

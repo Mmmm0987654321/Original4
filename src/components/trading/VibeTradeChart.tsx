@@ -689,7 +689,7 @@ export function VibePane({
         </span>
       </div>)}
     </div>
-    {position&&<div className="absolute z-[26] bottom-10 left-[44px] right-[62px] flex min-w-0 items-center gap-1.5 pointer-events-none" role="status" aria-label={`Open ${position.type} position, size ${position.size}, entry price ${position.metricAvailability?.entry===false?"unavailable":position.entryPrice}`}>
+    {showScaleButton&&position&&<div className="absolute z-[26] bottom-10 left-[44px] right-[62px] flex min-w-0 items-center gap-1.5 pointer-events-none" role="status" aria-label={`Open ${position.type} position, size ${position.size}, entry price ${position.metricAvailability?.entry===false?"unavailable":position.entryPrice}`}>
       <span className={`shrink-0 rounded border border-brand-border bg-brand-surface/95 px-1.5 py-1 text-[10px] font-bold shadow-sm ${position.type==="LONG"?"text-brand-profit":"text-brand-loss"}`}>{position.type}</span>
       <span className="min-w-0 truncate rounded border border-brand-border bg-brand-surface/95 px-1.5 py-1 text-[10px] font-semibold text-brand-text shadow-sm">
         {fmt(position.size)} {symbol} · Entry {position.metricAvailability?.entry===false?"—":fmt(position.entryPrice)}
