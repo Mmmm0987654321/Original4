@@ -385,7 +385,7 @@ export function VibePane({
         // fully opaque while retaining direction (red/green) and bar opacity.
         const volValue=row.querySelector<HTMLElement>(".vc-legend-item:last-child .vc-legend-value");
         if(volValue){
-          const rgba=volValue.style.color.match(/^rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)/i);
+          const rgba=volValue.style.color.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
           if(rgba)volValue.style.color="rgb("+rgba[1]+", "+rgba[2]+", "+rgba[3]+")";
         }
         if(row.querySelector(".hidedex-ohlc-toggle"))return;
