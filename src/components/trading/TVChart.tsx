@@ -95,6 +95,7 @@ interface TVChartProps {
   openInterest?: number | null;
   change24h?: number | null;
   priceLines?: ChartPriceLine[];
+  onLineAction?:(kind:ChartPriceLine["kind"],lineId:string,price:number)=>void;
   /** The trading workspace always presents live position/order lines. */
   forceShowPositionLines?: boolean;
   tradeHistory?: TradeHistoryItem[];
@@ -130,6 +131,7 @@ function TVChartComponent({
   openInterest,
   change24h,
   priceLines,
+  onLineAction,
   forceShowPositionLines=false,
   tradeHistory = [],
   controlledHeight,
@@ -1568,6 +1570,7 @@ function TVChartComponent({
                 !isSpotMarket &&
                 (forceShowPositionLines||showPositionLines)
               }
+              onLineAction={onLineAction}
               tradeMarkers={tradeMarkers}
               showTradeMarkers={showTradeMarkers}
               loadOlderCandles={
