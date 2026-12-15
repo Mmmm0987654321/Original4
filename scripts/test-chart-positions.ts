@@ -123,7 +123,7 @@ assert.ok(terminal.includes('onSavePositionTpSl={onSavePositionTpSl} onCancelOrd
 assert.ok(terminal.includes('onModifyOrder={onModifyOrder}'));
 const chart=readFileSync("src/components/trading/VibeTradeChart.tsx","utf8");
 assert.ok(chart.includes('onLineAction(mark.kind,mark.key,mark.price)'));
-assert.ok(chart.includes('data-testid="chart-entry-price-line"'));
+assert.ok(chart.includes('mark.kind==="entry"?"chart-entry-price-line"'));
 assert.ok(chart.includes('data-testid="chart-entry-price-control"'));
 assert.ok(chart.includes('onLineAction("entry",mark.key,mark.price)'));
 assert.ok(chart.includes('onLineAction("close",mark.key,mark.price)'));
