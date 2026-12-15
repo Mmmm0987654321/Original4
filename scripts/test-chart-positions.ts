@@ -51,19 +51,15 @@ assert.equal(btcLines.length,0,"Unrelated positions/orders must not become BTC l
 const entry=lines.find(l=>l.kind==="entry");
 assert.ok(entry);
 assert.equal(entry!.price,78.629);
-assert.ok(entry!.label.includes("LONG 0.13 HYPE"));
-assert.ok(entry!.label.includes("PnL -2.41"));
-assert.ok(entry!.label.includes("Entry 78.629"));
-assert.ok(entry!.label.endsWith(" ×"));
+assert.ok(entry!.label.includes("LONG 0.13"));
+assert.ok(entry!.label.includes("-2.41 USDC"));
+assert.ok(!entry!.label.includes("Avg"));
+assert.ok(!entry!.label.includes("Entry 78.629"));
+assert.ok(!entry!.label.includes(" ×"));
 const actualHud=renderToStaticMarkup(React.createElement(ChartPositionHud,{
   position,positionSymbol:"HYPE",onReviewClose:()=>{},
 }));
-assert.ok(actualHud.includes('data-testid="chart-position-tools"'));
-assert.ok(actualHud.includes("+ TP"));
-assert.ok(actualHud.includes("+ SL"));
-assert.ok(!actualHud.includes("0.13 HYPE"));
-assert.ok(!actualHud.includes("Entry 78.629"));
-assert.ok(!actualHud.includes("View SOL"));
+assert.equal(actualHud,"","The in-chart TP/SL menu must remain completely hidden until the user taps the Entry price tag.");
 const unmatchedHud=renderToStaticMarkup(React.createElement(ChartPositionHud,{
   position:null,positionSymbol:"BTC",onReviewClose:()=>{},
 }));
@@ -90,6 +86,7 @@ assert.ok(!workspace.includes("Connect wallet to display open Perp positions."))
 assert.ok(!workspace.includes("title=\"Review position close\""));
 assert.equal(workspace.split("<ChartPositionHud").length-1,1,"Exactly one in-chart management toolbox per chart slot.");
 assert.ok(workspace.includes('data-testid="chart-price-position-viewport"'));
+assert.ok(workspace.includes('l.kind!=="liq"'),"Do not show floating Liquidation tags on the candle chart.");
 assert.ok(workspace.indexOf('data-testid="chart-price-position-viewport"')<workspace.indexOf("<ChartPositionHud"));
 
 const originalChart=readFileSync("src/components/trading/TVChart.tsx","utf8");
@@ -115,11 +112,7 @@ const managementHud=renderToStaticMarkup(React.createElement(ChartPositionHud,{
   position,positionSymbol:"HYPE",orders:[{...order,oid:101}],
   onReviewClose:()=>{},onSavePositionTpSl:()=>{},onCancelOrder:()=>{},onModifyOrder:()=>{},
 }));
-assert.ok(managementHud.includes('>+ TP</button>'));
-assert.ok(managementHud.includes('>+ SL</button>'));
-assert.ok(managementHud.includes("Orders 1"));
-assert.ok(!managementHud.includes('data-testid="chart-position-onchart"'));
-assert.ok(!managementHud.includes("View SOL"));
+assert.equal(managementHud,"","Even with orders, TP/SL and Orders actions must not float over the chart before a tap.");
 const managementWorkspace=readFileSync("src/components/trading/ChartMultiWorkspace.tsx","utf8");
 assert.ok(managementWorkspace.includes('onPrepareOrder(side,token,isSpot?"spot":"perp")'));
 assert.ok(managementWorkspace.includes('onSavePositionTpSl={onSavePositionTpSl}'));
@@ -130,9 +123,13 @@ assert.ok(terminal.includes('onSavePositionTpSl={onSavePositionTpSl} onCancelOrd
 assert.ok(terminal.includes('onModifyOrder={onModifyOrder}'));
 const chart=readFileSync("src/components/trading/VibeTradeChart.tsx","utf8");
 assert.ok(chart.includes('onLineAction(mark.kind,mark.key,mark.price)'));
+assert.ok(chart.includes('data-testid="chart-entry-price-line"'));
 assert.ok(chart.includes('data-testid="chart-entry-price-control"'));
 assert.ok(chart.includes('onLineAction("entry",mark.key,mark.price)'));
-assert.ok(chart.includes('aria-label={"Review closing only "+symbol+" position"}'));
+assert.ok(chart.includes('onLineAction("close",mark.key,mark.price)'));
+assert.ok(chart.includes('borderTopWidth:mark.offscreen?0:1'));
+assert.ok(chart.includes('w-[57px]'),"Draw a short real-price pill against the right-side axis.");
+assert.ok(!chart.includes('max-w-[240px] items-center gap-1 rounded border bg-brand-surface/95'));
 const klinePane=readFileSync("src/components/trading/KLineChartPane.tsx","utf8");
 const klineOverlays=readFileSync("src/lib/klineLines.ts","utf8");
 assert.ok(klinePane.includes("onLineAction,"));
@@ -140,6 +137,10 @@ assert.ok(klinePane.includes("syncKlinePriceLines("));
 assert.ok(klineOverlays.includes("'chart-rect:' + line.id"));
 assert.ok(klineOverlays.includes("'chart-text:' + line.id"));
 assert.ok(klineOverlays.includes('if(chosen&&chosen.kind!=="liq")'));
+assert.ok(klineOverlays.includes('key:"chart-close-rect:"+line.id'));
+assert.ok(klineOverlays.includes('onLineAction("close",pos.id,pos.price)'));
+assert.ok(klineOverlays.includes('line.kind === "entry"'));
+assert.ok(klineOverlays.includes('line.price.toLocaleString'));
 assert.ok(klineOverlays.includes("onClick:onTagClick"));
 const advanced=readFileSync("src/components/trading/VibeTradeChart.tsx","utf8");
 assert.ok(advanced.includes("raw.yToPrice(y)"));
@@ -151,9 +152,15 @@ assert.ok(hudSource.includes("requestedLineAction.isDrag?requestedLineAction.pri
 assert.ok(hudSource.includes("onSavePositionTpSl(selectedPosition,action.kind"));
 assert.ok(hudSource.includes("await onModifyOrder!(selectedOrder.id,price,selectedOrder.size)"));
 assert.ok(hudSource.includes("await onCancelOrder!(selectedOrder.id)"));
+assert.ok(hudSource.includes('data-testid="chart-position-action-menu"'));
+assert.ok(hudSource.includes('setPositionMenuOpen(true)'));
+assert.ok(hudSource.includes('requestedLineAction.kind==="close"&&current'));
+assert.ok(hudSource.includes('showTrigger("tp")'));
+assert.ok(hudSource.includes('showTrigger("sl")'));
+assert.ok(!hudSource.includes('data-testid="chart-position-tools"'));
 assert.ok(!hudSource.includes('className="flex min-h-9 min-w-0 items-center'));
 const terminalClose=readFileSync("src/components/trading/RedesignedTerminal.tsx","utf8");
 assert.ok(terminalClose.includes("position.sourceCoin!==chartCloseCandidate.sourceCoin"));
 assert.ok(terminalClose.includes("return onClosePosition(position,percent);"));
 assert.ok(!terminalClose.includes("return onCloseAllPositions(position,percent);"));
-console.log("Price-anchored SINGLE position controls, direct × confirmation, offscreen direction, TP/SL and protected order management passed.");
+console.log("Compact Exness-style right-axis price lines, hidden-until-tap TP/SL popup, exact-market close X and nonfloating Liquidity labels passed.");
