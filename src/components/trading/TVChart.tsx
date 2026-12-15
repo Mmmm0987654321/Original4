@@ -95,7 +95,7 @@ interface TVChartProps {
   openInterest?: number | null;
   change24h?: number | null;
   priceLines?: ChartPriceLine[];
-  onLineAction?:(kind:ChartPriceLine["kind"]|"close",lineId:string,price:number)=>void;
+  onLineAction?:(kind:ChartPriceLine["kind"]|"close"|"bracket",lineId:string,price:number)=>void;
   /** The trading workspace always presents live position/order lines. */
   forceShowPositionLines?: boolean;
   tradeHistory?: TradeHistoryItem[];

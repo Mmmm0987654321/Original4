@@ -1147,7 +1147,7 @@ export default function KLineChartPane({
   lines?: ChartPriceLine[];
 
   showLines?: boolean;
-  onLineAction?:(kind:ChartPriceLine["kind"]|"close",lineId:string,price:number)=>void;
+  onLineAction?:(kind:ChartPriceLine["kind"]|"close"|"bracket",lineId:string,price:number)=>void;
 
   tradeMarkers?: KlineTradeMarker[];
 

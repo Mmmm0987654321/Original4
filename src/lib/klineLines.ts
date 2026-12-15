@@ -903,7 +903,7 @@ export function syncKlinePriceLines(
   chart: Chart,
   lines:
     ChartPriceLine[],
-  onLineAction?: (kind:ChartPriceLine["kind"]|"close",lineId:string,price:number)=>void,
+  onLineAction?: (kind:ChartPriceLine["kind"]|"close"|"bracket",lineId:string,price:number)=>void,
 ): void {
   ensureKlinePriceLineOverlay();
 
@@ -921,6 +921,16 @@ export function syncKlinePriceLines(
 
   // Native KLine tag shapes are hit-tested by figure.key. Locked overlays
   // remain non-draggable; edits always open HideDex's confirmation UI.
+  // Right-click / context-menu (including touch browsers that synthesize
+  // right-click after a hold) opens a dual TP/SL price editor. The native
+  // figure stays locked; no drag or click may send an exchange order.
+  const onTagContext=onLineAction?(event:{figure?:{key?:string}})=>{
+    const key=String(event.figure?.key||"");
+    const match=key.match(/^chart-(?:rect|text):(.+)$/);
+    if(!match)return;
+    const entry=sorted.find(line=>line.kind==="entry"&&line.id===match[1]);
+    if(entry)onLineAction("bracket",entry.id,entry.price);
+  }:null;
   const onTagClick=onLineAction?(event:{figure?:{key?:string}})=>{
     const key=String(event.figure?.key||"");
     if(key.startsWith("chart-close-rect:")||key.startsWith("chart-close-text:")){
@@ -1000,6 +1010,8 @@ export function syncKlinePriceLines(
         OVERLAY_ID,
 
       onClick:onTagClick,
+      onRightClick:onTagContext,
+      onDoubleClick:onTagContext,
       points,
 
       extendData,
@@ -1019,6 +1031,8 @@ export function syncKlinePriceLines(
         'candle_pane',
 
       onClick:onTagClick,
+      onRightClick:onTagContext,
+      onDoubleClick:onTagContext,
       points,
 
       extendData,
