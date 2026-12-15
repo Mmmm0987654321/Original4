@@ -370,39 +370,110 @@ export function VibePane({
       // duplicated or replaced; we only show/hide their existing DOM node.
       const legendHost=el.closest<HTMLElement>(".hidedex-vibe-host");
       let ohlcExpanded=false;
-      const decorateLegend=()=>{
-        const label=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
-        if(!label)return;
-        label.removeAttribute("role");
-        label.removeAttribute("tabindex");
-        label.removeAttribute("aria-label");
-        label.removeAttribute("title");
-        const row=label.closest<HTMLElement>(".vc-legend-main");
-        if(!row||row.querySelector(".hidedex-ohlc-toggle"))return;
-        const toggle=document.createElement("button");
-        toggle.type="button";
-        toggle.className="hidedex-ohlc-toggle";
-        toggle.textContent="OHLC";
-        toggle.title="Show or hide candle Open, High, Low and Close prices";
-        toggle.setAttribute("aria-label","Show candle Open, High, Low and Close prices");
-        toggle.setAttribute("aria-expanded",String(ohlcExpanded));
-        toggle.addEventListener("click",event=>{
-          event.preventDefault();
-          event.stopPropagation();
-          ohlcExpanded=!ohlcExpanded;
-          legendHost?.setAttribute("data-ohlc-expanded",String(ohlcExpanded));
-          toggle.setAttribute("aria-expanded",String(ohlcExpanded));
-          toggle.setAttribute("aria-label",(ohlcExpanded?"Hide":"Show")+" candle Open, High, Low and Close prices");
-        });
-        label.insertAdjacentElement("afterend",toggle);
+      let volumeControlsOpen=false;
+      const setVolumeControlsOpen=(open:boolean)=>{
+        volumeControlsOpen=open;
+        legendHost?.setAttribute("data-volume-controls-open",String(open));
+        el.querySelector<HTMLElement>('.vc-legend-row[data-source="volume"] .vc-legend-title')
+          ?.setAttribute("aria-expanded",String(open));
       };
+      // The VibeChart histogram intentionally uses semi-transparent bars.
+      // Its legend reuses the bar color; make only the live text opaque.
+      const brightenVolumeText=(value:HTMLElement|null)=>{
+        if(!value)return;
+        const rgba=value.style.color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+        if(!rgba)return;
+        const opaque="rgb("+rgba[1]+", "+rgba[2]+", "+rgba[3]+")";
+        if(value.style.color!==opaque)value.style.color=opaque;
+      };
+      const decorateLegend=()=>{
+        // The chart library replaces legend rows on new candle/crosshair data.
+        // Reapply presentational state without changing chart data or redraws.
+        const label=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
+        if(label){
+          label.removeAttribute("role");
+          label.removeAttribute("tabindex");
+          label.removeAttribute("aria-label");
+          label.removeAttribute("title");
+          const row=label.closest<HTMLElement>(".vc-legend-main");
+          if(row&&!row.querySelector(".hidedex-ohlc-toggle")){
+            const toggle=document.createElement("button");
+            toggle.type="button";
+            toggle.className="hidedex-ohlc-toggle";
+            toggle.textContent="OHLC";
+            toggle.title="Show or hide candle Open, High, Low and Close prices";
+            toggle.setAttribute("aria-label","Show candle Open, High, Low and Close prices");
+            toggle.setAttribute("aria-expanded",String(ohlcExpanded));
+            toggle.addEventListener("click",event=>{
+              event.preventDefault();
+              event.stopPropagation();
+              ohlcExpanded=!ohlcExpanded;
+              legendHost?.setAttribute("data-ohlc-expanded",String(ohlcExpanded));
+              toggle.setAttribute("aria-expanded",String(ohlcExpanded));
+              toggle.setAttribute("aria-label",(ohlcExpanded?"Hide":"Show")+" candle Open, High, Low and Close prices");
+            });
+            label.insertAdjacentElement("afterend",toggle);
+          }
+        }
+        brightenVolumeText(el.querySelector<HTMLElement>('.vc-legend-row[data-source="volume"] .vc-legend-value'));
+        for(const item of el.querySelectorAll<HTMLElement>(".vc-legend-main .vc-legend-item")){
+          if(item.querySelector(".vc-legend-label")?.textContent?.trim()==="Vol"){
+            brightenVolumeText(item.querySelector<HTMLElement>(".vc-legend-value"));
+          }
+        }
+        const volumeLabel=el.querySelector<HTMLElement>('.vc-legend-row[data-source="volume"] .vc-legend-title');
+        if(volumeLabel){
+          volumeLabel.setAttribute("role","button");
+          volumeLabel.setAttribute("tabindex","0");
+          volumeLabel.setAttribute("aria-label","Volume controls: Hide, Settings and More");
+          volumeLabel.setAttribute("aria-expanded",String(volumeControlsOpen));
+          volumeLabel.setAttribute("title","Tap to show volume controls");
+        }
+      };
+      // Keep VibeChart's original Settings / Hide / More actions and callbacks.
+      // Only reveal its already-existing buttons when Volume is tapped.
+      const volumeLabelSelector='.vc-legend-row[data-source="volume"] .vc-legend-title';
+      const volumeToggleClick=(event:MouseEvent)=>{
+        const target=event.target;
+        if(!(target instanceof Element)||!target.closest(volumeLabelSelector))return;
+        event.preventDefault();
+        event.stopPropagation();
+        setVolumeControlsOpen(!volumeControlsOpen);
+      };
+      const volumeToggleKey=(event:KeyboardEvent)=>{
+        const target=event.target;
+        if(!(target instanceof Element)||!target.closest(volumeLabelSelector))return;
+        if(event.key==="Enter"||event.key===" "){
+          event.preventDefault();
+          setVolumeControlsOpen(!volumeControlsOpen);
+        }
+      };
+      const volumeCloseOutside=(event:PointerEvent)=>{
+        if(!volumeControlsOpen)return;
+        const target=event.target;
+        if(target instanceof Element&&legendHost?.contains(target)&&target.closest('.vc-legend-row[data-source="volume"]'))return;
+        setVolumeControlsOpen(false);
+      };
+      const volumeCloseEscape=(event:KeyboardEvent)=>{
+        if(event.key==="Escape"&&volumeControlsOpen)setVolumeControlsOpen(false);
+      };
+      el.addEventListener("click",volumeToggleClick);
+      el.addEventListener("keydown",volumeToggleKey);
+      document.addEventListener("pointerdown",volumeCloseOutside,true);
+      document.addEventListener("keydown",volumeCloseEscape,true);
       const labelObserver=new MutationObserver(decorateLegend);
       labelObserver.observe(el,{childList:true,subtree:true});
       disposers.push(()=>{
         labelObserver.disconnect();
+        el.removeEventListener("click",volumeToggleClick);
+        el.removeEventListener("keydown",volumeToggleKey);
+        document.removeEventListener("pointerdown",volumeCloseOutside,true);
+        document.removeEventListener("keydown",volumeCloseEscape,true);
         legendHost?.removeAttribute("data-ohlc-expanded");
+        legendHost?.removeAttribute("data-volume-controls-open");
       });
       legendHost?.setAttribute("data-ohlc-expanded","false");
+      setVolumeControlsOpen(false);
       decorateLegend();
       // Native chart supports price-scale dragging with MOUSE only. On mobile
       // the axis receives PointerEvents but the library has no touch-axis
