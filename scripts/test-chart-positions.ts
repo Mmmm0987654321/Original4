@@ -53,6 +53,11 @@ assert.ok(entry);
 assert.equal(entry!.price,78.629);
 assert.ok(entry!.label.includes("LONG 0.13"));
 assert.ok(entry!.label.includes("-2.41 USDC"));
+assert.equal(entry!.color,"#ff9c9c","Loss-making positions use the red chart entry line and price badge.");
+const winning={...position,unrealizedPnl:2.41};
+const winningEntry=buildChartLines({coin:"HYPE",positions:[winning],orders:[],mark:60.077})
+  .find(l=>l.kind==="entry");
+assert.equal(winningEntry?.color,"#77c7af","Actual verified PnL takes priority over mark-vs-entry for green profitable positions.");
 assert.ok(!entry!.label.includes("Avg"));
 assert.ok(!entry!.label.includes("Entry 78.629"));
 assert.ok(!entry!.label.includes(" ×"));
