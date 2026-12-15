@@ -336,13 +336,13 @@ export function VibePane({
           const axis=row.right;
           if(!axis||compactedAxes.has(axis))continue;
           const measure=axis.requiredWidth.bind(axis);
-          axis.requiredWidth=()=>window.innerWidth<=640?Math.min(56,measure()):measure();
+          axis.requiredWidth=()=>window.innerWidth<=640?Math.min(48,measure()):measure();
           const ctx=axis.layer.ctx;
           const drawText=ctx.fillText.bind(ctx);
           // Canvas' native maxWidth fits the complete number without an
           // expensive save/translate/scale/restore for every tick label.
           ctx.fillText=(text:string,x:number,y:number,maxWidth?:number)=>{
-            const available=window.innerWidth<=640?Math.max(30,axis.width-10):undefined;
+            const available=window.innerWidth<=640?Math.max(30,axis.width-8):undefined;
             const limit=available===undefined?maxWidth:maxWidth===undefined?available:Math.min(available,maxWidth);
             if(limit===undefined)drawText(text,x,y);
             else drawText(text,x,y,limit);
@@ -362,15 +362,6 @@ export function VibePane({
       // duplicated or replaced; we only show/hide their existing DOM node.
       const legendHost=el.closest<HTMLElement>(".hidedex-vibe-host");
       let ohlcExpanded=false;
-      const updateOhlcVisibility=(expanded:boolean)=>{
-        ohlcExpanded=expanded;
-        legendHost?.setAttribute("data-ohlc-expanded",String(expanded));
-        const toggle=el.querySelector<HTMLButtonElement>(".hidedex-ohlc-toggle");
-        if(toggle){
-          toggle.setAttribute("aria-expanded",String(expanded));
-          toggle.setAttribute("aria-label",(expanded?"Hide":"Show")+" candle Open, High, Low and Close prices");
-        }
-      };
       const decorateLegend=()=>{
         const label=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
         if(!label)return;
@@ -379,16 +370,7 @@ export function VibePane({
         label.removeAttribute("aria-label");
         label.removeAttribute("title");
         const row=label.closest<HTMLElement>(".vc-legend-main");
-        if(!row)return;
-        // Native VibeChart uses 34%-opacity RGBA for candle volume bars
-        // *and* reuses it for the Vol legend text. Make only the text
-        // fully opaque while retaining direction (red/green) and bar opacity.
-        const volValue=row.querySelector<HTMLElement>(".vc-legend-item:last-child .vc-legend-value");
-        if(volValue){
-          const rgba=volValue.style.color.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
-          if(rgba)volValue.style.color="rgb("+rgba[1]+", "+rgba[2]+", "+rgba[3]+")";
-        }
-        if(row.querySelector(".hidedex-ohlc-toggle"))return;
+        if(!row||row.querySelector(".hidedex-ohlc-toggle"))return;
         const toggle=document.createElement("button");
         toggle.type="button";
         toggle.className="hidedex-ohlc-toggle";
@@ -399,87 +381,21 @@ export function VibePane({
         toggle.addEventListener("click",event=>{
           event.preventDefault();
           event.stopPropagation();
-          updateOhlcVisibility(!ohlcExpanded);
+          ohlcExpanded=!ohlcExpanded;
+          legendHost?.setAttribute("data-ohlc-expanded",String(ohlcExpanded));
+          toggle.setAttribute("aria-expanded",String(ohlcExpanded));
+          toggle.setAttribute("aria-label",(ohlcExpanded?"Hide":"Show")+" candle Open, High, Low and Close prices");
         });
         label.insertAdjacentElement("afterend",toggle);
       };
-      const closeOhlcOutside=(event:PointerEvent)=>{
-        if(!ohlcExpanded)return;
-        const target=event.target;
-        if(target instanceof Element && target.closest(".hidedex-ohlc-toggle, .vc-legend-main .vc-legend-values") && legendHost?.contains(target))return;
-        updateOhlcVisibility(false);
-      };
-      const closeOhlcEscape=(event:KeyboardEvent)=>{
-        if(event.key==="Escape"&&ohlcExpanded)updateOhlcVisibility(false);
-      };
-      document.addEventListener("pointerdown",closeOhlcOutside,true);
-      document.addEventListener("keydown",closeOhlcEscape,true);
       const labelObserver=new MutationObserver(decorateLegend);
       labelObserver.observe(el,{childList:true,subtree:true});
       disposers.push(()=>{
         labelObserver.disconnect();
-        document.removeEventListener("pointerdown",closeOhlcOutside,true);
-        document.removeEventListener("keydown",closeOhlcEscape,true);
         legendHost?.removeAttribute("data-ohlc-expanded");
       });
-      updateOhlcVisibility(false);
+      legendHost?.setAttribute("data-ohlc-expanded","false");
       decorateLegend();
-      // Touch browsers retain CSS :hover after a chart tap. The library's
-      // zoom-out / zoom-in / reset navigation controls would stay floating
-      // over the candles. Show them briefly after a stationary chart tap,
-      // dismiss on any outside tap, and auto-dismiss without interrupting
-      // chart panning, pinch zoom, drawing, or native button actions.
-      let navHideTimer:ReturnType<typeof setTimeout>|null=null;
-      const touchBrowser=window.matchMedia("(hover: none), (pointer: coarse)");
-      const hideNav=()=>{
-        if(navHideTimer!==null){clearTimeout(navHideTimer);navHideTimer=null}
-        legendHost?.setAttribute("data-nav-visible","false");
-      };
-      const showNav=()=>{
-        if(!touchBrowser.matches)return;
-        hideNav();
-        legendHost?.setAttribute("data-nav-visible","true");
-        navHideTimer=setTimeout(()=>{navHideTimer=null;legendHost?.setAttribute("data-nav-visible","false")},2600);
-      };
-      let tapStart:{id:number;x:number;y:number}|null=null;
-      const trackNavTap=(event:PointerEvent)=>{
-        if(!touchBrowser.matches||event.pointerType==="mouse")return;
-        const target=event.target;
-        if(!(target instanceof Element)||!legendHost?.contains(target)){
-          tapStart=null;hideNav();return;
-        }
-        if(target.closest(".vc-nav-buttons")){
-          tapStart={id:event.pointerId,x:event.clientX,y:event.clientY};
-          return;
-        }
-        if(target.closest(".vc-pane")){
-          tapStart={id:event.pointerId,x:event.clientX,y:event.clientY};
-          hideNav();
-        }else{
-          tapStart=null;
-          hideNav();
-        }
-      };
-      const finishNavTap=(event:PointerEvent)=>{
-        if(!tapStart||event.pointerId!==tapStart.id)return;
-        const start=tapStart;tapStart=null;
-        const target=event.target;
-        if(!(target instanceof Element)||!legendHost?.contains(target))return;
-        const stationary=Math.hypot(event.clientX-start.x,event.clientY-start.y)<10;
-        if(stationary && (target.closest(".vc-pane")||target.closest(".vc-nav-buttons")))showNav();
-      };
-      const cancelNavTap=()=>{tapStart=null};
-      document.addEventListener("pointerdown",trackNavTap,true);
-      document.addEventListener("pointerup",finishNavTap,true);
-      document.addEventListener("pointercancel",cancelNavTap,true);
-      disposers.push(()=>{
-        document.removeEventListener("pointerdown",trackNavTap,true);
-        document.removeEventListener("pointerup",finishNavTap,true);
-        document.removeEventListener("pointercancel",cancelNavTap,true);
-        hideNav();
-        legendHost?.removeAttribute("data-nav-visible");
-      });
-      legendHost?.setAttribute("data-nav-visible","false");
       // Native chart supports price-scale dragging with MOUSE only. On mobile
       // the axis receives PointerEvents but the library has no touch-axis
       // handler. Use its own priceScale.scaleAround() for TradingView-style
