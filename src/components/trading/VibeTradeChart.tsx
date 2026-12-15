@@ -293,6 +293,34 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
+      // The lower date-range shortcuts are viewport controls, NOT candle intervals.
+      // VibeChart's built-in shortcut may also auto-select a coarser resolution.
+      // Preserve the user's separately chosen top-toolbar candle interval.
+      let rangeInterval: string | null = null;
+      let rangeGuardUntil = 0;
+      let restoringRangeInterval = false;
+      const onRangePointerDown = (event: PointerEvent) => {
+        const target = event.target;
+        if (!(target instanceof Element) || !target.closest(".vc-bottom-bar .vc-range-btn")) return;
+        try {
+          rangeInterval = String(chart!.save().interval || "");
+          rangeGuardUntil = Date.now() + 2500;
+        } catch { rangeInterval = null; }
+      };
+      const onRangeIntervalChanged = () => {
+        if (!chart || !rangeInterval || restoringRangeInterval || Date.now() > rangeGuardUntil) return;
+        let current = "";
+        try { current = String(chart.save().interval || ""); } catch { return; }
+        if (!current || current === rangeInterval) return;
+        restoringRangeInterval = true;
+        try { chart.setResolution(rangeInterval); }
+        finally {
+          queueMicrotask(() => { restoringRangeInterval = false; });
+        }
+      };
+      el.addEventListener("pointerdown", onRangePointerDown, true);
+      disposers.push(() => el.removeEventListener("pointerdown", onRangePointerDown, true));
+      disposers.push(chart.subscribe("intervalChanged", onRangeIntervalChanged));
       const labelObserver=new MutationObserver(()=>{
         const label=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
         if(label && label.getAttribute("role")!=="button"){
