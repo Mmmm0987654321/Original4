@@ -80,11 +80,11 @@ type Props={
   onUnavailable:()=>void;
   marketKind?:"perp"|"spot";
 };
-type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;label:string;color:string;dashed:boolean};
+type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;label:string;color:string;dashed:boolean;offscreen:"above"|"below"|null};
 export function VibePane({
-  marketCoin,symbol,slot,height,lines,referencePrice,onUnavailable,onReady,selected,onSelect,onChooseMarket,showScaleButton=true,
+  marketCoin,symbol,slot,height,lines,position=null,referencePrice,onUnavailable,onReady,selected,onSelect,onChooseMarket,showScaleButton=true,
 }:{
-  marketCoin:string;symbol:string;slot:number;height:number;lines:ChartPriceLine[];referencePrice?:number|null;
+  marketCoin:string;symbol:string;slot:number;height:number;lines:ChartPriceLine[];position?:Position|null;referencePrice?:number|null;
   onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;onChooseMarket?:()=>void;showScaleButton?:boolean;
 }){
   const mountRef=useRef<HTMLDivElement|null>(null);
@@ -113,17 +113,27 @@ export function VibePane({
     const pane=host.querySelector<HTMLElement>(".vc-pane");
     if(!pane){setMarks([]);return}
     const plot=pane.getBoundingClientRect(),root=host.getBoundingClientRect();
+    if(plot.height<=24)return;
     let priceScale:ReturnType<Chart["priceScale"]>;
     try{priceScale=chart.priceScale("main","right")}catch{return}
+    // Do not place a position line at a made-up zero coordinate while the
+    // native price range is still loading. The on-chart position badge remains
+    // visible and dataLoaded/visibleRangeChanged will repaint real lines.
+    if(!priceScale.raw.priceRange())return;
     const linesOnScreen:DrawLine[]=[];
     for(const item of positionsRef.current){
       const y=priceScale.priceToCoordinate(item.price);
-      const target=plot.top-root.top+y;
-      if(!Number.isFinite(y)||y<0||y>plot.height||!Number.isFinite(target))continue;
-      linesOnScreen.push({key:item.id,kind:item.kind,y:target,label:item.label,color:item.color,dashed:item.dashed});
+      if(!Number.isFinite(y))continue;
+      const offscreen=y<0?"above":y>plot.height?"below":null;
+      // A position does not disappear just because the user scrolls or
+      // zooms away from its price. Pin an edge marker with an arrow instead.
+      const clippedY=Math.max(12,Math.min(plot.height-12,y));
+      const target=plot.top-root.top+clippedY;
+      if(!Number.isFinite(target))continue;
+      linesOnScreen.push({key:item.id,kind:item.kind,y:target,label:item.label,color:item.color,dashed:item.dashed,offscreen});
     }
     setMarks(prev=>{
-      const same=prev.length===linesOnScreen.length && prev.every((p,i)=>p.key===linesOnScreen[i].key&&Math.abs(p.y-linesOnScreen[i].y)<0.3&&p.label===linesOnScreen[i].label);
+      const same=prev.length===linesOnScreen.length && prev.every((p,i)=>p.key===linesOnScreen[i].key&&Math.abs(p.y-linesOnScreen[i].y)<0.3&&p.label===linesOnScreen[i].label&&p.offscreen===linesOnScreen[i].offscreen&&p.color===linesOnScreen[i].color);
       return same?prev:linesOnScreen;
     });
   },[]);
@@ -672,11 +682,19 @@ export function VibePane({
     </div>}
     {/* Read-only live entry, liquidation, TP, SL and open-order labels.
         These are deliberately not draggable executable orders. */}
-    <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
-      {marks.map(mark=><div key={mark.key} className="absolute left-10 right-[72px] border-t" style={{top:mark.y,borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:0.85}}>
-        <span className="absolute right-0 -top-4 max-w-[170px] truncate rounded-sm px-1 text-[9px] font-semibold bg-[#111a28e8]" style={{color:mark.color}}>{mark.label}</span>
+    <div className="absolute inset-0 z-[25] pointer-events-none" aria-hidden="true">
+      {marks.map(mark=><div key={mark.key} className="absolute left-10 right-[60px] border-t" style={{top:mark.y,borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:mark.offscreen?0.9:0.95}}>
+        <span className="absolute right-0 -top-4 max-w-[175px] truncate rounded border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[10px] font-semibold shadow-sm" style={{color:mark.color}}>
+          {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.label}
+        </span>
       </div>)}
     </div>
+    {position&&<div className="absolute z-[26] bottom-10 left-[44px] right-[62px] flex min-w-0 items-center gap-1.5 pointer-events-none" role="status" aria-label={`Open ${position.type} position, size ${position.size}, entry price ${position.metricAvailability?.entry===false?"unavailable":position.entryPrice}`}>
+      <span className={`shrink-0 rounded border border-brand-border bg-brand-surface/95 px-1.5 py-1 text-[10px] font-bold shadow-sm ${position.type==="LONG"?"text-brand-profit":"text-brand-loss"}`}>{position.type}</span>
+      <span className="min-w-0 truncate rounded border border-brand-border bg-brand-surface/95 px-1.5 py-1 text-[10px] font-semibold text-brand-text shadow-sm">
+        {fmt(position.size)} {symbol} · Entry {position.metricAvailability?.entry===false?"—":fmt(position.entryPrice)}
+      </span>
+    </div>}
     {!ready&&!error&&<div role="status" className="absolute bottom-8 left-12 rounded bg-brand-card px-2 py-1 text-xs text-brand-sub pointer-events-none">Loading chart…</div>}
     {error&&<div role="alert" className="absolute bottom-8 left-12 right-2 rounded bg-brand-card border border-brand-loss px-2 py-1 text-[11px] text-brand-loss">{error}</div>}
   </div>;
