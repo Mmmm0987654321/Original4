@@ -129,7 +129,7 @@ export default function ChartPositionHud({
         <button type="button" disabled={!onSavePositionTpSl} onClick={()=>showTrigger("sl")}
           className="shrink-0 rounded border border-brand-loss/40 px-1 py-1 font-semibold text-brand-loss disabled:opacity-40" title="Add or edit Stop Loss">SL</button>
         <button type="button" onClick={()=>onReviewClose(current)}
-          aria-label="Review close position" title="Close or partially close — opens confirmation"
+          aria-label="Close position (confirmation required)" title="Close or partially close — opens confirmation"
           className="shrink-0 rounded border border-brand-border p-1.5 text-brand-sub hover:text-brand-loss"><X size={13}/></button>
       </>}
       {!!pending.length&&<div className={`relative shrink-0 ${current?"":"ml-auto"}`}>
