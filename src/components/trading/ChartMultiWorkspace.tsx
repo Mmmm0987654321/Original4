@@ -117,10 +117,12 @@ function MarketChartSlot({
       positions:matchingPositions,
       orders:matchingOrders,
       mark:nativePrice,
-    }).filter(l=>!(
-      (l.kind==="entry"&&matched?.metricAvailability?.entry===false)||
-      (l.kind==="liq"&&matched?.metricAvailability?.liquidation===false)
-    ));
+    }).filter(l=>
+      // Liquidation remains available in the lower Positions section.
+      // Do not crowd the candle chart with a floating "Liq" label.
+      l.kind!=="liq"&&
+      !(l.kind==="entry"&&matched?.metricAvailability?.entry===false)
+    );
     // Some venues return TP/SL on the position itself rather than a
     // separate order; do not duplicate a line if a live order supplied it.
     if(matched){
