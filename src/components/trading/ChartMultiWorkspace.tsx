@@ -290,10 +290,10 @@ export default function ChartMultiWorkspace({
     <button type="button" id="chart-workspace-count" aria-label={`Charts: ${count} open. Change chart layout`}
       aria-haspopup="menu" aria-expanded={layoutOpen}
       onClick={()=>setLayoutOpen(v=>!v)}
-      className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-brand-border bg-brand-card px-2 py-1.5 text-[11px] font-semibold text-brand-text hover:bg-brand-overlay-normal"
+      className="flex h-7 min-w-0 shrink-0 items-center gap-1 whitespace-nowrap rounded border border-brand-border bg-brand-card px-1.5 text-[10px] font-semibold text-brand-text hover:bg-brand-overlay-normal"
       title="Choose 1, 2, 3 or 4 charts">
       <span>Charts</span><span className="tabular-nums">{count}</span>
-      <ChevronDown size={12} className={layoutOpen?"rotate-180 transition-transform":"transition-transform"}/>
+      <ChevronDown size={11} className={layoutOpen?"rotate-180 transition-transform":"transition-transform"}/>
     </button>
     {layoutOpen&&<div role="menu" aria-label="Chart layout"
       className="absolute left-0 top-[calc(100%+7px)] z-[100] w-[192px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border border-brand-border bg-brand-card p-1.5 text-brand-text shadow-xl">
