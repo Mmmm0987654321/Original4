@@ -14,8 +14,10 @@ const dom=new JSDOM("<!DOCTYPE html><html><body><div id='root'></div></body></ht
 Object.assign(globalThis,{
   window:dom.window,document:dom.window.document,Node:dom.window.Node,
   Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,
-  navigator:dom.window.navigator,
   IS_REACT_ACT_ENVIRONMENT:true,
+});
+Object.defineProperty(globalThis,"navigator",{
+  configurable:true,value:dom.window.navigator,
 });
 const position:Position={
   id:"demo-hype",symbol:"HYPE-PERP",sourceCoin:"HYPE",type:"LONG",
