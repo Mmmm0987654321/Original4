@@ -661,3 +661,61 @@
   outline: none !important;
   box-shadow: none !important;
 }
+
+/* A single BTC + interval instrument label is sufficient inside every chart.
+   Branding remains in HideDex's main application header. */
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-exch {
+  display: none !important;
+}
+/* Use the library's live OHLC DOM rather than a stale duplicate overlay.
+   The data is visible as usual on desktop, and on demand on mobile. */
+.hidedex-vibe-host .hidedex-ohlc-toggle {
+  display: none;
+  border: 1px solid var(--border-brand);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  padding: 2px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+@container (max-width: 640px) {
+  .hidedex-vibe-host .vc-legend-main {
+    position: relative;
+    max-width: 100%;
+  }
+  .hidedex-vibe-host .hidedex-ohlc-toggle {
+    display: inline-flex !important;
+    flex: 0 0 auto;
+    align-items: center;
+  }
+  .hidedex-vibe-host .hidedex-ohlc-toggle[aria-expanded="true"] {
+    color: var(--text-primary);
+    border-color: var(--accent-primary);
+  }
+  .hidedex-vibe-host .vc-legend-main .vc-legend-values {
+    display: none !important;
+  }
+  .hidedex-vibe-host[data-ohlc-expanded="true"] .vc-legend-main .vc-legend-values {
+    display: grid !important;
+    grid-template-columns: repeat(2, max-content);
+    column-gap: 10px;
+    row-gap: 3px;
+    position: absolute;
+    left: 0;
+    top: 41px;
+    z-index: 12;
+    max-width: calc(100cqw - 64px);
+    overflow-x: auto;
+    padding: 7px 9px;
+    background: var(--bg-secondary) !important;
+    border: 1px solid var(--border-brand);
+    border-radius: 6px;
+    box-shadow: 0 3px 12px rgba(0,0,0,.2) !important;
+    pointer-events: auto;
+  }
+}
