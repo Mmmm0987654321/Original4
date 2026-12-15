@@ -154,32 +154,37 @@ export function VibePane({
     let datafeed:VibeMarketDatafeed|null=null;
     let timer:ReturnType<typeof setTimeout>|null=null;
     const disposers:Array<()=>void>=[];
-    // VibeChart keeps an independent (one-symbol) search action in its chart
-    // legend even when toolbar.symbolSearch is disabled. Route that action to
-    // HideDex's complete original market selector BEFORE the library sees it.
-    const legendSelector=".vc-legend-main .vc-legend-title, .vc-symbol-btn";
-    const captureLegendClick=(event:MouseEvent)=>{
+    // Only the toolbar's *actual* symbol control can open HideDex's
+    // per-chart market chooser. The name inside the price plot is read-only.
+    const chartTitleSelector=".vc-legend-main .vc-legend-title";
+    const chartSymbolButton=".vc-symbol-btn";
+    const handleSymbolClick=(event:MouseEvent)=>{
       const target=event.target;
-      if(!(target instanceof Element)||!target.closest(legendSelector))return;
+      if(!(target instanceof Element))return;
+      const title=target.closest(chartTitleSelector);
+      const selector=target.closest(chartSymbolButton);
+      if(!title&&!selector)return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      chooseMarketRef.current?.();
+      if(selector)chooseMarketRef.current?.();
     };
-    const captureLegendKey=(event:KeyboardEvent)=>{
+    const handleSymbolKey=(event:KeyboardEvent)=>{
       const target=event.target;
-      if(!(target instanceof Element)||!target.closest(legendSelector))return;
-      if(event.key!=="Enter"&&event.key!==" ")return;
+      if(!(target instanceof Element)||(event.key!=="Enter"&&event.key!==" "))return;
+      const title=target.closest(chartTitleSelector);
+      const selector=target.closest(chartSymbolButton);
+      if(!title&&!selector)return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      chooseMarketRef.current?.();
+      if(selector)chooseMarketRef.current?.();
     };
-    el.addEventListener("click",captureLegendClick,true);
-    el.addEventListener("keydown",captureLegendKey,true);
+    el.addEventListener("click",handleSymbolClick,true);
+    el.addEventListener("keydown",handleSymbolKey,true);
     disposers.push(()=>{
-      el.removeEventListener("click",captureLegendClick,true);
-      el.removeEventListener("keydown",captureLegendKey,true);
+      el.removeEventListener("click",handleSymbolClick,true);
+      el.removeEventListener("keydown",handleSymbolKey,true);
     });
     const popupNodes=new Set<HTMLElement>();
     const portalVars=["--vc-bg","--vc-bg2","--vc-bg3","--vc-text","--vc-text2",
@@ -354,21 +359,21 @@ export function VibePane({
       // No custom popup or per-click interception.
       const labelObserver=new MutationObserver(()=>{
         const label=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
-        if(label && label.getAttribute("role")!=="button"){
-          label.setAttribute("role","button");
-          label.setAttribute("tabindex","0");
-          label.setAttribute("title","Change market using HideDex market selector");
-          label.setAttribute("aria-label","Choose market for this chart");
+        if(label){
+          label.removeAttribute("role");
+          label.removeAttribute("tabindex");
+          label.removeAttribute("aria-label");
+          label.removeAttribute("title");
         }
       });
       labelObserver.observe(el,{childList:true,subtree:true});
       disposers.push(()=>labelObserver.disconnect());
       const initialLabel=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
       if(initialLabel){
-        initialLabel.setAttribute("role","button");
-        initialLabel.setAttribute("tabindex","0");
-        initialLabel.setAttribute("title","Change market using HideDex market selector");
-        initialLabel.setAttribute("aria-label","Choose market for this chart");
+        initialLabel.removeAttribute("role");
+        initialLabel.removeAttribute("tabindex");
+        initialLabel.removeAttribute("aria-label");
+        initialLabel.removeAttribute("title");
       }
       // Native chart supports price-scale dragging with MOUSE only. On mobile
       // the axis receives PointerEvents but the library has no touch-axis
