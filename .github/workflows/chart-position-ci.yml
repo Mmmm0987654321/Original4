@@ -1,0 +1,32 @@
+name: Chart Position Verification
+
+on:
+  push:
+    branches:
+      - position-mobile-compact-longpress-tpsl
+  pull_request:
+    paths:
+      - 'src/components/trading/**'
+      - 'src/lib/chartLines.ts'
+      - 'src/lib/klineLines.ts'
+      - 'scripts/test-chart-positions.ts'
+      - '.github/workflows/chart-position-ci.yml'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact branch revision
+        uses: actions/checkout@v4
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Chart position and trading/security release build
+        run: npm run build
