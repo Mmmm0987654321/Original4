@@ -764,6 +764,7 @@ export function ensureKlinePriceLineOverlay():
             tagLeft(i);
 
           figures.push({
+            key: 'chart-rect:' + line.id,
             type:
               'rect',
 
@@ -799,10 +800,11 @@ export function ensureKlinePriceLineOverlay():
             },
 
             ignoreEvent:
-              true,
+              !overlay.onClick || line.kind === 'liq',
           });
 
           figures.push({
+            key: 'chart-text:' + line.id,
             type:
               'text',
 
@@ -866,7 +868,7 @@ export function ensureKlinePriceLineOverlay():
             },
 
             ignoreEvent:
-              true,
+              !overlay.onClick || line.kind === 'liq',
           });
         },
       );
@@ -880,6 +882,7 @@ export function syncKlinePriceLines(
   chart: Chart,
   lines:
     ChartPriceLine[],
+  onLineAction?: (kind:ChartPriceLine["kind"],lineId:string,price:number)=>void,
 ): void {
   ensureKlinePriceLineOverlay();
 
@@ -894,6 +897,16 @@ export function syncKlinePriceLines(
         b.price -
         a.price,
     );
+
+  // Native KLine tag shapes are hit-tested by figure.key. Locked overlays
+  // remain non-draggable; edits always open HideDex's confirmation UI.
+  const onTagClick=onLineAction?(event:{figure?:{key?:string}})=>{
+    const key=String(event.figure?.key||"");
+    if(!key.startsWith("chart-rect:")&&!key.startsWith("chart-text:"))return;
+    const id=key.replace(/^chart-(rect|text):/,"");
+    const chosen=sorted.find(line=>line.id===id);
+    if(chosen&&chosen.kind!=="liq")onLineAction(chosen.kind,chosen.id,chosen.price);
+  }:null;
 
   const existing =
     chart.getOverlays({
@@ -959,6 +972,7 @@ export function syncKlinePriceLines(
       id:
         OVERLAY_ID,
 
+      onClick:onTagClick,
       points,
 
       extendData,
@@ -977,6 +991,7 @@ export function syncKlinePriceLines(
       paneId:
         'candle_pane',
 
+      onClick:onTagClick,
       points,
 
       extendData,
