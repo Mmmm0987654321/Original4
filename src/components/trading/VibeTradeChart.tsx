@@ -362,6 +362,15 @@ export function VibePane({
       // duplicated or replaced; we only show/hide their existing DOM node.
       const legendHost=el.closest<HTMLElement>(".hidedex-vibe-host");
       let ohlcExpanded=false;
+      const updateOhlcVisibility=(expanded:boolean)=>{
+        ohlcExpanded=expanded;
+        legendHost?.setAttribute("data-ohlc-expanded",String(expanded));
+        const toggle=el.querySelector<HTMLButtonElement>(".hidedex-ohlc-toggle");
+        if(toggle){
+          toggle.setAttribute("aria-expanded",String(expanded));
+          toggle.setAttribute("aria-label",(expanded?"Hide":"Show")+" candle Open, High, Low and Close prices");
+        }
+      };
       const decorateLegend=()=>{
         const label=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
         if(!label)return;
@@ -370,7 +379,16 @@ export function VibePane({
         label.removeAttribute("aria-label");
         label.removeAttribute("title");
         const row=label.closest<HTMLElement>(".vc-legend-main");
-        if(!row||row.querySelector(".hidedex-ohlc-toggle"))return;
+        if(!row)return;
+        // Native VibeChart uses 34%-opacity RGBA for candle volume bars
+        // *and* reuses it for the Vol legend text. Make only the text
+        // fully opaque while retaining direction (red/green) and bar opacity.
+        const volValue=row.querySelector<HTMLElement>(".vc-legend-item:last-child .vc-legend-value");
+        if(volValue){
+          const rgba=volValue.style.color.match(/^rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)/i);
+          if(rgba)volValue.style.color="rgb("+rgba[1]+", "+rgba[2]+", "+rgba[3]+")";
+        }
+        if(row.querySelector(".hidedex-ohlc-toggle"))return;
         const toggle=document.createElement("button");
         toggle.type="button";
         toggle.className="hidedex-ohlc-toggle";
@@ -381,20 +399,30 @@ export function VibePane({
         toggle.addEventListener("click",event=>{
           event.preventDefault();
           event.stopPropagation();
-          ohlcExpanded=!ohlcExpanded;
-          legendHost?.setAttribute("data-ohlc-expanded",String(ohlcExpanded));
-          toggle.setAttribute("aria-expanded",String(ohlcExpanded));
-          toggle.setAttribute("aria-label",(ohlcExpanded?"Hide":"Show")+" candle Open, High, Low and Close prices");
+          updateOhlcVisibility(!ohlcExpanded);
         });
         label.insertAdjacentElement("afterend",toggle);
       };
+      const closeOhlcOutside=(event:PointerEvent)=>{
+        if(!ohlcExpanded)return;
+        const target=event.target;
+        if(target instanceof Element && target.closest(".hidedex-ohlc-toggle, .vc-legend-main .vc-legend-values") && legendHost?.contains(target))return;
+        updateOhlcVisibility(false);
+      };
+      const closeOhlcEscape=(event:KeyboardEvent)=>{
+        if(event.key==="Escape"&&ohlcExpanded)updateOhlcVisibility(false);
+      };
+      document.addEventListener("pointerdown",closeOhlcOutside,true);
+      document.addEventListener("keydown",closeOhlcEscape,true);
       const labelObserver=new MutationObserver(decorateLegend);
       labelObserver.observe(el,{childList:true,subtree:true});
       disposers.push(()=>{
         labelObserver.disconnect();
+        document.removeEventListener("pointerdown",closeOhlcOutside,true);
+        document.removeEventListener("keydown",closeOhlcEscape,true);
         legendHost?.removeAttribute("data-ohlc-expanded");
       });
-      legendHost?.setAttribute("data-ohlc-expanded","false");
+      updateOhlcVisibility(false);
       decorateLegend();
       // Native chart supports price-scale dragging with MOUSE only. On mobile
       // the axis receives PointerEvents but the library has no touch-axis
