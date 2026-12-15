@@ -191,7 +191,11 @@ export default function ChartMultiWorkspace({
     }catch{return MIN_CHART_HEIGHT}
   });
   const drag=useRef<{y:number;h:number}|null>(null);
+  const resizeFrame=useRef<number|null>(null);
+  const queuedHeight=useRef<number|null>(null);
+  const lastResizePaint=useRef(0);
   const [resizing,setResizing]=useState(false);
+  useEffect(()=>()=>{if(resizeFrame.current!==null)cancelAnimationFrame(resizeFrame.current)},[]);
   useEffect(()=>{
     try{
       localStorage.setItem(LAYOUT_KEY,String(count));
@@ -228,9 +232,29 @@ export default function ChartMultiWorkspace({
     setPicker(prev=>prev===slotId?null:prev);
     setLayoutOpen(false);
   };
-  const changeHeight=(newH:number)=>{
-    const next=Math.max(MIN_CHART_HEIGHT,Math.min(800,Math.round(newH)));setHeight(next);
-    try{localStorage.setItem(HEIGHT_KEY,String(next))}catch{}
+  const changeHeight=(newH:number,persist=true)=>{
+    const next=Math.max(MIN_CHART_HEIGHT,Math.min(800,Math.round(newH)));
+    setHeight(previous=>previous===next?previous:next);
+    if(persist)try{localStorage.setItem(HEIGHT_KEY,String(next))}catch{}
+  };
+  const queueDragHeight=(newH:number)=>{
+    queuedHeight.current=Math.max(MIN_CHART_HEIGHT,Math.min(800,Math.round(newH)));
+    if(resizeFrame.current!==null)return;
+    resizeFrame.current=requestAnimationFrame(now=>{
+      resizeFrame.current=null;
+      // Four live charts resize together. Cap React canvas-layout updates
+      // to ~25fps while dragging instead of one per pointermove event.
+      if(now-lastResizePaint.current<40)return;
+      lastResizePaint.current=now;
+      if(queuedHeight.current!==null)changeHeight(queuedHeight.current,false);
+    });
+  };
+  const finishHeightDrag=()=>{
+    if(resizeFrame.current!==null){cancelAnimationFrame(resizeFrame.current);resizeFrame.current=null}
+    if(queuedHeight.current!==null)changeHeight(queuedHeight.current,true);
+    queuedHeight.current=null;
+    drag.current=null;
+    setResizing(false);
   };
   const globalFocus=focus!==null;
   const layoutControl=<div ref={layoutRef} className="relative z-[90] flex shrink-0 items-center gap-1">
@@ -269,9 +293,9 @@ export default function ChartMultiWorkspace({
     </div>
     <div className="hidedex-vibe-resize" role="separator" aria-label="Drag to resize chart height" aria-orientation="horizontal" tabIndex={0}
       onPointerDown={e=>{if((e.target as HTMLElement).closest("button"))return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);drag.current={y:e.clientY,h:height};setResizing(true)}}
-      onPointerMove={e=>{if(drag.current)changeHeight(drag.current.h+e.clientY-drag.current.y)}}
-      onPointerUp={e=>{drag.current=null;setResizing(false);if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}
-      onPointerCancel={()=>{drag.current=null;setResizing(false)}}
+      onPointerMove={e=>{if(drag.current)queueDragHeight(drag.current.h+e.clientY-drag.current.y)}}
+      onPointerUp={e=>{finishHeightDrag();if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}
+      onPointerCancel={finishHeightDrag}
       onKeyDown={e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();changeHeight(height+(e.key==="ArrowDown"?20:-20))}}}>
       <span>▲</span><span className="grip"/><span>▼</span>
       <span className="hidden sm:inline">{resizing?height+"px":"Drag height"}</span>
