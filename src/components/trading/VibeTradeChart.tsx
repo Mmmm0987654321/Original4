@@ -90,6 +90,7 @@ export function VibePane({
   const [marks,setMarks]=useState<DrawLine[]>([]);
   const [error,setError]=useState<string|null>(null);
   const [ready,setReady]=useState(false);
+  const [rangeWarning,setRangeWarning]=useState<string|null>(null);
   const [scaleOpen,setScaleOpen]=useState(false);
   const storageKey=useMemo(()=>`hidedex:vibe:v1:${marketCoin}:slot${slot}`,[marketCoin,slot]);
   const displayTicker=symbol.replace(/-SPOT$/i,"").replace(/\/(USDC|USD)$/i,"").trim()||marketCoin;
@@ -259,7 +260,8 @@ export function VibePane({
               symbol:displayTicker,
               options:{
                 ...state.options,
-                layout:{...state.options?.layout,fontSize:10.5},
+                layout:{...state.options?.layout,fontSize:10},
+                timeScale:{...state.options?.timeScale,minBarSpacing:0.18},
                 rightPriceScale:{...state.options?.rightPriceScale,autoScale:true},
                 symbol:{...state.options?.symbol,precision:pricePrecision},
               },
@@ -288,7 +290,8 @@ export function VibePane({
         container:el,datafeed,symbol:displayTicker,interval:["60","15","240","1D"][slot]||"60",
         theme:siteTheme().mode,
         // Less axis text width -> more usable candle area without cropping prices.
-        layout:{fontSize:10.5},
+        layout:{fontSize:10},
+        timeScale:{minBarSpacing:0.18},
         symbolSettings:{precision:pricePrecision},
         ...(restored?{savedData:restored}:{}),
         toolbar:{symbolSearch:false,compare:false},
@@ -296,9 +299,86 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
-      // Use VibeChart's native preset mapping: e.g. 5D -> 5m candles,
-      // 1M -> 30m candles. Its internal expectedInterval logic keeps
-      // the lower preset visibly selected; no competing interval guard.
+      // Independent candle resolution (top) and history window (bottom).
+      // VibeChart's built-in bottom buttons would otherwise call setResolution
+      // (5D->5m, 3M->1h, etc). Capture their clicks before native handlers.
+      const RANGE_DAYS:Record<string,number>={"1D":1,"5D":5,"1M":30,"3M":91,"6M":182,"1Y":365,"5Y":1825};
+      const CANDLE_SECONDS:Record<string,number>={"1":60,"3":180,"5":300,"15":900,"30":1800,"60":3600,"120":7200,"240":14400,"480":28800,"720":43200,"1D":86400,"3D":259200,"1W":604800,"1M":2592000};
+      const rangeKey=storageKey+":history-range";
+      let activeRange="1D";
+      try{
+        const savedRange=localStorage.getItem(rangeKey);
+        if(savedRange && (savedRange in RANGE_DAYS || savedRange==="YTD" || savedRange==="All"))activeRange=savedRange;
+      }catch{}
+      let needsHistoryRestore=true;
+      const markHistory=()=>{
+        el.querySelectorAll<HTMLButtonElement>(".vc-bottom-bar .vc-bb-left .vc-range-btn")
+          .forEach(button=>{
+            const selected=button.textContent?.trim()===activeRange;
+            button.classList.toggle("vc-active",selected);
+            button.setAttribute("aria-pressed",String(selected));
+          });
+      };
+      const applyHistory=()=>{
+        if(!chart||cancelled)return;
+        const bars=chart.model.bars;
+        if(!bars.length){needsHistoryRestore=true;return;}
+        markHistory();
+        const scale=chart.timeScale();
+        if(activeRange==="All"){
+          scale.fitContent();
+          setRangeWarning("All: showing loaded candle history. Scroll left to load older candles.");
+          chart.requestRender("full");
+          return;
+        }
+        const end=bars[bars.length-1].time;
+        const fromYear=Date.UTC(new Date(end*1000).getUTCFullYear(),0,1)/1000;
+        const span=activeRange==="YTD"?Math.max(86400,end-fromYear):(RANGE_DAYS[activeRange]||1)*86400;
+        const seconds=CANDLE_SECONDS[chart.interval]||60;
+        const requiredBars=Math.ceil(span/seconds);
+        const plotWidth=el.querySelector<HTMLElement>(".vc-pane")?.clientWidth || el.clientWidth-110;
+        // The chart's min spacing is 0.18px; exceeding that candle count
+        // would misrepresent the actual window. Show the widest safe span
+        // and tell the user to choose a higher resolution for full history.
+        const displayCapacity=Math.max(100,Math.floor(Math.max(180,plotWidth)/0.18)-8);
+        const displayedSeconds=Math.min(span,displayCapacity*seconds);
+        if(requiredBars>displayCapacity){
+          setRangeWarning(activeRange+" at this candle interval needs "+requiredBars.toLocaleString("en-US")+" candles; showing the latest visible portion. Select a larger candle interval above to view the full range.");
+        }else{
+          setRangeWarning(null);
+        }
+        scale.setVisibleRange(end-displayedSeconds,end);
+        chart.requestRender("full");
+      };
+      const captureHistoryClick=(event:MouseEvent)=>{
+        const target=event.target;
+        if(!(target instanceof Element))return;
+        const button=target.closest<HTMLButtonElement>(".vc-bottom-bar .vc-bb-left .vc-range-btn");
+        if(!button||!el.contains(button))return;
+        const range=button.textContent?.trim()||"";
+        if(!(range in RANGE_DAYS)&&range!=="YTD"&&range!=="All")return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        activeRange=range;
+        try{localStorage.setItem(rangeKey,activeRange)}catch{}
+        applyHistory();
+        markHistory();
+      };
+      el.addEventListener("click",captureHistoryClick,true);
+      disposers.push(()=>el.removeEventListener("click",captureHistoryClick,true));
+      disposers.push(chart.subscribe("intervalChanged",()=>{
+        needsHistoryRestore=true;
+        queueMicrotask(markHistory);
+      }));
+      disposers.push(chart.subscribe("dataLoaded",()=>{
+        if(needsHistoryRestore && chart?.model.bars.length){
+          needsHistoryRestore=false;
+          requestAnimationFrame(()=>{if(!cancelled)applyHistory();});
+        }
+      }));
+      // The library mounts its toolbars in a microtask after Chart creation.
+      queueMicrotask(()=>{if(!cancelled)markHistory();});
       const labelObserver=new MutationObserver(()=>{
         const label=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
         if(label && label.getAttribute("role")!=="button"){
@@ -379,9 +459,11 @@ export function VibePane({
       observer.observe(document.body,{attributes:true,attributeFilter:["class","style"]});
       disposers.push(()=>observer.disconnect());
       const repaint=()=>{if(!cancelled)requestAnimationFrame(paint)};
-      for(const event of ["dataLoaded","visibleRangeChanged","optionsChanged","indicatorAdded","indicatorRemoved","drawingCreated","drawingRemoved","symbolChanged","intervalChanged","chartTypeChanged"] as const){
+      for(const event of ["visibleRangeChanged","optionsChanged","indicatorAdded","indicatorRemoved","drawingCreated","drawingRemoved","symbolChanged","intervalChanged","chartTypeChanged"] as const){
         disposers.push(chart.subscribe(event,()=>{repaint();schedule()}));
       }
+      // Realtime candle ticks repaint but never rewrite saved layout each tick.
+      disposers.push(chart.subscribe("dataLoaded",repaint));
       const move=()=>repaint();
       for(const event of ["pointermove","touchmove","wheel","pointerup","touchend"])el.addEventListener(event,move,{passive:true});
       disposers.push(()=>{for(const event of ["pointermove","touchmove","wheel","pointerup","touchend"])el.removeEventListener(event,move)});
@@ -401,7 +483,7 @@ export function VibePane({
       datafeed?.destroy();
       try{chart?.destroy()}catch{}
     };
-  },[marketCoin,slot,storageKey,paint,onUnavailable,onReady,displayTicker,referencePrice,pricePrecision]);
+  },[marketCoin,slot,storageKey,paint,onUnavailable,onReady,displayTicker,pricePrecision]);
   return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
     <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
     {showScaleButton&&<button type="button" aria-label="Price and time scale controls" aria-expanded={scaleOpen}
@@ -443,6 +525,7 @@ export function VibePane({
     </div>
     {!ready&&!error&&<div role="status" className="absolute bottom-8 left-12 rounded bg-brand-card px-2 py-1 text-xs text-brand-sub pointer-events-none">Loading chart…</div>}
     {error&&<div role="alert" className="absolute bottom-8 left-12 right-2 rounded bg-brand-card border border-brand-loss px-2 py-1 text-[11px] text-brand-loss">{error}</div>}
+    {rangeWarning&&!error&&<div role="status" className="absolute bottom-9 left-12 right-2 z-40 rounded border border-brand-border bg-brand-card/95 px-2 py-1 text-[10px] leading-snug text-brand-text pointer-events-none">{rangeWarning}</div>}
   </div>;
 }
 
