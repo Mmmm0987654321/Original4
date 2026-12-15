@@ -83,11 +83,12 @@ type Props={
 };
 type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;left:number;price:number;label:string;color:string;dashed:boolean;offscreen:"above"|"below"|null};
 export function VibePane({
-  marketCoin,symbol,slot,height,lines,position=null,referencePrice,onUnavailable,onReady,selected,onSelect,onChooseMarket,onLineAction,showScaleButton=true,
+  marketCoin,symbol,slot,height,lines,position=null,referencePrice,onUnavailable,onReady,selected,onSelect,onChooseMarket,onLineAction,fitPositionNonce=0,showScaleButton=true,
 }:{
   marketCoin:string;symbol:string;slot:number;height:number;lines:ChartPriceLine[];position?:Position|null;referencePrice?:number|null;
   onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;onChooseMarket?:()=>void;
   onLineAction?:(kind:ChartLineAction["kind"],lineId:string,price:number,isDrag?:boolean)=>void;
+  fitPositionNonce?:number;
   showScaleButton?:boolean;
 }){
   const mountRef=useRef<HTMLDivElement|null>(null);
@@ -242,6 +243,27 @@ export function VibePane({
     });
   },[]);
   useEffect(()=>{paint()},[lines,paint]);
+  // A real horizontal Entry price line only exists when the true entry
+  // price is in the visible price range. On explicit user request,
+  // expand the vertical range so both live candles and Entry fit.
+  // This is opt-in: auto-changing the price scale can flatten candles.
+  const lastFitNonce=useRef(0);
+  useEffect(()=>{
+    if(!fitPositionNonce||fitPositionNonce===lastFitNonce.current||!ready)return;
+    const chart=chartRef.current;
+    const entry=position?.metricAvailability?.entry===false?NaN:Number(position?.entryPrice);
+    if(!chart||!Number.isFinite(entry)||entry<=0)return;
+    try{
+      const scale=chart.priceScale("main","right").raw;
+      const r=scale.priceRange();
+      if(!r)return;
+      const low=Math.min(r.min,entry),high=Math.max(r.max,entry);
+      const span=Math.max(high-low,Math.abs(entry)*0.005,0.00001);
+      scale.setPriceRange({min:low-span*0.08,max:high+span*0.08},true);
+      lastFitNonce.current=fitPositionNonce;
+      paint();
+    }catch{/* Keep the native chart responsive when its scale is unavailable. */}
+  },[fitPositionNonce,ready,position?.entryPrice,position?.metricAvailability?.entry,paint]);
   const scaleAction=useCallback((action:string)=>{
     const chart=chartRef.current;
     if(!chart)return;
