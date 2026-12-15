@@ -104,6 +104,9 @@ import TopTradesView, { LiveTradeItem } from "./TopTradesView";
 interface RedesignedTerminalProps {
   symbol: string;
   isPerp: boolean;
+  /** The chart market in the Markets canvas can be Perp even when its tab is Markets. */
+  chartMarketMode?:"spot"|"perp";
+  positionFeedStatus?:"disconnected"|"loading"|"error"|"ready";
   perpTradingApproved: boolean;
   currentToken: TokenMetadata;
   tokens: TokenMetadata[];
@@ -262,6 +265,8 @@ function saveMarginTypeForWeb(
 export default function RedesignedTerminal({
   symbol,
   isPerp,
+  chartMarketMode,
+  positionFeedStatus="disconnected",
   perpTradingApproved,
   currentToken,
   tokens,
@@ -4574,7 +4579,8 @@ export default function RedesignedTerminal({
           view={topViewMode}
           chart={<div className="relative w-full min-w-0" id="hidedex-chart-engine-container">
             <React.Suspense fallback={<div className="flex min-h-[280px] items-center justify-center text-xs text-brand-sub">Loading chart workspace…</div>}>
-              <ChartMultiWorkspace tokens={tokens} selectedSymbol={symbol} initialMode={isPerp?"perp":"spot"}
+              <ChartMultiWorkspace tokens={tokens} selectedSymbol={symbol} initialMode={chartMarketMode??(isPerp?"perp":"spot")}
+                positionFeedStatus={positionFeedStatus}
                 positions={positions} orders={openOrders} tradeHistory={tradeHistory}
                 onPrepareOrder={prepareOrderFromChart} onClosePosition={setChartCloseCandidate}/>
             </React.Suspense>
