@@ -15,12 +15,12 @@ type ChartAction=
 export type ChartLineAction={kind:"entry"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number};
 
 export default function ChartPositionHud({
-  position,positionSymbol,orders,onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,
+  position,positionSymbol,orders=[],onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,
   requestedLineAction,
 }:{
   position:Position|null;
   positionSymbol:string;
-  orders:OpenOrder[];
+  orders?:OpenOrder[];
   onReviewClose:(position:Position)=>void;
   onSavePositionTpSl?:(position:Position,tp:number|null,sl:number|null)=>Promise<void>|void;
   onCancelOrder?:(id:string)=>Promise<void>|void;
