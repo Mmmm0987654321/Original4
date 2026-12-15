@@ -632,12 +632,6 @@ export default function VibeTradeChart({
           event.preventDefault();adjustHeight(event.key==="ArrowUp"?-20:20);
         }
       }}>
-      <div className="absolute left-1 flex gap-1 items-center">
-        <button type="button" aria-label="Decrease chart height" title="Decrease chart height" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();adjustHeight(-40)}}
-          className="rounded border border-brand-border px-2 py-0.5 text-[11px] text-brand-text hover:bg-brand-overlay-normal">−</button>
-        <button type="button" aria-label="Increase chart height" title="Increase chart height" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();adjustHeight(40)}}
-          className="rounded border border-brand-border px-2 py-0.5 text-[11px] text-brand-text hover:bg-brand-overlay-normal">+</button>
-      </div>
       <span className="text-[9px]">▲</span><span className="grip"/><span className="text-[9px]">▼</span>
       <span className="hidden sm:inline">{resizing?`${chartHeight}px`:"Drag height"}</span>
     </div>
