@@ -719,3 +719,44 @@
     pointer-events: auto;
   }
 }
+
+/* Volume caption: live red/green values are made fully opaque in
+   VibeTradeChart. The actual histogram keeps its subtle bar opacity. */
+.hidedex-vibe-host .vc-legend-row[data-source="volume"] .vc-legend-value,
+.hidedex-vibe-host .vc-legend-main .vc-legend-item .vc-legend-value {
+  opacity: 1 !important;
+  font-weight: 600;
+}
+/* Native VibeChart Volume legend owns its original Settings/Hide/More
+   callbacks. Reveal those exact actions by tapping the "Volume" caption. */
+.hidedex-vibe-host .vc-legend-row[data-source="volume"] .vc-legend-title {
+  cursor: pointer !important;
+  padding: 1px 3px;
+  margin-left: -3px;
+  border-radius: 4px;
+  touch-action: manipulation;
+}
+.hidedex-vibe-host .vc-legend-row[data-source="volume"] .vc-legend-title:focus-visible {
+  outline: 1px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+.hidedex-vibe-host[data-volume-controls-open="true"] .vc-legend-row[data-source="volume"] .vc-legend-buttons {
+  display: inline-flex !important;
+  pointer-events: auto;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+@media (hover: none), (pointer: coarse) {
+  /* Avoid a sticky synthetic hover leaving buttons visible after a tap. */
+  .hidedex-vibe-host[data-volume-controls-open="false"] .vc-legend-row[data-source="volume"]:hover .vc-legend-buttons {
+    display: none !important;
+  }
+  .hidedex-vibe-host[data-volume-controls-open="true"] .vc-legend-row[data-source="volume"] {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .hidedex-vibe-host[data-volume-controls-open="true"] .vc-legend-row[data-source="volume"] .vc-legend-btn {
+    width: 28px;
+    height: 28px;
+  }
+}
