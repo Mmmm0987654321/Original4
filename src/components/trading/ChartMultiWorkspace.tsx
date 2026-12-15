@@ -1,11 +1,11 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
-import {Maximize2,Minimize2,Search,ChevronDown,Check,X} from "lucide-react";
+import {Maximize2,Minimize2,Search,ChevronDown,Check,X,Plus} from "lucide-react";
 import type {TokenMetadata,Position,OpenOrder,TradeHistoryItem} from "../../types";
 import {getSpotAssetData} from "../../lib/hyperliquid";
 import {buildChartLines,type ChartPriceLine} from "../../lib/chartLines";
 import {belongsToPerpMarket} from "../../lib/chartPositionMatching";
-import ChartPositionHud from "./ChartPositionHud";
+import ChartPositionHud,{type ChartLineAction} from "./ChartPositionHud";
 import MarketSelector from "./MarketSelector";
 import TVChart from "./TVChart";
 import ChartModeToggle from "./ChartModeToggle";
@@ -54,12 +54,17 @@ const norm=(s:string)=>String(s||"").replace(/-PERP$|-SPOT$|\/USDC$/gi,"").toUpp
 function MarketChartSlot({
   slot,index,displayIndex,tokens,selectedSymbol,positions,orders,tradeHistory,
   height,focused,onFocus,onClose,onSlotChange,onPicker,layoutControl,onClosePosition,
+  onPrepareOrder,onSavePositionTpSl,onCancelOrder,onModifyOrder,
 }:{
   slot:Slot;index:number;displayIndex:number;tokens:TokenMetadata[];selectedSymbol:string;
   positions:Position[];orders:OpenOrder[];tradeHistory:TradeHistoryItem[];
   height:number;focused:boolean;onFocus:()=>void;onClose?:()=>void;onSlotChange:(s:Partial<Slot>)=>void;
   onPicker:()=>void;layoutControl?:React.ReactNode;
   onClosePosition:(position:Position)=>void;
+  onPrepareOrder:(side:"BUY"|"SELL",token:TokenMetadata,mode:MarketMode)=>void;
+  onSavePositionTpSl?:(position:Position,tp:number|null,sl:number|null)=>Promise<void>|void;
+  onCancelOrder?:(id:string)=>Promise<void>|void;
+  onModifyOrder?:(id:string,price:number,size:number)=>Promise<void>|void;
 }){
   const token=tokens.find(t=>t.symbol===slot.symbol) ||
     (slot.symbol===selectedSymbol?tokens.find(t=>t.symbol===selectedSymbol):undefined);
@@ -75,6 +80,9 @@ function MarketChartSlot({
   const marketCoin=isSpot?(spotQuery.data?.spotSymbol||""):(token?.sourceCoin||token?.displayBaseAsset||"");
   const valid=!!token&&!!marketCoin&&validCoin(marketCoin);
   const [failedCoin,setFailedCoin]=useState<string|null>(null);
+  const [tradeMenu,setTradeMenu]=useState(false);
+  const [lineAction,setLineAction]=useState<ChartLineAction|null>(null);
+  const lineActionCounter=useRef(0);
   // Spot and perpetuals must never show the other's price. The spot context
   // comes from the exact spot instrument resolved above, not perp token.price.
   const rawPrice=isSpot?(spotQuery.data?.midPx??spotQuery.data?.markPx):token?.price;
@@ -89,6 +97,13 @@ function MarketChartSlot({
     p.status!=="CLOSED"&&Number(p.size)>0&&
     belongsToPerpMarket(p,marketCoin,displayMarketSymbol)
   ),[isSpot,positions,marketCoin,displayMarketSymbol]);
+  const matchedOrders=useMemo(()=>isSpot?[]:orders.filter(o=>
+    (o.status==="OPEN"||o.status==="PARTIAL")&&
+    belongsToPerpMarket(o,marketCoin,displayMarketSymbol)
+  ),[isSpot,orders,marketCoin,displayMarketSymbol]);
+  const onChartLineAction=useCallback((kind:ChartLineAction["kind"],lineId:string,price:number)=>{
+    setLineAction({kind,lineId,price,nonce:++lineActionCounter.current});
+  },[]);
   const lines=useMemo(()=>{
     if(!marketCoin||isSpot)return [];
     // Canonicalize only legacy records lacking a sourceCoin so chartLines'
@@ -96,10 +111,7 @@ function MarketChartSlot({
     // sourceCoin, HIP-3 prefixes must match exactly.
     const matchingPositions=matched
       ?[{...matched,sourceCoin:marketCoin}]:[];
-    const matchingOrders=orders.filter(o=>
-      (o.status==="OPEN"||o.status==="PARTIAL")&&
-      belongsToPerpMarket(o,marketCoin,displayMarketSymbol)
-    ).map(o=>({...o,sourceCoin:marketCoin}));
+    const matchingOrders=matchedOrders.map(o=>({...o,sourceCoin:marketCoin}));
     const result=buildChartLines({
       coin:marketCoin,
       positions:matchingPositions,
@@ -125,7 +137,7 @@ function MarketChartSlot({
       }
     }
     return result;
-  },[marketCoin,isSpot,matched,orders,nativePrice,displayMarketSymbol]);
+  },[marketCoin,isSpot,matched,matchedOrders,nativePrice]);
   const activeMarket=slot.symbol===selectedSymbol;
   const sameSpot=isSpot===(token?.isSpotOnly===true);
   const originalHistory=activeMarket&&sameSpot?tradeHistory:[];
@@ -153,6 +165,22 @@ function MarketChartSlot({
         <X size={15} strokeWidth={2}/>
       </button>}
       {layoutControl}
+      <div className="relative z-[95] shrink-0">
+        <button type="button" aria-label="Trade from this chart" aria-expanded={tradeMenu}
+          disabled={!token||!valid} onClick={()=>setTradeMenu(v=>!v)}
+          title="Prepare a Buy or Sell order for this exact market"
+          className="flex h-7 w-7 items-center justify-center rounded border border-brand-border text-brand-text disabled:opacity-40">
+          <Plus size={15}/>
+        </button>
+        {tradeMenu&&token&&<div className="absolute left-0 top-[calc(100%+5px)] z-[100] min-w-[126px] rounded-lg border border-brand-border bg-brand-card p-1 shadow-xl">
+          {(["BUY","SELL"] as const).map(side=><button type="button" key={side}
+            className={`block w-full rounded px-2 py-2 text-left text-[11px] font-bold hover:bg-brand-overlay-normal ${side==="BUY"?"text-brand-profit":"text-brand-loss"}`}
+            onClick={()=>{setTradeMenu(false);onPrepareOrder(side,token,isSpot?"spot":"perp")}}>
+            {side==="BUY"?(isSpot?"Buy":"Buy / Long"):(isSpot?"Sell":"Sell / Short")}
+          </button>)}
+          <span className="block border-t border-brand-border px-2 py-1 text-[9px] text-brand-sub">Opens existing order form</span>
+        </div>}
+      </div>
       <div className="ml-auto shrink-0">
         <ChartModeToggle inline active={engine} advancedAvailable={advancedReady} onChange={next=>onSlotChange({engine:next})}/>
       </div>
@@ -162,12 +190,14 @@ function MarketChartSlot({
       </button>
     </div>
     <ChartPositionHud position={matched??null} positionSymbol={symbolLabel}
-      onReviewClose={onClosePosition}/>
+      orders={matchedOrders} onReviewClose={onClosePosition}
+      onSavePositionTpSl={onSavePositionTpSl} onCancelOrder={onCancelOrder} onModifyOrder={onModifyOrder}
+      requestedLineAction={lineAction}/>
     {!valid?<div className="flex min-h-[240px] items-center justify-center p-4 text-center text-xs text-brand-muted">
       {isSpot&&spotQuery.isPending?"Loading exact Spot market…":isSpot&&spotQuery.isError?"Spot market not available; choose another listed market.":"This market has no verified chart feed; choose another market."}
     </div>:engine==="vibe"?<React.Suspense fallback={<div className="flex items-center justify-center text-xs text-brand-muted" style={{height}}>Loading Advanced chart…</div>}>
       <AdvancedPane key={marketCoin+":"+index} marketCoin={marketCoin} symbol={symbolLabel} slot={index} height={height} referencePrice={nativePrice}
-        lines={lines} position={matched??null} selected={true} onSelect={noop} onReady={noop} onChooseMarket={onPicker} showScaleButton={false} onUnavailable={unavailable}/>
+        lines={lines} position={matched??null} onLineAction={onChartLineAction} selected={true} onSelect={noop} onReady={noop} onChooseMarket={onPicker} showScaleButton={false} onUnavailable={unavailable}/>
     </React.Suspense>:<TVChart key={marketCoin+":"+index} symbol={slot.symbol} marketCoin={marketCoin}
       isSpot={isSpot} currentPrice={nativePrice}
       high24h={activeMarket&&sameSpot?token?.high24h??null:null}
@@ -177,7 +207,7 @@ function MarketChartSlot({
       openInterest={!isSpot&&activeMarket?token?.openInterest??null:null}
       change24h={activeMarket&&sameSpot?token?.change24h??null:null}
       controlledHeight={height}
-      priceLines={lines}
+      priceLines={lines} onLineAction={onChartLineAction}
       forceShowPositionLines={lines.length>0}
       tradeHistory={originalHistory}
     />}
@@ -189,12 +219,15 @@ const MemoMarketChartSlot=React.memo(MarketChartSlot);
 
 export default function ChartMultiWorkspace({
   tokens,selectedSymbol,initialMode="perp",positions,orders,tradeHistory,
-  onClosePosition,
+  onClosePosition,onPrepareOrder,onSavePositionTpSl,onCancelOrder,onModifyOrder,
 }:{
   tokens:TokenMetadata[];selectedSymbol:string;initialMode?:MarketMode;positions:Position[];orders:OpenOrder[];
   tradeHistory:TradeHistoryItem[];
   onPrepareOrder:(side:"BUY"|"SELL",token:TokenMetadata,mode:MarketMode)=>void;
   onClosePosition:(position:Position)=>void;
+  onSavePositionTpSl?:(position:Position,tp:number|null,sl:number|null)=>Promise<void>|void;
+  onCancelOrder?:(id:string)=>Promise<void>|void;
+  onModifyOrder?:(id:string,price:number,size:number)=>Promise<void>|void;
 }){
   // Visible IDs are stable chart identities, not their current grid positions.
   // Removing chart #2 must never reassign #3's saved coin, drawing storage, or
@@ -358,7 +391,9 @@ export default function ChartMultiWorkspace({
           onClose={count>1?slotActions[slotId].onClose:undefined}
           layoutControl={displayIndex===0?layoutControl:undefined}
           onSlotChange={slotActions[slotId].onSlotChange}
-          onClosePosition={onClosePosition}/>
+          onClosePosition={onClosePosition} onPrepareOrder={onPrepareOrder}
+          onSavePositionTpSl={onSavePositionTpSl} onCancelOrder={onCancelOrder}
+          onModifyOrder={onModifyOrder}/>
       </div>)}
     </div>
     <div className="hidedex-vibe-resize" role="separator" aria-label="Drag to resize chart height" aria-orientation="horizontal" tabIndex={0}
