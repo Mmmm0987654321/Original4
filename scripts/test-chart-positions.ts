@@ -44,4 +44,15 @@ assert.ok(legacyLines.some(l=>l.kind==="entry"));
 const pane=readFileSync("src/components/trading/VibeTradeChart.tsx","utf8");
 assert.ok(pane.includes('const clippedY=Math.max(12,Math.min(plot.height-12,y))'));
 assert.ok(pane.includes('position&&<div className="absolute z-[26]'));
-console.log("Perp position identity, entry/liq/TP lines, and persistent chart overlay checks passed.");
+// Guard against persisted Spot/Perp mismatch on a single-chart workspace.
+// The status fallback also identifies when the wallet query, rather than
+// chart rendering, is responsible for a missing live position.
+const workspace=readFileSync("src/components/trading/ChartMultiWorkspace.tsx","utf8");
+assert.ok(workspace.includes('if(visible.length===1&&selectedSymbol)'));
+assert.ok(workspace.includes('saved[first]={...saved[first],symbol:selectedSymbol,mode:initialMode}'));
+assert.ok(workspace.includes('positionFeedStatus==="error"'));
+assert.ok(workspace.includes('onSlotChange({symbol:choice.symbol,mode:"perp"})'));
+const app=readFileSync("src/App.tsx","utf8");
+assert.ok(app.includes('positionFeedStatus={!normalizedTradingAddress?'));
+assert.ok(app.includes('chartMarketMode={activeTab === ActiveTab.Markets'));
+console.log("Perp position identity, entry/liq/TP lines, chart-mode restore and position-feed visibility checks passed.");
