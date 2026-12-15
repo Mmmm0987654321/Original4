@@ -27,8 +27,10 @@ function readVisibleSlots():number[]{
     const stored=JSON.parse(localStorage.getItem(VISIBLE_KEY)||"null");
     if(Array.isArray(stored)){
       const valid=stored.filter((id):id is number=>Number.isInteger(id)&&id>=0&&id<4);
-      const unique=Array.from(new Set([0,...valid]));
-      return unique.slice(0,4);
+      // Keep the actual visible chart identities, including when #1 was
+      // closed. Do not silently reinsert slot 0 after a reload.
+      const unique=Array.from(new Set(valid));
+      if(unique.length)return unique.slice(0,4);
     }
   }catch{}
   return Array.from({length:readLayout()},(_,i)=>i);
@@ -109,8 +111,17 @@ function MarketChartSlot({
         <span className="shrink-0 text-[9px] font-normal text-brand-muted">{isSpot?"Spot":"Perp"}</span>
       </button>
       {onClose&&<button type="button" aria-label={`Close chart ${displayIndex+1}`}
-        title="Close this chart" onClick={onClose}
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-brand-border text-brand-sub transition-colors hover:border-brand-loss/60 hover:bg-brand-loss/10 hover:text-brand-loss focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary">
+        title="Close this chart" data-close-slot-id={index}
+        onPointerDown={event=>event.stopPropagation()}
+        onClick={event=>{
+          event.preventDefault();
+          event.stopPropagation();
+          // The chart slot ID, not its visual grid position, owns the close.
+          const actual=event.currentTarget.closest<HTMLElement>("[data-chart-slot-id]");
+          if(actual?.dataset.chartSlotId!==String(index))return;
+          onClose();
+        }}
+        className="relative z-[70] flex h-7 w-7 shrink-0 items-center justify-center rounded border border-brand-border text-brand-sub transition-colors hover:border-brand-loss/60 hover:bg-brand-loss/10 hover:text-brand-loss focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary">
         <X size={15} strokeWidth={2}/>
       </button>}
       {layoutControl}
@@ -206,15 +217,19 @@ export default function ChartMultiWorkspace({
       localStorage.setItem(VISIBLE_KEY,JSON.stringify(visibleSlotIds));
     }catch{}
   },[slots,count,visibleSlotIds]);
-  // Global market changes reset only the first pane if it still follows
-  // its previous global selection. Other panes retain independent markets.
-  const prevGlobal=useRef(selectedSymbol);
+  // Global HideDex market selector synchronizes ALL visible charts. Each
+  // chart's own search button below only edits its own stable slot ID.
+  const prevGlobal=useRef({symbol:selectedSymbol,mode:initialMode});
   useEffect(()=>{
-    if(prevGlobal.current!==selectedSymbol){
-      const prior=prevGlobal.current;prevGlobal.current=selectedSymbol;
-      setSlots(s=>s.map((slot,i)=>(slot.symbol===prior&&(i===0||prior===""))?
-        {...slot,symbol:selectedSymbol,mode:initialMode}:slot));
-    }
+    const prior=prevGlobal.current;
+    if(prior.symbol===selectedSymbol && prior.mode===initialMode)return;
+    prevGlobal.current={symbol:selectedSymbol,mode:initialMode};
+    if(!selectedSymbol)return;
+    setSlots(current=>current.map(slot=>
+      slot.symbol===selectedSymbol && slot.mode===initialMode
+        ? slot : {...slot,symbol:selectedSymbol,mode:initialMode}
+    ));
+    setPicker(null);
   },[selectedSymbol,initialMode]);
   const patchSlot=(index:number,changes:Partial<Slot>)=>setSlots(prev=>prev.map((s,i)=>i===index?{...s,...changes}:s));
   const chooseCount=(nextCount:number)=>{
@@ -259,8 +274,11 @@ export default function ChartMultiWorkspace({
     onFocus:()=>setFocus(current=>current===slotId?null:slotId),
     onPicker:()=>setPicker(slotId),
     onClose:()=>{
-      if(slotId===0)return;
-      setVisibleSlotIds(current=>current.filter(id=>id!==slotId));
+      setVisibleSlotIds(current=>{
+        // Never close a different chart or remove the final chart.
+        if(!current.includes(slotId)||current.length<=1)return current;
+        return current.filter(id=>id!==slotId);
+      });
       setFocus(current=>current===slotId?null:current);
       setPicker(current=>current===slotId?null:current);
       setLayoutOpen(false);
@@ -297,7 +315,7 @@ export default function ChartMultiWorkspace({
         <MemoMarketChartSlot slot={slots[slotId]} index={slotId} displayIndex={displayIndex} tokens={tokens} selectedSymbol={selectedSymbol}
           positions={positions} orders={orders} tradeHistory={tradeHistory} height={globalFocus&&focus===slotId?Math.max(560,height):height}
           focused={focus===slotId} onFocus={slotActions[slotId].onFocus} onPicker={slotActions[slotId].onPicker}
-          onClose={slotId!==0?slotActions[slotId].onClose:undefined}
+          onClose={count>1?slotActions[slotId].onClose:undefined}
           layoutControl={slotId===0?layoutControl:undefined}
           onSlotChange={slotActions[slotId].onSlotChange}
           onClosePosition={onClosePosition}/>
