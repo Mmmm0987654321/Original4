@@ -53,6 +53,14 @@ await render(null);
 assert.equal(document.querySelector('[data-testid="chart-position-action-menu"]'),null);
 await render(action("entry",1));
 assert.ok(document.querySelector('[data-testid="chart-position-menu-backdrop"]'));
+const menu=document.querySelector('[data-testid="chart-position-action-menu"]')!;
+const options=[...menu.querySelectorAll("button")].map(x=>x.textContent?.trim())
+  .filter(x=>x==="Set TP"||x==="Set SL"||x?.startsWith("Close this position"));
+assert.deepEqual(options,["Set TP","Set SL","Close this position…"],
+  "Popup must retain only the original three position actions.");
+assert.ok([...menu.querySelectorAll("button")]
+ .filter(x=>x.textContent?.trim()==="Set TP"||x.textContent?.trim()==="Set SL"||x.textContent?.startsWith("Close this position"))
+ .every(x=>(x as HTMLElement).style.color==="rgb(255, 255, 255)"),"All three buttons must have white text.");
 await tap("Set TP");
 assert.ok(document.querySelector('[aria-label="Set TP/SL trigger"]'),"Set TP must open a real form.");
 assert.equal((document.querySelector('input[type="number"]') as HTMLInputElement).value,"82");
@@ -68,11 +76,11 @@ const closeBtn=[...document.querySelectorAll("button")].find(b=>b.textContent?.i
 assert.ok(closeBtn?.className.includes("text-white"),"Close must have readable white text.");
 await act(async()=>closeBtn!.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true})));
 assert.equal(closed,1,"Close must only invoke the selected position confirmation callback.");
-await render(action("bracket",4));
+await render({...action("bracket",4),tp:90,sl:51});
 assert.ok(document.querySelector('[aria-label="Set Take Profit and Stop Loss"]'));
 assert.equal(document.querySelectorAll('input[type="number"]').length,2);
 await tap("Confirm TP + SL");
-assert.deepEqual(saved[2],["demo-hype",82,55],"Long-hold editor must pass both prices together.");
+assert.deepEqual(saved[2],["demo-hype",90,51],"Risk/reward drag prices must reach the confirmed TP/SL handler together.");
 await render(action("entry",5),false);
 await tap("Set TP");
 assert.ok(document.querySelector('[aria-label="Set TP/SL trigger"]'),"Missing trading handler must NOT cause silent no-op.");
