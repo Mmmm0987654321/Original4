@@ -80,6 +80,7 @@ function MarketChartSlot({
   const marketCoin=isSpot?(spotQuery.data?.spotSymbol||""):(token?.sourceCoin||token?.displayBaseAsset||"");
   const valid=!!token&&!!marketCoin&&validCoin(marketCoin);
   const [failedCoin,setFailedCoin]=useState<string|null>(null);
+  const [fitPositionNonce,setFitPositionNonce]=useState(0);
   const [tradeMenu,setTradeMenu]=useState(false);
   const [lineAction,setLineAction]=useState<ChartLineAction|null>(null);
   const lineActionCounter=useRef(0);
@@ -198,7 +199,8 @@ function MarketChartSlot({
       {isSpot&&spotQuery.isPending?"Loading exact Spot market…":isSpot&&spotQuery.isError?"Spot market not available; choose another listed market.":"This market has no verified chart feed; choose another market."}
     </div>:engine==="vibe"?<React.Suspense fallback={<div className="flex items-center justify-center text-xs text-brand-muted" style={{height}}>Loading Advanced chart…</div>}>
       <AdvancedPane key={marketCoin+":"+index} marketCoin={marketCoin} symbol={symbolLabel} slot={index} height={height} referencePrice={nativePrice}
-        lines={lines} position={matched??null} onLineAction={onChartLineAction} selected={true} onSelect={noop} onReady={noop} onChooseMarket={onPicker} showScaleButton={false} onUnavailable={unavailable}/>
+        lines={lines} position={matched??null} onLineAction={onChartLineAction}
+        fitPositionNonce={fitPositionNonce} selected={true} onSelect={noop} onReady={noop} onChooseMarket={onPicker} showScaleButton={false} onUnavailable={unavailable}/>
     </React.Suspense>:<TVChart key={marketCoin+":"+index} symbol={slot.symbol} marketCoin={marketCoin}
       isSpot={isSpot} currentPrice={nativePrice}
       high24h={activeMarket&&sameSpot?token?.high24h??null:null}
@@ -214,6 +216,7 @@ function MarketChartSlot({
     />}
     <ChartPositionHud position={matched??null} positionSymbol={symbolLabel}
       orders={matchedOrders} onReviewClose={onClosePosition}
+      onFitPosition={engine==="vibe"&&matched?()=>setFitPositionNonce(n=>n+1):undefined}
       onSavePositionTpSl={onSavePositionTpSl} onCancelOrder={onCancelOrder} onModifyOrder={onModifyOrder}
       requestedLineAction={lineAction}/>
     </div>
