@@ -179,7 +179,7 @@ assert.ok(advanced.includes('max-w-[76px]'));
 assert.ok(advanced.includes('sm:max-w-[116px]'));
 assert.ok(advanced.includes('setTimeout(()=>'));
 assert.ok(advanced.includes('},2000)'));
-assert.ok(advanced.includes('onLineAction?.("bracket",mark.key,mark.price)'));
+assert.ok(advanced.includes('openRiskReward()'),"Long hold must open the green/red visual risk tool, not a form.");
 assert.ok(advanced.includes('onPointerCancel={entryPointerEnd}'));
 assert.ok(advanced.includes('data-testid="chart-offscreen-level-guide"'));
 assert.ok(advanced.includes('left:mark.left'));
