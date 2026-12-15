@@ -306,6 +306,51 @@ export function VibePane({
       if(migrateToFive){
         try{localStorage.setItem(defaultKey,"1")}catch{}
       }
+      // The library normally reserves at least 56px (often 70px+) for the
+      // right price axis. On narrow phones, reserve just 44px and draw the
+      // same exact price text condensed inside that width. Unlike CSS-only
+      // width overrides, this changes VibeChart's actual pane layout so the
+      // released width is usable by candles and touch-price scaling still works.
+      type CompactAxis={
+        width:number;
+        requiredWidth:()=>number;
+        layer:{ctx:CanvasRenderingContext2D};
+      };
+      const compactedAxes=new WeakSet<object>();
+      const compactPriceAxes=()=>{
+        if(!chart)return;
+        const rows=(chart as unknown as {_rows?:Array<{right?:CompactAxis}>})._rows||[];
+        let patched=false;
+        for(const row of rows){
+          const axis=row.right;
+          if(!axis||compactedAxes.has(axis))continue;
+          const measure=axis.requiredWidth.bind(axis);
+          axis.requiredWidth=()=>window.innerWidth<=640?Math.min(44,measure()):measure();
+          const ctx=axis.layer.ctx;
+          const drawText=ctx.fillText.bind(ctx);
+          ctx.fillText=(text:string,x:number,y:number,maxWidth?:number)=>{
+            if(window.innerWidth>640){
+              if(maxWidth===undefined)drawText(text,x,y);
+              else drawText(text,x,y,maxWidth);
+              return;
+            }
+            const factor=0.68;
+            ctx.save();
+            ctx.translate(x,0);
+            ctx.scale(factor,1);
+            const readableWidth=Math.max(14,axis.width-10)/factor;
+            const fit=maxWidth===undefined?readableWidth:Math.min(maxWidth/factor,readableWidth);
+            drawText(text,0,y,fit);
+            ctx.restore();
+          };
+          compactedAxes.add(axis);
+          patched=true;
+        }
+        if(patched)chart.requestRender("layout");
+      };
+      compactPriceAxes();
+      disposers.push(chart.subscribe("indicatorAdded",()=>requestAnimationFrame(compactPriceAxes)));
+      disposers.push(chart.subscribe("indicatorRemoved",()=>requestAnimationFrame(compactPriceAxes)));
       // Restore VibeChart's native bottom range presets and their candle mapping.
       // No custom popup or per-click interception.
       const labelObserver=new MutationObserver(()=>{
