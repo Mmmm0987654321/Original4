@@ -99,6 +99,43 @@ export function VibePane({
   const dragCurrentRef=useRef<{kind:"tp"|"sl";id:string;price:number;y:number}|null>(null);
   const [dragPreview,setDragPreview]=useState<{kind:"tp"|"sl";id:string;price:number;y:number}|null>(null);
   const suppressLineClick=useRef(false);
+  const entryLongPressRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const entryGestureRef=useRef<{pointerId:number;x:number;y:number;fired:boolean}|null>(null);
+  const suppressEntryClickRef=useRef(false);
+  const cancelEntryLongPress=()=>{
+    if(entryLongPressRef.current!==null){
+      clearTimeout(entryLongPressRef.current);
+      entryLongPressRef.current=null;
+    }
+  };
+  const entryPointerDown=(event:React.PointerEvent<HTMLButtonElement>,mark:DrawLine)=>{
+    event.stopPropagation();
+    if(event.pointerType==="mouse"&&event.button!==0)return;
+    cancelEntryLongPress();
+    suppressEntryClickRef.current=false;
+    entryGestureRef.current={pointerId:event.pointerId,x:event.clientX,y:event.clientY,fired:false};
+    entryLongPressRef.current=setTimeout(()=>{
+      const gesture=entryGestureRef.current;
+      if(!gesture||gesture.pointerId!==event.pointerId)return;
+      gesture.fired=true;
+      suppressEntryClickRef.current=true;
+      entryLongPressRef.current=null;
+      onLineAction?.("bracket",mark.key,mark.price);
+    },2000);
+  };
+  const entryPointerMove=(event:React.PointerEvent<HTMLButtonElement>)=>{
+    const gesture=entryGestureRef.current;
+    if(gesture&&gesture.pointerId===event.pointerId&&
+       Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)>9)
+      cancelEntryLongPress();
+  };
+  const entryPointerEnd=(event:React.PointerEvent<HTMLButtonElement>)=>{
+    if(entryGestureRef.current?.pointerId===event.pointerId){
+      cancelEntryLongPress();
+      entryGestureRef.current=null;
+    }
+  };
+  useEffect(()=>()=>{if(entryLongPressRef.current!==null)clearTimeout(entryLongPressRef.current)},[]);
   const beginLineDrag=(event:React.PointerEvent<HTMLButtonElement>,mark:DrawLine)=>{
     event.stopPropagation();
     // A touch browser may not synthesize click after a captured drag.
@@ -752,17 +789,33 @@ export function VibePane({
       {marks.filter(mark=>mark.kind!=="liq").map(mark=><div
         key={mark.key} data-position-edge={mark.offscreen??"inside"}
         data-testid={mark.kind==="entry"?"chart-entry-price-line":"chart-order-price-line"}
-        className="absolute left-[94px] right-[2px]"
+        className="absolute left-[94px] right-[2px] md:left-[40px]"
         style={{top:mark.y,borderTopWidth:mark.offscreen?0:1,
           borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:0.96}}>
+        {/* The price is offscreen when Entry is 78 but candles are at 60.
+            The desktop dotted rule is an OFFSCREEN direction guide only;
+            never pretend the rule's y-coordinate equals Entry price. */}
+        {mark.offscreen&&mark.kind==="entry"&&
+          <div data-testid="chart-offscreen-level-guide"
+            className="pointer-events-none absolute inset-x-0 top-0 hidden border-t border-dotted opacity-60 md:block"
+            style={{borderColor:mark.color}} aria-hidden="true"/>}
         {mark.kind==="entry"&&onLineAction
         ?<div className="pointer-events-auto absolute right-0 -top-[12px] flex h-6 max-w-full items-center shadow-sm"
           data-testid="chart-entry-price-control">
           <button type="button" title={"Manage position · "+mark.label+" · "+fmt(mark.price)}
             aria-label={"Manage "+symbol+" position; tap to set TP/SL or close"}
-            onPointerDown={event=>event.stopPropagation()}
-            onClick={event=>{event.stopPropagation();onLineAction("entry",mark.key,mark.price)}}
-            className="h-6 max-w-[116px] truncate rounded-l border border-r-0 bg-brand-surface px-1.5 text-[10px] font-bold tabular-nums hover:bg-brand-card"
+            onPointerDown={event=>entryPointerDown(event,mark)}
+            onPointerMove={entryPointerMove}
+            onPointerUp={entryPointerEnd}
+            onPointerCancel={entryPointerEnd}
+            onPointerLeave={event=>{if(entryGestureRef.current?.pointerId===event.pointerId)cancelEntryLongPress()}}
+            onContextMenu={event=>event.preventDefault()}
+            onClick={event=>{
+              event.stopPropagation();
+              if(suppressEntryClickRef.current){suppressEntryClickRef.current=false;return}
+              onLineAction("entry",mark.key,mark.price);
+            }}
+            className="h-6 max-w-[76px] truncate rounded-l border border-r-0 bg-brand-surface px-1 text-[9px] font-bold tabular-nums hover:bg-brand-card sm:max-w-[116px] sm:px-1.5 sm:text-[10px]"
             style={{borderColor:mark.color,color:mark.color}}>
             {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.label.replace(/ USDC$/,"")}
           </button>
@@ -770,10 +823,10 @@ export function VibePane({
             title="Close selected position only — confirmation required"
             onPointerDown={event=>event.stopPropagation()}
             onClick={event=>{event.stopPropagation();onLineAction("close",mark.key,mark.price)}}
-            className="flex h-6 w-6 shrink-0 items-center justify-center border border-brand-loss/65 bg-brand-surface text-sm font-bold text-brand-loss hover:bg-brand-loss/10">
+            className="flex h-6 w-5 shrink-0 items-center justify-center border border-brand-loss/65 bg-brand-surface text-sm font-bold text-white hover:bg-brand-loss/15 sm:w-6">
             ×
           </button>
-          <span className="flex h-6 w-[57px] shrink-0 items-center justify-center rounded-r border border-l-0 px-0.5 text-[10px] font-bold tabular-nums"
+          <span className="flex h-6 w-[50px] shrink-0 items-center justify-center rounded-r border border-l-0 px-0.5 text-[9px] font-bold tabular-nums sm:w-[57px] sm:text-[10px]"
             style={{borderColor:mark.color,backgroundColor:mark.color,color:"#0d1119"}}>
             {fmt(mark.price)}
           </span>
