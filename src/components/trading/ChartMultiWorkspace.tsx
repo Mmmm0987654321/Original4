@@ -207,7 +207,7 @@ function MarketChartSlot({
       openInterest={!isSpot&&activeMarket?token?.openInterest??null:null}
       change24h={activeMarket&&sameSpot?token?.change24h??null:null}
       controlledHeight={height}
-      priceLines={lines}
+      priceLines={lines} onLineAction={onChartLineAction}
       forceShowPositionLines={lines.length>0}
       tradeHistory={originalHistory}
     />}
