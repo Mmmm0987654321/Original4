@@ -585,3 +585,29 @@
 .hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-exch {
   color: var(--text-muted) !important;
 }
+
+/* Mobile chart legibility: the active bottom date range is a real, high-
+   contrast selection (including in the light site theme). */
+.hidedex-vibe-host .vc-bottom-bar .vc-bb-left .vc-range-btn.vc-active {
+  color: var(--bg-main) !important;
+  background: var(--text-primary) !important;
+  font-weight: 700 !important;
+  border-radius: 5px !important;
+  outline: 1px solid var(--border-brand) !important;
+  outline-offset: -1px !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+
+/* The instrument legend must match the white Volume label, not a large,
+   brightly coloured headline. Keep OHLC numbers in their native colours. */
+.hidedex-vibe-host .vc-legend-main .vc-legend-title,
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-int,
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-exch {
+  color: var(--text-primary) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  opacity: 1 !important;
+  text-shadow: none !important;
+}
