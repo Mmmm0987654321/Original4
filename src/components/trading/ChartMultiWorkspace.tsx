@@ -5,7 +5,7 @@ import type {TokenMetadata,Position,OpenOrder,TradeHistoryItem} from "../../type
 import {getSpotAssetData} from "../../lib/hyperliquid";
 import {buildChartLines,type ChartPriceLine} from "../../lib/chartLines";
 import {belongsToPerpMarket} from "../../lib/chartPositionMatching";
-import ChartPositionHud,type {ChartPositionChoice} from "./ChartPositionHud";
+import ChartPositionHud,{type ChartPositionChoice} from "./ChartPositionHud";
 import MarketSelector from "./MarketSelector";
 import TVChart from "./TVChart";
 import ChartModeToggle from "./ChartModeToggle";
