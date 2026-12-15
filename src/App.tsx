@@ -4213,10 +4213,6 @@ export default function App() {
               chartMarketMode={activeTab === ActiveTab.Markets
                 ? currentToken.isSpotOnly === true ? "spot" : "perp"
                 : activeTab === ActiveTab.Perp ? "perp" : "spot"}
-              positionFeedStatus={!normalizedTradingAddress?"disconnected"
-                : hyperliquidTradingStateLoading?"loading"
-                : hyperliquidTradingStateError?"error"
-                : hyperliquidTradingStateFetched?"ready":"loading"}
               perpTradingApproved={hasPerpApproval}
               pricePreset={selectedPricePreset}
               onPricePresetConsumed={() => setSelectedPricePreset(undefined)}
