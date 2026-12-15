@@ -104,7 +104,6 @@ function MarketChartSlot({
   const noop=useCallback(()=>{},[]);
   return <section className="relative min-w-0 overflow-visible border border-brand-border bg-brand-bg" data-chart-slot={displayIndex+1} data-chart-slot-id={index} data-chart-symbol={slot.symbol}>
     <div className="relative z-[60] flex h-[38px] w-full min-w-0 items-center gap-1 border-b border-brand-border bg-brand-surface px-1">
-      <span className="shrink-0 text-[10px] font-semibold text-brand-muted">#{displayIndex+1}</span>
       <button type="button" aria-label={`Choose market for chart ${displayIndex+1}`} onClick={onPicker}
         className="flex min-w-0 max-w-[27%] shrink items-center gap-1 rounded border border-brand-border px-1 py-1 text-[11px] font-semibold text-brand-text hover:bg-brand-overlay-normal">
         <Search size={12} className="shrink-0"/><span className="min-w-0 truncate">{symbolLabel}</span>
@@ -287,13 +286,14 @@ export default function ChartMultiWorkspace({
       setSlots(current=>current.map((item,i)=>i===slotId?{...item,...changes}:item)),
   })),[]);
   const globalFocus=focus!==null;
-  const layoutControl=<div ref={layoutRef} className="relative z-[90] flex shrink-0 items-center gap-1">
-    <span className="text-[10px] text-brand-sub">Charts</span>
-    <button type="button" id="chart-workspace-count" aria-label="Number of charts"
+  const layoutControl=<div ref={layoutRef} className="relative z-[90] flex shrink-0 items-center">
+    <button type="button" id="chart-workspace-count" aria-label={`Charts: ${count} open. Change chart layout`}
       aria-haspopup="menu" aria-expanded={layoutOpen}
       onClick={()=>setLayoutOpen(v=>!v)}
-      className="flex min-w-[39px] items-center justify-between gap-0.5 rounded border border-brand-border bg-brand-card px-1 py-1.5 text-[10px] font-semibold text-brand-text hover:bg-brand-overlay-normal">
-      {count} <ChevronDown size={12} className={layoutOpen?"rotate-180 transition-transform":"transition-transform"}/>
+      className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-brand-border bg-brand-card px-2 py-1.5 text-[11px] font-semibold text-brand-text hover:bg-brand-overlay-normal"
+      title="Choose 1, 2, 3 or 4 charts">
+      <span>Charts</span><span className="tabular-nums">{count}</span>
+      <ChevronDown size={12} className={layoutOpen?"rotate-180 transition-transform":"transition-transform"}/>
     </button>
     {layoutOpen&&<div role="menu" aria-label="Chart layout"
       className="absolute left-0 top-[calc(100%+7px)] z-[100] w-[192px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border border-brand-border bg-brand-card p-1.5 text-brand-text shadow-xl">
