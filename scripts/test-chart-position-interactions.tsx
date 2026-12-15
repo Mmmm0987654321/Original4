@@ -3,6 +3,7 @@ import React,{act} from "react";
 import {createRoot} from "react-dom/client";
 import {JSDOM} from "jsdom";
 import ChartPositionHud,{type ChartLineAction} from "../src/components/trading/ChartPositionHud";
+import ChartRiskRewardOverlay from "../src/components/trading/ChartRiskRewardOverlay";
 import type {Position} from "../src/types";
 
 // This DOM-level regression catches buttons that appear on screenshots but
@@ -86,6 +87,43 @@ await tap("Set TP");
 assert.ok(document.querySelector('[aria-label="Set TP/SL trigger"]'),"Missing trading handler must NOT cause silent no-op.");
 assert.ok(document.querySelector('[role="alert"]')?.textContent?.includes("unavailable"));
 assert.equal(saved.length,3,"Unavailable handler cannot submit an order.");
+// Real React DOM pointer gestures: green/red planning tool should accept
+// manual price-handle drags without touching the trading callback.
+const holder=document.createElement("div");
+document.body.appendChild(holder);
+const riskRoot=createRoot(holder);
+let previewMove:{kind:string;y:number}|null=null;
+let reviewed=0,discarded=0;
+await act(async()=>riskRoot.render(React.createElement(ChartRiskRewardOverlay,{
+  draft:{positionId:position.id,entry:78.629,tp:82,sl:55,side:"LONG"},
+  layout:{left:90,width:190,entryY:150,tpY:100,slY:250},
+  onDrag:(kind,y)=>{previewMove={kind,y}},
+  onReview:()=>{reviewed++},
+  onCancel:()=>{discarded++},
+})));
+assert.ok(holder.querySelector('[data-testid="chart-profit-zone"]'));
+assert.ok(holder.querySelector('[data-testid="chart-loss-zone"]'));
+const tpHandle=holder.querySelector('[data-testid="risk-handle-tp"]')!;
+const emitPointer=(name:string,y:number)=>{
+  const event=new dom.window.Event(name,{bubbles:true,cancelable:true});
+  Object.defineProperty(event,"pointerId",{value:7});
+  Object.defineProperty(event,"clientY",{value:y});
+  tpHandle.dispatchEvent(event);
+};
+await act(async()=>{
+  emitPointer("pointerdown",110);
+  emitPointer("pointermove",122);
+  emitPointer("pointerup",122);
+});
+assert.deepEqual(previewMove,{kind:"tp",y:122},
+  "Draggable TP handle must generate the user's draft price movement.");
+assert.equal(saved.length,3,"Risk zone drag must never submit exchange orders.");
+await tap("Review TP/SL");
+await tap("Cancel");
+assert.equal(reviewed,1);
+assert.equal(discarded,1);
+await act(async()=>riskRoot.unmount());
+holder.remove();
 await act(async()=>root.unmount());
 dom.window.close();
 console.log("DOM click regression PASS: Set TP, Set SL, dual TP+SL, white Close, and unavailable-handler feedback.");
