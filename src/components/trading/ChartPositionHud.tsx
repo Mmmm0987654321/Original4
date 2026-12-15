@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {Check,ShieldAlert,X,ChevronDown} from "lucide-react";
 import type {Position,OpenOrder} from "../../types";
@@ -12,7 +12,7 @@ function formatPrice(value:number|null|undefined,decimals=6):string{
 type ChartAction=
   |{type:"trigger";kind:TriggerKind;positionId:string}
   |{type:"order";op:"cancel"|"edit";orderId:string};
-export type ChartLineAction={kind:"entry"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number;isDrag?:boolean};
+export type ChartLineAction={kind:"entry"|"close"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number;isDrag?:boolean};
 
 export default function ChartPositionHud({
   position,positionSymbol,orders=[],onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,
@@ -32,6 +32,9 @@ export default function ChartPositionHud({
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const [ordersOpen,setOrdersOpen]=useState(false);
+  const [positionMenuOpen,setPositionMenuOpen]=useState(false);
+  const menuRef=useRef<HTMLDivElement>(null);
+  const ordersRef=useRef<HTMLDivElement>(null);
   const current=position&&position.status!=="CLOSED"&&Number(position.size)>0?position:null;
   const pending=orders.filter(o=>o.status==="OPEN"||o.status==="PARTIAL");
   const selectedOrder=action?.type==="order"?pending.find(o=>o.id===action.orderId):undefined;
@@ -58,13 +61,28 @@ export default function ChartPositionHud({
   // confirmation dialog; no order is submitted on tap or drag.
   useEffect(()=>{
     if(!requestedLineAction)return;
-    if(requestedLineAction.kind==="entry"&&current){onReviewClose(current);return}
+    if(requestedLineAction.kind==="entry"&&current){
+      // Position label tap opens a small action popup. No TP/SL toolbar
+      // floats over the candles until the user asks to manage this position.
+      setOrdersOpen(false);
+      setPositionMenuOpen(true);
+      return;
+    }
+    if(requestedLineAction.kind==="close"&&current){
+      setPositionMenuOpen(false);
+      onReviewClose(current);
+      return;
+    }
     if((requestedLineAction.kind==="tp"||requestedLineAction.kind==="sl")&&current){
+      setPositionMenuOpen(false);
       showTrigger(requestedLineAction.kind,requestedLineAction.isDrag?requestedLineAction.price:undefined);return;
     }
     if(requestedLineAction.kind==="buy"||requestedLineAction.kind==="sell"){
       const order=pending.find(o=>("o"+String(o.oid??o.id))===requestedLineAction.lineId);
-      if(order)showOrder(order,"edit");
+      if(order){
+        setPositionMenuOpen(false);
+        setOrdersOpen(true);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[requestedLineAction?.nonce]);
@@ -72,6 +90,33 @@ export default function ChartPositionHud({
     if(action?.type==="trigger"&&current?.id!==action.positionId)setAction(null);
     if(action?.type==="order"&&!pending.some(o=>o.id===action.orderId))setAction(null);
   },[action,current?.id,pending]);
+  useEffect(()=>{
+    setPositionMenuOpen(false);
+    setOrdersOpen(false);
+    setAction(null);
+  },[current?.id,positionSymbol]);
+  useEffect(()=>{
+    if(!positionMenuOpen&&!ordersOpen)return;
+    const outside=(event:PointerEvent)=>{
+      const target=event.target;
+      if(!(target instanceof Node))return;
+      if(menuRef.current?.contains(target)||ordersRef.current?.contains(target))return;
+      setPositionMenuOpen(false);
+      setOrdersOpen(false);
+    };
+    const onEsc=(event:KeyboardEvent)=>{
+      if(event.key==="Escape"){
+        setPositionMenuOpen(false);
+        setOrdersOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown",outside,true);
+    document.addEventListener("keydown",onEsc,true);
+    return()=>{
+      document.removeEventListener("pointerdown",outside,true);
+      document.removeEventListener("keydown",onEsc,true);
+    };
+  },[positionMenuOpen,ordersOpen]);
   const save=async()=>{
     if(!action||busy)return;
     setError("");
@@ -113,25 +158,41 @@ export default function ChartPositionHud({
   // toolbox for adding protection and managing matching pending orders.
   // No full-width row is allowed above the chart.
   return <>
-    <div data-testid="chart-position-tools" role="group"
-      aria-label={"In-chart protective orders for "+positionSymbol}
-      className="pointer-events-auto absolute right-[73px] top-[55px] z-[55] flex max-w-[calc(100%-105px)] items-center gap-1 rounded-md border border-brand-border bg-brand-surface/95 px-1 py-1 shadow-lg">
-      {current&&<>
-        <button type="button" disabled={!onSavePositionTpSl} onClick={()=>showTrigger("tp")}
-          title="Set or edit Take Profit for this position"
-          className="shrink-0 rounded border border-brand-profit/50 px-1.5 py-1 text-[10px] font-bold text-brand-profit disabled:opacity-40">+ TP</button>
-        <button type="button" disabled={!onSavePositionTpSl} onClick={()=>showTrigger("sl")}
-          title="Set or edit Stop Loss for this position"
-          className="shrink-0 rounded border border-brand-loss/50 px-1.5 py-1 text-[10px] font-bold text-brand-loss disabled:opacity-40">+ SL</button>
-      </>}
-      {!!pending.length&&<button type="button" onClick={()=>setOrdersOpen(v=>!v)} aria-expanded={ordersOpen}
-        title="Manage orders for this chart's exact Perp market"
-        className="flex shrink-0 items-center gap-0.5 rounded border border-brand-border px-1.5 py-1 text-[10px] font-semibold text-brand-text">
-        Orders {pending.length}<ChevronDown size={11}/>
-      </button>}
-    </div>
-    {ordersOpen&&pending.length>0&&<div data-testid="chart-order-controls"
-      className="pointer-events-auto absolute right-[72px] top-[88px] z-[56] flex max-h-[210px] w-[min(290px,calc(100%-110px))] flex-col gap-1 overflow-y-auto rounded-md border border-brand-border bg-brand-surface p-2 text-[11px] text-brand-text shadow-xl">
+    {positionMenuOpen&&current&&<div ref={menuRef} data-testid="chart-position-action-menu"
+      role="group" aria-label={"Manage "+positionSymbol+" open position"}
+      className="pointer-events-auto absolute right-[66px] top-[74px] z-[75] w-[180px] max-w-[calc(100%-105px)] rounded-md border border-brand-border bg-brand-surface p-2 text-[11px] text-brand-text shadow-xl">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate font-semibold">{current.type} {formatPrice(current.size)} {positionSymbol}</span>
+        <button type="button" onClick={()=>setPositionMenuOpen(false)}
+          aria-label="Close position actions menu" className="shrink-0 rounded p-0.5 text-brand-sub"><X size={14}/></button>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        <button type="button" disabled={!onSavePositionTpSl}
+          onClick={()=>{setPositionMenuOpen(false);showTrigger("tp")}}
+          className="rounded border border-brand-profit/50 px-2 py-1.5 font-bold text-brand-profit disabled:opacity-40">
+          Set TP
+        </button>
+        <button type="button" disabled={!onSavePositionTpSl}
+          onClick={()=>{setPositionMenuOpen(false);showTrigger("sl")}}
+          className="rounded border border-brand-loss/50 px-2 py-1.5 font-bold text-brand-loss disabled:opacity-40">
+          Set SL
+        </button>
+        <button type="button" onClick={()=>{
+          setPositionMenuOpen(false);
+          onReviewClose(current);
+        }} className="col-span-2 rounded border border-brand-loss/50 px-2 py-1.5 font-semibold text-brand-loss">
+          Close this position…
+        </button>
+        {pending.length>0&&<button type="button" onClick={()=>{
+          setPositionMenuOpen(false);
+          setOrdersOpen(true);
+        }} className="col-span-2 rounded border border-brand-border px-2 py-1.5 text-brand-text">
+          Manage {pending.length} order{pending.length!==1?"s":""}
+        </button>}
+      </div>
+    </div>}
+    {ordersOpen&&pending.length>0&&<div ref={ordersRef} data-testid="chart-order-controls"
+      className="pointer-events-auto absolute right-[66px] top-[74px] z-[56] flex max-h-[210px] w-[min(290px,calc(100%-110px))] flex-col gap-1 overflow-y-auto rounded-md border border-brand-border bg-brand-surface p-2 text-[11px] text-brand-text shadow-xl">
       {pending.slice(0,8).map(order=><div key={order.id} className="flex min-w-0 items-center gap-1.5 rounded border border-brand-border p-1.5">
         <span className="min-w-0 flex-1 truncate">{order.tpsl?order.tpsl.toUpperCase():order.side+" "+order.type} · {formatPrice(order.triggerPrice??order.price)}</span>
         {order.type==="LIMIT"&&!order.isTrigger&&!order.tpsl&&
