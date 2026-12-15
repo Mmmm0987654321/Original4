@@ -125,14 +125,17 @@ function orderCoin(
 }
 
 /**
- * Entry color by live mark vs entry.
- * Green means position is on the profitable side of entry,
- * red means it is on the losing side.
+ * Color the actual chart position by its verified live unrealized PnL.
+ * Price-vs-entry is only a fallback when the PnL metric is unavailable.
  */
 function entryColor(
   pos: Position,
   mark: number | null,
 ): string {
+  if(pos.metricAvailability?.pnl!==false&&
+    typeof pos.unrealizedPnl==="number"&&Number.isFinite(pos.unrealizedPnl)){
+    return pos.unrealizedPnl>=0?UP:DOWN;
+  }
   const entry =
     Number(
       pos.entryPrice,
@@ -249,12 +252,11 @@ export function buildChartLines(
       price:
         entry,
 
-      // NinjaTrader-style: display the *same open Perp position* beside
-      // its true entry price. The × is a management action, never Close All.
-      // Offscreen renderers show the same price with an up/down arrow rather
-      // than placing a fabricated horizontal line inside the candles.
+      // Keep the live position tag compact like a chart price order tag.
+      // The chart renderer places the actual entry price on the right axis;
+      // do not repeat price/Avg/Liq or draw a large floating info card.
       label:
-        `${pos.type} ${Number(pos.size).toLocaleString("en-US",{maximumFractionDigits:6})} ${String(pos.symbol||args.coin).replace(/-PERP$/i,"")} · ${pos.metricAvailability?.pnl===false||!Number.isFinite(pos.unrealizedPnl)?"PnL —":`PnL ${pos.unrealizedPnl>=0?"+":""}${pos.unrealizedPnl.toFixed(2)}`} · Entry ${formatPx(entry)} ×`,
+        `${pos.type} ${Number(pos.size).toLocaleString("en-US",{maximumFractionDigits:6})} · ${pos.metricAvailability?.pnl===false||!Number.isFinite(pos.unrealizedPnl)?"PnL —":`${pos.unrealizedPnl>=0?"+":""}${pos.unrealizedPnl.toFixed(2)} USDC`}`,
 
       color:
         entryColor(

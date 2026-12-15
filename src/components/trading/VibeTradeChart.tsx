@@ -745,33 +745,41 @@ export function VibePane({
         <button type="button" title="Reset chart scales" style={{gridColumn:"1/-1"}} onClick={()=>scaleAction("reset")}>Reset axes</button>
       </div>
     </div>}
-    {/* Chart labels open protected management dialogs. TP/SL may be dragged
-        to PREVIEW a new price, but release never submits an exchange order. */}
+    {/* Exchange-style chart levels: line only at the real price; short,
+        right-axis aligned tags; outside the visible scale, a compact arrow
+        tag with NO fabricated full-width line. No Avg/Liq floating boxes. */}
     <div className="absolute inset-0 z-[25] pointer-events-none">
-      {marks.map(mark=><div key={mark.key} data-position-edge={mark.offscreen??"inside"} className="absolute left-10 right-[60px]" style={{top:mark.y,borderTopWidth:mark.offscreen?0:1,borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:0.95}}>
-        {onLineAction&&mark.kind==="entry"
-        ?<div data-testid="chart-entry-price-control"
-          className="pointer-events-auto absolute right-0 -top-5 flex max-w-[240px] items-center gap-1 rounded border bg-brand-surface/95 px-1.5 py-1 shadow-md"
-          style={{borderColor:mark.color,color:mark.color}}>
-          <div className="min-w-0 flex-1 text-[10px] leading-[1.25]">
-            <span className="block truncate font-bold">
-              {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}
-              {mark.label.split(" · Entry ")[0]}
-            </span>
-            <span className="block whitespace-nowrap font-medium">Entry {fmt(mark.price)} {mark.offscreen?"(off-screen)":""}</span>
-          </div>
-          <button type="button" aria-label={"Review closing only "+symbol+" position"}
-            title={"Close only "+symbol+" position (opens confirmation, not Close All)"}
+      {marks.filter(mark=>mark.kind!=="liq").map(mark=><div
+        key={mark.key} data-position-edge={mark.offscreen??"inside"}
+        data-testid={mark.kind==="entry"?"chart-entry-price-line":"chart-order-price-line"}
+        className="absolute left-[94px] right-[2px]"
+        style={{top:mark.y,borderTopWidth:mark.offscreen?0:1,
+          borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:0.96}}>
+        {mark.kind==="entry"&&onLineAction
+        ?<div className="pointer-events-auto absolute right-0 -top-[12px] flex h-6 max-w-full items-center shadow-sm"
+          data-testid="chart-entry-price-control">
+          <button type="button" title={"Manage position · "+mark.label+" · "+fmt(mark.price)}
+            aria-label={"Manage "+symbol+" position; tap to set TP/SL or close"}
             onPointerDown={event=>event.stopPropagation()}
-            onClick={event=>{
-              event.preventDefault();event.stopPropagation();
-              onLineAction("entry",mark.key,mark.price);
-            }}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-brand-loss/60 bg-brand-bg text-base font-bold leading-none text-brand-loss hover:bg-brand-loss/10"
-          >×</button>
+            onClick={event=>{event.stopPropagation();onLineAction("entry",mark.key,mark.price)}}
+            className="h-6 max-w-[116px] truncate rounded-l border border-r-0 bg-brand-surface px-1.5 text-[10px] font-bold tabular-nums hover:bg-brand-card"
+            style={{borderColor:mark.color,color:mark.color}}>
+            {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.label.replace(/ USDC$/,"")}
+          </button>
+          <button type="button" aria-label={"Close only "+symbol+" position (confirmation required)"}
+            title="Close selected position only — confirmation required"
+            onPointerDown={event=>event.stopPropagation()}
+            onClick={event=>{event.stopPropagation();onLineAction("close",mark.key,mark.price)}}
+            className="flex h-6 w-6 shrink-0 items-center justify-center border border-brand-loss/65 bg-brand-surface text-sm font-bold text-brand-loss hover:bg-brand-loss/10">
+            ×
+          </button>
+          <span className="flex h-6 w-[57px] shrink-0 items-center justify-center rounded-r border border-l-0 px-0.5 text-[10px] font-bold tabular-nums"
+            style={{borderColor:mark.color,backgroundColor:mark.color,color:"#0d1119"}}>
+            {fmt(mark.price)}
+          </span>
         </div>
         :onLineAction&&(mark.kind==="tp"||mark.kind==="sl"||mark.kind==="buy"||mark.kind==="sell")
-        ?<button type="button" title={"Manage "+mark.label+" (confirmation required)"}
+        ?<button type="button" title={"Manage "+mark.label+" — confirm exchange changes"}
           onPointerDown={event=>beginLineDrag(event,mark)}
           onPointerMove={moveLineDrag}
           onPointerUp={endLineDrag}
@@ -781,13 +789,16 @@ export function VibePane({
             if(suppressLineClick.current){suppressLineClick.current=false;return}
             onLineAction(mark.kind,mark.key,mark.price);
           }}
-          className="pointer-events-auto absolute right-0 -top-3 max-w-[175px] truncate rounded border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[10px] font-semibold shadow-sm hover:border-brand-primary"
-          style={{color:mark.color,touchAction:mark.kind==="tp"||mark.kind==="sl"?"none":"manipulation",cursor:mark.offscreen? "pointer":mark.kind==="tp"||mark.kind==="sl"?"ns-resize":"pointer"}}>
-          {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.label} ·
+          className="pointer-events-auto absolute right-0 -top-[11px] flex h-[22px] max-w-[135px] items-center overflow-hidden rounded border bg-brand-surface text-[10px] font-bold tabular-nums shadow-sm"
+          style={{borderColor:mark.color,color:mark.color,
+            touchAction:mark.kind==="tp"||mark.kind==="sl"?"none":"manipulation",
+            cursor:mark.offscreen?"pointer":mark.kind==="tp"||mark.kind==="sl"?"ns-resize":"pointer"}}>
+          <span className="min-w-0 truncate px-1">
+            {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.kind==="tp"?"TP":mark.kind==="sl"?"SL":mark.kind==="buy"?"BUY":"SELL"}
+          </span>
+          <span className="shrink-0 border-l px-1" style={{borderColor:mark.color}}>{fmt(mark.price)}</span>
         </button>
-        :<span className="absolute right-0 -top-3 max-w-[175px] truncate rounded border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[10px] font-semibold shadow-sm" style={{color:mark.color}}>
-          {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.label}
-        </span>}
+        :null}
       </div>)}
       {dragPreview&&<div data-testid="chart-tpsl-drag-preview" className="absolute left-10 right-[60px] border-t border-dashed pointer-events-none"
         style={{top:dragPreview.y,borderTopColor:dragPreview.kind==="tp"?"#77c7af":"#ff9c9c"}}>

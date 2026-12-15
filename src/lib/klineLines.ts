@@ -68,6 +68,9 @@ const TAG_GAP =
 const RIGHT_INSET =
   2;
 
+// Dedicated small close hit target at the right edge of an Entry tag.
+const ENTRY_CLOSE_W = 19;
+
 const DASH:
   [number, number] = [
     6,
@@ -470,14 +473,16 @@ export function ensureKlinePriceLineOverlay():
       const displayLabel = (
         item:
           (typeof visible)[number],
-      ) =>
-        item.edge ===
-        "above"
-          ? `↑ ${item.line.label}`
-          : item.edge ===
-              "below"
-            ? `↓ ${item.line.label}`
-            : item.line.label;
+      ) => {
+        const line = item.line;
+        const label = line.kind === "entry"
+          // A compact exact price-axis tag, never floating Avg/Liq text.
+          ? line.label.replace(/ USDC$/, "")+" @"+
+            line.price.toLocaleString("en-US",{maximumFractionDigits:8})
+          : line.label;
+        return item.edge==="above"?"↑ "+label:
+          item.edge==="below"?"↓ "+label:label;
+      };
 
       const widths =
         visible.map(
@@ -486,7 +491,7 @@ export function ensureKlinePriceLineOverlay():
               displayLabel(
                 item
               )
-            )
+            )+(item.line.kind==="entry"?ENTRY_CLOSE_W:0)
         );
 
       const colW =
@@ -810,20 +815,14 @@ export function ensureKlinePriceLineOverlay():
 
             attrs: {
               x:
-                xRight -
-                TAG_PAD_X,
+                xRight - TAG_PAD_X -
+                (line.kind==="entry"?ENTRY_CLOSE_W:0),
 
               y:
                 tagY,
 
               text:
-                edge ===
-                "above"
-                  ? `↑ ${line.label}`
-                  : edge ===
-                      "below"
-                    ? `↓ ${line.label}`
-                    : line.label,
+                displayLabel({line,y:tagY,edge}),
 
               align:
                 'right',
@@ -870,6 +869,28 @@ export function ensureKlinePriceLineOverlay():
             ignoreEvent:
               !overlay.onClick || line.kind === 'liq',
           });
+          if(line.kind==="entry"&&overlay.onClick){
+            // A separate, bounded close × region: tapping the text part
+            // opens Set TP/SL; tapping × only opens this position's
+            // confirmation. Neither click submits an exchange order.
+            figures.push({
+              key:"chart-close-rect:"+line.id,
+              type:"rect",
+              attrs:{x:xRight-ENTRY_CLOSE_W,y:tagY-TAG_BOX_H/2,
+                width:ENTRY_CLOSE_W,height:TAG_BOX_H},
+              styles:{style:"fill",color:"#39212a",borderRadius:2,borderSize:0},
+              ignoreEvent:false,
+            });
+            figures.push({
+              key:"chart-close-text:"+line.id,
+              type:"text",
+              attrs:{x:xRight-ENTRY_CLOSE_W/2,y:tagY,text:"×",
+                align:"center",baseline:"middle"},
+              styles:{style:"fill",color:"#ff9c9c",size:12,weight:700,
+                family:FONT},
+              ignoreEvent:false,
+            });
+          }
         },
       );
 
@@ -882,7 +903,7 @@ export function syncKlinePriceLines(
   chart: Chart,
   lines:
     ChartPriceLine[],
-  onLineAction?: (kind:ChartPriceLine["kind"],lineId:string,price:number)=>void,
+  onLineAction?: (kind:ChartPriceLine["kind"]|"close",lineId:string,price:number)=>void,
 ): void {
   ensureKlinePriceLineOverlay();
 
@@ -902,6 +923,12 @@ export function syncKlinePriceLines(
   // remain non-draggable; edits always open HideDex's confirmation UI.
   const onTagClick=onLineAction?(event:{figure?:{key?:string}})=>{
     const key=String(event.figure?.key||"");
+    if(key.startsWith("chart-close-rect:")||key.startsWith("chart-close-text:")){
+      const id=key.replace(/^chart-close-(rect|text):/,"");
+      const pos=sorted.find(line=>line.id===id&&line.kind==="entry");
+      if(pos)onLineAction("close",pos.id,pos.price);
+      return;
+    }
     if(!key.startsWith("chart-rect:")&&!key.startsWith("chart-text:"))return;
     const id=key.replace(/^chart-(rect|text):/,"");
     const chosen=sorted.find(line=>line.id===id);
