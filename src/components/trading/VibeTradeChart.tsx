@@ -259,7 +259,7 @@ export function VibePane({
               symbol:displayTicker,
               options:{
                 ...state.options,
-                layout:{...state.options?.layout,fontSize:11},
+                layout:{...state.options?.layout,fontSize:10.5},
                 rightPriceScale:{...state.options?.rightPriceScale,autoScale:true},
                 symbol:{...state.options?.symbol,precision:pricePrecision},
               },
@@ -288,7 +288,7 @@ export function VibePane({
         container:el,datafeed,symbol:displayTicker,interval:["60","15","240","1D"][slot]||"60",
         theme:siteTheme().mode,
         // Less axis text width -> more usable candle area without cropping prices.
-        layout:{fontSize:11},
+        layout:{fontSize:10.5},
         symbolSettings:{precision:pricePrecision},
         ...(restored?{savedData:restored}:{}),
         toolbar:{symbolSearch:false,compare:false},
