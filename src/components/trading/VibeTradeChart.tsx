@@ -121,14 +121,21 @@ export function VibePane({
     // visible and dataLoaded/visibleRangeChanged will repaint real lines.
     if(!priceScale.raw.priceRange())return;
     const linesOnScreen:DrawLine[]=[];
+    let aboveSlot=0;
+    let belowSlot=0;
     for(const item of positionsRef.current){
       const y=priceScale.priceToCoordinate(item.price);
       if(!Number.isFinite(y))continue;
       const offscreen=y<0?"above":y>plot.height?"below":null;
-      // A position does not disappear just because the user scrolls or
-      // zooms away from its price. Pin an edge marker with an arrow instead.
-      const clippedY=Math.max(12,Math.min(plot.height-12,y));
-      const target=plot.top-root.top+clippedY;
+      // Out-of-range prices are NOT candle prices currently visible.
+      // Show only compact right-edge arrows, never a full-width line at
+      // a clamped (fake) candle price. Stack edge tags to avoid overlap.
+      const targetY=offscreen==="above"
+        ?Math.min(plot.height-24,58+(aboveSlot++)*24)
+        :offscreen==="below"
+          ?Math.max(24,plot.height-48-(belowSlot++)*24)
+          :y;
+      const target=plot.top-root.top+targetY;
       if(!Number.isFinite(target))continue;
       linesOnScreen.push({key:item.id,kind:item.kind,y:target,label:item.label,color:item.color,dashed:item.dashed,offscreen});
     }
@@ -683,8 +690,8 @@ export function VibePane({
     {/* Read-only live entry, liquidation, TP, SL and open-order labels.
         These are deliberately not draggable executable orders. */}
     <div className="absolute inset-0 z-[25] pointer-events-none" aria-hidden="true">
-      {marks.map(mark=><div key={mark.key} className="absolute left-10 right-[60px] border-t" style={{top:mark.y,borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:mark.offscreen?0.9:0.95}}>
-        <span className="absolute right-0 -top-4 max-w-[175px] truncate rounded border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[10px] font-semibold shadow-sm" style={{color:mark.color}}>
+      {marks.map(mark=><div key={mark.key} data-position-edge={mark.offscreen??"inside"} className="absolute left-10 right-[60px]" style={{top:mark.y,borderTopWidth:mark.offscreen?0:1,borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:0.95}}>
+        <span className="absolute right-0 -top-3 max-w-[175px] truncate rounded border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[10px] font-semibold shadow-sm" style={{color:mark.color}}>
           {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.label}
         </span>
       </div>)}
