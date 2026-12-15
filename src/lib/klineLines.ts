@@ -58,8 +58,9 @@ const TAG_H =
   TAG_BOX_H +
   3;
 
+// Leave room between offscreen price tags and chart controls/time axis.
 const EDGE_PAD =
-  8;
+  32;
 
 const TAG_GAP =
   8;
