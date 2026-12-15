@@ -31,6 +31,10 @@ function siteTheme(){
 function syncChartTheme(chart:Chart,precision:number){
   const theme=siteTheme();
   chart.setTheme(theme.mode);
+  // Subtle grid lines keep the price action foreground readable while
+  // preserving positional guidance in both dark and light themes.
+  const gridColor=theme.mode==="light"?"rgba(100,116,139,0.12)":"rgba(148,163,184,0.09)";
+  const axisText=theme.mode==="light"?"#334155":"#E2E8F0";
   chart.applyOptions({
     layout:{
       background:{type:"solid",color:theme.background},
@@ -39,11 +43,11 @@ function syncChartTheme(chart:Chart,precision:number){
       paneSeparatorHoverColor:theme.accent,
     },
     grid:{
-      vertLines:{color:theme.border,visible:true},
-      horzLines:{color:theme.border,visible:true},
+      vertLines:{color:gridColor,visible:true},
+      horzLines:{color:gridColor,visible:true},
     },
     leftPriceScale:{textColor:theme.muted,borderColor:theme.border},
-    rightPriceScale:{textColor:theme.muted,borderColor:theme.border},
+    rightPriceScale:{textColor:axisText,borderColor:theme.border},
     timeScale:{textColor:theme.muted,borderColor:theme.border},
     watermark:{visible:false},
     symbol:{precision},
@@ -317,11 +321,9 @@ export function VibePane({
       if(migrateToFive){
         try{localStorage.setItem(defaultKey,"1")}catch{}
       }
-      // The library normally reserves at least 56px (often 70px+) for the
-      // right price axis. On narrow phones, reserve 56px and draw the
-      // same exact price text condensed inside that width. Unlike CSS-only
-      // width overrides, this changes VibeChart's actual pane layout so the
-      // released width is usable by candles and touch-price scaling still works.
+      // Keep the right price axis compact (54px on narrow phones), but
+      // improve label contrast and font size without truncating precision.
+      // The change affects VibeChart's actual pane layout, not CSS overlays.
       type CompactAxis={
         width:number;
         requiredWidth:()=>number;
@@ -336,16 +338,22 @@ export function VibePane({
           const axis=row.right;
           if(!axis||compactedAxes.has(axis))continue;
           const measure=axis.requiredWidth.bind(axis);
-          axis.requiredWidth=()=>window.innerWidth<=640?Math.min(48,measure()):measure();
+          axis.requiredWidth=()=>window.innerWidth<=640?Math.min(54,measure()):measure();
           const ctx=axis.layer.ctx;
           const drawText=ctx.fillText.bind(ctx);
           // Canvas' native maxWidth fits the complete number without an
           // expensive save/translate/scale/restore for every tick label.
           ctx.fillText=(text:string,x:number,y:number,maxWidth?:number)=>{
+            // Only price-axis labels get slightly larger 12px semibold text.
+            // Keep a native maxWidth rather than clipping any price digit.
+            const previousFont=ctx.font;
+            const sizedFont=previousFont.replace(/(\d+(?:\.\d+)?)px/,(_,size:string)=>Math.max(12,Number(size))+"px");
+            ctx.font=/^normal\s/.test(sizedFont)?sizedFont.replace(/^normal\s/,"600 "):/^\s*(?:[1-9]00|bold)\s/.test(sizedFont)?sizedFont:"600 "+sizedFont;
             const available=window.innerWidth<=640?Math.max(30,axis.width-8):undefined;
             const limit=available===undefined?maxWidth:maxWidth===undefined?available:Math.min(available,maxWidth);
             if(limit===undefined)drawText(text,x,y);
             else drawText(text,x,y,limit);
+            ctx.font=previousFont;
           };
           compactedAxes.add(axis);
           patched=true;
