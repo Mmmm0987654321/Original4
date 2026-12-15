@@ -115,7 +115,7 @@ export default function ChartPositionHud({
   return <>
     <div data-testid="chart-position-tools" role="group"
       aria-label={"In-chart protective orders for "+positionSymbol}
-      className="pointer-events-auto absolute right-[73px] top-[86px] z-[55] flex max-w-[calc(100%-105px)] items-center gap-1 rounded-md border border-brand-border bg-brand-surface/95 px-1 py-1 shadow-lg">
+      className="pointer-events-auto absolute right-[73px] top-[55px] z-[55] flex max-w-[calc(100%-105px)] items-center gap-1 rounded-md border border-brand-border bg-brand-surface/95 px-1 py-1 shadow-lg">
       {current&&<>
         <button type="button" disabled={!onSavePositionTpSl} onClick={()=>showTrigger("tp")}
           title="Set or edit Take Profit for this position"
@@ -131,7 +131,7 @@ export default function ChartPositionHud({
       </button>}
     </div>
     {ordersOpen&&pending.length>0&&<div data-testid="chart-order-controls"
-      className="pointer-events-auto absolute right-[72px] top-[124px] z-[56] flex max-h-[210px] w-[min(290px,calc(100%-110px))] flex-col gap-1 overflow-y-auto rounded-md border border-brand-border bg-brand-surface p-2 text-[11px] text-brand-text shadow-xl">
+      className="pointer-events-auto absolute right-[72px] top-[88px] z-[56] flex max-h-[210px] w-[min(290px,calc(100%-110px))] flex-col gap-1 overflow-y-auto rounded-md border border-brand-border bg-brand-surface p-2 text-[11px] text-brand-text shadow-xl">
       {pending.slice(0,8).map(order=><div key={order.id} className="flex min-w-0 items-center gap-1.5 rounded border border-brand-border p-1.5">
         <span className="min-w-0 flex-1 truncate">{order.tpsl?order.tpsl.toUpperCase():order.side+" "+order.type} · {formatPrice(order.triggerPrice??order.price)}</span>
         {order.type==="LIMIT"&&!order.isTrigger&&!order.tpsl&&
