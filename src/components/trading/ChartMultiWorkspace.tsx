@@ -14,6 +14,7 @@ const AdvancedPane=React.lazy(()=>import("./VibeTradeChart").then(mod=>({default
 type Engine="vibe"|"original";
 type MarketMode="perp"|"spot";
 type Slot={symbol:string;mode:MarketMode;engine:Engine};
+type PositionFeedStatus="disconnected"|"loading"|"error"|"ready";
 const LAYOUT_KEY="hidedex_vibe_chart_layout";
 const SLOTS_KEY="hidedex_chart_slots_v2";
 const VISIBLE_KEY="hidedex_chart_visible_slots_v1";
@@ -52,10 +53,11 @@ function readSlots(initial:string,initialMode:MarketMode):Slot[]{
 const norm=(s:string)=>String(s||"").replace(/-PERP$|-SPOT$|\/USDC$/gi,"").toUpperCase();
 function MarketChartSlot({
   slot,index,displayIndex,tokens,selectedSymbol,positions,orders,tradeHistory,
-  height,focused,onFocus,onClose,onSlotChange,onPicker,layoutControl,onClosePosition,
+  positionFeedStatus,height,focused,onFocus,onClose,onSlotChange,onPicker,layoutControl,onClosePosition,
 }:{
   slot:Slot;index:number;displayIndex:number;tokens:TokenMetadata[];selectedSymbol:string;
   positions:Position[];orders:OpenOrder[];tradeHistory:TradeHistoryItem[];
+  positionFeedStatus:PositionFeedStatus;
   height:number;focused:boolean;onFocus:()=>void;onClose?:()=>void;onSlotChange:(s:Partial<Slot>)=>void;
   onPicker:()=>void;layoutControl?:React.ReactNode;
   onClosePosition:(position:Position)=>void;
@@ -125,6 +127,21 @@ function MarketChartSlot({
     }
     return result;
   },[marketCoin,isSpot,matched,orders,nativePrice,displayMarketSymbol]);
+  // This is intentional UX diagnosis rather than silently showing no
+  // position. If the connected account has positions in another Perp market,
+  // allow one tap to put that exact market in the current chart slot.
+  const availablePositionMarkets=useMemo(()=>{
+    const result:Array<{symbol:string;label:string}>=[];
+    for(const position of positions){
+      if(position.status==="CLOSED"||!(Number(position.size)>0))continue;
+      const market=tokens.find(t=>t.isSpotOnly!==true&&
+        belongsToPerpMarket(position,t.sourceCoin||t.displayBaseAsset||"",t.symbol));
+      if(!market||result.some(m=>m.symbol===market.symbol))continue;
+      result.push({symbol:market.symbol,label:market.displayBaseAsset||market.symbol});
+      if(result.length>=3)break;
+    }
+    return result;
+  },[positions,tokens]);
   const activeMarket=slot.symbol===selectedSymbol;
   const sameSpot=isSpot===(token?.isSpotOnly===true);
   const originalHistory=activeMarket&&sameSpot?tradeHistory:[];
@@ -182,6 +199,19 @@ function MarketChartSlot({
       <span className="truncate">Size {matched.size} · Entry {matched.metricAvailability?.entry===false?"—":matched.entryPrice}</span>
       <button type="button" title="Review position close" onClick={()=>onClosePosition(matched)} className="ml-auto shrink-0 rounded border border-brand-loss/50 px-2 py-0.5 text-brand-loss">Close…</button>
     </div>}
+    {!matched&&displayIndex===0&&<div role="status" className="flex flex-wrap items-center gap-1 border-t border-brand-border bg-brand-surface px-2 py-1 text-[10px] text-brand-sub">
+      {positionFeedStatus==="disconnected"?"Connect wallet to display open Perp positions.":
+       positionFeedStatus==="loading"?"Loading connected wallet positions…":
+       positionFeedStatus==="error"?"Position data unavailable — account query failed.":
+       availablePositionMarkets.length===0?"No open Perp position found for this connected account.":
+       <>
+         <span>{isSpot?"Spot chart — Perp positions appear on Perp charts.":"No position on this market."} Open:</span>
+         {availablePositionMarkets.map(choice=><button key={choice.symbol} type="button"
+           onClick={()=>onSlotChange({symbol:choice.symbol,mode:"perp"})}
+           className="rounded border border-brand-primary/50 bg-brand-bg px-1.5 py-0.5 font-semibold text-brand-text hover:bg-brand-overlay-normal"
+           title={`View ${choice.label} Perp position on this chart`}>{choice.label} Perp</button>)}
+       </>}
+    </div>}
   </section>;
 }
 // Keep untouched chart panes from re-rendering when the chart-count dropdown
@@ -190,10 +220,10 @@ const MemoMarketChartSlot=React.memo(MarketChartSlot);
 
 export default function ChartMultiWorkspace({
   tokens,selectedSymbol,initialMode="perp",positions,orders,tradeHistory,
-  onClosePosition,
+  positionFeedStatus="disconnected",onClosePosition,
 }:{
   tokens:TokenMetadata[];selectedSymbol:string;initialMode?:MarketMode;positions:Position[];orders:OpenOrder[];
-  tradeHistory:TradeHistoryItem[];
+  tradeHistory:TradeHistoryItem[];positionFeedStatus?:PositionFeedStatus;
   onPrepareOrder:(side:"BUY"|"SELL",token:TokenMetadata,mode:MarketMode)=>void;
   onClosePosition:(position:Position)=>void;
 }){
@@ -219,7 +249,19 @@ export default function ChartMultiWorkspace({
       document.removeEventListener("keydown",escape);
     };
   },[layoutOpen]);
-  const [slots,setSlots]=useState<Slot[]>(()=>readSlots(selectedSymbol,initialMode));
+  const [slots,setSlots]=useState<Slot[]>(()=>{
+    const saved=readSlots(selectedSymbol,initialMode);
+    const visible=readVisibleSlots();
+    // A one-chart workspace follows the actual page's current market/mode
+    // on mount. Previously an old saved Spot mode silently suppressed
+    // active Perp position overlays until users changed coins manually.
+    // Preserve distinct per-chart preferences in 2–4 chart layouts.
+    if(visible.length===1&&selectedSymbol){
+      const first=visible[0];
+      saved[first]={...saved[first],symbol:selectedSymbol,mode:initialMode};
+    }
+    return saved;
+  });
   const [focus,setFocus]=useState<number|null>(null);
   const [picker,setPicker]=useState<number|null>(null);
   // Minimum chart height is the default for this workspace only. Adjustments
@@ -341,7 +383,8 @@ export default function ChartMultiWorkspace({
     <div className={`grid min-w-0 gap-1 p-1 ${count>1&&!globalFocus?"grid-cols-1 md:grid-cols-2":"grid-cols-1"}`}>
       {visibleSlotIds.map((slotId,displayIndex)=><div key={slotId} className={`min-w-0 ${globalFocus&&slotId!==focus?"hidden":""}`}>
         <MemoMarketChartSlot slot={slots[slotId]} index={slotId} displayIndex={displayIndex} tokens={tokens} selectedSymbol={selectedSymbol}
-          positions={positions} orders={orders} tradeHistory={tradeHistory} height={globalFocus&&focus===slotId?Math.max(560,height):height}
+          positions={positions} orders={orders} tradeHistory={tradeHistory} positionFeedStatus={positionFeedStatus}
+          height={globalFocus&&focus===slotId?Math.max(560,height):height}
           focused={focus===slotId} onFocus={slotActions[slotId].onFocus} onPicker={slotActions[slotId].onPicker}
           onClose={count>1?slotActions[slotId].onClose:undefined}
           layoutControl={displayIndex===0?layoutControl:undefined}
