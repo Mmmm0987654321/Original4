@@ -100,6 +100,12 @@ export function VibePane({
     const chart=chartRef.current;
     const host=mountRef.current;
     if(!chart||!host)return;
+    // No active order/position lines: skip costly DOM geometry reads on
+    // price ticks, pointer interactions and multi-pane grid updates.
+    if(positionsRef.current.length===0){
+      setMarks(prev=>prev.length?[]:prev);
+      return;
+    }
     const pane=host.querySelector<HTMLElement>(".vc-pane");
     if(!pane){setMarks([]);return}
     const plot=pane.getBoundingClientRect(),root=host.getBoundingClientRect();
@@ -328,20 +334,13 @@ export function VibePane({
           axis.requiredWidth=()=>window.innerWidth<=640?Math.min(56,measure()):measure();
           const ctx=axis.layer.ctx;
           const drawText=ctx.fillText.bind(ctx);
+          // Canvas' native maxWidth fits the complete number without an
+          // expensive save/translate/scale/restore for every tick label.
           ctx.fillText=(text:string,x:number,y:number,maxWidth?:number)=>{
-            if(window.innerWidth>640){
-              if(maxWidth===undefined)drawText(text,x,y);
-              else drawText(text,x,y,maxWidth);
-              return;
-            }
-            const factor=0.92;
-            ctx.save();
-            ctx.translate(x,0);
-            ctx.scale(factor,1);
-            const readableWidth=Math.max(14,axis.width-10)/factor;
-            const fit=maxWidth===undefined?readableWidth:Math.min(maxWidth/factor,readableWidth);
-            drawText(text,0,y,fit);
-            ctx.restore();
+            const available=window.innerWidth<=640?Math.max(30,axis.width-10):undefined;
+            const limit=available===undefined?maxWidth:maxWidth===undefined?available:Math.min(available,maxWidth);
+            if(limit===undefined)drawText(text,x,y);
+            else drawText(text,x,y,limit);
           };
           compactedAxes.add(axis);
           patched=true;
@@ -492,16 +491,32 @@ export function VibePane({
       observer.observe(document.documentElement,{attributes:true,attributeFilter:["class","style"]});
       observer.observe(document.body,{attributes:true,attributeFilter:["class","style"]});
       disposers.push(()=>observer.disconnect());
-      const repaint=()=>{if(!cancelled)requestAnimationFrame(paint)};
+      // Coalesce updates to at most one position-label calculation/frame.
+      // Empty panes never need this React overlay paint at all.
+      let paintFrame=0;
+      const repaint=()=>{
+        if(cancelled||paintFrame||positionsRef.current.length===0)return;
+        paintFrame=requestAnimationFrame(()=>{
+          paintFrame=0;
+          if(!cancelled)paint();
+        });
+      };
+      disposers.push(()=>{if(paintFrame)cancelAnimationFrame(paintFrame)});
       for(const event of ["visibleRangeChanged","optionsChanged","indicatorAdded","indicatorRemoved","drawingCreated","drawingRemoved","symbolChanged","intervalChanged","chartTypeChanged"] as const){
-        disposers.push(chart.subscribe(event,()=>{repaint();schedule()}));
+        disposers.push(chart.subscribe(event,()=>{
+          repaint();
+          // Do not schedule expensive full chart serialization on each
+          // drag frame; pointerup/touchend/wheel save the final state.
+          if(event!=="visibleRangeChanged")schedule();
+        }));
       }
-      // Realtime candle ticks repaint but never rewrite saved layout each tick.
       disposers.push(chart.subscribe("dataLoaded",repaint));
-      const move=()=>repaint();
-      for(const event of ["pointermove","touchmove","wheel","pointerup","touchend"])el.addEventListener(event,move,{passive:true});
-      disposers.push(()=>{for(const event of ["pointermove","touchmove","wheel","pointerup","touchend"])el.removeEventListener(event,move)});
-      const resize=new ResizeObserver(()=>{chart?.resize();repaint()});
+      const finishInteraction=()=>{repaint();schedule()};
+      for(const event of ["pointerup","touchend","wheel"])el.addEventListener(event,finishInteraction,{passive:true});
+      disposers.push(()=>{for(const event of ["pointerup","touchend","wheel"])el.removeEventListener(event,finishInteraction)});
+      // VibeChart already owns the actual canvas ResizeObserver.
+      // Our observer only tracks optional order-line overlay positions.
+      const resize=new ResizeObserver(repaint);
       resize.observe(el);disposers.push(()=>resize.disconnect());
       setReady(true);onReady();
       repaint();
