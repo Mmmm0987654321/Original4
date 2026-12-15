@@ -7,6 +7,8 @@ import {belongsToPerpMarket,plainPerpTicker} from "../src/lib/chartPositionMatch
 import {buildChartLines} from "../src/lib/chartLines";
 import type {Position,OpenOrder} from "../src/types";
 
+// Preserve exact instrument identity. Never draw unrelated account
+// positions on the open BTC/ETH/HYPE/SOL chart.
 assert.equal(plainPerpTicker("btc-perp"),"BTC");
 assert.equal(plainPerpTicker("ETH/USDC"),"ETH");
 assert.equal(belongsToPerpMarket({sourceCoin:"BTC",symbol:"BTC-PERP"},"BTC","BTC"),true);
@@ -18,68 +20,76 @@ assert.equal(belongsToPerpMarket({sourceCoin:"BTC",symbol:"BTC",isSpot:true},"BT
 assert.equal(belongsToPerpMarket({sourceCoin:"ETH",symbol:"ETH"},"BTC","BTC"),false);
 
 const position:Position={
-  id:"p1",symbol:"BTC-PERP",sourceCoin:"BTC",type:"LONG",
-  leverage:10,size:0.05,entryPrice:94000,markPrice:95000,liqPrice:86000,
-  margin:470,unrealizedPnl:50,unrealizedPnlPercent:10,
-  status:"OPEN",rawSzi:"0.05",
+  id:"p1",symbol:"HYPE-PERP",sourceCoin:"HYPE",type:"LONG",
+  leverage:5,size:0.13,entryPrice:78.629,markPrice:60.077,liqPrice:49.4358,
+  margin:2.04,unrealizedPnl:-2.41,unrealizedPnlPercent:-118,
+  status:"OPEN",rawSzi:"0.13",
 };
+const solPosition={...position,id:"p2",symbol:"SOL-PERP",sourceCoin:"SOL"};
+const positions=[position,solPosition];
+const btcMatches=positions.filter(p=>belongsToPerpMarket(p,"BTC","BTC"));
+assert.equal(btcMatches.length,0,"BTC must not show SOL or HYPE positions.");
+const hypeMatches=positions.filter(p=>belongsToPerpMarket(p,"HYPE","HYPE"));
+assert.equal(hypeMatches.length,1);
+assert.equal(hypeMatches[0].id,"p1");
+
 const order:OpenOrder={
-  id:"o1",symbol:"BTC-PERP",sourceCoin:"BTC",type:"TAKE_PROFIT",
-  side:"SELL",price:97000,triggerPrice:97000,size:0.05,
+  id:"o1",symbol:"HYPE-PERP",sourceCoin:"HYPE",type:"TAKE_PROFIT",
+  side:"SELL",price:87,triggerPrice:87,size:0.13,
   status:"OPEN",timestamp:"",tpsl:"tp",
 };
-const lines=buildChartLines({coin:"BTC",positions:[position],orders:[order],mark:95000});
-assert.ok(lines.some(l=>l.kind==="entry"&&l.price===94000));
-assert.ok(lines.some(l=>l.kind==="liq"&&l.price===86000));
-assert.ok(lines.some(l=>l.kind==="tp"&&l.price===97000));
-// A different sourceCoin must NEVER be displayed on the wrong HIP-3 chart.
-const matching=[position].filter(p=>belongsToPerpMarket(p,"another:BTC","BTC"));
-assert.equal(matching.length,0);
-// Legacy position data without sourceCoin can be safely attributed only to
-// unprefixed standard PERP markets and canonicalized for strict chartLines.
-const legacy={...position,sourceCoin:undefined};
-assert.ok(belongsToPerpMarket(legacy,"BTC","BTC"));
-const legacyLines=buildChartLines({coin:"BTC",positions:[{...legacy,sourceCoin:"BTC"}],orders:[],mark:95000});
-assert.ok(legacyLines.some(l=>l.kind==="entry"));
+const lines=buildChartLines({coin:"HYPE",positions:[position],orders:[order],mark:60.077});
+assert.ok(lines.some(l=>l.kind==="entry"&&l.price===78.629));
+assert.ok(lines.some(l=>l.kind==="liq"&&l.price===49.4358));
+assert.ok(lines.some(l=>l.kind==="tp"&&l.price===87));
+const btcLines=buildChartLines({coin:"BTC",positions:[position],orders:[order],mark:44000});
+assert.equal(btcLines.length,0,"Unrelated positions/orders must not become BTC lines.");
 
-// Position lines must stay represented even when outside the candle scale;
-// their coordinates are clamped to the plot's nearest edge in VibePane.
-const pane=readFileSync("src/components/trading/VibeTradeChart.tsx","utf8");
-assert.ok(pane.includes('const clippedY=Math.max(12,Math.min(plot.height-12,y))'));
-assert.ok(pane.includes('position&&<div className="absolute z-[26]'));
-// Guard against persisted Spot/Perp mismatch on a single-chart workspace.
-// The status fallback also identifies when the wallet query, rather than
-// chart rendering, is responsible for a missing live position.
-const workspace=readFileSync("src/components/trading/ChartMultiWorkspace.tsx","utf8");
-assert.ok(workspace.includes('if(visible.length===1&&selectedSymbol)'));
-assert.ok(workspace.includes('saved[first]={...saved[first],symbol:selectedSymbol,mode:initialMode}'));
-assert.ok(workspace.includes('positionFeedStatus==="error"'));
-assert.ok(workspace.includes('onSlotChange({symbol:choice.symbol,mode:"perp"})'));
-const app=readFileSync("src/App.tsx","utf8");
-assert.ok(app.includes('positionFeedStatus={!normalizedTradingAddress?'));
-assert.ok(app.includes('chartMarketMode={activeTab === ActiveTab.Markets'));
-
-// Render the real shared chart HUD as JSX, using the same position object
-// as the bottom Positions tab. This must not depend on chart canvas/settings.
+// Render the real chart-position component. A single inline strip is only
+// present for the matched market; NO floating cross-market navigation.
 const actualHud=renderToStaticMarkup(React.createElement(ChartPositionHud,{
-  position,positionSymbol:"BTC",choices:[],feedStatus:"ready",first:true,
-  onSelect:()=>{},
+  position,positionSymbol:"HYPE",onReviewClose:()=>{},
 }));
 assert.ok(actualHud.includes('data-testid="chart-position-onchart"'));
 assert.ok(actualHud.includes("LONG"));
-assert.ok(actualHud.includes("94,000"));
-assert.ok(actualHud.includes("86,000"));
-assert.ok(actualHud.includes("PnL +50"));
-const otherMarketHud=renderToStaticMarkup(React.createElement(ChartPositionHud,{
-  position:null,positionSymbol:"ETH",
-  choices:[{id:position.id,symbol:"BTC",label:"BTC",side:"LONG"}],
-  feedStatus:"ready",first:true,onSelect:()=>{},
+assert.ok(actualHud.includes("0.13 HYPE"));
+assert.ok(actualHud.includes("78.629"));
+assert.ok(actualHud.includes("-2.41"));
+assert.ok(actualHud.includes("Close"));
+assert.ok(!actualHud.includes("absolute bottom-10"));
+assert.ok(!actualHud.includes("View SOL"));
+const unmatchedHud=renderToStaticMarkup(React.createElement(ChartPositionHud,{
+  position:null,positionSymbol:"BTC",onReviewClose:()=>{},
 }));
-assert.ok(otherMarketHud.includes('data-testid="chart-position-market-choices"'));
-assert.ok(otherMarketHud.includes("View BTC LONG"));
+assert.equal(unmatchedHud,"","A BTC chart with no BTC position stays free of position widgets.");
+
+// Both engines still receive actual matching market prices. Offscreen
+// Advanced markers only have arrow tags, never false full-width lines
+// at the clamped price, and are kept clear of toolbar/time-axis regions.
+const pane=readFileSync("src/components/trading/VibeTradeChart.tsx","utf8");
+assert.ok(pane.includes("let aboveSlot=0;"));
+assert.ok(pane.includes("let belowSlot=0;"));
+assert.ok(pane.includes('data-position-edge={mark.offscreen??"inside"}'));
+assert.ok(pane.includes("borderTopWidth:mark.offscreen?0:1"));
+assert.ok(!pane.includes("const clippedY=Math.max(12,Math.min(plot.height-12,y))"));
+
+const workspace=readFileSync("src/components/trading/ChartMultiWorkspace.tsx","utf8");
+assert.ok(workspace.includes("belongsToPerpMarket(p,marketCoin,displayMarketSymbol)"));
+assert.ok(workspace.includes("<ChartPositionHud position={matched??null}"));
+assert.ok(workspace.includes("onReviewClose={onClosePosition}"));
+assert.ok(workspace.includes("forceShowPositionLines={lines.length>0}"));
+assert.ok(!workspace.includes("positionChoices"));
+assert.ok(!workspace.includes("availablePositionMarkets"));
+assert.ok(!workspace.includes("Connect wallet to display open Perp positions."));
+assert.ok(!workspace.includes("title=\"Review position close\""));
+assert.equal(workspace.split("<ChartPositionHud").length-1,1,"Exactly one position strip per chart slot.");
+
 const originalChart=readFileSync("src/components/trading/TVChart.tsx","utf8");
+const originalOverlay=readFileSync("src/lib/klineLines.ts","utf8");
 assert.ok(originalChart.includes('typeof isSpot==="boolean"'));
-assert.ok(originalChart.includes('(forceShowPositionLines||showPositionLines)'));
-assert.ok(workspace.includes('forceShowPositionLines={lines.length>0}'));
-assert.ok(workspace.includes('<ChartPositionHud position={matched??null}'));
-console.log("Perp position data, real HUD SSR, original-chart line visibility and market choice checks passed.");
+assert.ok(originalChart.includes("(forceShowPositionLines||showPositionLines)"));
+assert.ok(originalOverlay.includes("const EDGE_PAD =\n  32;"));
+
+const app=readFileSync("src/App.tsx","utf8");
+assert.ok(app.includes("chartMarketMode={activeTab === ActiveTab.Markets"));
+console.log("Chart position matching, inline HUD, uncluttered Advanced/Original overlays and no wrong-market UI passed.");
