@@ -7,6 +7,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {Chart,type SavedChart} from "vibechart";
 import type {ChartPriceLine} from "../../lib/chartLines";
 import type {Position} from "../../types";
+import type {ChartLineAction} from "./ChartPositionHud";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import "./vibe-theme.css";
 
@@ -80,12 +81,14 @@ type Props={
   onUnavailable:()=>void;
   marketKind?:"perp"|"spot";
 };
-type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;label:string;color:string;dashed:boolean;offscreen:"above"|"below"|null};
+type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;price:number;label:string;color:string;dashed:boolean;offscreen:"above"|"below"|null};
 export function VibePane({
-  marketCoin,symbol,slot,height,lines,position=null,referencePrice,onUnavailable,onReady,selected,onSelect,onChooseMarket,showScaleButton=true,
+  marketCoin,symbol,slot,height,lines,position=null,referencePrice,onUnavailable,onReady,selected,onSelect,onChooseMarket,onLineAction,showScaleButton=true,
 }:{
   marketCoin:string;symbol:string;slot:number;height:number;lines:ChartPriceLine[];position?:Position|null;referencePrice?:number|null;
-  onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;onChooseMarket?:()=>void;showScaleButton?:boolean;
+  onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;onChooseMarket?:()=>void;
+  onLineAction?:(kind:ChartLineAction["kind"],lineId:string,price:number)=>void;
+  showScaleButton?:boolean;
 }){
   const mountRef=useRef<HTMLDivElement|null>(null);
   const chartRef=useRef<Chart|null>(null);
@@ -137,7 +140,7 @@ export function VibePane({
           :y;
       const target=plot.top-root.top+targetY;
       if(!Number.isFinite(target))continue;
-      linesOnScreen.push({key:item.id,kind:item.kind,y:target,label:item.label,color:item.color,dashed:item.dashed,offscreen});
+      linesOnScreen.push({key:item.id,kind:item.kind,y:target,price:item.price,label:item.label,color:item.color,dashed:item.dashed,offscreen});
     }
     setMarks(prev=>{
       const same=prev.length===linesOnScreen.length && prev.every((p,i)=>p.key===linesOnScreen[i].key&&Math.abs(p.y-linesOnScreen[i].y)<0.3&&p.label===linesOnScreen[i].label&&p.offscreen===linesOnScreen[i].offscreen&&p.color===linesOnScreen[i].color);
@@ -689,11 +692,19 @@ export function VibePane({
     </div>}
     {/* Read-only live entry, liquidation, TP, SL and open-order labels.
         These are deliberately not draggable executable orders. */}
-    <div className="absolute inset-0 z-[25] pointer-events-none" aria-hidden="true">
+    <div className="absolute inset-0 z-[25] pointer-events-none">
       {marks.map(mark=><div key={mark.key} data-position-edge={mark.offscreen??"inside"} className="absolute left-10 right-[60px]" style={{top:mark.y,borderTopWidth:mark.offscreen?0:1,borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:0.95}}>
-        <span className="absolute right-0 -top-3 max-w-[175px] truncate rounded border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[10px] font-semibold shadow-sm" style={{color:mark.color}}>
+        {onLineAction&&(mark.kind==="entry"||mark.kind==="tp"||mark.kind==="sl"||mark.kind==="buy"||mark.kind==="sell")
+        ?<button type="button" title={"Manage "+mark.label+" (confirmation required)"}
+          onPointerDown={event=>event.stopPropagation()}
+          onClick={event=>{event.stopPropagation();onLineAction(mark.kind,mark.key,mark.price)}}
+          className="pointer-events-auto absolute right-0 -top-3 max-w-[175px] truncate rounded border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[10px] font-semibold shadow-sm hover:border-brand-primary"
+          style={{color:mark.color}}>
+          {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.label} ·
+        </button>
+        :<span className="absolute right-0 -top-3 max-w-[175px] truncate rounded border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[10px] font-semibold shadow-sm" style={{color:mark.color}}>
           {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.label}
-        </span>
+        </span>}
       </div>)}
     </div>
     {showScaleButton&&position&&<div className="absolute z-[26] bottom-10 left-[44px] right-[62px] flex min-w-0 items-center gap-1.5 pointer-events-none" role="status" aria-label={`Open ${position.type} position, size ${position.size}, entry price ${position.metricAvailability?.entry===false?"unavailable":position.entryPrice}`}>
