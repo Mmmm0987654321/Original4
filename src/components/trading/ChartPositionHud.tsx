@@ -197,39 +197,59 @@ export default function ChartPositionHud({
   // toolbox for adding protection and managing matching pending orders.
   // No full-width row is allowed above the chart.
   return <>
-    {positionMenuOpen&&current&&<div ref={menuRef} data-testid="chart-position-action-menu"
-      role="group" aria-label={"Manage "+positionSymbol+" open position"}
-      className="pointer-events-auto absolute right-[66px] top-[74px] z-[75] w-[180px] max-w-[calc(100%-105px)] rounded-md border border-brand-border bg-brand-surface p-2 text-[11px] text-brand-text shadow-xl">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate font-semibold">{current.type} {formatPrice(current.size)} {positionSymbol}</span>
-        <button type="button" onClick={()=>setPositionMenuOpen(false)}
-          aria-label="Close position actions menu" className="shrink-0 rounded p-0.5 text-brand-sub"><X size={14}/></button>
-      </div>
-      <div className="grid grid-cols-2 gap-1.5">
-        <button type="button" disabled={!onSavePositionTpSl}
-          onClick={()=>{setPositionMenuOpen(false);showTrigger("tp")}}
-          className="rounded border border-brand-profit/50 px-2 py-1.5 font-bold text-brand-profit disabled:opacity-40">
-          Set TP
-        </button>
-        <button type="button" disabled={!onSavePositionTpSl}
-          onClick={()=>{setPositionMenuOpen(false);showTrigger("sl")}}
-          className="rounded border border-brand-loss/50 px-2 py-1.5 font-bold text-brand-loss disabled:opacity-40">
-          Set SL
-        </button>
-        <button type="button" onClick={()=>{
-          setPositionMenuOpen(false);
-          onReviewClose(current);
-        }} className="col-span-2 rounded border border-brand-loss/50 px-2 py-1.5 font-semibold text-brand-loss">
-          Close this position…
-        </button>
-        {pending.length>0&&<button type="button" onClick={()=>{
-          setPositionMenuOpen(false);
-          setOrdersOpen(true);
-        }} className="col-span-2 rounded border border-brand-border px-2 py-1.5 text-brand-text">
-          Manage {pending.length} order{pending.length!==1?"s":""}
-        </button>}
-      </div>
-    </div>}
+    {positionMenuOpen&&current&&typeof document!=="undefined"&&createPortal(
+      <div className="fixed inset-0 z-[650] flex items-end justify-center bg-black/55 p-3 sm:items-center"
+        data-testid="chart-position-menu-backdrop"
+        onPointerDown={event=>{
+          if(event.target===event.currentTarget)setPositionMenuOpen(false);
+        }}>
+        <div ref={menuRef} data-testid="chart-position-action-menu"
+          role="dialog" aria-modal="true"
+          aria-label={"Manage "+positionSymbol+" open position"}
+          onPointerDown={event=>event.stopPropagation()}
+          onClick={event=>event.stopPropagation()}
+          className="pointer-events-auto w-full max-w-[330px] rounded-xl border border-white/25 bg-[#181b22] p-3 text-[13px] text-white shadow-2xl">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate font-bold text-white">
+              {current.type} {formatPrice(current.size)} {positionSymbol}
+            </span>
+            <button type="button" onClick={()=>setPositionMenuOpen(false)}
+              aria-label="Close position actions menu"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-white/30 text-white">
+              <X size={17}/>
+            </button>
+          </div>
+          <p className="mb-3 text-[11px] text-white/75">
+            Select a position action. Nothing trades until you confirm.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={()=>{setPositionMenuOpen(false);showTrigger("tp")}}
+              className="min-h-10 rounded-md border border-emerald-400/70 bg-emerald-500/15 px-2 py-2 font-bold text-white active:bg-emerald-500/30">
+              Set TP
+            </button>
+            <button type="button" onClick={()=>{setPositionMenuOpen(false);showTrigger("sl")}}
+              className="min-h-10 rounded-md border border-rose-400/70 bg-rose-500/15 px-2 py-2 font-bold text-white active:bg-rose-500/30">
+              Set SL
+            </button>
+            <button type="button" onClick={showBracket}
+              className="col-span-2 min-h-10 rounded-md border border-white/45 bg-white/10 px-2 py-2 font-semibold text-white">
+              Set TP + SL together
+            </button>
+            <button type="button" onClick={()=>{
+              setPositionMenuOpen(false);
+              onReviewClose(current);
+            }} className="col-span-2 min-h-10 rounded-md border border-rose-400/75 bg-rose-500/15 px-2 py-2 font-bold text-white">
+              Close this position…
+            </button>
+            {pending.length>0&&<button type="button" onClick={()=>{
+              setPositionMenuOpen(false);
+              setOrdersOpen(true);
+            }} className="col-span-2 min-h-10 rounded border border-white/30 px-2 py-2 font-medium text-white">
+              Manage {pending.length} order{pending.length!==1?"s":""}
+            </button>}
+          </div>
+        </div>
+      </div>,document.body)}
     {ordersOpen&&pending.length>0&&<div ref={ordersRef} data-testid="chart-order-controls"
       className="pointer-events-auto absolute right-[66px] top-[74px] z-[56] flex max-h-[210px] w-[min(290px,calc(100%-110px))] flex-col gap-1 overflow-y-auto rounded-md border border-brand-border bg-brand-surface p-2 text-[11px] text-brand-text shadow-xl">
       {pending.slice(0,8).map(order=><div key={order.id} className="flex min-w-0 items-center gap-1.5 rounded border border-brand-border p-1.5">
