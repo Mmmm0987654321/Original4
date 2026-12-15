@@ -4208,6 +4208,15 @@ export default function App() {
               key="trading-terminal"
               symbol={selectedSymbol}
               isPerp={activeTab === ActiveTab.Perp}
+              // The Markets desktop canvas may contain a Perp instrument
+              // even though it isn't inside the Perp navigation tab.
+              chartMarketMode={activeTab === ActiveTab.Markets
+                ? currentToken.isSpotOnly === true ? "spot" : "perp"
+                : activeTab === ActiveTab.Perp ? "perp" : "spot"}
+              positionFeedStatus={!normalizedTradingAddress?"disconnected"
+                : hyperliquidTradingStateLoading?"loading"
+                : hyperliquidTradingStateError?"error"
+                : hyperliquidTradingStateFetched?"ready":"loading"}
               perpTradingApproved={hasPerpApproval}
               pricePreset={selectedPricePreset}
               onPricePresetConsumed={() => setSelectedPricePreset(undefined)}
