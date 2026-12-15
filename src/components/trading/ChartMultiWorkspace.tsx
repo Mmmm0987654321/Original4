@@ -228,13 +228,6 @@ export default function ChartMultiWorkspace({
     setFocus(null);
     setLayoutOpen(false);
   };
-  const closeChart=(slotId:number)=>{
-    if(slotId===0)return; // Primary chart is always available.
-    setVisibleSlotIds(prev=>prev.filter(id=>id!==slotId));
-    setFocus(prev=>prev===slotId?null:prev);
-    setPicker(prev=>prev===slotId?null:prev);
-    setLayoutOpen(false);
-  };
   const changeHeight=(newH:number,persist=true)=>{
     const next=Math.max(MIN_CHART_HEIGHT,Math.min(800,Math.round(newH)));
     setHeight(previous=>previous===next?previous:next);
