@@ -8,6 +8,7 @@ import {Chart,type SavedChart} from "vibechart";
 import type {ChartPriceLine} from "../../lib/chartLines";
 import type {Position} from "../../types";
 import type {ChartLineAction} from "./ChartPositionHud";
+import ChartRiskRewardOverlay,{type RiskRewardDraft,type RiskRewardLayout} from "./ChartRiskRewardOverlay";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import "./vibe-theme.css";
 
@@ -87,7 +88,7 @@ export function VibePane({
 }:{
   marketCoin:string;symbol:string;slot:number;height:number;lines:ChartPriceLine[];position?:Position|null;referencePrice?:number|null;
   onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;onChooseMarket?:()=>void;
-  onLineAction?:(kind:ChartLineAction["kind"],lineId:string,price:number,isDrag?:boolean)=>void;
+  onLineAction?:(kind:ChartLineAction["kind"],lineId:string,price:number,isDrag?:boolean,levels?:{tp:number;sl:number})=>void;
   fitPositionNonce?:number;
   showScaleButton?:boolean;
 }){
@@ -96,6 +97,61 @@ export function VibePane({
   const chooseMarketRef=useRef(onChooseMarket);
   chooseMarketRef.current=onChooseMarket;
   const [marks,setMarks]=useState<DrawLine[]>([]);
+  const [riskDraft,setRiskDraft]=useState<RiskRewardDraft|null>(null);
+  const riskRef=useRef<RiskRewardDraft|null>(null);
+  const [riskLayout,setRiskLayout]=useState<RiskRewardLayout|null>(null);
+  const openRiskReward=()=>{
+    const chart=chartRef.current,p=position;
+    const entry=Number(p?.entryPrice),mark=Number(p?.markPrice);
+    if(!chart||!p||p.status==="CLOSED"||!(Number(p.size)>0)||
+       p.metricAvailability?.entry===false||!Number.isFinite(entry)||entry<=0)return;
+    const long=p.type==="LONG",live=Number.isFinite(mark)&&mark>0?mark:entry;
+    const span=Math.max(entry*.027,Math.abs(entry-live)*.12);
+    const defaultTp=long?entry+span:entry-span;
+    const defaultSl=long?Math.min(entry-span,live-span*.5):Math.max(entry+span,live+span*.5);
+    const priorTp=Number(p.tpPrice),priorSl=Number(p.slPrice);
+    const tp=Number.isFinite(priorTp)&&priorTp>0&&(long?priorTp>Math.max(entry,live):priorTp<Math.min(entry,live))?priorTp:defaultTp;
+    const sl=Number.isFinite(priorSl)&&priorSl>0&&(long?priorSl<Math.min(entry,live):priorSl>Math.max(entry,live))?priorSl:defaultSl;
+    if(tp<=0||sl<=0)return;
+    const next:RiskRewardDraft={positionId:p.id,entry,tp,sl,side:p.type};
+    riskRef.current=next;setRiskDraft(next);
+    try{
+      const raw=chart.priceScale("main","right").raw,r=raw.priceRange();
+      if(r){
+        const low=Math.min(r.min,entry,tp,sl),high=Math.max(r.max,entry,tp,sl);
+        const pad=Math.max((high-low)*.085,entry*.001);
+        // User deliberately activated the tool: fit ACTUAL prices.
+        raw.setPriceRange({min:Math.max(.00000001,low-pad),max:high+pad},true);
+        chart.requestRender("full");
+      }
+    }catch{/* No wallet operation or fake price coordinate. */}
+  };
+  const cancelRiskReward=()=>{riskRef.current=null;setRiskDraft(null);setRiskLayout(null)};
+  const moveRiskHandle=(kind:"tp"|"sl",clientY:number)=>{
+    const draft=riskRef.current,chart=chartRef.current;
+    const pane=mountRef.current?.querySelector<HTMLElement>(".vc-pane");
+    if(!draft||!chart||!pane)return;
+    try{
+      const rect=pane.getBoundingClientRect();
+      const y=Math.max(4,Math.min(rect.height-4,clientY-rect.top));
+      const px=chart.priceScale("main","right").raw.yToPrice(y);
+      const mark=Number(position?.markPrice);
+      const ref=Number.isFinite(mark)&&mark>0?mark:draft.entry;
+      const epsilon=Math.max(draft.entry*.00005,.00000001);
+      const upper=Math.max(draft.entry,ref)+epsilon,lower=Math.min(draft.entry,ref)-epsilon;
+      const long=draft.side==="LONG";
+      const valid=kind==="tp"?(long?px>upper:px<lower):(long?px<lower:px>upper);
+      if(!Number.isFinite(px)||px<=0||!valid)return;
+      const next={...draft,[kind]:Number(px.toPrecision(8))};
+      riskRef.current=next;setRiskDraft(next);
+    }catch{/* Invalid scale cannot submit an order. */}
+  };
+  const reviewRiskReward=()=>{
+    const draft=riskRef.current;
+    if(!draft||!position||position.id!==draft.positionId)return;
+    onLineAction?.("bracket","entry",draft.entry,false,{tp:draft.tp,sl:draft.sl});
+    cancelRiskReward();
+  };
   const dragOriginRef=useRef<{pointerId:number;startY:number;kind:"tp"|"sl";id:string}|null>(null);
   const dragCurrentRef=useRef<{kind:"tp"|"sl";id:string;price:number;y:number}|null>(null);
   const [dragPreview,setDragPreview]=useState<{kind:"tp"|"sl";id:string;price:number;y:number}|null>(null);
@@ -121,7 +177,7 @@ export function VibePane({
       gesture.fired=true;
       suppressEntryClickRef.current=true;
       entryLongPressRef.current=null;
-      onLineAction?.("bracket",mark.key,mark.price);
+      openRiskReward();
     },2000);
   };
   const entryPointerMove=(event:React.PointerEvent<HTMLButtonElement>)=>{
@@ -237,12 +293,26 @@ export function VibePane({
         left:Math.max(0,plot.left-root.left),
         price:item.price,label:item.label,color:item.color,dashed:item.dashed,offscreen});
     }
+    const draft=riskRef.current;
+    if(draft&&position?.id===draft.positionId){
+      const toY=(price:number)=>plot.top-root.top+priceScale.priceToCoordinate(price);
+      const entryY=toY(draft.entry),tpY=toY(draft.tp),slY=toY(draft.sl);
+      if([entryY,tpY,slY].every(Number.isFinite)){
+        const plotLeft=Math.max(0,plot.left-root.left),plotWidth=Math.max(60,plot.width);
+        const width=Math.max(100,Math.min(220,plotWidth*.42));
+        const left=plotLeft+Math.max(6,plotWidth-width-18);
+        const next:RiskRewardLayout={entryY,tpY,slY,left,width};
+        setRiskLayout(prev=>prev&&
+          (Object.keys(next) as (keyof RiskRewardLayout)[]).every(k=>Math.abs(prev[k]-next[k])<.4)?prev:next);
+      }
+    }
     setMarks(prev=>{
       const same=prev.length===linesOnScreen.length && prev.every((p,i)=>p.key===linesOnScreen[i].key&&Math.abs(p.y-linesOnScreen[i].y)<0.3&&Math.abs(p.left-linesOnScreen[i].left)<0.3&&p.label===linesOnScreen[i].label&&p.offscreen===linesOnScreen[i].offscreen&&p.color===linesOnScreen[i].color);
       return same?prev:linesOnScreen;
     });
   },[]);
-  useEffect(()=>{paint()},[lines,paint]);
+  useEffect(()=>{paint()},[lines,paint,riskDraft]);
+  useEffect(()=>{cancelRiskReward()},[marketCoin,position?.id]);
   // A real horizontal Entry price line only exists when the true entry
   // price is in the visible price range. On explicit user request,
   // expand the vertical range so both live candles and Entry fit.
@@ -814,15 +884,19 @@ export function VibePane({
         key={mark.key} data-position-edge={mark.offscreen??"inside"}
         data-testid={mark.kind==="entry"?"chart-entry-price-line":"chart-order-price-line"}
         className="absolute right-[2px]"
-        style={{top:mark.y,left:mark.left,borderTopWidth:mark.offscreen?0:1,
-          borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:0.96}}>
+        style={{top:mark.y,left:mark.left,borderTopWidth:1,
+          borderTopColor:mark.color,borderTopStyle:mark.offscreen?"dotted":mark.dashed?"dashed":"solid",
+          opacity:mark.offscreen?.68:.96}}
+        title={mark.offscreen?"Offscreen "+mark.kind.toUpperCase()+" at "+fmt(mark.price)+" (dotted guide only)":undefined}>
         {/* The price is offscreen when Entry is 78 but candles are at 60.
             The desktop dotted rule is an OFFSCREEN direction guide only;
             never pretend the rule's y-coordinate equals Entry price. */}
         {mark.offscreen&&mark.kind==="entry"&&
-          <div data-testid="chart-offscreen-level-guide"
-            className="pointer-events-none absolute inset-x-0 top-0 hidden border-t border-dotted opacity-60 md:block"
-            style={{borderColor:mark.color}} aria-hidden="true"/>}
+          <span data-testid="chart-offscreen-level-guide"
+            className="pointer-events-none absolute left-0 -top-4 text-[9px] font-semibold"
+            style={{color:mark.color}} aria-label="Entry outside visible price range">
+            {mark.offscreen==="above"?"↑":"↓"} Offscreen
+          </span>}
         {mark.kind==="entry"&&onLineAction
         ?<div className="pointer-events-auto absolute right-0 -top-[12px] flex h-6 max-w-full items-center shadow-sm"
           data-testid="chart-entry-price-control">
@@ -877,6 +951,9 @@ export function VibePane({
         </button>
         :null}
       </div>)}
+      {riskDraft&&riskLayout&&riskDraft.positionId===position?.id&&
+        <ChartRiskRewardOverlay draft={riskDraft} layout={riskLayout}
+          onDrag={moveRiskHandle} onReview={reviewRiskReward} onCancel={cancelRiskReward}/>}
       {dragPreview&&<div data-testid="chart-tpsl-drag-preview" className="absolute left-10 right-[60px] border-t border-dashed pointer-events-none"
         style={{top:dragPreview.y,borderTopColor:dragPreview.kind==="tp"?"#77c7af":"#ff9c9c"}}>
         <span className="absolute right-0 -top-4 rounded border border-brand-border bg-brand-card px-1.5 py-0.5 text-[10px] font-semibold text-brand-text">
