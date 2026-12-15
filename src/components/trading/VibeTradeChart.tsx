@@ -424,6 +424,62 @@ export function VibePane({
       });
       updateOhlcVisibility(false);
       decorateLegend();
+      // Touch browsers retain CSS :hover after a chart tap. The library's
+      // zoom-out / zoom-in / reset navigation controls would stay floating
+      // over the candles. Show them briefly after a stationary chart tap,
+      // dismiss on any outside tap, and auto-dismiss without interrupting
+      // chart panning, pinch zoom, drawing, or native button actions.
+      let navHideTimer:ReturnType<typeof setTimeout>|null=null;
+      const touchBrowser=window.matchMedia("(hover: none), (pointer: coarse)");
+      const hideNav=()=>{
+        if(navHideTimer!==null){clearTimeout(navHideTimer);navHideTimer=null}
+        legendHost?.setAttribute("data-nav-visible","false");
+      };
+      const showNav=()=>{
+        if(!touchBrowser.matches)return;
+        hideNav();
+        legendHost?.setAttribute("data-nav-visible","true");
+        navHideTimer=setTimeout(()=>{navHideTimer=null;legendHost?.setAttribute("data-nav-visible","false")},2600);
+      };
+      let tapStart:{id:number;x:number;y:number}|null=null;
+      const trackNavTap=(event:PointerEvent)=>{
+        if(!touchBrowser.matches||event.pointerType==="mouse")return;
+        const target=event.target;
+        if(!(target instanceof Element)||!legendHost?.contains(target)){
+          tapStart=null;hideNav();return;
+        }
+        if(target.closest(".vc-nav-buttons")){
+          tapStart={id:event.pointerId,x:event.clientX,y:event.clientY};
+          return;
+        }
+        if(target.closest(".vc-pane")){
+          tapStart={id:event.pointerId,x:event.clientX,y:event.clientY};
+          hideNav();
+        }else{
+          tapStart=null;
+          hideNav();
+        }
+      };
+      const finishNavTap=(event:PointerEvent)=>{
+        if(!tapStart||event.pointerId!==tapStart.id)return;
+        const start=tapStart;tapStart=null;
+        const target=event.target;
+        if(!(target instanceof Element)||!legendHost?.contains(target))return;
+        const stationary=Math.hypot(event.clientX-start.x,event.clientY-start.y)<10;
+        if(stationary && (target.closest(".vc-pane")||target.closest(".vc-nav-buttons")))showNav();
+      };
+      const cancelNavTap=()=>{tapStart=null};
+      document.addEventListener("pointerdown",trackNavTap,true);
+      document.addEventListener("pointerup",finishNavTap,true);
+      document.addEventListener("pointercancel",cancelNavTap,true);
+      disposers.push(()=>{
+        document.removeEventListener("pointerdown",trackNavTap,true);
+        document.removeEventListener("pointerup",finishNavTap,true);
+        document.removeEventListener("pointercancel",cancelNavTap,true);
+        hideNav();
+        legendHost?.removeAttribute("data-nav-visible");
+      });
+      legendHost?.setAttribute("data-nav-visible","false");
       // Native chart supports price-scale dragging with MOUSE only. On mobile
       // the axis receives PointerEvents but the library has no touch-axis
       // handler. Use its own priceScale.scaleAround() for TradingView-style
