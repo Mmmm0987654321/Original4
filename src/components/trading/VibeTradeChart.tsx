@@ -749,7 +749,28 @@ export function VibePane({
         to PREVIEW a new price, but release never submits an exchange order. */}
     <div className="absolute inset-0 z-[25] pointer-events-none">
       {marks.map(mark=><div key={mark.key} data-position-edge={mark.offscreen??"inside"} className="absolute left-10 right-[60px]" style={{top:mark.y,borderTopWidth:mark.offscreen?0:1,borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:0.95}}>
-        {onLineAction&&(mark.kind==="entry"||mark.kind==="tp"||mark.kind==="sl"||mark.kind==="buy"||mark.kind==="sell")
+        {onLineAction&&mark.kind==="entry"
+        ?<div data-testid="chart-entry-price-control"
+          className="pointer-events-auto absolute right-0 -top-5 flex max-w-[240px] items-center gap-1 rounded border bg-brand-surface/95 px-1.5 py-1 shadow-md"
+          style={{borderColor:mark.color,color:mark.color}}>
+          <div className="min-w-0 flex-1 text-[10px] leading-[1.25]">
+            <span className="block truncate font-bold">
+              {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}
+              {mark.label.split(" · Entry ")[0]}
+            </span>
+            <span className="block whitespace-nowrap font-medium">Entry {fmt(mark.price)} {mark.offscreen?"(off-screen)":""}</span>
+          </div>
+          <button type="button" aria-label={"Review closing only "+symbol+" position"}
+            title={"Close only "+symbol+" position (opens confirmation, not Close All)"}
+            onPointerDown={event=>event.stopPropagation()}
+            onClick={event=>{
+              event.preventDefault();event.stopPropagation();
+              onLineAction("entry",mark.key,mark.price);
+            }}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-brand-loss/60 bg-brand-bg text-base font-bold leading-none text-brand-loss hover:bg-brand-loss/10"
+          >×</button>
+        </div>
+        :onLineAction&&(mark.kind==="tp"||mark.kind==="sl"||mark.kind==="buy"||mark.kind==="sell")
         ?<button type="button" title={"Manage "+mark.label+" (confirmation required)"}
           onPointerDown={event=>beginLineDrag(event,mark)}
           onPointerMove={moveLineDrag}
