@@ -834,14 +834,13 @@ export function VibePane({
             onPointerCancel={entryPointerEnd}
             onPointerLeave={event=>{if(entryGestureRef.current?.pointerId===event.pointerId)cancelEntryLongPress()}}
             onContextMenu={event=>event.preventDefault()}
-            style={{touchAction:"none",userSelect:"none"}}
             onClick={event=>{
               event.stopPropagation();
               if(suppressEntryClickRef.current){suppressEntryClickRef.current=false;return}
               onLineAction("entry",mark.key,mark.price);
             }}
             className="h-6 max-w-[76px] truncate rounded-l border border-r-0 bg-brand-surface px-1 text-[9px] font-bold tabular-nums hover:bg-brand-card sm:max-w-[116px] sm:px-1.5 sm:text-[10px]"
-            style={{borderColor:mark.color,color:mark.color}}>
+            style={{borderColor:mark.color,color:mark.color,touchAction:"none",userSelect:"none"}}>
             {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.label.replace(/ USDC$/,"")}
           </button>
           <button type="button" aria-label={"Close only "+symbol+" position (confirmation required)"}
