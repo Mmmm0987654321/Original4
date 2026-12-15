@@ -101,6 +101,7 @@ export function VibePane({
   const positionRef=useRef(position);
   positionRef.current=position;
   const riskRef=useRef<RiskRewardDraft|null>(null);
+  const riskScaleBefore=useRef<{min:number;max:number;auto:boolean}|null>(null);
   const [riskLayout,setRiskLayout]=useState<RiskRewardLayout|null>(null);
   const openRiskReward=()=>{
     const chart=chartRef.current,p=position;
@@ -120,6 +121,9 @@ export function VibePane({
     try{
       const raw=chart.priceScale("main","right").raw,r=raw.priceRange();
       if(r){
+        if(!riskScaleBefore.current){
+          riskScaleBefore.current={min:r.min,max:r.max,auto:raw.options.autoScale};
+        }
         const low=Math.min(r.min,entry,tp,sl),high=Math.max(r.max,entry,tp,sl);
         const pad=Math.max((high-low)*.085,entry*.001);
         // User deliberately activated the tool: fit ACTUAL prices.
@@ -128,7 +132,20 @@ export function VibePane({
       }
     }catch{/* No wallet operation or fake price coordinate. */}
   };
-  const cancelRiskReward=()=>{riskRef.current=null;setRiskDraft(null);setRiskLayout(null)};
+  const cancelRiskReward=()=>{
+    riskRef.current=null;setRiskDraft(null);setRiskLayout(null);
+    const previous=riskScaleBefore.current;
+    riskScaleBefore.current=null;
+    if(!previous)return;
+    try{
+      const chart=chartRef.current;
+      if(!chart)return;
+      const raw=chart.priceScale("main","right").raw;
+      raw.setPriceRange({min:previous.min,max:previous.max},true);
+      raw.setAutoScale(previous.auto);
+      chart.requestRender("full");
+    }catch{/* Restoring an optional visual planning tool must not change trades. */}
+  };
   const moveRiskHandle=(kind:"tp"|"sl",clientY:number)=>{
     const draft=riskRef.current,chart=chartRef.current;
     const pane=mountRef.current?.querySelector<HTMLElement>(".vc-pane");
