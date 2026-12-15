@@ -3,7 +3,8 @@ import {useQuery} from "@tanstack/react-query";
 import {Maximize2,Minimize2,Search,ChevronDown,Check,X} from "lucide-react";
 import type {TokenMetadata,Position,OpenOrder,TradeHistoryItem} from "../../types";
 import {getSpotAssetData} from "../../lib/hyperliquid";
-import {buildChartLines} from "../../lib/chartLines";
+import {buildChartLines,type ChartPriceLine} from "../../lib/chartLines";
+import {belongsToPerpMarket} from "../../lib/chartPositionMatching";
 import MarketSelector from "./MarketSelector";
 import TVChart from "./TVChart";
 import ChartModeToggle from "./ChartModeToggle";
@@ -80,23 +81,50 @@ function MarketChartSlot({
   const advancedReady=valid&&failedCoin!==marketCoin;
   const engine:Engine=slot.engine==="vibe"&&advancedReady?"vibe":"original";
   const symbolLabel=token?.displayBaseAsset||norm(token?.name||slot.symbol)||slot.symbol;
-  // A position or its TP/SL must only appear on the matching PERP chart.
-  // Ignore completed positions/orders and unavailable exchange metrics.
-  const matched=positions.find(p=>!isSpot&&p.status!=="CLOSED"&&p.size>0&&
-    (String(p.sourceCoin||"").toUpperCase()===marketCoin.toUpperCase()||
-     norm(p.symbol)===norm(token?.symbol||"")));
+  // Use the same raw Perp instrument identity for position cards AND
+  // price lines. Never match a different HIP-3 dex by display ticker.
+  const displayMarketSymbol=token?.symbol||slot.symbol;
+  const matched=useMemo(()=>isSpot?undefined:positions.find(p=>
+    p.status!=="CLOSED"&&Number(p.size)>0&&
+    belongsToPerpMarket(p,marketCoin,displayMarketSymbol)
+  ),[isSpot,positions,marketCoin,displayMarketSymbol]);
   const lines=useMemo(()=>{
     if(!marketCoin||isSpot)return [];
-    return buildChartLines({
+    // Canonicalize only legacy records lacking a sourceCoin so chartLines'
+    // original strict raw-coin matcher can still find them. With a real
+    // sourceCoin, HIP-3 prefixes must match exactly.
+    const matchingPositions=matched
+      ?[matched.sourceCoin?matched:{...matched,sourceCoin:marketCoin}]:[];
+    const matchingOrders=orders.filter(o=>
+      (o.status==="OPEN"||o.status==="PARTIAL")&&
+      belongsToPerpMarket(o,marketCoin,displayMarketSymbol)
+    ).map(o=>o.sourceCoin?o:{...o,sourceCoin:marketCoin});
+    const result=buildChartLines({
       coin:marketCoin,
-      positions:positions.filter(p=>p.status!=="CLOSED"),
-      orders:orders.filter(o=>o.status==="OPEN"||o.status==="PARTIAL"),
+      positions:matchingPositions,
+      orders:matchingOrders,
       mark:nativePrice,
     }).filter(l=>!(
       (l.kind==="entry"&&matched?.metricAvailability?.entry===false)||
       (l.kind==="liq"&&matched?.metricAvailability?.liquidation===false)
     ));
-  },[marketCoin,isSpot,positions,orders,nativePrice,matched?.metricAvailability?.entry,matched?.metricAvailability?.liquidation]);
+    // Some venues return TP/SL on the position itself rather than a
+    // separate order; do not duplicate a line if a live order supplied it.
+    if(matched){
+      for(const [kind,raw,color] of [
+        ["tp",matched.tpPrice,"#77c7af"],
+        ["sl",matched.slPrice,"#ff9c9c"],
+      ] as const){
+        const price=Number(raw);
+        if(Number.isFinite(price)&&price>0&&!result.some(line=>line.kind===kind)){
+          result.push({id:"position-"+kind,kind,price,
+            label:(kind==="tp"?"TP ":"SL ")+price.toLocaleString("en-US",{maximumFractionDigits:6}),
+            color,dashed:true} satisfies ChartPriceLine);
+        }
+      }
+    }
+    return result;
+  },[marketCoin,isSpot,matched,orders,nativePrice,displayMarketSymbol]);
   const activeMarket=slot.symbol===selectedSymbol;
   const sameSpot=isSpot===(token?.isSpotOnly===true);
   const originalHistory=activeMarket&&sameSpot?tradeHistory:[];
@@ -136,7 +164,7 @@ function MarketChartSlot({
       {isSpot&&spotQuery.isPending?"Loading exact Spot market…":isSpot&&spotQuery.isError?"Spot market not available; choose another listed market.":"This market has no verified chart feed; choose another market."}
     </div>:engine==="vibe"?<React.Suspense fallback={<div className="flex items-center justify-center text-xs text-brand-muted" style={{height}}>Loading Advanced chart…</div>}>
       <AdvancedPane key={marketCoin+":"+index} marketCoin={marketCoin} symbol={symbolLabel} slot={index} height={height} referencePrice={nativePrice}
-        lines={lines} selected={true} onSelect={noop} onReady={noop} onChooseMarket={onPicker} showScaleButton={false} onUnavailable={unavailable}/>
+        lines={lines} position={matched??null} selected={true} onSelect={noop} onReady={noop} onChooseMarket={onPicker} showScaleButton={false} onUnavailable={unavailable}/>
     </React.Suspense>:<TVChart key={marketCoin+":"+index} symbol={slot.symbol} marketCoin={marketCoin}
       isSpot={isSpot} currentPrice={nativePrice}
       high24h={activeMarket&&sameSpot?token?.high24h??null:null}
