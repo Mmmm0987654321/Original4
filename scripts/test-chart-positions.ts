@@ -154,7 +154,10 @@ assert.ok(advanced.includes("onLineAction(draft.kind,draft.id,draft.price,true)"
 assert.ok(advanced.includes("onPointerCancel={cancelLineDrag}"));
 const hudSource=readFileSync("src/components/trading/ChartPositionHud.tsx","utf8");
 assert.ok(hudSource.includes("requestedLineAction.isDrag?requestedLineAction.price:undefined"));
-assert.ok(hudSource.includes("onSavePositionTpSl(selectedPosition,action.kind"));
+assert.ok(hudSource.includes("await onSavePositionTpSl(selectedPosition,tp,sl)"));
+assert.ok(hudSource.includes('action.type==="bracket"'));
+assert.ok(hudSource.includes('validateChartTrigger(selectedPosition,"tp",tp)'));
+assert.ok(hudSource.includes('validateChartTrigger(selectedPosition,"sl",sl)'));
 assert.ok(hudSource.includes("await onModifyOrder!(selectedOrder.id,price,selectedOrder.size)"));
 assert.ok(hudSource.includes("await onCancelOrder!(selectedOrder.id)"));
 assert.ok(hudSource.includes('data-testid="chart-position-action-menu"'));
@@ -168,4 +171,29 @@ const terminalClose=readFileSync("src/components/trading/RedesignedTerminal.tsx"
 assert.ok(terminalClose.includes("position.sourceCoin!==chartCloseCandidate.sourceCoin"));
 assert.ok(terminalClose.includes("return onClosePosition(position,percent);"));
 assert.ok(!terminalClose.includes("return onCloseAllPositions(position,percent);"));
-console.log("Compact Exness-style right-axis price lines, hidden-until-tap TP/SL popup, exact-market close X and nonfloating Liquidity labels passed.");
+// Mobile position badge must be smaller than the desktop one. The 2s hold
+// opens the combined TP/SL price editor, never a direct live order.
+assert.ok(advanced.includes('max-w-[76px]'));
+assert.ok(advanced.includes('sm:max-w-[116px]'));
+assert.ok(advanced.includes('setTimeout(()=>'));
+assert.ok(advanced.includes('},2000)'));
+assert.ok(advanced.includes('onLineAction?.("bracket",mark.key,mark.price)'));
+assert.ok(advanced.includes('onPointerCancel={entryPointerEnd}'));
+assert.ok(advanced.includes('data-testid="chart-offscreen-level-guide"'));
+assert.ok(advanced.includes('left:mark.left'));
+assert.ok(advanced.includes('Math.max(0,plot.left-root.left)'));
+assert.ok(advanced.includes('scale.setPriceRange({min:low-span*0.08,max:high+span*0.08},true)'));
+assert.ok(hudSource.includes('data-testid="chart-position-menu-backdrop"'));
+assert.ok(hudSource.includes('data-testid="chart-action-modal-backdrop"'));
+assert.ok(hudSource.includes('Set TP + SL together'));
+assert.ok(hudSource.includes('Set Take Profit + Stop Loss'));
+assert.ok(hudSource.includes('text-white'));
+assert.ok(hudSource.includes('onFitPosition()'));
+assert.ok(hudSource.includes('Trading action unavailable') || hudSource.includes('trading handler is unavailable'));
+assert.ok(managementWorkspace.includes('onFitPosition={engine==="vibe"&&matched?'));
+assert.ok(klineOverlays.includes('onRightClick:onTagContext'));
+assert.ok(klineOverlays.includes('onDoubleClick:onTagContext'));
+const appTrading=readFileSync("src/App.tsx","utf8");
+assert.ok(appTrading.includes("onSavePositionTpSl={"));
+assert.ok(appTrading.includes("handleSavePositionTpSl"));
+console.log("Compact mobile price tag, desktop full-line fit, 2s TP/SL hold, clickable portal dialogs, white close button and safe exact-market execution checks passed.");
