@@ -719,38 +719,3 @@
     pointer-events: auto;
   }
 }
-
-/* OHLC control is the same 30px tap height as the neighbouring chart buttons.
-   It remains compact and readable rather than floating at a different size. */
-.hidedex-vibe-host .hidedex-ohlc-toggle {
-  box-sizing: border-box;
-  height: 30px;
-  min-height: 30px;
-  min-width: 53px;
-  padding: 0 9px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  border-radius: 5px;
-  align-items: center;
-  justify-content: center;
-}
-.hidedex-vibe-host .vc-legend-main .vc-legend-values .vc-legend-item:last-child .vc-legend-value {
-  opacity: 1 !important;
-  font-weight: 600 !important;
-}
-/* Native VibeChart navigation controls use :hover and vc-nav-show.
-   Mobile Chrome can keep these states after a tap. On touch devices,
-   show only during HideDex's brief, accessible chart-tap window. */
-@media (hover: none), (pointer: coarse) {
-  .hidedex-vibe-host .vc-nav-buttons,
-  .hidedex-vibe-host .vc-chart-area:hover .vc-nav-buttons,
-  .hidedex-vibe-host .vc-nav-buttons.vc-nav-show {
-    display: none !important;
-  }
-  .hidedex-vibe-host[data-nav-visible="true"] .vc-nav-buttons,
-  .hidedex-vibe-host[data-nav-visible="true"] .vc-chart-area:hover .vc-nav-buttons,
-  .hidedex-vibe-host[data-nav-visible="true"] .vc-nav-buttons.vc-nav-show {
-    display: flex !important;
-  }
-}
