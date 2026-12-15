@@ -5,6 +5,7 @@ import type {TokenMetadata,Position,OpenOrder,TradeHistoryItem} from "../../type
 import {getSpotAssetData} from "../../lib/hyperliquid";
 import {buildChartLines,type ChartPriceLine} from "../../lib/chartLines";
 import {belongsToPerpMarket} from "../../lib/chartPositionMatching";
+import ChartPositionHud,type {ChartPositionChoice} from "./ChartPositionHud";
 import MarketSelector from "./MarketSelector";
 import TVChart from "./TVChart";
 import ChartModeToggle from "./ChartModeToggle";
@@ -96,11 +97,11 @@ function MarketChartSlot({
     // original strict raw-coin matcher can still find them. With a real
     // sourceCoin, HIP-3 prefixes must match exactly.
     const matchingPositions=matched
-      ?[matched.sourceCoin?matched:{...matched,sourceCoin:marketCoin}]:[];
+      ?[{...matched,sourceCoin:marketCoin}]:[];
     const matchingOrders=orders.filter(o=>
       (o.status==="OPEN"||o.status==="PARTIAL")&&
       belongsToPerpMarket(o,marketCoin,displayMarketSymbol)
-    ).map(o=>o.sourceCoin?o:{...o,sourceCoin:marketCoin});
+    ).map(o=>({...o,sourceCoin:marketCoin}));
     const result=buildChartLines({
       coin:marketCoin,
       positions:matchingPositions,
@@ -141,6 +142,19 @@ function MarketChartSlot({
       if(result.length>=3)break;
     }
     return result;
+  },[positions,tokens]);
+  // Exact same connected-account positions passed to the Positions tab.
+  // Do not depend on either chart engine's settings or canvas layers to
+  // identify a position inside the viewport.
+  const positionChoices=useMemo<ChartPositionChoice[]>(()=>{
+    return positions.filter(p=>p.status!=="CLOSED"&&Number(p.size)>0)
+      .slice(0,8).map(p=>{
+        const t=tokens.find(t=>t.isSpotOnly!==true&&
+          belongsToPerpMarket(p,t.sourceCoin||t.displayBaseAsset||"",t.symbol));
+        return {id:p.id,symbol:t?.symbol||null,
+          label:t?.displayBaseAsset||p.symbol||p.sourceCoin||"Perp",
+          side:p.type};
+      });
   },[positions,tokens]);
   const activeMarket=slot.symbol===selectedSymbol;
   const sameSpot=isSpot===(token?.isSpotOnly===true);
@@ -192,8 +206,12 @@ function MarketChartSlot({
       change24h={activeMarket&&sameSpot?token?.change24h??null:null}
       controlledHeight={height}
       priceLines={lines}
+      forceShowPositionLines={lines.length>0}
       tradeHistory={originalHistory}
     />}
+    <ChartPositionHud position={matched??null} positionSymbol={symbolLabel}
+      choices={positionChoices} feedStatus={positionFeedStatus} first={displayIndex===0}
+      onSelect={choiceSymbol=>onSlotChange({symbol:choiceSymbol,mode:"perp"})}/>
     {matched&&<div className="flex items-center gap-2 overflow-hidden border-t border-brand-border bg-brand-surface px-2 py-1 text-[10px] text-brand-sub">
       <span className={matched.type==="LONG"?"text-brand-profit":"text-brand-loss"}>{matched.type}</span>
       <span className="truncate">Size {matched.size} · Entry {matched.metricAvailability?.entry===false?"—":matched.entryPrice}</span>
