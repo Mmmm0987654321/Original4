@@ -5,6 +5,7 @@ import {renderToStaticMarkup} from "react-dom/server";
 import ChartPositionHud from "../src/components/trading/ChartPositionHud";
 import {belongsToPerpMarket,plainPerpTicker} from "../src/lib/chartPositionMatching";
 import {buildChartLines} from "../src/lib/chartLines";
+import {validateChartTrigger,validPendingPrice} from "../src/lib/chartTradingSafety";
 import type {Position,OpenOrder} from "../src/types";
 
 // Preserve exact instrument identity. Never draw unrelated account
@@ -92,4 +93,52 @@ assert.ok(originalOverlay.includes("const EDGE_PAD =\n  32;"));
 
 const app=readFileSync("src/App.tsx","utf8");
 assert.ok(app.includes("chartMarketMode={activeTab === ActiveTab.Markets"));
-console.log("Chart position matching, inline HUD, uncluttered Advanced/Original overlays and no wrong-market UI passed.");
+
+// Validation prevents immediate-trigger TP/SL orders and wrong-market changes.
+assert.equal(validateChartTrigger(position,"tp",80),null);
+assert.equal(validateChartTrigger(position,"sl",59),null);
+assert.ok(validateChartTrigger(position,"tp",50));
+assert.ok(validateChartTrigger(position,"sl",61));
+assert.ok(validateChartTrigger({...position,sourceCoin:undefined},"tp",80));
+assert.ok(validateChartTrigger({...position,status:"CLOSED"},"tp",80));
+assert.ok(!validPendingPrice(0));
+assert.ok(!validPendingPrice(Infinity));
+assert.ok(validPendingPrice(62.25));
+const managementHud=renderToStaticMarkup(React.createElement(ChartPositionHud,{
+  position,positionSymbol:"HYPE",orders:[{...order,oid:101}],
+  onReviewClose:()=>{},onSavePositionTpSl:()=>{},onCancelOrder:()=>{},onModifyOrder:()=>{},
+}));
+assert.ok(managementHud.includes('>TP</button>'));
+assert.ok(managementHud.includes('>SL</button>'));
+assert.ok(managementHud.includes("Orders 1"));
+assert.ok(managementHud.includes("Close position"));
+assert.ok(!managementHud.includes("View SOL"));
+const managementWorkspace=readFileSync("src/components/trading/ChartMultiWorkspace.tsx","utf8");
+assert.ok(managementWorkspace.includes('onPrepareOrder(side,token,isSpot?"spot":"perp")'));
+assert.ok(managementWorkspace.includes('onSavePositionTpSl={onSavePositionTpSl}'));
+assert.ok(managementWorkspace.includes('onModifyOrder={onModifyOrder}'));
+assert.ok(managementWorkspace.includes('onCancelOrder={onCancelOrder}'));
+const terminal=readFileSync("src/components/trading/RedesignedTerminal.tsx","utf8");
+assert.ok(terminal.includes('onSavePositionTpSl={onSavePositionTpSl} onCancelOrder={onCancelOrder}'));
+assert.ok(terminal.includes('onModifyOrder={onModifyOrder}'));
+const chart=readFileSync("src/components/trading/VibeTradeChart.tsx","utf8");
+assert.ok(chart.includes('onLineAction(mark.kind,mark.key,mark.price)'));
+const klinePane=readFileSync("src/components/trading/KLineChartPane.tsx","utf8");
+const klineOverlays=readFileSync("src/lib/klineLines.ts","utf8");
+assert.ok(klinePane.includes("onLineAction,"));
+assert.ok(klinePane.includes("syncKlinePriceLines("));
+assert.ok(klineOverlays.includes("'chart-rect:' + line.id"));
+assert.ok(klineOverlays.includes("'chart-text:' + line.id"));
+assert.ok(klineOverlays.includes('if(chosen&&chosen.kind!=="liq")'));
+assert.ok(klineOverlays.includes("onClick:onTagClick"));
+const advanced=readFileSync("src/components/trading/VibeTradeChart.tsx","utf8");
+assert.ok(advanced.includes("raw.yToPrice(y)"));
+assert.ok(advanced.includes('data-testid="chart-tpsl-drag-preview"'));
+assert.ok(advanced.includes("onLineAction(draft.kind,draft.id,draft.price,true)"));
+assert.ok(advanced.includes("onPointerCancel={cancelLineDrag}"));
+const hudSource=readFileSync("src/components/trading/ChartPositionHud.tsx","utf8");
+assert.ok(hudSource.includes("requestedLineAction.isDrag?requestedLineAction.price:undefined"));
+assert.ok(hudSource.includes("onSavePositionTpSl(selectedPosition,action.kind"));
+assert.ok(hudSource.includes("await onModifyOrder!(selectedOrder.id,price,selectedOrder.size)"));
+assert.ok(hudSource.includes("await onCancelOrder!(selectedOrder.id)"));
+console.log("Original/Advanced label events, drag preview, explicit confirmation and validated exchange actions passed.");

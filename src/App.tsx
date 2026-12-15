@@ -4276,6 +4276,7 @@ export default function App() {
               onCancelOrder={
                 handleCancelOpenOrder
               }
+              onModifyOrder={handleModifyOpenOrder}
               onCancelAllOrders={
                 handleCancelAllOpenOrders
               }

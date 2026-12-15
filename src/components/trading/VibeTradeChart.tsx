@@ -7,6 +7,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {Chart,type SavedChart} from "vibechart";
 import type {ChartPriceLine} from "../../lib/chartLines";
 import type {Position} from "../../types";
+import type {ChartLineAction} from "./ChartPositionHud";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import "./vibe-theme.css";
 
@@ -80,18 +81,75 @@ type Props={
   onUnavailable:()=>void;
   marketKind?:"perp"|"spot";
 };
-type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;label:string;color:string;dashed:boolean;offscreen:"above"|"below"|null};
+type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;price:number;label:string;color:string;dashed:boolean;offscreen:"above"|"below"|null};
 export function VibePane({
-  marketCoin,symbol,slot,height,lines,position=null,referencePrice,onUnavailable,onReady,selected,onSelect,onChooseMarket,showScaleButton=true,
+  marketCoin,symbol,slot,height,lines,position=null,referencePrice,onUnavailable,onReady,selected,onSelect,onChooseMarket,onLineAction,showScaleButton=true,
 }:{
   marketCoin:string;symbol:string;slot:number;height:number;lines:ChartPriceLine[];position?:Position|null;referencePrice?:number|null;
-  onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;onChooseMarket?:()=>void;showScaleButton?:boolean;
+  onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;onChooseMarket?:()=>void;
+  onLineAction?:(kind:ChartLineAction["kind"],lineId:string,price:number,isDrag?:boolean)=>void;
+  showScaleButton?:boolean;
 }){
   const mountRef=useRef<HTMLDivElement|null>(null);
   const chartRef=useRef<Chart|null>(null);
   const chooseMarketRef=useRef(onChooseMarket);
   chooseMarketRef.current=onChooseMarket;
   const [marks,setMarks]=useState<DrawLine[]>([]);
+  const dragOriginRef=useRef<{pointerId:number;startY:number;kind:"tp"|"sl";id:string}|null>(null);
+  const dragCurrentRef=useRef<{kind:"tp"|"sl";id:string;price:number;y:number}|null>(null);
+  const [dragPreview,setDragPreview]=useState<{kind:"tp"|"sl";id:string;price:number;y:number}|null>(null);
+  const suppressLineClick=useRef(false);
+  const beginLineDrag=(event:React.PointerEvent<HTMLButtonElement>,mark:DrawLine)=>{
+    event.stopPropagation();
+    // A touch browser may not synthesize click after a captured drag.
+    // Reset suppression on each new gesture so the next tap still works.
+    suppressLineClick.current=false;
+    if(!onLineAction||mark.offscreen||(mark.kind!=="tp"&&mark.kind!=="sl"))return;
+    if(event.pointerType==="mouse"&&event.button!==0)return;
+    dragOriginRef.current={pointerId:event.pointerId,startY:event.clientY,kind:mark.kind,id:mark.key};
+    dragCurrentRef.current=null;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveLineDrag=(event:React.PointerEvent<HTMLButtonElement>)=>{
+    const start=dragOriginRef.current;
+    if(!start||event.pointerId!==start.pointerId)return;
+    event.stopPropagation();
+    if(Math.abs(event.clientY-start.startY)<5&&!dragCurrentRef.current)return;
+    const chart=chartRef.current;
+    const host=mountRef.current;
+    const pane=host?.querySelector<HTMLElement>(".vc-pane");
+    if(!chart||!host||!pane)return;
+    const paneRect=pane.getBoundingClientRect();
+    if(paneRect.height<=40)return;
+    const y=Math.max(8,Math.min(paneRect.height-8,event.clientY-paneRect.top));
+    try{
+      const price=chart.priceScale("main","right").raw.yToPrice(y);
+      if(!Number.isFinite(price)||price<=0)return;
+      const draft={kind:start.kind,id:start.id,price,y:paneRect.top-host.getBoundingClientRect().top+y};
+      dragCurrentRef.current=draft;
+      setDragPreview(draft);
+    }catch{/* Never alter a live order if the chart scale cannot convert. */}
+  };
+  const endLineDrag=(event:React.PointerEvent<HTMLButtonElement>)=>{
+    const start=dragOriginRef.current;
+    if(!start||start.pointerId!==event.pointerId)return;
+    event.stopPropagation();
+    dragOriginRef.current=null;
+    if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);
+    const draft=dragCurrentRef.current;
+    dragCurrentRef.current=null;
+    setDragPreview(null);
+    if(draft&&onLineAction){
+      suppressLineClick.current=true;
+      onLineAction(draft.kind,draft.id,draft.price,true);
+    }
+  };
+  const cancelLineDrag=(event:React.PointerEvent<HTMLButtonElement>)=>{
+    event.stopPropagation();
+    dragOriginRef.current=null;
+    dragCurrentRef.current=null;
+    setDragPreview(null);
+  };
   const [error,setError]=useState<string|null>(null);
   const [ready,setReady]=useState(false);
   const [scaleOpen,setScaleOpen]=useState(false);
@@ -137,7 +195,7 @@ export function VibePane({
           :y;
       const target=plot.top-root.top+targetY;
       if(!Number.isFinite(target))continue;
-      linesOnScreen.push({key:item.id,kind:item.kind,y:target,label:item.label,color:item.color,dashed:item.dashed,offscreen});
+      linesOnScreen.push({key:item.id,kind:item.kind,y:target,price:item.price,label:item.label,color:item.color,dashed:item.dashed,offscreen});
     }
     setMarks(prev=>{
       const same=prev.length===linesOnScreen.length && prev.every((p,i)=>p.key===linesOnScreen[i].key&&Math.abs(p.y-linesOnScreen[i].y)<0.3&&p.label===linesOnScreen[i].label&&p.offscreen===linesOnScreen[i].offscreen&&p.color===linesOnScreen[i].color);
@@ -687,14 +745,35 @@ export function VibePane({
         <button type="button" title="Reset chart scales" style={{gridColumn:"1/-1"}} onClick={()=>scaleAction("reset")}>Reset axes</button>
       </div>
     </div>}
-    {/* Read-only live entry, liquidation, TP, SL and open-order labels.
-        These are deliberately not draggable executable orders. */}
-    <div className="absolute inset-0 z-[25] pointer-events-none" aria-hidden="true">
+    {/* Chart labels open protected management dialogs. TP/SL may be dragged
+        to PREVIEW a new price, but release never submits an exchange order. */}
+    <div className="absolute inset-0 z-[25] pointer-events-none">
       {marks.map(mark=><div key={mark.key} data-position-edge={mark.offscreen??"inside"} className="absolute left-10 right-[60px]" style={{top:mark.y,borderTopWidth:mark.offscreen?0:1,borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:0.95}}>
-        <span className="absolute right-0 -top-3 max-w-[175px] truncate rounded border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[10px] font-semibold shadow-sm" style={{color:mark.color}}>
+        {onLineAction&&(mark.kind==="entry"||mark.kind==="tp"||mark.kind==="sl"||mark.kind==="buy"||mark.kind==="sell")
+        ?<button type="button" title={"Manage "+mark.label+" (confirmation required)"}
+          onPointerDown={event=>beginLineDrag(event,mark)}
+          onPointerMove={moveLineDrag}
+          onPointerUp={endLineDrag}
+          onPointerCancel={cancelLineDrag}
+          onClick={event=>{
+            event.stopPropagation();
+            if(suppressLineClick.current){suppressLineClick.current=false;return}
+            onLineAction(mark.kind,mark.key,mark.price);
+          }}
+          className="pointer-events-auto absolute right-0 -top-3 max-w-[175px] truncate rounded border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[10px] font-semibold shadow-sm hover:border-brand-primary"
+          style={{color:mark.color,touchAction:mark.kind==="tp"||mark.kind==="sl"?"none":"manipulation",cursor:mark.offscreen? "pointer":mark.kind==="tp"||mark.kind==="sl"?"ns-resize":"pointer"}}>
+          {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.label} ·
+        </button>
+        :<span className="absolute right-0 -top-3 max-w-[175px] truncate rounded border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[10px] font-semibold shadow-sm" style={{color:mark.color}}>
           {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.label}
-        </span>
+        </span>}
       </div>)}
+      {dragPreview&&<div data-testid="chart-tpsl-drag-preview" className="absolute left-10 right-[60px] border-t border-dashed pointer-events-none"
+        style={{top:dragPreview.y,borderTopColor:dragPreview.kind==="tp"?"#77c7af":"#ff9c9c"}}>
+        <span className="absolute right-0 -top-4 rounded border border-brand-border bg-brand-card px-1.5 py-0.5 text-[10px] font-semibold text-brand-text">
+          {dragPreview.kind.toUpperCase()} preview {fmt(dragPreview.price)} · Confirm to save
+        </span>
+      </div>}
     </div>
     {showScaleButton&&position&&<div className="absolute z-[26] bottom-10 left-[44px] right-[62px] flex min-w-0 items-center gap-1.5 pointer-events-none" role="status" aria-label={`Open ${position.type} position, size ${position.size}, entry price ${position.metricAvailability?.entry===false?"unavailable":position.entryPrice}`}>
       <span className={`shrink-0 rounded border border-brand-border bg-brand-surface/95 px-1.5 py-1 text-[10px] font-bold shadow-sm ${position.type==="LONG"?"text-brand-profit":"text-brand-loss"}`}>{position.type}</span>

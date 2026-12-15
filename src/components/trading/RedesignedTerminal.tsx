@@ -136,6 +136,7 @@ interface RedesignedTerminalProps {
   onOrderSuccess: () => void | Promise<void>;
   onSpotOrderSuccess?: () => Promise<void> | void;
   onCancelOrder?: (id: string) => Promise<void> | void;
+  onModifyOrder?: (id:string,price:number,size:number)=>Promise<void>|void;
   onCancelAllOrders?: () => Promise<void> | void;
   onClosePosition?: (position: Position, closePercent: number) => Promise<void> | void;
   onCloseAllPositions?: () => Promise<void> | void;
@@ -295,6 +296,7 @@ export default function RedesignedTerminal({
   onOrderSuccess,
   onSpotOrderSuccess,
   onCancelOrder,
+  onModifyOrder,
   onCancelAllOrders,
   onClosePosition,
   onCloseAllPositions,
@@ -4579,7 +4581,9 @@ export default function RedesignedTerminal({
             <React.Suspense fallback={<div className="flex min-h-[280px] items-center justify-center text-xs text-brand-sub">Loading chart workspace…</div>}>
               <ChartMultiWorkspace tokens={tokens} selectedSymbol={symbol} initialMode={chartMarketMode??(isPerp?"perp":"spot")}
                 positions={positions} orders={openOrders} tradeHistory={tradeHistory}
-                onPrepareOrder={prepareOrderFromChart} onClosePosition={setChartCloseCandidate}/>
+                onPrepareOrder={prepareOrderFromChart} onClosePosition={setChartCloseCandidate}
+                onSavePositionTpSl={onSavePositionTpSl} onCancelOrder={onCancelOrder}
+                onModifyOrder={onModifyOrder}/>
             </React.Suspense>
           </div>}
           orderBook={<TopOrderBookView symbol={symbol}

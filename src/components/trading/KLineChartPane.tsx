@@ -1113,6 +1113,7 @@ export default function KLineChartPane({
   showOhlcv,
   lines,
   showLines,
+  onLineAction,
   tradeMarkers,
   showTradeMarkers,
   loadOlderCandles,
@@ -1146,6 +1147,7 @@ export default function KLineChartPane({
   lines?: ChartPriceLine[];
 
   showLines?: boolean;
+  onLineAction?:(kind:ChartPriceLine["kind"],lineId:string,price:number)=>void;
 
   tradeMarkers?: KlineTradeMarker[];
 
@@ -2510,12 +2512,14 @@ export default function KLineChartPane({
             lines ??
             []
           ),
+      onLineAction,
     );
   }, [
     lines,
     showLines,
     symbol,
     interval,
+    onLineAction,
   ]);
 
   useEffect(() => {
