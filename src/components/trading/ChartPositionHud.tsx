@@ -264,39 +264,78 @@ export default function ChartPositionHud({
       {pending.length>8&&<span className="text-brand-sub">Additional orders are in the Orders tab.</span>}
     </div>}
     {action&&typeof document!=="undefined"&&createPortal(
-      <div className="fixed inset-0 z-[600] flex items-center justify-center bg-black/75 p-3" role="presentation"
+      <div className="fixed inset-0 z-[750] flex items-end justify-center bg-black/80 p-3 sm:items-center"
+        role="presentation" data-testid="chart-action-modal-backdrop"
         onPointerDown={event=>{if(event.target===event.currentTarget&&!busy)setAction(null)}}>
-        <div role="dialog" aria-modal="true" aria-label={action.type==="trigger"?"Confirm TP/SL trigger":"Confirm pending order action"}
-          className="w-full max-w-sm space-y-3 rounded-xl border border-brand-border bg-brand-surface p-4 text-brand-text shadow-2xl">
+        <div role="dialog" aria-modal="true"
+          aria-label={action.type==="bracket"?"Set Take Profit and Stop Loss":action.type==="trigger"?"Set TP/SL trigger":"Confirm pending order action"}
+          onPointerDown={event=>event.stopPropagation()}
+          className="w-full max-w-sm space-y-3 rounded-xl border border-white/25 bg-[#181b22] p-4 text-white shadow-2xl">
           <div className="flex items-center justify-between gap-2">
-            <strong className="text-sm">{action.type==="trigger"?(action.kind==="tp"?"Set Take Profit":"Set Stop Loss"):action.op==="cancel"?"Cancel pending order":"Modify limit order"}</strong>
-            <button type="button" disabled={busy} onClick={()=>setAction(null)} aria-label="Close dialog"><X size={18}/></button>
+            <strong className="text-sm font-bold text-white">
+              {action.type==="bracket"?"Set Take Profit + Stop Loss":
+               action.type==="trigger"?(action.kind==="tp"?"Set Take Profit":"Set Stop Loss"):
+               action.op==="cancel"?"Cancel pending order":"Modify limit order"}
+            </strong>
+            <button type="button" disabled={busy} onClick={()=>setAction(null)}
+              className="flex h-8 w-8 items-center justify-center rounded border border-white/40 text-white disabled:opacity-50"
+              aria-label="Close dialog"><X size={17}/></button>
           </div>
-          <p className="text-xs text-brand-sub">
-            {action.type==="trigger"
-              ?`${positionSymbol} ${selectedPosition?.type??""} · Current mark ${formatPrice(selectedPosition?.markPrice)}. Only the selected trigger will be replaced.`
+          <p className="text-xs text-white/80">
+            {action.type!=="order"
+              ?`${positionSymbol} ${selectedPosition?.type??""} · Mark ${formatPrice(selectedPosition?.markPrice)} · Size ${formatPrice(selectedPosition?.size)}`
               :`${positionSymbol} · ${selectedOrder?.side??""} ${selectedOrder?.type??""} · Order #${selectedOrder?.oid??"—"}`}
           </p>
-          {(action.type==="trigger"||action.op==="edit")&&<label className="block space-y-1">
-            <span className="text-xs text-brand-sub">Exact {action.type==="trigger"?"trigger":"limit"} price (USDC)</span>
-            <input type="number" min="0" step="any" inputMode="decimal" autoFocus value={priceInput}
-              onChange={event=>setPriceInput(event.target.value)}
-              className="w-full rounded border border-brand-border bg-brand-bg px-3 py-2 text-base font-semibold text-brand-text"/>
-          </label>}
-          <div className="flex items-start gap-2 rounded border border-brand-border bg-brand-bg p-2 text-xs text-brand-sub">
-            <ShieldAlert size={16} className="mt-0.5 shrink-0 text-brand-loss"/>
-            <span>{action.type==="trigger"
-              ?"Exchange trigger orders can execute when price conditions are met. Updating an existing TP/SL may briefly remove the prior protective trigger. Verify the final order after saving."
-              :action.op==="cancel"?"Cancellation removes this live exchange order. Existing positions are not closed."
+          {(action.type==="trigger"||(action.type==="order"&&action.op==="edit"))&&
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-white">
+                Exact {action.type==="trigger"?"trigger":"limit"} price (USDC)
+              </span>
+              <input type="number" min="0" step="any" inputMode="decimal"
+                autoFocus value={priceInput} onChange={event=>setPriceInput(event.target.value)}
+                className="w-full rounded-md border border-white/40 bg-[#0d1119] px-3 py-2.5 text-base font-semibold text-white outline-offset-2 focus:border-emerald-400"/>
+            </label>}
+          {action.type==="bracket"&&<>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-emerald-300">Take Profit trigger price (USDC)</span>
+              <input type="number" min="0" step="any" inputMode="decimal"
+                autoFocus value={tpInput} onChange={event=>setTpInput(event.target.value)}
+                placeholder="Enter TP price"
+                className="w-full rounded-md border border-emerald-400/65 bg-[#0d1119] px-3 py-2.5 text-base font-semibold text-white"/>
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-rose-300">Stop Loss trigger price (USDC)</span>
+              <input type="number" min="0" step="any" inputMode="decimal"
+                value={slInput} onChange={event=>setSlInput(event.target.value)}
+                placeholder="Enter SL price"
+                className="w-full rounded-md border border-rose-400/65 bg-[#0d1119] px-3 py-2.5 text-base font-semibold text-white"/>
+            </label>
+            <p className="text-[11px] text-white/70">
+              Enter one or both levels. A blank field leaves that level unchanged.
+              Both prices will be validated against the current mark.
+            </p>
+          </>}
+          <div className="flex items-start gap-2 rounded border border-white/20 bg-white/5 p-2 text-xs text-white/85">
+            <ShieldAlert size={16} className="mt-0.5 shrink-0 text-rose-300"/>
+            <span>{action.type!=="order"
+              ?"These are real exchange trigger orders. Updating an existing protective order may briefly cancel the previous level; review the final active orders after confirmation."
+              :action.op==="cancel"?"This cancels a live exchange order but will not close a position."
               :"This modifies a live limit order. It may fill immediately at the new price."}</span>
           </div>
-          {error&&<p role="alert" className="text-xs font-medium text-brand-loss">{error}</p>}
+          {error&&<p role="alert" className="rounded border border-rose-400/50 bg-rose-500/10 px-2 py-1.5 text-xs font-semibold text-white">{error}</p>}
           <div className="flex gap-2">
             <button type="button" disabled={busy} onClick={()=>setAction(null)}
-              className="flex-1 rounded border border-brand-border px-3 py-2 text-sm">Back</button>
-            <button type="button" disabled={busy||(!selectedPosition&&action.type==="trigger")||(!selectedOrder&&action.type==="order")}
-              onClick={()=>{void save()}} className="flex-1 rounded bg-brand-primary px-3 py-2 text-sm font-semibold text-brand-bg disabled:opacity-50">
-              {busy?"Submitting…":action.type==="trigger"?"Confirm TP/SL":action.op==="cancel"?"Confirm cancel":"Confirm modify"}<Check size={13} className="ml-1 inline"/>
+              className="min-h-11 flex-1 rounded border border-white/40 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              Back
+            </button>
+            <button type="button"
+              disabled={busy||(!selectedPosition&&action.type!=="order")||(!selectedOrder&&action.type==="order")}
+              onClick={()=>{void save()}}
+              className="min-h-11 flex-1 rounded bg-emerald-500 px-3 py-2 text-sm font-bold text-[#07130f] disabled:opacity-50">
+              {busy?"Submitting…":action.type==="bracket"?"Confirm TP + SL":
+               action.type==="trigger"?"Confirm trigger":
+               action.op==="cancel"?"Confirm cancel":"Confirm modify"}
+              <Check size={13} className="ml-1 inline"/>
             </button>
           </div>
         </div>
