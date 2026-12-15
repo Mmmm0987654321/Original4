@@ -81,7 +81,7 @@ type Props={
   onUnavailable:()=>void;
   marketKind?:"perp"|"spot";
 };
-type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;price:number;label:string;color:string;dashed:boolean;offscreen:"above"|"below"|null};
+type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;left:number;price:number;label:string;color:string;dashed:boolean;offscreen:"above"|"below"|null};
 export function VibePane({
   marketCoin,symbol,slot,height,lines,position=null,referencePrice,onUnavailable,onReady,selected,onSelect,onChooseMarket,onLineAction,showScaleButton=true,
 }:{
@@ -232,10 +232,12 @@ export function VibePane({
           :y;
       const target=plot.top-root.top+targetY;
       if(!Number.isFinite(target))continue;
-      linesOnScreen.push({key:item.id,kind:item.kind,y:target,price:item.price,label:item.label,color:item.color,dashed:item.dashed,offscreen});
+      linesOnScreen.push({key:item.id,kind:item.kind,y:target,
+        left:Math.max(0,plot.left-root.left),
+        price:item.price,label:item.label,color:item.color,dashed:item.dashed,offscreen});
     }
     setMarks(prev=>{
-      const same=prev.length===linesOnScreen.length && prev.every((p,i)=>p.key===linesOnScreen[i].key&&Math.abs(p.y-linesOnScreen[i].y)<0.3&&p.label===linesOnScreen[i].label&&p.offscreen===linesOnScreen[i].offscreen&&p.color===linesOnScreen[i].color);
+      const same=prev.length===linesOnScreen.length && prev.every((p,i)=>p.key===linesOnScreen[i].key&&Math.abs(p.y-linesOnScreen[i].y)<0.3&&Math.abs(p.left-linesOnScreen[i].left)<0.3&&p.label===linesOnScreen[i].label&&p.offscreen===linesOnScreen[i].offscreen&&p.color===linesOnScreen[i].color);
       return same?prev:linesOnScreen;
     });
   },[]);
@@ -789,8 +791,8 @@ export function VibePane({
       {marks.filter(mark=>mark.kind!=="liq").map(mark=><div
         key={mark.key} data-position-edge={mark.offscreen??"inside"}
         data-testid={mark.kind==="entry"?"chart-entry-price-line":"chart-order-price-line"}
-        className="absolute left-[94px] right-[2px] md:left-[40px]"
-        style={{top:mark.y,borderTopWidth:mark.offscreen?0:1,
+        className="absolute right-[2px]"
+        style={{top:mark.y,left:mark.left,borderTopWidth:mark.offscreen?0:1,
           borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:0.96}}>
         {/* The price is offscreen when Entry is 78 but candles are at 60.
             The desktop dotted rule is an OFFSCREEN direction guide only;
@@ -810,6 +812,7 @@ export function VibePane({
             onPointerCancel={entryPointerEnd}
             onPointerLeave={event=>{if(entryGestureRef.current?.pointerId===event.pointerId)cancelEntryLongPress()}}
             onContextMenu={event=>event.preventDefault()}
+            style={{touchAction:"none",userSelect:"none"}}
             onClick={event=>{
               event.stopPropagation();
               if(suppressEntryClickRef.current){suppressEntryClickRef.current=false;return}
