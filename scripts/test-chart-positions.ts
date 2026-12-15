@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {belongsToPerpMarket,plainPerpTicker} from "../src/lib/chartPositionMatching";
+import {buildChartLines} from "../src/lib/chartLines";
+import type {Position,OpenOrder} from "../src/types";
+
+assert.equal(plainPerpTicker("btc-perp"),"BTC");
+assert.equal(plainPerpTicker("ETH/USDC"),"ETH");
+assert.equal(belongsToPerpMarket({sourceCoin:"BTC",symbol:"BTC-PERP"},"BTC","BTC"),true);
+assert.equal(belongsToPerpMarket({symbol:"BTC-PERP"},"BTC","BTC-PERP"),true);
+assert.equal(belongsToPerpMarket({sourceCoin:"xyz:BTC",symbol:"BTC"},"abc:BTC","BTC"),false);
+assert.equal(belongsToPerpMarket({sourceCoin:"xyz:BTC",symbol:"BTC"},"xyz:BTC","BTC"),true);
+assert.equal(belongsToPerpMarket({symbol:"BTC"},"xyz:BTC","BTC"),false);
+assert.equal(belongsToPerpMarket({sourceCoin:"BTC",symbol:"BTC",isSpot:true},"BTC","BTC"),false);
+assert.equal(belongsToPerpMarket({sourceCoin:"ETH",symbol:"ETH"},"BTC","BTC"),false);
+
+const position:Position={
+  id:"p1",symbol:"BTC-PERP",sourceCoin:"BTC",type:"LONG",
+  leverage:10,size:0.05,entryPrice:94000,markPrice:95000,liqPrice:86000,
+  margin:470,unrealizedPnl:50,unrealizedPnlPercent:10,
+  status:"OPEN",rawSzi:"0.05",
+};
+const order:OpenOrder={
+  id:"o1",symbol:"BTC-PERP",sourceCoin:"BTC",type:"TAKE_PROFIT",
+  side:"SELL",price:97000,triggerPrice:97000,size:0.05,
+  status:"OPEN",timestamp:"",tpsl:"tp",
+};
+const lines=buildChartLines({coin:"BTC",positions:[position],orders:[order],mark:95000});
+assert.ok(lines.some(l=>l.kind==="entry"&&l.price===94000));
+assert.ok(lines.some(l=>l.kind==="liq"&&l.price===86000));
+assert.ok(lines.some(l=>l.kind==="tp"&&l.price===97000));
+// A different sourceCoin must NEVER be displayed on the wrong HIP-3 chart.
+const matching=[position].filter(p=>belongsToPerpMarket(p,"another:BTC","BTC"));
+assert.equal(matching.length,0);
+// Legacy position data without sourceCoin can be safely attributed only to
+// unprefixed standard PERP markets and canonicalized for strict chartLines.
+const legacy={...position,sourceCoin:undefined};
+assert.ok(belongsToPerpMarket(legacy,"BTC","BTC"));
+const legacyLines=buildChartLines({coin:"BTC",positions:[{...legacy,sourceCoin:"BTC"}],orders:[],mark:95000});
+assert.ok(legacyLines.some(l=>l.kind==="entry"));
+
+// Position lines must stay represented even when outside the candle scale;
+// their coordinates are clamped to the plot's nearest edge in VibePane.
+const pane=readFileSync("src/components/trading/VibeTradeChart.tsx","utf8");
+assert.ok(pane.includes('const clippedY=Math.max(12,Math.min(plot.height-12,y))'));
+assert.ok(pane.includes('position&&<div className="absolute z-[26]'));
+console.log("Perp position identity, entry/liq/TP lines, and persistent chart overlay checks passed.");
