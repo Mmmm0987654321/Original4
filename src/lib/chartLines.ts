@@ -249,10 +249,12 @@ export function buildChartLines(
       price:
         entry,
 
+      // NinjaTrader-style: display the *same open Perp position* beside
+      // its true entry price. The × is a management action, never Close All.
+      // Offscreen renderers show the same price with an up/down arrow rather
+      // than placing a fabricated horizontal line inside the candles.
       label:
-        `Avg. ${formatPx(
-          entry,
-        )}`,
+        `${pos.type} ${Number(pos.size).toLocaleString("en-US",{maximumFractionDigits:6})} ${String(pos.symbol||args.coin).replace(/-PERP$/i,"")} · ${pos.metricAvailability?.pnl===false||!Number.isFinite(pos.unrealizedPnl)?"PnL —":`PnL ${pos.unrealizedPnl>=0?"+":""}${pos.unrealizedPnl.toFixed(2)}`} · Entry ${formatPx(entry)} ×`,
 
       color:
         entryColor(

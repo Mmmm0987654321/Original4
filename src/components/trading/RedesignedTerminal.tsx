@@ -4977,11 +4977,28 @@ export default function RedesignedTerminal({
       />
       {/* Chart close action reuses the original confirmation modal and same
           wallet-scoped onClosePosition handler; never submits an order itself. */}
-      {chartCloseCandidate && onClosePosition && positions.some(p => p.id === chartCloseCandidate.id) && (
+      {chartCloseCandidate && onClosePosition && positions.some(p=>
+        p.id===chartCloseCandidate.id && p.sourceCoin===chartCloseCandidate.sourceCoin &&
+        p.type===chartCloseCandidate.type && p.isSpot!==true &&
+        p.status!=="CLOSED" && Number(p.size)>0
+      ) && (
         <ClosePositionModal
-          position={positions.find(p => p.id === chartCloseCandidate.id)!}
+          position={positions.find(p=>
+            p.id===chartCloseCandidate.id && p.sourceCoin===chartCloseCandidate.sourceCoin &&
+            p.type===chartCloseCandidate.type && p.isSpot!==true &&
+            p.status!=="CLOSED" && Number(p.size)>0
+          )!}
           onClose={() => setChartCloseCandidate(null)}
-          onConfirmClose={(position,percent) => onClosePosition(position,percent)}
+          onConfirmClose={(position,percent) => {
+            // A chart's × is SINGLE POSITION only. Never route to Close All,
+            // nor submit a different market's position after a tab switch.
+            if(position.isSpot===true || position.status==="CLOSED" ||
+               position.id!==chartCloseCandidate.id ||
+               position.sourceCoin!==chartCloseCandidate.sourceCoin ||
+               position.type!==chartCloseCandidate.type)
+              throw new Error("Position changed. Refresh and select the correct Perp position.");
+            return onClosePosition(position,percent);
+          }}
         />
       )}
       {/* SHARE POSITION CARD MODAL */}

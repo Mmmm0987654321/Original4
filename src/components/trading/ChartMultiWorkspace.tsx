@@ -189,10 +189,9 @@ function MarketChartSlot({
         {focused?<Minimize2 size={14}/>:<Maximize2 size={14}/>}
       </button>
     </div>
-    <ChartPositionHud position={matched??null} positionSymbol={symbolLabel}
-      orders={matchedOrders} onReviewClose={onClosePosition}
-      onSavePositionTpSl={onSavePositionTpSl} onCancelOrder={onCancelOrder} onModifyOrder={onModifyOrder}
-      requestedLineAction={lineAction}/>
+    {/* Exactly one chart viewport. The position is painted at its real
+        price level inside the engine, not in a row above the timeframe. */}
+    <div className="relative isolate min-w-0" data-testid="chart-price-position-viewport">
     {!valid?<div className="flex min-h-[240px] items-center justify-center p-4 text-center text-xs text-brand-muted">
       {isSpot&&spotQuery.isPending?"Loading exact Spot market…":isSpot&&spotQuery.isError?"Spot market not available; choose another listed market.":"This market has no verified chart feed; choose another market."}
     </div>:engine==="vibe"?<React.Suspense fallback={<div className="flex items-center justify-center text-xs text-brand-muted" style={{height}}>Loading Advanced chart…</div>}>
@@ -211,6 +210,11 @@ function MarketChartSlot({
       forceShowPositionLines={lines.length>0}
       tradeHistory={originalHistory}
     />}
+    <ChartPositionHud position={matched??null} positionSymbol={symbolLabel}
+      orders={matchedOrders} onReviewClose={onClosePosition}
+      onSavePositionTpSl={onSavePositionTpSl} onCancelOrder={onCancelOrder} onModifyOrder={onModifyOrder}
+      requestedLineAction={lineAction}/>
+    </div>
   </section>;
 }
 // Keep untouched chart panes from re-rendering when the chart-count dropdown

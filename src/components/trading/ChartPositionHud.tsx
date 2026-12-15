@@ -108,47 +108,40 @@ export default function ChartPositionHud({
   };
 
   if(!current&&!pending.length)return null;
-  const pnl=current?.metricAvailability?.pnl===false?null:current?.unrealizedPnl;
+  // Position identity, size, PnL and Close × now live on the actual Entry
+  // price line inside both chart engines. This is only a tiny in-chart
+  // toolbox for adding protection and managing matching pending orders.
+  // No full-width row is allowed above the chart.
   return <>
-    <div data-testid="chart-position-onchart" role="group" aria-label={"Chart trading controls for "+positionSymbol}
-      className="flex min-h-9 min-w-0 items-center gap-1 overflow-hidden border-b border-brand-border bg-brand-surface px-1.5 text-[10px] text-brand-text">
+    <div data-testid="chart-position-tools" role="group"
+      aria-label={"In-chart protective orders for "+positionSymbol}
+      className="pointer-events-auto absolute right-[73px] top-[55px] z-[55] flex max-w-[calc(100%-105px)] items-center gap-1 rounded-md border border-brand-border bg-brand-surface/95 px-1 py-1 shadow-lg">
       {current&&<>
-        <span className={`shrink-0 rounded border border-current/40 px-1 py-0.5 font-bold ${current.type==="LONG"?"text-brand-profit":"text-brand-loss"}`}>
-          {current.type}
-        </span>
-        <span className="shrink-0 font-semibold whitespace-nowrap">{formatPrice(current.size)} {positionSymbol}</span>
-        <span className="min-w-0 truncate whitespace-nowrap text-brand-sub">
-          Entry <b className="text-brand-text">{current.metricAvailability?.entry===false?"—":formatPrice(current.entryPrice)}</b>
-        </span>
-        {typeof pnl==="number"&&Number.isFinite(pnl)&&
-          <span className={`ml-auto shrink-0 font-semibold tabular-nums ${pnl>=0?"text-brand-profit":"text-brand-loss"}`}>
-            {pnl>=0?"+":""}{formatPrice(pnl,2)}
-          </span>}
         <button type="button" disabled={!onSavePositionTpSl} onClick={()=>showTrigger("tp")}
-          className="shrink-0 rounded border border-brand-profit/40 px-1 py-1 font-semibold text-brand-profit disabled:opacity-40" title="Add or edit Take Profit">TP</button>
+          title="Set or edit Take Profit for this position"
+          className="shrink-0 rounded border border-brand-profit/50 px-1.5 py-1 text-[10px] font-bold text-brand-profit disabled:opacity-40">+ TP</button>
         <button type="button" disabled={!onSavePositionTpSl} onClick={()=>showTrigger("sl")}
-          className="shrink-0 rounded border border-brand-loss/40 px-1 py-1 font-semibold text-brand-loss disabled:opacity-40" title="Add or edit Stop Loss">SL</button>
-        <button type="button" onClick={()=>onReviewClose(current)}
-          aria-label="Close position (confirmation required)" title="Close or partially close — opens confirmation"
-          className="shrink-0 rounded border border-brand-border p-1.5 text-brand-sub hover:text-brand-loss"><X size={13}/></button>
+          title="Set or edit Stop Loss for this position"
+          className="shrink-0 rounded border border-brand-loss/50 px-1.5 py-1 text-[10px] font-bold text-brand-loss disabled:opacity-40">+ SL</button>
       </>}
-      {!!pending.length&&<div className={`relative shrink-0 ${current?"":"ml-auto"}`}>
-        <button type="button" onClick={()=>setOrdersOpen(v=>!v)} aria-expanded={ordersOpen}
-          className="flex items-center gap-1 rounded border border-brand-border px-1.5 py-1 font-semibold text-brand-text">
-          Orders {pending.length}<ChevronDown size={12}/>
-        </button>
-      </div>}
+      {!!pending.length&&<button type="button" onClick={()=>setOrdersOpen(v=>!v)} aria-expanded={ordersOpen}
+        title="Manage orders for this chart's exact Perp market"
+        className="flex shrink-0 items-center gap-0.5 rounded border border-brand-border px-1.5 py-1 text-[10px] font-semibold text-brand-text">
+        Orders {pending.length}<ChevronDown size={11}/>
+      </button>}
     </div>
-    {ordersOpen&&pending.length>0&&<div data-testid="chart-order-controls" className="flex flex-col gap-1 border-b border-brand-border bg-brand-surface p-2 text-[11px] text-brand-text">
+    {ordersOpen&&pending.length>0&&<div data-testid="chart-order-controls"
+      className="pointer-events-auto absolute right-[72px] top-[88px] z-[56] flex max-h-[210px] w-[min(290px,calc(100%-110px))] flex-col gap-1 overflow-y-auto rounded-md border border-brand-border bg-brand-surface p-2 text-[11px] text-brand-text shadow-xl">
       {pending.slice(0,8).map(order=><div key={order.id} className="flex min-w-0 items-center gap-1.5 rounded border border-brand-border p-1.5">
-        <span className="min-w-0 flex-1 truncate">{order.tpsl?order.tpsl.toUpperCase():order.side+" "+order.type} · {formatPrice(order.triggerPrice??order.price)} · {formatPrice(order.size)}</span>
+        <span className="min-w-0 flex-1 truncate">{order.tpsl?order.tpsl.toUpperCase():order.side+" "+order.type} · {formatPrice(order.triggerPrice??order.price)}</span>
         {order.type==="LIMIT"&&!order.isTrigger&&!order.tpsl&&
           <button disabled={!onModifyOrder} type="button" onClick={()=>showOrder(order,"edit")}
             className="rounded border border-brand-border px-1.5 py-1 disabled:opacity-40">Edit</button>}
         <button type="button" disabled={!onCancelOrder||!order.sourceCoin||typeof order.oid!=="number"}
-          onClick={()=>showOrder(order,"cancel")} className="rounded border border-brand-loss/40 px-1.5 py-1 text-brand-loss disabled:opacity-40">Cancel</button>
+          onClick={()=>showOrder(order,"cancel")}
+          className="rounded border border-brand-loss/40 px-1.5 py-1 text-brand-loss disabled:opacity-40">Cancel</button>
       </div>)}
-      {pending.length>8&&<span className="text-brand-sub">Other orders are in the Orders tab.</span>}
+      {pending.length>8&&<span className="text-brand-sub">Additional orders are in the Orders tab.</span>}
     </div>}
     {action&&typeof document!=="undefined"&&createPortal(
       <div className="fixed inset-0 z-[600] flex items-center justify-center bg-black/75 p-3" role="presentation"
