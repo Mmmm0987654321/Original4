@@ -264,7 +264,7 @@ export function VibePane({
               interval:migrateToFive?"5":state.interval,
               options:{
                 ...state.options,
-                layout:{...state.options?.layout,fontSize:10},
+                layout:{...state.options?.layout,fontSize:11},
                 timeScale:{...state.options?.timeScale,minBarSpacing:0.18},
                 rightPriceScale:{...state.options?.rightPriceScale,autoScale:true},
                 symbol:{...state.options?.symbol,precision:pricePrecision},
@@ -294,7 +294,7 @@ export function VibePane({
         container:el,datafeed,symbol:displayTicker,interval:"5",
         theme:siteTheme().mode,
         // Less axis text width -> more usable candle area without cropping prices.
-        layout:{fontSize:10},
+        layout:{fontSize:11},
         timeScale:{minBarSpacing:0.18},
         symbolSettings:{precision:pricePrecision},
         ...(restored?{savedData:restored}:{}),
@@ -307,7 +307,7 @@ export function VibePane({
         try{localStorage.setItem(defaultKey,"1")}catch{}
       }
       // The library normally reserves at least 56px (often 70px+) for the
-      // right price axis. On narrow phones, reserve just 44px and draw the
+      // right price axis. On narrow phones, reserve 56px and draw the
       // same exact price text condensed inside that width. Unlike CSS-only
       // width overrides, this changes VibeChart's actual pane layout so the
       // released width is usable by candles and touch-price scaling still works.
@@ -325,7 +325,7 @@ export function VibePane({
           const axis=row.right;
           if(!axis||compactedAxes.has(axis))continue;
           const measure=axis.requiredWidth.bind(axis);
-          axis.requiredWidth=()=>window.innerWidth<=640?Math.min(44,measure()):measure();
+          axis.requiredWidth=()=>window.innerWidth<=640?Math.min(56,measure()):measure();
           const ctx=axis.layer.ctx;
           const drawText=ctx.fillText.bind(ctx);
           ctx.fillText=(text:string,x:number,y:number,maxWidth?:number)=>{
@@ -334,7 +334,7 @@ export function VibePane({
               else drawText(text,x,y,maxWidth);
               return;
             }
-            const factor=0.68;
+            const factor=0.92;
             ctx.save();
             ctx.translate(x,0);
             ctx.scale(factor,1);
@@ -419,6 +419,66 @@ export function VibePane({
         el.removeEventListener("pointermove",axisMove,true);
         el.removeEventListener("pointerup",axisEnd,true);
         el.removeEventListener("pointercancel",axisEnd,true);
+      });
+      // Native VibeChart touch handling only pans horizontally; vertTouchDrag
+      // is exposed in options but the library v0.1.1 ignores dy in touchmove.
+      // Add vertical *price* panning for one-finger gestures on the plot only.
+      // Keep native horizontal scrolling, pinch zoom, drawing gestures and
+      // axis scaling untouched. Never remount the chart on gesture updates.
+      type TouchPan={id:number;startX:number;startY:number;lastY:number;paneId:string;vertical:boolean;changed:boolean};
+      let touchPan:TouchPan|null=null;
+      const startPlotPan=(event:TouchEvent)=>{
+        if(event.touches.length!==1){touchPan=null;return;}
+        const t=event.touches[0];
+        const target=event.target;
+        const pane=target instanceof Element?target.closest<HTMLElement>(".vc-pane"):null;
+        if(!pane||!el.contains(pane)){touchPan=null;return;}
+        touchPan={id:t.identifier,startX:t.clientX,startY:t.clientY,lastY:t.clientY,paneId:pane.closest<HTMLElement>(".vc-pane-row")?.dataset.pane||pane.dataset.pane||"main",vertical:false,changed:false};
+      };
+      const movePlotPan=(event:TouchEvent)=>{
+        if(!chart||!touchPan)return;
+        if(event.touches.length!==1){touchPan=null;return;}
+        const t=event.touches[0];
+        if(t.identifier!==touchPan.id)return;
+        const drag=(chart as unknown as {_drag?:{kind:string;paneId:string}|null})._drag;
+        if(drag?.kind!=="scroll"||drag.paneId!==touchPan.paneId){
+          touchPan.lastY=t.clientY;
+          return;
+        }
+        const dy=t.clientY-touchPan.lastY;
+        const travelY=Math.abs(t.clientY-touchPan.startY);
+        const travelX=Math.abs(t.clientX-touchPan.startX);
+        touchPan.lastY=t.clientY;
+        if(!touchPan.vertical){
+          if(travelY<7||travelY<travelX*1.15)return;
+          touchPan.vertical=true;
+        }
+        if(Math.abs(dy)<0.1)return;
+        try{
+          const scale=chart.model.getPane(touchPan.paneId)?.mainScale;
+          if(!scale)return;
+          scale.scrollByPixels(dy);
+          chart.requestRender("full");
+          touchPan.changed=true;
+          requestAnimationFrame(paint);
+          event.preventDefault();
+        }catch{/* Keep horizontal dragging working if the pane is removed. */}
+      };
+      const finishPlotPan=()=>{
+        if(touchPan?.changed)schedule();
+        touchPan=null;
+      };
+      el.addEventListener("touchstart",startPlotPan,{capture:true,passive:true});
+      // Bubble after VibeChart's own handler has decided whether it is
+      // panning or editing a drawing. Do not stop native event propagation.
+      el.addEventListener("touchmove",movePlotPan,{passive:false});
+      el.addEventListener("touchend",finishPlotPan,{passive:true});
+      el.addEventListener("touchcancel",finishPlotPan,{passive:true});
+      disposers.push(()=>{
+        el.removeEventListener("touchstart",startPlotPan,true);
+        el.removeEventListener("touchmove",movePlotPan);
+        el.removeEventListener("touchend",finishPlotPan);
+        el.removeEventListener("touchcancel",finishPlotPan);
       });
       // The app owns the palette. Repaint the canvas immediately when the global
       // appearance changes (including user-selected monochrome/light presets).
