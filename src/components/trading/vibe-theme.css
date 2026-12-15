@@ -611,3 +611,53 @@
   opacity: 1 !important;
   text-shadow: none !important;
 }
+
+/* Mobile Advanced toolbar: one continuous horizontal scroll, not two competing
+   left and right scrolling islands. All native VibeChart controls remain in
+   DOM order (intervals, chart type, indicators, undo/redo, settings, etc.). */
+@container (max-width: 640px) {
+  .hidedex-vibe-host .vc-top-toolbar {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+    scrollbar-width: none;
+    justify-content: flex-start !important;
+    align-items: center !important;
+  }
+  .hidedex-vibe-host .vc-top-toolbar::-webkit-scrollbar { display: none; }
+  .hidedex-vibe-host .vc-top-toolbar > .vc-tb-left,
+  .hidedex-vibe-host .vc-top-toolbar > .vc-tb-right {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    width: max-content !important;
+    max-width: none !important;
+    min-width: max-content !important;
+    margin-left: 0 !important;
+    overflow: visible !important;
+    touch-action: inherit !important;
+    scrollbar-width: none;
+  }
+  .hidedex-vibe-host .vc-top-toolbar > .vc-tb-right {
+    padding-left: 2px;
+  }
+  .hidedex-vibe-host .vc-top-toolbar .vc-btn,
+  .hidedex-vibe-host .vc-top-toolbar .vc-sep {
+    flex-shrink: 0 !important;
+  }
+}
+/* The chart's name is a read-only title; market changes are managed by the
+   global header selector or the individual workspace-chart selector. */
+.hidedex-vibe-host .vc-legend-main .vc-legend-title {
+  cursor: default !important;
+  outline: none !important;
+}
+.hidedex-vibe-host .vc-legend-main .vc-legend-title:hover,
+.hidedex-vibe-host .vc-legend-main .vc-legend-title:focus-visible {
+  background: transparent !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
