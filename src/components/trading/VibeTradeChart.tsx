@@ -1,0 +1,714 @@
+/**
+ * Optional VibeChart engine for HideDex's existing trading terminal.
+ * Pure chart and UI: all order execution stays in the original order form
+ * and ClosePositionModal, never inside the chart instance.
+ */
+import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {Chart,type SavedChart} from "vibechart";
+import type {ChartPriceLine} from "../../lib/chartLines";
+import type {Position} from "../../types";
+import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
+import "./vibe-theme.css";
+
+const VIBE_HEIGHT_KEY="user_chart_height";
+const LAYOUT_KEY="hidedex_vibe_chart_layout";
+const normalize=(s:string)=>s.replace(/^HIDEDEX:/i,"").toUpperCase();
+function siteTheme(){
+  const root=document.documentElement;
+  const vars=getComputedStyle(root);
+  const color=(name:string,fallback:string)=>vars.getPropertyValue(name).trim()||fallback;
+  const light=root.classList.contains("light");
+  return {
+    mode:light?"light" as const:"dark" as const,
+    background:color("--bg-main",light?"#ffffff":"#040812"),
+    surface:color("--bg-secondary",light?"#F7F9FC":"#111827"),
+    text:color("--text-primary",light?"#000000":"#ffffff"),
+    muted:color("--text-muted",light?"#64748b":"#94a3b8"),
+    border:color("--border-brand",light?"#d9e3ee":"#223247"),
+    accent:color("--accent-primary",light?"#3B82F6":"#00E878"),
+  };
+}
+function syncChartTheme(chart:Chart,precision:number){
+  const theme=siteTheme();
+  chart.setTheme(theme.mode);
+  chart.applyOptions({
+    layout:{
+      background:{type:"solid",color:theme.background},
+      textColor:theme.text,
+      paneSeparatorColor:theme.border,
+      paneSeparatorHoverColor:theme.accent,
+    },
+    grid:{
+      vertLines:{color:theme.border,visible:true},
+      horzLines:{color:theme.border,visible:true},
+    },
+    leftPriceScale:{textColor:theme.muted,borderColor:theme.border},
+    rightPriceScale:{textColor:theme.muted,borderColor:theme.border},
+    timeScale:{textColor:theme.muted,borderColor:theme.border},
+    watermark:{visible:false},
+    symbol:{precision},
+    volume:{upColor:"rgba(8,153,129,0.34)",downColor:"rgba(242,54,69,0.34)",overlay:true,scaleMargins:{top:0.83,bottom:0}},
+  });
+}
+function matchedPosition(positions:Position[],marketCoin:string):Position|null {
+  return positions.find(pos=>(
+    normalize(String(pos.sourceCoin||pos.symbol||""))===normalize(marketCoin)
+    && Number(pos.size)>0 && pos.status!=="CLOSED"
+  ))||null;
+}
+function validLine(line:ChartPriceLine,pos:Position|null):boolean {
+  if(!Number.isFinite(line.price)||line.price<=0)return false;
+  if(line.kind==="entry" && pos?.metricAvailability?.entry===false)return false;
+  if(line.kind==="liq" && pos?.metricAvailability?.liquidation===false)return false;
+  return true;
+}
+function fmt(n:number):string{
+  if(!Number.isFinite(n))return "—";
+  return n.toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:n>=100?2:6});
+}
+type Props={
+  marketCoin:string;
+  symbol:string;
+  lines:ChartPriceLine[];
+  positions:Position[];
+  onPrepareOrder:(side:"BUY"|"SELL")=>void;
+  onRequestClose:(position:Position)=>void;
+  onUnavailable:()=>void;
+  marketKind?:"perp"|"spot";
+};
+type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;label:string;color:string;dashed:boolean};
+export function VibePane({
+  marketCoin,symbol,slot,height,lines,referencePrice,onUnavailable,onReady,selected,onSelect,onChooseMarket,showScaleButton=true,
+}:{
+  marketCoin:string;symbol:string;slot:number;height:number;lines:ChartPriceLine[];referencePrice?:number|null;
+  onUnavailable:()=>void;onReady:()=>void;selected:boolean;onSelect:()=>void;onChooseMarket?:()=>void;showScaleButton?:boolean;
+}){
+  const mountRef=useRef<HTMLDivElement|null>(null);
+  const chartRef=useRef<Chart|null>(null);
+  const chooseMarketRef=useRef(onChooseMarket);
+  chooseMarketRef.current=onChooseMarket;
+  const [marks,setMarks]=useState<DrawLine[]>([]);
+  const [error,setError]=useState<string|null>(null);
+  const [ready,setReady]=useState(false);
+  const [scaleOpen,setScaleOpen]=useState(false);
+  const storageKey=useMemo(()=>`hidedex:vibe:v1:${marketCoin}:slot${slot}`,[marketCoin,slot]);
+  const displayTicker=symbol.replace(/-SPOT$/i,"").replace(/\/(USDC|USD)$/i,"").trim()||marketCoin;
+  const pricePrecision=referencePrice&&referencePrice>0?(referencePrice>=10000?2:referencePrice>=100?2:referencePrice>=1?4:referencePrice>=0.01?6:8):/^(BTC|WBTC|UBTC)$/i.test(displayTicker)?2:5;
+  const positionsRef=useRef(lines);
+  positionsRef.current=lines;
+  const paint=useCallback(()=>{
+    const chart=chartRef.current;
+    const host=mountRef.current;
+    if(!chart||!host)return;
+    // No active order/position lines: skip costly DOM geometry reads on
+    // price ticks, pointer interactions and multi-pane grid updates.
+    if(positionsRef.current.length===0){
+      setMarks(prev=>prev.length?[]:prev);
+      return;
+    }
+    const pane=host.querySelector<HTMLElement>(".vc-pane");
+    if(!pane){setMarks([]);return}
+    const plot=pane.getBoundingClientRect(),root=host.getBoundingClientRect();
+    let priceScale:ReturnType<Chart["priceScale"]>;
+    try{priceScale=chart.priceScale("main","right")}catch{return}
+    const linesOnScreen:DrawLine[]=[];
+    for(const item of positionsRef.current){
+      const y=priceScale.priceToCoordinate(item.price);
+      const target=plot.top-root.top+y;
+      if(!Number.isFinite(y)||y<0||y>plot.height||!Number.isFinite(target))continue;
+      linesOnScreen.push({key:item.id,kind:item.kind,y:target,label:item.label,color:item.color,dashed:item.dashed});
+    }
+    setMarks(prev=>{
+      const same=prev.length===linesOnScreen.length && prev.every((p,i)=>p.key===linesOnScreen[i].key&&Math.abs(p.y-linesOnScreen[i].y)<0.3&&p.label===linesOnScreen[i].label);
+      return same?prev:linesOnScreen;
+    });
+  },[]);
+  useEffect(()=>{paint()},[lines,paint]);
+  const scaleAction=useCallback((action:string)=>{
+    const chart=chartRef.current;
+    if(!chart)return;
+    try{
+      const time=chart.timeScale(),price=chart.priceScale("main","right"),raw=price.raw;
+      const mid=raw.height/2;
+      if(action==="up")raw.scrollByPixels(-34);
+      else if(action==="down")raw.scrollByPixels(34);
+      else if(action==="taller")raw.scaleAround(mid,.84);
+      else if(action==="shorter")raw.scaleAround(mid,1.19);
+      else if(action==="wider")time.zoomIn();
+      else if(action==="narrower")time.zoomOut();
+      else if(action==="left"||action==="right"){
+        const range=time.getVisibleLogicalRange();
+        if(range){const shift=action==="left"?-8:8;time.setVisibleLogicalRange(range.from+shift,range.to+shift)}
+      }else if(action==="auto")price.setAutoScale(true);
+      else if(action==="center"){time.scrollToRealtime();price.setAutoScale(true)}
+      else if(action==="reset")chart.resetView();
+      chart.requestRender("full");
+      requestAnimationFrame(paint);
+      try{localStorage.setItem(storageKey,JSON.stringify(chart.save()))}catch{}
+    }catch{/* UI controls must never interfere with order state. */}
+  },[paint,storageKey]);
+  useEffect(()=>{
+    const el=mountRef.current;
+    if(!el)return;
+    let cancelled=false,chart:Chart|null=null;
+    let datafeed:VibeMarketDatafeed|null=null;
+    let timer:ReturnType<typeof setTimeout>|null=null;
+    const disposers:Array<()=>void>=[];
+    // Only the toolbar's *actual* symbol control can open HideDex's
+    // per-chart market chooser. The name inside the price plot is read-only.
+    const chartTitleSelector=".vc-legend-main .vc-legend-title";
+    const chartSymbolButton=".vc-symbol-btn";
+    const handleSymbolClick=(event:MouseEvent)=>{
+      const target=event.target;
+      if(!(target instanceof Element))return;
+      const title=target.closest(chartTitleSelector);
+      const selector=target.closest(chartSymbolButton);
+      if(!title&&!selector)return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if(selector)chooseMarketRef.current?.();
+    };
+    const handleSymbolKey=(event:KeyboardEvent)=>{
+      const target=event.target;
+      if(!(target instanceof Element)||(event.key!=="Enter"&&event.key!==" "))return;
+      const title=target.closest(chartTitleSelector);
+      const selector=target.closest(chartSymbolButton);
+      if(!title&&!selector)return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if(selector)chooseMarketRef.current?.();
+    };
+    el.addEventListener("click",handleSymbolClick,true);
+    el.addEventListener("keydown",handleSymbolKey,true);
+    disposers.push(()=>{
+      el.removeEventListener("click",handleSymbolClick,true);
+      el.removeEventListener("keydown",handleSymbolKey,true);
+    });
+    const popupNodes=new Set<HTMLElement>();
+    const portalVars=["--vc-bg","--vc-bg2","--vc-bg3","--vc-text","--vc-text2",
+      "--vc-border","--vc-accent","--vc-hover","--vc-active","--vc-shadow"];
+    const updatePopupColors=(node:HTMLElement)=>{
+      const root=el.querySelector<HTMLElement>(".vc-root");
+      if(!root)return;
+      const computed=getComputedStyle(root);
+      for(const prop of portalVars)node.style.setProperty(prop,computed.getPropertyValue(prop).trim());
+    };
+    const portalPopup=(node:HTMLElement)=>{
+      if(popupNodes.has(node))return;
+      const isDialog=node.classList.contains("vc-dialog-backdrop");
+      const isMenu=node.classList.contains("vc-menu");
+      if(!isDialog&&!isMenu)return;
+      // Some native chart actions (e.g. keyboard shortcuts or context-menu
+      // actions) can still request the bundled one-symbol search. Close it
+      // through the chart's own dialog button and open HideDex's complete
+      // selector. Never expose the misleading "1 symbol" search.
+      if(isDialog&&chooseMarketRef.current&&
+        node.querySelector(".vc-dialog-header")?.textContent?.trim()==="Symbol Search"){
+        node.querySelector<HTMLButtonElement>(".vc-dialog-close")?.click();
+        queueMicrotask(()=>{if(!cancelled)chooseMarketRef.current?.()});
+        return;
+      }
+      const rect=node.getBoundingClientRect();
+      updatePopupColors(node);
+      if(isDialog)node.classList.add("hidedex-vibe-dialog-backdrop");
+      else{
+        node.classList.add("hidedex-vibe-menu");
+        const width=Math.min(Math.max(rect.width,185),innerWidth-16);
+        const left=Math.max(8,Math.min(rect.left,innerWidth-width-8));
+        const top=Math.max(8,Math.min(rect.top,innerHeight-Math.min(480,innerHeight*.65)-8));
+        node.style.left=left+"px";
+        node.style.top=top+"px";
+        node.style.width=width+"px";
+      }
+      // This keeps native buttons, callbacks and chart state intact. Only
+      // the presentation layer is moved outside the short chart viewport.
+      popupNodes.add(node);
+      document.body.appendChild(node);
+    };
+    const popupWatcher=new MutationObserver(records=>{
+      for(const record of records)for(const added of Array.from(record.addedNodes)){
+        if(!(added instanceof HTMLElement))continue;
+        if(added.matches(".vc-dialog-backdrop,.vc-menu"))portalPopup(added);
+        added.querySelectorAll<HTMLElement>(".vc-dialog-backdrop,.vc-menu").forEach(portalPopup);
+      }
+    });
+    popupWatcher.observe(el,{subtree:true,childList:true});
+    disposers.push(()=>{
+      popupWatcher.disconnect();
+      // Library may already have removed some of these on dialog close.
+      for(const popup of popupNodes)popup.remove();
+      popupNodes.clear();
+    });
+    const persist=()=>{
+      if(!chart||cancelled)return;
+      try{
+        const value=JSON.stringify(chart.save());
+        if(value.length<1_000_000)localStorage.setItem(storageKey,value);
+      }catch{/* Some browsers block localStorage. */}
+    };
+    const schedule=()=>{
+      if(timer)clearTimeout(timer);
+      timer=setTimeout(persist,350);
+    };
+    try{
+      // Persisted manual price ranges are not serialized by VibeChart:
+      // restore the instrument, timeframe, drawings and indicators, but never
+      // restore a manual price axis without its matching range. That leaves
+      // candles offscreen after Original -> Advanced and volume still visible.
+      // Use savedData on construction to avoid two competing candle requests
+      // (constructor initial load + chart.load immediately afterwards).
+      // First visit after this update starts at 5m; later choices persist.
+      const defaultKey=storageKey+":default-5m-v2";
+      let migrateToFive=true;
+      try{migrateToFive=localStorage.getItem(defaultKey)!=="1"}catch{}
+      let restored:SavedChart|undefined;
+      try{
+        const saved=localStorage.getItem(storageKey);
+        if(saved&&saved.length<1_000_000){
+          const state=JSON.parse(saved) as SavedChart;
+          if(state.version===1&&(state.symbol===displayTicker||state.symbol===marketCoin)&&Array.isArray(state.drawings)&&state.drawings.length<1000){
+            restored={
+              ...state,
+              symbol:displayTicker,
+              interval:migrateToFive?"5":state.interval,
+              options:{
+                ...state.options,
+                layout:{...state.options?.layout,fontSize:11},
+                timeScale:{...state.options?.timeScale,minBarSpacing:0.18},
+                rightPriceScale:{...state.options?.rightPriceScale,autoScale:true},
+                symbol:{...state.options?.symbol,precision:pricePrecision},
+              },
+              panes:(state.panes||[]).map(p=>({
+                ...p,
+                collapsed:p.id==="main"?false:p.collapsed,
+                weight:Number.isFinite(p.weight)&&p.weight>=1?p.weight:3,
+                scales:Object.fromEntries(Object.entries(p.scales||{}).map(([id,scale])=>[
+                  id,{...scale,auto:id==="right"?true:scale.auto}
+                ])),
+              })),
+              timeScale:state.timeScale?{
+                ...state.timeScale,
+                barSpacing:Math.max(4,Math.min(32,Number(state.timeScale.barSpacing)||6)),
+              }:undefined,
+            };
+          }
+        }
+      }catch{/* Damaged local chart state must not break candlesticks. */}
+      datafeed=new VibeMarketDatafeed(marketCoin,message=>{
+        if(cancelled)return;
+        setError(message);
+        if(/invalid|unsupported|no recent chart candles/i.test(message))onUnavailable();
+      },displayTicker,referencePrice);
+      chart=new Chart({
+        container:el,datafeed,symbol:displayTicker,interval:"5",
+        theme:siteTheme().mode,
+        // Less axis text width -> more usable candle area without cropping prices.
+        layout:{fontSize:11},
+        timeScale:{minBarSpacing:0.18},
+        symbolSettings:{precision:pricePrecision},
+        ...(restored?{savedData:restored}:{}),
+        toolbar:{symbolSearch:false,compare:false},
+        handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
+        handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
+      });
+      chartRef.current=chart;
+      if(migrateToFive){
+        try{localStorage.setItem(defaultKey,"1")}catch{}
+      }
+      // The library normally reserves at least 56px (often 70px+) for the
+      // right price axis. On narrow phones, reserve 56px and draw the
+      // same exact price text condensed inside that width. Unlike CSS-only
+      // width overrides, this changes VibeChart's actual pane layout so the
+      // released width is usable by candles and touch-price scaling still works.
+      type CompactAxis={
+        width:number;
+        requiredWidth:()=>number;
+        layer:{ctx:CanvasRenderingContext2D};
+      };
+      const compactedAxes=new WeakSet<object>();
+      const compactPriceAxes=()=>{
+        if(!chart)return;
+        const rows=(chart as unknown as {_rows?:Array<{right?:CompactAxis}>})._rows||[];
+        let patched=false;
+        for(const row of rows){
+          const axis=row.right;
+          if(!axis||compactedAxes.has(axis))continue;
+          const measure=axis.requiredWidth.bind(axis);
+          axis.requiredWidth=()=>window.innerWidth<=640?Math.min(48,measure()):measure();
+          const ctx=axis.layer.ctx;
+          const drawText=ctx.fillText.bind(ctx);
+          // Canvas' native maxWidth fits the complete number without an
+          // expensive save/translate/scale/restore for every tick label.
+          ctx.fillText=(text:string,x:number,y:number,maxWidth?:number)=>{
+            const available=window.innerWidth<=640?Math.max(30,axis.width-8):undefined;
+            const limit=available===undefined?maxWidth:maxWidth===undefined?available:Math.min(available,maxWidth);
+            if(limit===undefined)drawText(text,x,y);
+            else drawText(text,x,y,limit);
+          };
+          compactedAxes.add(axis);
+          patched=true;
+        }
+        if(patched)chart.requestRender("layout");
+      };
+      compactPriceAxes();
+      disposers.push(chart.subscribe("indicatorAdded",()=>requestAnimationFrame(compactPriceAxes)));
+      disposers.push(chart.subscribe("indicatorRemoved",()=>requestAnimationFrame(compactPriceAxes)));
+      // Restore VibeChart's native bottom range presets and their candle mapping.
+      // No custom popup or per-click interception.
+      // OHLC stays available to traders, but its long text is collapsed
+      // on narrow mobile charts by default. The native live values are never
+      // duplicated or replaced; we only show/hide their existing DOM node.
+      const legendHost=el.closest<HTMLElement>(".hidedex-vibe-host");
+      let ohlcExpanded=false;
+      const decorateLegend=()=>{
+        const label=el.querySelector<HTMLElement>(".vc-legend-main .vc-legend-title");
+        if(!label)return;
+        label.removeAttribute("role");
+        label.removeAttribute("tabindex");
+        label.removeAttribute("aria-label");
+        label.removeAttribute("title");
+        const row=label.closest<HTMLElement>(".vc-legend-main");
+        if(!row||row.querySelector(".hidedex-ohlc-toggle"))return;
+        const toggle=document.createElement("button");
+        toggle.type="button";
+        toggle.className="hidedex-ohlc-toggle";
+        toggle.textContent="OHLC";
+        toggle.title="Show or hide candle Open, High, Low and Close prices";
+        toggle.setAttribute("aria-label","Show candle Open, High, Low and Close prices");
+        toggle.setAttribute("aria-expanded",String(ohlcExpanded));
+        toggle.addEventListener("click",event=>{
+          event.preventDefault();
+          event.stopPropagation();
+          ohlcExpanded=!ohlcExpanded;
+          legendHost?.setAttribute("data-ohlc-expanded",String(ohlcExpanded));
+          toggle.setAttribute("aria-expanded",String(ohlcExpanded));
+          toggle.setAttribute("aria-label",(ohlcExpanded?"Hide":"Show")+" candle Open, High, Low and Close prices");
+        });
+        label.insertAdjacentElement("afterend",toggle);
+      };
+      const labelObserver=new MutationObserver(decorateLegend);
+      labelObserver.observe(el,{childList:true,subtree:true});
+      disposers.push(()=>{
+        labelObserver.disconnect();
+        legendHost?.removeAttribute("data-ohlc-expanded");
+      });
+      legendHost?.setAttribute("data-ohlc-expanded","false");
+      decorateLegend();
+      // Native chart supports price-scale dragging with MOUSE only. On mobile
+      // the axis receives PointerEvents but the library has no touch-axis
+      // handler. Use its own priceScale.scaleAround() for TradingView-style
+      // vertical pinch/drag scaling (without an obstructive extra button).
+      let axisTouch:{pointerId:number;lastY:number;paneId:string;side:"left"|"right"}|null=null;
+      const axisStart=(event:PointerEvent)=>{
+        if(event.pointerType==="mouse"||!event.isPrimary)return;
+        const element=event.target instanceof Element?event.target.closest<HTMLElement>(".vc-price-axis"):null;
+        if(!element||!el.contains(element)||element.getBoundingClientRect().width<12)return;
+        const row=element.closest<HTMLElement>(".vc-pane-row");
+        const side=element.classList.contains("vc-price-axis-left")?"left":"right";
+        axisTouch={pointerId:event.pointerId,lastY:event.clientY,paneId:row?.dataset.pane||"main",side};
+        event.preventDefault();
+        event.stopPropagation();
+        try{element.setPointerCapture(event.pointerId)}catch{}
+      };
+      const axisMove=(event:PointerEvent)=>{
+        if(!axisTouch||event.pointerId!==axisTouch.pointerId||!chart)return;
+        event.preventDefault();
+        event.stopPropagation();
+        const dy=event.clientY-axisTouch.lastY;
+        axisTouch.lastY=event.clientY;
+        if(Math.abs(dy)<.01)return;
+        try{
+          const scale=chart.priceScale(axisTouch.paneId,axisTouch.side).raw;
+          // Signed drag ratio matches VibeChart's desktop price axis.
+          scale.scaleAround(scale.height/2,Math.exp(Math.max(-120,Math.min(120,dy))/150));
+          chart.requestRender("full");
+          requestAnimationFrame(paint);
+        }catch{}
+      };
+      const axisEnd=(event:PointerEvent)=>{
+        if(!axisTouch||axisTouch.pointerId!==event.pointerId)return;
+        // Some mobile browsers coalesce very fast touchmove events. Apply the
+        // final drag distance from pointerup so fast flicks also change scale.
+        if(event.type==="pointerup"&&Math.abs(event.clientY-axisTouch.lastY)>0.5)axisMove(event);
+        axisTouch=null;
+        schedule();
+      };
+      el.addEventListener("pointerdown",axisStart,true);
+      el.addEventListener("pointermove",axisMove,true);
+      el.addEventListener("pointerup",axisEnd,true);
+      el.addEventListener("pointercancel",axisEnd,true);
+      disposers.push(()=>{
+        el.removeEventListener("pointerdown",axisStart,true);
+        el.removeEventListener("pointermove",axisMove,true);
+        el.removeEventListener("pointerup",axisEnd,true);
+        el.removeEventListener("pointercancel",axisEnd,true);
+      });
+      // Native VibeChart touch handling only pans horizontally; vertTouchDrag
+      // is exposed in options but the library v0.1.1 ignores dy in touchmove.
+      // Add vertical *price* panning for one-finger gestures on the plot only.
+      // Keep native horizontal scrolling, pinch zoom, drawing gestures and
+      // axis scaling untouched. Never remount the chart on gesture updates.
+      type TouchPan={id:number;startX:number;startY:number;lastY:number;paneId:string;vertical:boolean;changed:boolean};
+      let touchPan:TouchPan|null=null;
+      const startPlotPan=(event:TouchEvent)=>{
+        if(event.touches.length!==1){touchPan=null;return;}
+        const t=event.touches[0];
+        const target=event.target;
+        const pane=target instanceof Element?target.closest<HTMLElement>(".vc-pane"):null;
+        if(!pane||!el.contains(pane)){touchPan=null;return;}
+        touchPan={id:t.identifier,startX:t.clientX,startY:t.clientY,lastY:t.clientY,paneId:pane.closest<HTMLElement>(".vc-pane-row")?.dataset.pane||pane.dataset.pane||"main",vertical:false,changed:false};
+      };
+      const movePlotPan=(event:TouchEvent)=>{
+        if(!chart||!touchPan)return;
+        if(event.touches.length!==1){touchPan=null;return;}
+        const t=event.touches[0];
+        if(t.identifier!==touchPan.id)return;
+        const drag=(chart as unknown as {_drag?:{kind:string;paneId:string}|null})._drag;
+        if(drag?.kind!=="scroll"||drag.paneId!==touchPan.paneId){
+          touchPan.lastY=t.clientY;
+          return;
+        }
+        const dy=t.clientY-touchPan.lastY;
+        const travelY=Math.abs(t.clientY-touchPan.startY);
+        const travelX=Math.abs(t.clientX-touchPan.startX);
+        touchPan.lastY=t.clientY;
+        if(!touchPan.vertical){
+          if(travelY<7||travelY<travelX*1.15)return;
+          touchPan.vertical=true;
+        }
+        if(Math.abs(dy)<0.1)return;
+        try{
+          const scale=chart.model.getPane(touchPan.paneId)?.mainScale;
+          if(!scale)return;
+          scale.scrollByPixels(dy);
+          chart.requestRender("full");
+          touchPan.changed=true;
+          requestAnimationFrame(paint);
+          event.preventDefault();
+        }catch{/* Keep horizontal dragging working if the pane is removed. */}
+      };
+      const finishPlotPan=()=>{
+        if(touchPan?.changed)schedule();
+        touchPan=null;
+      };
+      el.addEventListener("touchstart",startPlotPan,{capture:true,passive:true});
+      // Bubble after VibeChart's own handler has decided whether it is
+      // panning or editing a drawing. Do not stop native event propagation.
+      el.addEventListener("touchmove",movePlotPan,{passive:false});
+      el.addEventListener("touchend",finishPlotPan,{passive:true});
+      el.addEventListener("touchcancel",finishPlotPan,{passive:true});
+      disposers.push(()=>{
+        el.removeEventListener("touchstart",startPlotPan,true);
+        el.removeEventListener("touchmove",movePlotPan);
+        el.removeEventListener("touchend",finishPlotPan);
+        el.removeEventListener("touchcancel",finishPlotPan);
+      });
+      // The app owns the palette. Repaint the canvas immediately when the global
+      // appearance changes (including user-selected monochrome/light presets).
+      const updateTheme=()=>{
+        if(!cancelled && chart){
+          try{syncChartTheme(chart,pricePrecision);for(const popup of popupNodes)updatePopupColors(popup);requestAnimationFrame(paint)}catch{/* Never block market data */ }
+        }
+      };
+      updateTheme();
+      const observer=new MutationObserver(updateTheme);
+      observer.observe(document.documentElement,{attributes:true,attributeFilter:["class","style"]});
+      observer.observe(document.body,{attributes:true,attributeFilter:["class","style"]});
+      disposers.push(()=>observer.disconnect());
+      // Coalesce updates to at most one position-label calculation/frame.
+      // Empty panes never need this React overlay paint at all.
+      let paintFrame=0;
+      const repaint=()=>{
+        if(cancelled||paintFrame||positionsRef.current.length===0)return;
+        paintFrame=requestAnimationFrame(()=>{
+          paintFrame=0;
+          if(!cancelled)paint();
+        });
+      };
+      disposers.push(()=>{if(paintFrame)cancelAnimationFrame(paintFrame)});
+      for(const event of ["visibleRangeChanged","optionsChanged","indicatorAdded","indicatorRemoved","drawingCreated","drawingRemoved","symbolChanged","intervalChanged","chartTypeChanged"] as const){
+        disposers.push(chart.subscribe(event,()=>{
+          repaint();
+          // Do not schedule expensive full chart serialization on each
+          // drag frame; pointerup/touchend/wheel save the final state.
+          if(event!=="visibleRangeChanged")schedule();
+        }));
+      }
+      disposers.push(chart.subscribe("dataLoaded",repaint));
+      const finishInteraction=()=>{repaint();schedule()};
+      for(const event of ["pointerup","touchend","wheel"])el.addEventListener(event,finishInteraction,{passive:true});
+      disposers.push(()=>{for(const event of ["pointerup","touchend","wheel"])el.removeEventListener(event,finishInteraction)});
+      // VibeChart already owns the actual canvas ResizeObserver.
+      // Our observer only tracks optional order-line overlay positions.
+      const resize=new ResizeObserver(repaint);
+      resize.observe(el);disposers.push(()=>resize.disconnect());
+      setReady(true);onReady();
+      repaint();
+    }catch(err){
+      if(!cancelled){setError(err instanceof Error?err.message:"Chart cannot start");onUnavailable()}
+    }
+    return()=>{
+      // Save before destroying; do not touch original trading chart state.
+      persist();cancelled=true;
+      if(timer)clearTimeout(timer);
+      for(const off of disposers)try{off()}catch{}
+      chartRef.current=null;
+      datafeed?.destroy();
+      try{chart?.destroy()}catch{}
+    };
+  },[marketCoin,slot,storageKey,paint,onUnavailable,onReady,displayTicker,pricePrecision]);
+  return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
+    <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
+    {showScaleButton&&<button type="button" aria-label="Price and time scale controls" aria-expanded={scaleOpen}
+      title="Price and time scale controls" className="hidedex-vibe-scale-trigger"
+      onClick={()=>setScaleOpen(v=>!v)}>↕</button>}
+    {showScaleButton&&scaleOpen&&<div className="hidedex-vibe-scale-panel" role="group" aria-label="Move and resize chart">
+      <div className="scale-title">PRICE / HEIGHT</div>
+      <div className="scale-row">
+        <button type="button" title="Move price chart up" onClick={()=>scaleAction("up")}>↑</button>
+        <button type="button" title="Move price chart down" onClick={()=>scaleAction("down")}>↓</button>
+      </div>
+      <div className="scale-row">
+        <button type="button" title="Taller candles" onClick={()=>scaleAction("taller")}>H+</button>
+        <button type="button" title="Shorter candles" onClick={()=>scaleAction("shorter")}>H−</button>
+      </div>
+      <div className="scale-title" style={{marginTop:6}}>TIME / WIDTH</div>
+      <div className="scale-row">
+        <button type="button" title="Wider candles" onClick={()=>scaleAction("wider")}>W+</button>
+        <button type="button" title="Narrower candles" onClick={()=>scaleAction("narrower")}>W−</button>
+      </div>
+      <div className="scale-row">
+        <button type="button" title="Older candles" onClick={()=>scaleAction("left")}>←</button>
+        <button type="button" title="Newer candles" onClick={()=>scaleAction("right")}>→</button>
+      </div>
+      <div className="scale-row">
+        <button type="button" title="Automatic price fit" onClick={()=>scaleAction("auto")}>Auto</button>
+        <button type="button" title="Latest candle and auto price fit" onClick={()=>scaleAction("center")}>Center</button>
+      </div>
+      <div className="scale-row">
+        <button type="button" title="Reset chart scales" style={{gridColumn:"1/-1"}} onClick={()=>scaleAction("reset")}>Reset axes</button>
+      </div>
+    </div>}
+    {/* Read-only live entry, liquidation, TP, SL and open-order labels.
+        These are deliberately not draggable executable orders. */}
+    <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+      {marks.map(mark=><div key={mark.key} className="absolute left-10 right-[72px] border-t" style={{top:mark.y,borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",opacity:0.85}}>
+        <span className="absolute right-0 -top-4 max-w-[170px] truncate rounded-sm px-1 text-[9px] font-semibold bg-[#111a28e8]" style={{color:mark.color}}>{mark.label}</span>
+      </div>)}
+    </div>
+    {!ready&&!error&&<div role="status" className="absolute bottom-8 left-12 rounded bg-brand-card px-2 py-1 text-xs text-brand-sub pointer-events-none">Loading chart…</div>}
+    {error&&<div role="alert" className="absolute bottom-8 left-12 right-2 rounded bg-brand-card border border-brand-loss px-2 py-1 text-[11px] text-brand-loss">{error}</div>}
+  </div>;
+}
+
+export default function VibeTradeChart({
+  marketCoin,symbol,lines,positions,onPrepareOrder,onRequestClose,onUnavailable,marketKind="perp",
+}:Props){
+  const [count,setCount]=useState<number>(()=>{
+    try{const n=Number(localStorage.getItem(LAYOUT_KEY));return [1,2,3,4].includes(n)?n:1}catch{return 1}
+  });
+  const [focused,setFocused]=useState<number|null>(null);
+  const [selected,setSelected]=useState(0);
+  const [tradeMenuOpen,setTradeMenuOpen]=useState(false);
+  const [resizing,setResizing]=useState(false);
+  const resizeStart=useRef<{y:number;height:number}|null>(null);
+  const [chartHeight,setChartHeight]=useState(()=>{
+    try{
+      const h=Number(localStorage.getItem(VIBE_HEIGHT_KEY));
+      return Number.isFinite(h)&&h>=240&&h<=800?h:typeof window!=="undefined"&&window.innerWidth<640?280:380;
+    }catch{return 380}
+  });
+  const position=useMemo(()=>marketKind==="perp"?matchedPosition(positions,marketCoin):null,[positions,marketCoin,marketKind]);
+  const visibleLines=useMemo(()=>{
+    return lines.filter(line=>validLine(line,position)).map(line=>{
+      if(line.kind==="entry"&&position)return{...line,label:`${position.type} entry ${fmt(line.price)}`};
+      return line;
+    });
+  },[lines,position]);
+  const stableUnavailable=useCallback(()=>onUnavailable(),[onUnavailable]);
+  const ready=useCallback(()=>{},[]);
+  const clampHeight=(h:number)=>Math.max(240,Math.min(800,Math.round(h)));
+  const beginResize=(event:React.PointerEvent<HTMLDivElement>)=>{
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeStart.current={y:event.clientY,height:chartHeight};
+    setResizing(true);
+  };
+  const moveResize=(event:React.PointerEvent<HTMLDivElement>)=>{
+    if(!resizeStart.current)return;
+    const newHeight=clampHeight(resizeStart.current.height+event.clientY-resizeStart.current.y);
+    setChartHeight(newHeight);
+  };
+  const endResize=(event:React.PointerEvent<HTMLDivElement>)=>{
+    if(!resizeStart.current)return;
+    resizeStart.current=null;
+    if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);
+    setResizing(false);
+    try{localStorage.setItem(VIBE_HEIGHT_KEY,String(chartHeight))}catch{}
+  };
+  const adjustHeight=(step:number)=>{
+    setChartHeight(prev=>{
+      const next=Math.max(240,Math.min(800,prev+step));
+      try{localStorage.setItem(VIBE_HEIGHT_KEY,String(next))}catch{}
+      return next;
+    });
+  };
+  return <div data-chart-engine="vibe" className="w-full min-w-0 flex flex-col bg-brand-bg text-brand-text">
+    <div className="flex flex-wrap items-center justify-between gap-1 border-b border-brand-border px-2 py-1 text-[11px] text-brand-sub">
+      <div className="flex items-center gap-1">
+        <label htmlFor="hidedex-vibe-layout">Charts</label>
+        <select id="hidedex-vibe-layout" aria-label="Number of independent charts" className="rounded border border-brand-border bg-brand-surface text-brand-text text-xs px-1 py-1" value={count} onChange={e=>{
+          const n=Number(e.currentTarget.value);setCount(n);setFocused(null);setSelected(0);
+          try{localStorage.setItem(LAYOUT_KEY,String(n))}catch{}
+        }}>
+          {[1,2,3,4].map(n=><option value={n} key={n}>{n}</option>)}
+        </select>
+                </div>
+      <div className="relative flex items-center gap-2">
+        <span className="hidden sm:inline text-[10px] text-brand-muted">Separate drawings</span>
+        <button type="button" aria-expanded={tradeMenuOpen} onClick={()=>setTradeMenuOpen(prev=>!prev)}
+          title="Prepare an order in HideDex's existing order form" className="rounded border border-brand-border px-2 py-1 text-[11px] text-brand-text hover:bg-brand-overlay-normal">Trade ▾</button>
+      </div>
+    </div>
+    {tradeMenuOpen&&<div className="flex flex-wrap items-center gap-2 border-b border-brand-border bg-brand-surface px-2 py-2 text-[11px]">
+      <span className="mr-auto text-brand-muted">Prepares existing order form (no order is sent)</span>
+      <button type="button" onClick={()=>{setTradeMenuOpen(false);onPrepareOrder("BUY")}}
+        className="rounded border border-brand-profit/50 px-3 py-1.5 font-semibold text-brand-profit">{marketKind==="spot"?"Buy → Trade":"Long → Trade"}</button>
+      <button type="button" onClick={()=>{setTradeMenuOpen(false);onPrepareOrder("SELL")}}
+        className="rounded border border-brand-loss/50 px-3 py-1.5 font-semibold text-brand-loss">{marketKind==="spot"?"Sell → Trade":"Short → Trade"}</button>
+    </div>}
+    <div className={`grid gap-1 p-1 ${count>1?"grid-cols-1 md:grid-cols-2":"grid-cols-1"}`}>
+      {Array.from({length:count},(_,slot)=>(focused===null||focused===slot)&&<div key={slot} className="min-w-0">
+        {count>1&&<div className="flex h-6 items-center justify-between px-2 bg-brand-surface text-[10px] text-brand-sub">
+          <button type="button" onClick={()=>setSelected(slot)} className={slot===selected?"text-brand-primary":"text-brand-sub"}>Chart {slot+1}</button>
+          <button type="button" onClick={()=>{setSelected(slot);setFocused(focused===slot?null:slot)}} title={focused===slot?"Show all charts":"Focus chart"}>{focused===slot?"Show all":"⛶"}</button>
+        </div>}
+        <VibePane key={marketCoin+":"+slot} slot={slot} symbol={symbol} marketCoin={marketCoin} height={chartHeight}
+          lines={visibleLines} selected={selected===slot} onSelect={()=>setSelected(slot)}
+          onUnavailable={stableUnavailable} onReady={ready}/>
+      </div>)}
+    </div>
+    {position&&<div className="flex flex-wrap items-center gap-2 px-2 py-1.5 border-t border-brand-border bg-brand-surface text-[11px]">
+      <span className={position.type==="LONG"?"text-brand-profit":"text-brand-loss"}>{position.type}</span>
+      <span className="text-brand-sub">{fmt(position.size)} {symbol} @ {position.metricAvailability?.entry===false?"—":fmt(position.entryPrice)}</span>
+      {position.metricAvailability?.pnl!==false&&Number.isFinite(position.unrealizedPnl)&&<span className={position.unrealizedPnl>=0?"text-brand-profit":"text-brand-loss"}>PnL {position.unrealizedPnl>=0?"+":""}{fmt(position.unrealizedPnl)} USDC</span>}
+      <button type="button" onClick={()=>onRequestClose(position)} className="ml-auto rounded border border-brand-loss/50 text-brand-loss px-2 py-1 font-bold" title="Review a partial or full close in the existing confirmation modal">Close…</button>
+    </div>}
+    <div role="separator" aria-label="Drag to resize chart height" aria-orientation="horizontal" tabIndex={0}
+      className="hidedex-vibe-resize" title="Drag up/down to resize all chart panes"
+      onPointerDown={beginResize} onPointerMove={moveResize} onPointerUp={endResize}
+      onPointerCancel={endResize}
+      onKeyDown={event=>{
+        if(event.key==="ArrowUp"||event.key==="ArrowDown"){
+          event.preventDefault();adjustHeight(event.key==="ArrowUp"?-20:20);
+        }
+      }}>
+      <span className="text-[9px]">▲</span><span className="grip"/><span className="text-[9px]">▼</span>
+      <span className="hidden sm:inline">{resizing?`${chartHeight}px`:"Drag height"}</span>
+    </div>
+
+  </div>;
+}

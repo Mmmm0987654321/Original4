@@ -96,6 +96,7 @@ interface TVChartProps {
   change24h?: number | null;
   priceLines?: ChartPriceLine[];
   tradeHistory?: TradeHistoryItem[];
+  controlledHeight?: number;
   toolbarHostId?: string;
   lighterMarketId?: number;
   asterMarketSymbol?: string;
@@ -128,6 +129,7 @@ function TVChartComponent({
   change24h,
   priceLines,
   tradeHistory = [],
+  controlledHeight,
   toolbarHostId,
   lighterMarketId,
   asterMarketSymbol,
@@ -1127,7 +1129,7 @@ function TVChartComponent({
   };
 
   // Chart rendering bounds
-  const chartHeight = isFullscreen ? 580 : userHeight;
+  const chartHeight = isFullscreen ? 580 : controlledHeight ?? userHeight;
 
   const hasCandles = Array.isArray(candles) && candles.length > 0;
 
@@ -1570,7 +1572,7 @@ function TVChartComponent({
       </div>
 
       {/* Drag-to-Resize Handle Bar (Interactive Drag Bar) */}
-      {!isFullscreen && (
+      {!isFullscreen && controlledHeight === undefined && (
         <div
           onPointerDown={handlePointerDown}
           className="w-full py-1.5 my-0.5 flex items-center justify-center cursor-ns-resize group hover:bg-violet-500/20 active:bg-violet-500/30 rounded-lg transition-all select-none border border-brand-border/40 hover:border-violet-500/50 touch-none"

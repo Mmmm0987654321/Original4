@@ -33,6 +33,7 @@ import { getSpotAssetData } from "../../lib/hyperliquid";
 import { useLiveAssetCtxs, useLivePrices } from "../../providers/WebSocketProvider";
 
 import TVChart from "../trading/TVChart";
+const ChartMultiWorkspace = React.lazy(() => import("../trading/ChartMultiWorkspace"));
 import { buildChartLines } from "../../lib/chartLines";
 import OrderBook from "../trading/OrderBook";
 import TopOrderBookView from "../trading/TopOrderBookView";
@@ -124,6 +125,15 @@ export default function MarketsPanel({
 }: MarketsPanelProps) {
   // Navigation tabs inside the terminal
   const [activeCenterTab, setActiveCenterTab] = useState<"CHART" | "ORDER_BOOK">("CHART");
+  const [requestedChartEngine, setRequestedChartEngine] = useState<"vibe"|"original">(() => {
+    try { return localStorage.getItem("hidedex_chart_engine") === "original" ? "original" : "vibe"; }
+    catch { return "vibe"; }
+  });
+  const [unsupportedVibeCoin, setUnsupportedVibeCoin] = useState<string|null>(null);
+  const setChartEngine = (next: "vibe" | "original") => {
+    setRequestedChartEngine(next);
+    try { localStorage.setItem("hidedex_chart_engine", next); } catch {}
+  };
 
   // Close Position Modal state
   const [selectedClosePosition, setSelectedClosePosition] = useState<Position | null>(null);
@@ -269,6 +279,19 @@ export default function MarketsPanel({
       marketsSpotAssetData?.spotSymbol,
       currentToken?.sourceCoin,
     ]);
+
+  const canUseVibe = !asterMarket && lighterMarketId===undefined &&
+    !!chartCandleCoin && (/^[A-Za-z0-9:_-]{1,80}$/.test(chartCandleCoin) || /^@[0-9]{1,6}$/.test(chartCandleCoin) || chartCandleCoin==="PURR/USDC") &&
+    unsupportedVibeCoin!==chartCandleCoin;
+  const chartEngine: "vibe"|"original" = canUseVibe && requestedChartEngine==="vibe"?"vibe":"original";
+  const handleVibeUnavailable = React.useCallback(() => setUnsupportedVibeCoin(chartCandleCoin), [chartCandleCoin]);
+  const prepareOrderFromMarketChart = (side:"BUY"|"SELL",token:TokenMetadata,mode:"spot"|"perp") => {
+    // Never execute an order from the chart. Only select the verified market
+    // and navigate to the unchanged wallet-validated trading form.
+    try { sessionStorage.setItem("hidedex_vibe_prepare_side",JSON.stringify({side,at:Date.now()})); } catch {}
+    onSelectToken(token.symbol,mode);
+    setActiveTab?.(mode==="spot"?ActiveTab.Spot:ActiveTab.Perp);
+  };
 
   const marketsLiveCoins =
     React.useMemo(
@@ -663,7 +686,7 @@ export default function MarketsPanel({
         </AnimatePresence>
 
         {/* Below ROW 1: thin divider and ROW 2 host for chart toolbar */}
-        {activeCenterTab === "CHART" && (
+        {activeCenterTab === "CHART" && (asterMarket || lighterMarketId !== undefined) && (
           <>
             <div className="w-full h-px bg-brand-border/60 my-0.5" />
             <div id="market-chart-toolbar-host" className="w-full flex items-center min-h-[28px]" />
@@ -678,8 +701,9 @@ export default function MarketsPanel({
       {activeCenterTab === "CHART" && (
         <div className="w-full space-y-0">
           {/* Full Width Trading Chart - Max available area with no extra gap */}
-          <div className="w-full bg-brand-bg border-b border-brand-border rounded-none p-0 shadow-none overflow-hidden" id="desktop-main-chart">
-            <TVChart
+          <div className="relative w-full bg-brand-bg border-b border-brand-border rounded-none p-0 shadow-none overflow-hidden" id="desktop-main-chart">
+            {asterMarket || lighterMarketId !== undefined ?
+              <TVChart
               key={asterMarket ? `aster-market-${asterMarket.kind}-${asterMarket.symbol}` : lighterMarketId !== undefined ? `lighter-${lighterMarketId}` : undefined}
               symbol={asterMarket ? String(currentToken?.name ?? selectedSymbol).replace(/-SPOT$/,"") : lighterMarketId !== undefined
                 ? String(currentToken?.displayBaseAsset ?? selectedSymbol).replace(/\/USDC$/i, "")
@@ -699,7 +723,12 @@ export default function MarketsPanel({
               change24h={currentToken?.change24h ?? null}
               tradeHistory={asterMarket || lighterMarketId !== undefined ? [] : tradeHistory}
               toolbarHostId="market-chart-toolbar-host"
-            />
+            /> :
+              <React.Suspense fallback={<div className="flex h-[280px] items-center justify-center text-xs text-brand-sub">Loading chart workspace…</div>}>
+                <ChartMultiWorkspace tokens={tokens} selectedSymbol={selectedSymbol} initialMode={chartIsSpot?"spot":"perp"}
+                  positions={positions} orders={openOrders} tradeHistory={tradeHistory}
+                  onPrepareOrder={prepareOrderFromMarketChart} onClosePosition={setSelectedClosePosition}/>
+              </React.Suspense>}
           </div>
 
           {/* BOTTOM SECTION: POSITIONS / OPEN ORDERS / HISTORY TABS */}

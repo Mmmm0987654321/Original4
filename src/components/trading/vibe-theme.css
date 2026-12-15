@@ -1,0 +1,721 @@
+/* HideDex Advanced chart: site-theme tokens rather than VibeChart's blue defaults.
+   Scoped: never alters the legacy TVChart, trading form, or order book. */
+.hidedex-vibe-host {
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  background: var(--bg-main);
+  color: var(--text-primary);
+}
+.hidedex-vibe-host .vc-root,
+.hidedex-vibe-host .vc-root.vc-theme-dark,
+.hidedex-vibe-host .vc-root.vc-theme-light {
+  --vc-bg: var(--bg-main);
+  --vc-bg2: var(--bg-secondary);
+  --vc-bg3: var(--bg-card);
+  --vc-text: var(--text-primary);
+  --vc-text2: var(--text-muted);
+  --vc-border: var(--border-brand);
+  --vc-accent: var(--accent-primary);
+  --vc-hover: var(--bg-overlay-normal);
+  --vc-active: var(--bg-overlay-active);
+  --vc-shadow: 0 3px 12px rgba(0,0,0,.15);
+  color: var(--text-primary);
+  background: var(--bg-main);
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+.hidedex-vibe-host .vc-top-toolbar {
+  background: var(--bg-main);
+  border-color: var(--border-brand);
+  max-width: 100%;
+  min-width: 0;
+}
+.hidedex-vibe-host .vc-tb-left {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  scrollbar-width: none;
+}
+.hidedex-vibe-host .vc-tb-left::-webkit-scrollbar,
+.hidedex-vibe-host .vc-tb-right::-webkit-scrollbar {
+  display: none;
+}
+.hidedex-vibe-host .vc-symbol-btn {
+  flex: 0 0 auto;
+  min-width: 57px !important;
+  width: auto !important;
+  padding: 0 8px !important;
+  margin-right: 4px;
+  white-space: nowrap;
+}
+.hidedex-vibe-host .vc-tb-left > .vc-btn,
+.hidedex-vibe-host .vc-tb-group > .vc-btn {
+  flex-shrink: 0;
+}
+.hidedex-vibe-host .vc-tb-right {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.hidedex-vibe-host .vc-btn:focus-visible,
+.hidedex-vibe-host button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+.hidedex-vibe-host .vc-left-toolbar,
+.hidedex-vibe-host .vc-bottom-toolbar,
+.hidedex-vibe-host .vc-time-axis,
+.hidedex-vibe-host .vc-price-axis-left,
+.hidedex-vibe-host .vc-price-axis-right {
+  background: var(--bg-main);
+  border-color: var(--border-brand);
+}
+@container (max-width: 640px) {
+  .hidedex-vibe-host .vc-top-toolbar {
+    gap: 4px;
+    padding: 0 5px;
+    height: 38px;
+  }
+  .hidedex-vibe-host .vc-tb-left {
+    flex: 1 1 auto;
+    width: 0;
+    max-width: none;
+  }
+  .hidedex-vibe-host .vc-tb-right {
+    max-width: 46%;
+    flex: 0 0 auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    scrollbar-width: none;
+  }
+  .hidedex-vibe-host .vc-tb-group {
+    gap: 3px;
+  }
+  .hidedex-vibe-host .vc-symbol-btn {
+    min-width: 60px !important;
+    margin-right: 7px;
+  }
+  .hidedex-vibe-host .vc-top-toolbar .vc-btn {
+    height: 28px;
+  }
+  .hidedex-vibe-host .vc-sep {
+    margin: 0 2px;
+  }
+  /* Keep the native left drawing tools, but don't shrink the plot with extra UI. */
+  .hidedex-vibe-host .vc-left-toolbar {
+    flex: 0 0 36px;
+    width: 36px;
+  }
+  .hidedex-vibe-host .vc-dialog {
+    width: min(420px, calc(100vw - 16px));
+    min-width: 0;
+    max-width: calc(100vw - 16px);
+    max-height: 85dvh;
+    box-sizing: border-box;
+  }
+}
+
+
+/* Larger touch targets and an independently scrollable left drawing rail.
+   All selectors are restricted to Advanced mode. */
+.hidedex-vibe-host .vc-left-toolbar{
+  width:46px!important;
+  flex:0 0 46px!important;
+  min-width:46px!important;
+  overflow:hidden!important;
+}
+.hidedex-vibe-host .vc-left-toolbar-inner{
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+  overscroll-behavior-y:contain;
+  touch-action:pan-y;
+  scrollbar-width:thin;
+  scrollbar-color:var(--border-brand) transparent;
+  min-height:0;
+  height:100%;
+}
+.hidedex-vibe-host .vc-tool-group{
+  min-height:44px!important;
+  flex:0 0 auto;
+}
+.hidedex-vibe-host .vc-left-toolbar .vc-tool-btn{
+  height:44px!important;
+  min-height:44px!important;
+  width:44px!important;
+  min-width:44px!important;
+  padding:8px!important;
+}
+.hidedex-vibe-host .vc-left-toolbar .vc-icon{
+  width:24px!important;
+  height:24px!important;
+}
+.hidedex-vibe-host .vc-left-toolbar .vc-icon svg{
+  width:100%!important;
+  height:100%!important;
+}
+.hidedex-vibe-host .vc-left-toolbar .vc-tool-arrow-zone{
+  min-height:18px;
+  min-width:14px;
+  touch-action:manipulation;
+}
+.hidedex-vibe-host .vc-left-toolbar .vc-tool-btn:hover,
+.hidedex-vibe-host .vc-left-toolbar .vc-tool-btn.vc-active{
+  background:var(--bg-overlay-active)!important;
+}
+
+/* Overlay layer is moved to document.body when opened so dialogs and
+   dropdowns are not clipped to a 240–380px candle viewport. */
+.hidedex-vibe-dialog-backdrop{
+  position:fixed!important;
+  inset:0!important;
+  z-index:2147483000!important;
+  width:100vw!important;
+  height:100dvh!important;
+  min-height:0!important;
+  max-height:100dvh!important;
+  padding:12px!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  box-sizing:border-box!important;
+  background:rgba(0,0,0,.58)!important;
+  backdrop-filter:blur(3px);
+}
+.hidedex-vibe-dialog-backdrop .vc-dialog{
+  width:min(540px,calc(100vw - 24px))!important;
+  min-width:0!important;
+  max-width:calc(100vw - 24px)!important;
+  min-height:0!important;
+  max-height:min(86dvh,740px)!important;
+  border-radius:14px!important;
+  border:1px solid var(--vc-border)!important;
+  background:var(--vc-bg)!important;
+  color:var(--vc-text)!important;
+  box-shadow:0 20px 64px rgba(0,0,0,.35)!important;
+  overflow:hidden!important;
+}
+.hidedex-vibe-dialog-backdrop .vc-ind-dialog{
+  width:min(760px,calc(100vw - 24px))!important;
+}
+.hidedex-vibe-dialog-backdrop .vc-dialog-header{
+  cursor:default!important;
+  padding:14px 16px!important;
+  font-size:15px!important;
+  line-height:1.25!important;
+  flex:0 0 auto!important;
+  background:var(--vc-bg2)!important;
+  border-bottom:1px solid var(--vc-border)!important;
+}
+.hidedex-vibe-dialog-backdrop .vc-dialog-close{
+  flex:0 0 36px!important;
+  width:36px!important;
+  height:36px!important;
+  border-radius:9px!important;
+}
+.hidedex-vibe-dialog-backdrop .vc-dialog-body{
+  flex:1 1 auto!important;
+  min-height:0!important;
+  overflow:auto!important;
+  overscroll-behavior:contain;
+}
+.hidedex-vibe-dialog-backdrop .vc-dialog-footer{
+  flex:0 0 auto!important;
+  gap:8px!important;
+  padding:12px!important;
+  flex-wrap:wrap!important;
+  background:var(--vc-bg2)!important;
+  border-top:1px solid var(--vc-border)!important;
+}
+.hidedex-vibe-dialog-backdrop .vc-input,
+.hidedex-vibe-dialog-backdrop .vc-search-input,
+.hidedex-vibe-dialog-backdrop select{
+  max-width:100%!important;
+  border-color:var(--vc-border)!important;
+  border-radius:8px!important;
+}
+.hidedex-vibe-dialog-backdrop .vc-ind-dialog .vc-dialog-body{
+  padding:0!important;
+  display:flex!important;
+  flex-direction:column!important;
+}
+.hidedex-vibe-dialog-backdrop .vc-ind-layout{
+  min-height:0!important;
+  max-height:min(62dvh,520px)!important;
+  height:min(62dvh,520px)!important;
+  overflow:hidden!important;
+}
+.hidedex-vibe-dialog-backdrop .vc-ind-cats,
+.hidedex-vibe-dialog-backdrop .vc-ind-list{
+  min-height:0!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+}
+.hidedex-vibe-dialog-backdrop .vc-ind-cat.vc-active{
+  background:var(--vc-active)!important;
+  border-radius:6px!important;
+}
+.hidedex-vibe-menu{
+  position:fixed!important;
+  z-index:2147483001!important;
+  background:var(--vc-bg)!important;
+  color:var(--vc-text)!important;
+  border:1px solid var(--vc-border)!important;
+  border-radius:11px!important;
+  box-shadow:0 15px 34px rgba(0,0,0,.32)!important;
+  max-width:calc(100vw - 16px)!important;
+  min-width:min(180px,calc(100vw - 16px))!important;
+  max-height:min(66dvh,510px)!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  padding:5px!important;
+}
+.hidedex-vibe-menu .vc-menu-item{
+  border-radius:6px!important;
+  min-height:36px!important;
+  padding:8px 11px!important;
+}
+.hidedex-vibe-menu .vc-menu-item:hover{
+  background:var(--vc-hover)!important;
+}
+
+/* Compact interactive price/time navigation on the right edge.
+   Collapsed by default; cannot block main chart toolbar. */
+.hidedex-vibe-scale-trigger{
+  position:absolute;
+  top:50%;
+  right:1px;
+  transform:translateY(-50%);
+  z-index:45;
+  width:30px;
+  height:42px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border:1px solid var(--border-brand);
+  border-radius:8px 0 0 8px;
+  background:var(--bg-card);
+  color:var(--text-primary);
+  box-shadow:0 3px 12px rgba(0,0,0,.17);
+  cursor:pointer;
+  touch-action:manipulation;
+}
+.hidedex-vibe-scale-panel{
+  position:absolute;
+  top:50%;
+  right:33px;
+  transform:translateY(-50%);
+  z-index:46;
+  width:154px;
+  max-height:calc(100% - 14px);
+  min-height:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  border:1px solid var(--border-brand);
+  border-radius:10px;
+  background:var(--bg-card);
+  padding:7px;
+  box-shadow:0 8px 26px rgba(0,0,0,.25);
+}
+.hidedex-vibe-scale-panel .scale-row{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:5px;
+  margin-top:5px;
+}
+.hidedex-vibe-scale-panel button{
+  min-height:34px;
+  border:1px solid var(--border-brand);
+  border-radius:7px;
+  background:var(--bg-secondary);
+  color:var(--text-primary);
+  padding:5px 4px;
+  font-size:12px;
+  font-weight:600;
+  touch-action:manipulation;
+}
+.hidedex-vibe-scale-panel button:hover{
+  background:var(--bg-overlay-active);
+}
+.hidedex-vibe-scale-panel .scale-title{
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.05em;
+  color:var(--text-muted);
+  text-align:center;
+}
+.hidedex-vibe-resize{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:100%;
+  position:relative;
+  height:30px;
+  min-height:30px;
+  margin:0;
+  border-top:1px solid var(--border-brand);
+  background:var(--bg-secondary);
+  color:var(--text-muted);
+  user-select:none;
+  touch-action:none;
+  cursor:ns-resize;
+  gap:9px;
+  font-size:11px;
+  font-weight:600;
+}
+.hidedex-vibe-resize:hover,.hidedex-vibe-resize:focus-visible{
+  background:var(--bg-overlay-normal);
+  color:var(--text-primary);
+}
+.hidedex-vibe-resize .grip{
+  width:64px;
+  height:5px;
+  border-radius:99px;
+  background:var(--border-brand);
+  position:relative;
+}
+.hidedex-vibe-resize .grip:after{
+  content:"";
+  display:block;
+  position:absolute;
+  width:27px;
+  height:2px;
+  border-radius:99px;
+  top:1.5px;
+  left:calc(50% - 13.5px);
+  background:var(--accent-primary);
+}
+@media(max-width:640px){
+  .hidedex-vibe-host .vc-left-toolbar{width:44px!important;flex-basis:44px!important;min-width:44px!important;}
+  .hidedex-vibe-host .vc-left-toolbar .vc-tool-btn{width:43px!important;min-width:43px!important;height:43px!important;min-height:43px!important;}
+  .hidedex-vibe-dialog-backdrop{padding:8px!important}
+  .hidedex-vibe-dialog-backdrop .vc-dialog{width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;max-height:calc(100dvh - 32px)!important}
+  .hidedex-vibe-dialog-backdrop .vc-dialog-header{padding:11px 12px!important;font-size:13px!important}
+  .hidedex-vibe-dialog-backdrop .vc-ind-layout{height:min(62dvh,560px)!important;max-height:62dvh!important;min-height:0!important}
+  .hidedex-vibe-dialog-backdrop .vc-ind-cats{flex:0 0 116px!important;width:116px!important;min-width:0!important;}
+  .hidedex-vibe-dialog-backdrop .vc-ind-cat{padding:9px 7px!important;font-size:11px!important;white-space:normal!important;line-height:1.3!important}
+  .hidedex-vibe-dialog-backdrop .vc-ind-cat-title{padding:7px 7px 2px!important;}
+  .hidedex-vibe-dialog-backdrop .vc-form-row{flex-wrap:wrap!important;gap:6px!important}
+  .hidedex-vibe-dialog-backdrop .vc-form-row>label{flex:1 1 100%!important;min-width:0!important}
+  .hidedex-vibe-dialog-backdrop .vc-form-row .vc-control{min-width:0!important}
+  .hidedex-vibe-scale-trigger{width:30px;height:40px}
+}
+
+
+/* Indicator list names must stay readable on phones, not be hidden behind
+   long abbreviations and category metadata. Filtering still uses native IDs. */
+@media(max-width:640px){
+  .hidedex-vibe-dialog-backdrop .vc-ind-row{
+    display:flex!important;
+    align-items:center!important;
+    gap:5px!important;
+    min-height:44px!important;
+    padding:8px 9px!important;
+  }
+  .hidedex-vibe-dialog-backdrop .vc-ind-row .vc-ind-name{
+    min-width:0!important;
+    flex:1 1 auto!important;
+    white-space:normal!important;
+    word-break:normal!important;
+    overflow-wrap:anywhere!important;
+    overflow:visible!important;
+    text-overflow:clip!important;
+    line-height:1.35!important;
+    font-size:12px!important;
+  }
+  .hidedex-vibe-dialog-backdrop .vc-ind-row .vc-badge,
+  .hidedex-vibe-dialog-backdrop .vc-ind-row .vc-ind-cat-badge{
+    display:none!important;
+  }
+  .hidedex-vibe-dialog-backdrop .vc-ind-row .vc-ind-star{
+    flex:0 0 28px!important;
+    width:28px!important;
+    min-width:28px!important;
+    height:32px!important;
+  }
+}
+
+/* Price axis is a draggable interactive scale on mobile, not a scrollable
+   document region. VibeChart's default implementation only handles mouse
+   dragging, so its touch handler in VibePane needs this browser gesture opt-out. */
+.hidedex-vibe-host .vc-price-axis {
+  touch-action: none !important;
+  overscroll-behavior: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: ns-resize !important;
+}
+.hidedex-vibe-host .vc-legend-main .vc-legend-title {
+  cursor: pointer !important;
+  border-radius: 4px;
+  padding: 0 3px;
+  margin-left: -3px;
+  touch-action: manipulation;
+}
+.hidedex-vibe-host .vc-legend-main .vc-legend-title:hover,
+.hidedex-vibe-host .vc-legend-main .vc-legend-title:focus-visible {
+  background: var(--bg-overlay-normal);
+  outline: 1px solid var(--border-brand);
+  outline-offset: 1px;
+}
+
+
+/* Advanced candles and transparent chart overlays: no opaque rectangle behind
+   OHLC/Volume legend and no opaque box around the plot's price axis. */
+.hidedex-vibe-host .vc-pane-row,
+.hidedex-vibe-host .vc-pane,
+.hidedex-vibe-host .vc-legend,
+.hidedex-vibe-host .vc-legend-row,
+.hidedex-vibe-host .vc-legend-main,
+.hidedex-vibe-host .vc-legend-values,
+.hidedex-vibe-host .vc-legend-title {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.hidedex-vibe-host .vc-price-axis,
+.hidedex-vibe-host .vc-time-axis {
+  background: transparent !important;
+}
+.hidedex-vibe-host .vc-legend-main .vc-legend-title {
+  background: transparent;
+}
+
+
+/* Compact per-chart workspace: leave more horizontal room for candles while
+   retaining an independently scrollable drawing rail. Scoped to Advanced. */
+.hidedex-vibe-host .vc-left-toolbar{
+  width:38px!important;
+  min-width:38px!important;
+  flex:0 0 38px!important;
+}
+.hidedex-vibe-host .vc-left-toolbar .vc-tool-btn{
+  width:37px!important;
+  min-width:37px!important;
+  height:40px!important;
+  min-height:40px!important;
+  padding:7px!important;
+}
+.hidedex-vibe-host .vc-tool-group{
+  min-height:40px!important;
+}
+.hidedex-vibe-host .vc-left-toolbar .vc-icon,
+.hidedex-vibe-host .vc-left-toolbar .vc-icon svg{
+  width:20px!important;
+  height:20px!important;
+}
+/* "Go to date" is the calendar icon next to UTC. Its popup duplicates the
+   app's navigation, takes space on mobile, and is not used for market selection.
+   Keep 1D/5D/1M and other timeframe controls fully functional. */
+.hidedex-vibe-host .vc-bottom-bar .vc-goto-btn{
+  display:none!important;
+}
+@media(max-width:640px){
+  .hidedex-vibe-host .vc-left-toolbar{
+    width:38px!important;
+    min-width:38px!important;
+    flex-basis:38px!important;
+  }
+  .hidedex-vibe-host .vc-left-toolbar .vc-tool-btn{
+    width:37px!important;
+    min-width:37px!important;
+    height:40px!important;
+    min-height:40px!important;
+  }
+}
+
+
+/* HIDEDEX TIMEFRAME SELECTION AND CHART BRAND LEGEND (2026-12-14) */
+/* The chart library applies .vc-active, but on dark screens its stock
+   selection is only a 5%-white fill. Use HideDex's own accent tokens instead.
+   Keep button geometry identical to avoid toolbar overlap at 320px widths. */
+.hidedex-vibe-host .vc-top-toolbar .vc-interval-btn.vc-active,
+.hidedex-vibe-host .vc-top-toolbar .vc-interval-btn[aria-pressed="true"] {
+  color: var(--accent-primary) !important;
+  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-main)) !important;
+  font-weight: 750 !important;
+  border-radius: 6px !important;
+  outline: 1px solid var(--accent-primary) !important;
+  outline-offset: -1px !important;
+  box-shadow: inset 0 -2px 0 var(--accent-primary) !important;
+  opacity: 1 !important;
+}
+.hidedex-vibe-host .vc-top-toolbar .vc-interval-btn.vc-active:hover,
+.hidedex-vibe-host .vc-top-toolbar .vc-interval-btn[aria-pressed="true"]:hover {
+  background: color-mix(in srgb, var(--accent-primary) 30%, var(--bg-main)) !important;
+}
+/* Visible active navigation date ranges, but do not highlight clock,
+   automatic-price-scale or other unrelated controls. */
+.hidedex-vibe-host .vc-bottom-bar .vc-range-btn.vc-active:not(.vc-scale-btn):not(.vc-clock-btn) {
+  color: var(--accent-primary) !important;
+  background: color-mix(in srgb, var(--accent-primary) 18%, var(--bg-main)) !important;
+  font-weight: 700 !important;
+  border-radius: 4px !important;
+  box-shadow: inset 0 -2px 0 var(--accent-primary) !important;
+}
+/* BTC / 1H / HIDEDEX are rendered as separate spans in the chart legend.
+   Previously both timeframe and exchange were forced to muted grey.
+   Use the same primary text and exchange accent as the surrounding site. */
+.hidedex-vibe-host .vc-legend-main .vc-legend-title,
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-int {
+  color: var(--text-primary) !important;
+  opacity: 1 !important;
+}
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-int {
+  font-weight: 600 !important;
+}
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-exch {
+  color: var(--accent-primary) !important;
+  font-weight: 750 !important;
+  opacity: 1 !important;
+}
+
+/* Quiet symbol / candle-interval / brand legend like the Volume caption.
+   Visual only: preserve pointer handling and native chart geometry. */
+.hidedex-vibe-host .vc-legend-main .vc-legend-title,
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-int,
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-exch {
+  font-weight: 400 !important;
+  opacity: .82 !important;
+  letter-spacing: 0 !important;
+}
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-exch {
+  color: var(--text-muted) !important;
+}
+
+/* Mobile chart legibility: the active bottom date range is a real, high-
+   contrast selection (including in the light site theme). */
+.hidedex-vibe-host .vc-bottom-bar .vc-bb-left .vc-range-btn.vc-active {
+  color: var(--bg-main) !important;
+  background: var(--text-primary) !important;
+  font-weight: 700 !important;
+  border-radius: 5px !important;
+  outline: 1px solid var(--border-brand) !important;
+  outline-offset: -1px !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+
+/* The instrument legend must match the white Volume label, not a large,
+   brightly coloured headline. Keep OHLC numbers in their native colours. */
+.hidedex-vibe-host .vc-legend-main .vc-legend-title,
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-int,
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-exch {
+  color: var(--text-primary) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  opacity: 1 !important;
+  text-shadow: none !important;
+}
+
+/* Mobile Advanced toolbar: one continuous horizontal scroll, not two competing
+   left and right scrolling islands. All native VibeChart controls remain in
+   DOM order (intervals, chart type, indicators, undo/redo, settings, etc.). */
+@container (max-width: 640px) {
+  .hidedex-vibe-host .vc-top-toolbar {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+    scrollbar-width: none;
+    justify-content: flex-start !important;
+    align-items: center !important;
+  }
+  .hidedex-vibe-host .vc-top-toolbar::-webkit-scrollbar { display: none; }
+  .hidedex-vibe-host .vc-top-toolbar > .vc-tb-left,
+  .hidedex-vibe-host .vc-top-toolbar > .vc-tb-right {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    width: max-content !important;
+    max-width: none !important;
+    min-width: max-content !important;
+    margin-left: 0 !important;
+    overflow: visible !important;
+    touch-action: inherit !important;
+    scrollbar-width: none;
+  }
+  .hidedex-vibe-host .vc-top-toolbar > .vc-tb-right {
+    padding-left: 2px;
+  }
+  .hidedex-vibe-host .vc-top-toolbar .vc-btn,
+  .hidedex-vibe-host .vc-top-toolbar .vc-sep {
+    flex-shrink: 0 !important;
+  }
+}
+/* The chart's name is a read-only title; market changes are managed by the
+   global header selector or the individual workspace-chart selector. */
+.hidedex-vibe-host .vc-legend-main .vc-legend-title {
+  cursor: default !important;
+  outline: none !important;
+}
+.hidedex-vibe-host .vc-legend-main .vc-legend-title:hover,
+.hidedex-vibe-host .vc-legend-main .vc-legend-title:focus-visible {
+  background: transparent !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* A single BTC + interval instrument label is sufficient inside every chart.
+   Branding remains in HideDex's main application header. */
+.hidedex-vibe-host .vc-legend-main .vc-legend-title .vc-legend-exch {
+  display: none !important;
+}
+/* Use the library's live OHLC DOM rather than a stale duplicate overlay.
+   The data is visible as usual on desktop, and on demand on mobile. */
+.hidedex-vibe-host .hidedex-ohlc-toggle {
+  display: none;
+  border: 1px solid var(--border-brand);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  padding: 2px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+@container (max-width: 640px) {
+  .hidedex-vibe-host .vc-legend-main {
+    position: relative;
+    max-width: 100%;
+  }
+  .hidedex-vibe-host .hidedex-ohlc-toggle {
+    display: inline-flex !important;
+    flex: 0 0 auto;
+    align-items: center;
+  }
+  .hidedex-vibe-host .hidedex-ohlc-toggle[aria-expanded="true"] {
+    color: var(--text-primary);
+    border-color: var(--accent-primary);
+  }
+  .hidedex-vibe-host .vc-legend-main .vc-legend-values {
+    display: none !important;
+  }
+  .hidedex-vibe-host[data-ohlc-expanded="true"] .vc-legend-main .vc-legend-values {
+    display: grid !important;
+    grid-template-columns: repeat(2, max-content);
+    column-gap: 10px;
+    row-gap: 3px;
+    position: absolute;
+    left: 0;
+    top: 41px;
+    z-index: 12;
+    max-width: calc(100cqw - 64px);
+    overflow-x: auto;
+    padding: 7px 9px;
+    background: var(--bg-secondary) !important;
+    border: 1px solid var(--border-brand);
+    border-radius: 6px;
+    box-shadow: 0 3px 12px rgba(0,0,0,.2) !important;
+    pointer-events: auto;
+  }
+}

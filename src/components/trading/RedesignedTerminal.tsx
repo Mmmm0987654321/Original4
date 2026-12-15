@@ -93,6 +93,8 @@ import MarketSelector, {
 } from "./MarketSelector";
 import ShareCardPopup from "./share/ShareCardManager";
 import TVChart from "./TVChart";
+import ClosePositionModal from "./ClosePositionModal";
+const ChartMultiWorkspace = React.lazy(() => import("./ChartMultiWorkspace"));
 import {
   buildChartLines,
 } from "../../lib/chartLines";
@@ -368,6 +370,23 @@ export default function RedesignedTerminal({
   const isLockedMode = (mode === "PRIVATE" || mode === "ANONYMOUS") && hasPassword && !fundsUnlocked;
   // --- UI Layout and Input States ---
   const [orderSide, setOrderSide] = useState<"BUY" | "SELL">("BUY");
+  // Consumes a one-time, short-lived market-chart side selection from mobile.
+  // No trade is submitted; the existing validated order form stays in charge.
+  useEffect(() => {
+    if (!isPerp) return;
+    try {
+      const raw = sessionStorage.getItem("hidedex_vibe_prepare_side");
+      if (!raw) return;
+      sessionStorage.removeItem("hidedex_vibe_prepare_side");
+      const choice: unknown = JSON.parse(raw);
+      if (choice && typeof choice === "object" && "side" in choice && "at" in choice) {
+        const intent = choice as { side: unknown; at: unknown };
+        if ((intent.side === "BUY" || intent.side === "SELL") &&
+            Number.isFinite(Number(intent.at)) && Date.now() - Number(intent.at) < 15_000 &&
+            Date.now() >= Number(intent.at)) setOrderSide(intent.side);
+      }
+    } catch { /* navigation hint is optional, never an order command */ }
+  }, [isPerp]);
   const [orderType, setOrderType] = useState<"LIMIT" | "MARKET" | "STOP_LIMIT" | "STOP_MARKET" | "TAKE_LIMIT" | "TAKE_MARKET">(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("pref_order_type");
@@ -651,6 +670,14 @@ export default function RedesignedTerminal({
 
   // Top View Mode (CHART, ORDER BOOK, TRADES) for Desktop/Tablet/Laptop
   const [topViewMode, setTopViewMode] = useState<"chart" | "orderbook" | "trades">("chart");
+  // Original chart stays fully intact. VibeChart is an optional presentation
+  // layer only; no exchange order/signing functions are changed.
+  const [requestedChartEngine, setRequestedChartEngine] = useState<"vibe" | "original">(() => {
+    try { return localStorage.getItem("hidedex_chart_engine") === "original" ? "original" : "vibe"; }
+    catch { return "vibe"; }
+  });
+  const [vibeUnavailableCoin, setVibeUnavailableCoin] = useState<string | null>(null);
+  const [chartCloseCandidate, setChartCloseCandidate] = useState<Position | null>(null);
 
   // Search navigation uses the same real chart/orderbook views.
   useEffect(() => {
@@ -1544,6 +1571,27 @@ export default function RedesignedTerminal({
       currentToken?.sourceCoin,
       spotAssetData?.spotSymbol,
     ]);
+  const isVibeEligible = !!chartCandleCoin && (/^[A-Za-z0-9:_-]{1,80}$/.test(chartCandleCoin) || /^@[0-9]{1,6}$/.test(chartCandleCoin) || chartCandleCoin==="PURR/USDC") &&
+    vibeUnavailableCoin !== chartCandleCoin;
+  const chartEngine: "vibe" | "original" =
+    requestedChartEngine === "vibe" && isVibeEligible ? "vibe" : "original";
+  const setChartEngine = (engine: "vibe" | "original") => {
+    setRequestedChartEngine(engine);
+    try { localStorage.setItem("hidedex_chart_engine", engine); } catch { /* storage optional */ }
+  };
+  const handleVibeUnavailable = useCallback(() => {
+    setVibeUnavailableCoin(chartCandleCoin);
+  }, [chartCandleCoin]);
+  const prepareOrderFromChart = useCallback((side:"BUY"|"SELL",token:TokenMetadata,mode:"spot"|"perp")=>{
+    // Chart comparison never signs or submits orders. Choosing Trade only
+    // selects the corresponding real market and prepares the existing form.
+    onSelectToken(token.symbol);
+    setIsPerp(mode==="perp");
+    setOrderSide(side);
+    setSelectedPercentage(0);
+    requestAnimationFrame(()=>document.getElementById("terminal-order-form")
+      ?.scrollIntoView({behavior:"smooth",block:"nearest"}));
+  },[onSelectToken]);
 
   const orderBook =
     useOrderBook(
@@ -4493,7 +4541,7 @@ export default function RedesignedTerminal({
           onSwitch:canToggleSpot?()=>setIsPerp(!isPerp):undefined,
           badge:isSpotOnly?<span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono text-[9px] font-bold uppercase">SPOT</span>:undefined,
         }}
-        showChartToolbar={topViewMode==="chart"}
+        showChartToolbar={false}
       />
 
       {/* SHARED TRADE MARKET SELECTOR — MOBILE + DESKTOP */}
@@ -4524,13 +4572,13 @@ export default function RedesignedTerminal({
       <HideDexUnifiedTradeCanvas
         marketView={<HideDexUnifiedMarketView
           view={topViewMode}
-          chart={<TVChart symbol={symbol} marketCoin={chartCandleCoin}
-            isSpot={!isPerp} currentPrice={realCurrentPrice}
-            high24h={currentToken.high24h} low24h={currentToken.low24h}
-            volume24h={effectiveVolume24h} fundingRate={effectiveFundingRate}
-            openInterest={effectiveOpenInterest} change24h={effectiveChange24h}
-            priceLines={chartPriceLines.filter(line => line.kind !== "entry" && line.kind !== "liq")} tradeHistory={tradeHistory}
-            toolbarHostId="market-chart-toolbar-host"/>}
+          chart={<div className="relative w-full min-w-0" id="hidedex-chart-engine-container">
+            <React.Suspense fallback={<div className="flex min-h-[280px] items-center justify-center text-xs text-brand-sub">Loading chart workspace…</div>}>
+              <ChartMultiWorkspace tokens={tokens} selectedSymbol={symbol} initialMode={isPerp?"perp":"spot"}
+                positions={positions} orders={openOrders} tradeHistory={tradeHistory}
+                onPrepareOrder={prepareOrderFromChart} onClosePosition={setChartCloseCandidate}/>
+            </React.Suspense>
+          </div>}
           orderBook={<TopOrderBookView symbol={symbol}
             currentToken={{...currentToken,price:realCurrentPrice}}
             asks={asks} bids={bids}
@@ -4920,6 +4968,15 @@ export default function RedesignedTerminal({
       />
 </>}
       />
+      {/* Chart close action reuses the original confirmation modal and same
+          wallet-scoped onClosePosition handler; never submits an order itself. */}
+      {chartCloseCandidate && onClosePosition && positions.some(p => p.id === chartCloseCandidate.id) && (
+        <ClosePositionModal
+          position={positions.find(p => p.id === chartCloseCandidate.id)!}
+          onClose={() => setChartCloseCandidate(null)}
+          onConfirmClose={(position,percent) => onClosePosition(position,percent)}
+        />
+      )}
       {/* SHARE POSITION CARD MODAL */}
       {selectedSharePosition && (
         <ShareCardPopup
