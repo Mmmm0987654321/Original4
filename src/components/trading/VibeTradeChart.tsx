@@ -98,6 +98,8 @@ export function VibePane({
   chooseMarketRef.current=onChooseMarket;
   const [marks,setMarks]=useState<DrawLine[]>([]);
   const [riskDraft,setRiskDraft]=useState<RiskRewardDraft|null>(null);
+  const positionRef=useRef(position);
+  positionRef.current=position;
   const riskRef=useRef<RiskRewardDraft|null>(null);
   const [riskLayout,setRiskLayout]=useState<RiskRewardLayout|null>(null);
   const openRiskReward=()=>{
@@ -294,7 +296,7 @@ export function VibePane({
         price:item.price,label:item.label,color:item.color,dashed:item.dashed,offscreen});
     }
     const draft=riskRef.current;
-    if(draft&&position?.id===draft.positionId){
+    if(draft&&positionRef.current?.id===draft.positionId){
       const toY=(price:number)=>plot.top-root.top+priceScale.priceToCoordinate(price);
       const entryY=toY(draft.entry),tpY=toY(draft.tp),slY=toY(draft.sl);
       if([entryY,tpY,slY].every(Number.isFinite)){
@@ -886,7 +888,7 @@ export function VibePane({
         className="absolute right-[2px]"
         style={{top:mark.y,left:mark.left,borderTopWidth:1,
           borderTopColor:mark.color,borderTopStyle:mark.offscreen?"dotted":mark.dashed?"dashed":"solid",
-          opacity:mark.offscreen?.68:.96}}
+          opacity:mark.offscreen?0.68:0.96}}
         title={mark.offscreen?"Offscreen "+mark.kind.toUpperCase()+" at "+fmt(mark.price)+" (dotted guide only)":undefined}>
         {/* The price is offscreen when Entry is 78 but candles are at 60.
             The desktop dotted rule is an OFFSCREEN direction guide only;

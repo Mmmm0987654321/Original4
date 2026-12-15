@@ -13,7 +13,7 @@ type ChartAction=
   |{type:"trigger";kind:TriggerKind;positionId:string}
   |{type:"bracket";positionId:string}
   |{type:"order";op:"cancel"|"edit";orderId:string};
-export type ChartLineAction={kind:"entry"|"close"|"bracket"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number;isDrag?:boolean};
+export type ChartLineAction={kind:"entry"|"close"|"bracket"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number;isDrag?:boolean;tp?:number;sl?:number};
 
 export default function ChartPositionHud({
   position,positionSymbol,orders=[],onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,onFitPosition,
@@ -53,14 +53,14 @@ export default function ChartPositionHud({
     setError(onSavePositionTpSl?"":"TP/SL trading handler is unavailable. Check your connected trading wallet.");
     setAction({type:"trigger",kind,positionId:current.id});
   };
-  const showBracket=()=>{
+  const showBracket=(levels?:{tp?:number;sl?:number})=>{
     if(!current)return;
     const tp=pending.find(o=>o.tpsl==="tp");
     const sl=pending.find(o=>o.tpsl==="sl");
     const priorTp=tp?.triggerPrice??tp?.price??current.tpPrice;
     const priorSl=sl?.triggerPrice??sl?.price??current.slPrice;
-    setTpInput(typeof priorTp==="number"&&Number.isFinite(priorTp)&&priorTp>0?String(priorTp):"");
-    setSlInput(typeof priorSl==="number"&&Number.isFinite(priorSl)&&priorSl>0?String(priorSl):"");
+    setTpInput(typeof levels?.tp==="number"&&Number.isFinite(levels.tp)&&levels.tp>0?String(levels.tp):typeof priorTp==="number"&&Number.isFinite(priorTp)&&priorTp>0?String(priorTp):"");
+    setSlInput(typeof levels?.sl==="number"&&Number.isFinite(levels.sl)&&levels.sl>0?String(levels.sl):typeof priorSl==="number"&&Number.isFinite(priorSl)&&priorSl>0?String(priorSl):"");
     setError(onSavePositionTpSl?"":"TP/SL trading handler is unavailable. Check your connected trading wallet.");
     setPositionMenuOpen(false);
     setAction({type:"bracket",positionId:current.id});
@@ -85,7 +85,7 @@ export default function ChartPositionHud({
       return;
     }
     if(requestedLineAction.kind==="bracket"&&current){
-      showBracket();
+      showBracket({tp:requestedLineAction.tp,sl:requestedLineAction.sl});
       return;
     }
     if(requestedLineAction.kind==="close"&&current){
@@ -225,37 +225,21 @@ export default function ChartPositionHud({
           </p>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={()=>{setPositionMenuOpen(false);showTrigger("tp")}}
-              className="min-h-10 rounded-md border border-emerald-400/70 bg-emerald-500/15 px-2 py-2 font-bold text-white active:bg-emerald-500/30">
+              className="min-h-10 rounded-md border border-emerald-400/70 bg-emerald-500/15 px-2 py-2 font-bold text-white active:bg-emerald-500/30" style={{color:"#ffffff"}}>
               Set TP
             </button>
             <button type="button" onClick={()=>{setPositionMenuOpen(false);showTrigger("sl")}}
-              className="min-h-10 rounded-md border border-rose-400/70 bg-rose-500/15 px-2 py-2 font-bold text-white active:bg-rose-500/30">
+              className="min-h-10 rounded-md border border-rose-400/70 bg-rose-500/15 px-2 py-2 font-bold text-white active:bg-rose-500/30" style={{color:"#ffffff"}}>
               Set SL
             </button>
-            <button type="button" onClick={showBracket}
-              className="col-span-2 min-h-10 rounded-md border border-white/45 bg-white/10 px-2 py-2 font-semibold text-white">
-              Set TP + SL together
-            </button>
-            {onFitPosition&&<button type="button" onClick={()=>{
-              setPositionMenuOpen(false);
-              onFitPosition();
-            }} title="Expand the chart price scale to include the real Entry price"
-              className="col-span-2 min-h-10 rounded-md border border-white/35 bg-white/5 px-2 py-2 font-semibold text-white">
-              Show full Entry line
-              <span className="ml-1 text-[10px] font-normal text-white/70">(rescale chart)</span>
-            </button>}
+}
             <button type="button" onClick={()=>{
               setPositionMenuOpen(false);
               onReviewClose(current);
-            }} className="col-span-2 min-h-10 rounded-md border border-rose-400/75 bg-rose-500/15 px-2 py-2 font-bold text-white">
+            }} className="col-span-2 min-h-10 rounded-md border border-rose-400/75 bg-rose-500/15 px-2 py-2 font-bold text-white" style={{color:"#ffffff"}}>
               Close this position…
             </button>
-            {pending.length>0&&<button type="button" onClick={()=>{
-              setPositionMenuOpen(false);
-              setOrdersOpen(true);
-            }} className="col-span-2 min-h-10 rounded border border-white/30 px-2 py-2 font-medium text-white">
-              Manage {pending.length} order{pending.length!==1?"s":""}
-            </button>}
+
           </div>
         </div>
       </div>,document.body)}
