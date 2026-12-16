@@ -195,9 +195,8 @@ export default function TradingDashboardTabs({
 
   const handleSaveTpSl = async (tpPrice: number | null, slPrice: number | null) => {
     if (!selectedTpSlPosition) return;
-    if (onSavePositionTpSl) {
-      await onSavePositionTpSl(selectedTpSlPosition, tpPrice, slPrice);
-    }
+    if (!onSavePositionTpSl) throw new Error("Verified TP/SL trading handler is unavailable; no order has been placed.");
+    await onSavePositionTpSl(selectedTpSlPosition, tpPrice, slPrice);
     setSelectedTpSlPosition(null);
   };
 

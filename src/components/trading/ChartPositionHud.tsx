@@ -17,7 +17,7 @@ type ChartAction=
 export type ChartLineAction={kind:"entry"|"close"|"bracket"|"fit"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number;isDrag?:boolean;tp?:number;sl?:number};
 
 export default function ChartPositionHud({
-  position,positionSymbol,viewportRef,orders=[],onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,onFitPosition,tradingReady=true,onSetupRequired,
+  position,positionSymbol,viewportRef,orders=[],onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,onFitPosition,tradingReady=true,onSetupRequired,onRequestPositionTpSl,
   requestedLineAction,
 }:{
   position:Position|null;
@@ -28,6 +28,7 @@ export default function ChartPositionHud({
   onFitPosition?:()=>void;
   tradingReady?:boolean;
   onSetupRequired?:()=>void;
+  onRequestPositionTpSl?:(position:Position,prices?:{tp?:number|null;sl?:number|null})=>void;
   onSavePositionTpSl?:(position:Position,tp:number|null,sl:number|null)=>Promise<void>|void;
   onCancelOrder?:(id:string)=>Promise<void>|void;
   onModifyOrder?:(id:string,price:number,size:number)=>Promise<void>|void;
@@ -63,26 +64,26 @@ export default function ChartPositionHud({
   };
   const showTrigger=(kind:TriggerKind,proposedPrice?:number)=>{
     if(!current)return;
-    const existing=pending.find(o=>o.tpsl===kind);
-    const p=kind==="tp"?(existing?.triggerPrice??existing?.price??current.tpPrice)
-      :(existing?.triggerPrice??existing?.price??current.slPrice);
-    setTargetMode("price");
-    setPriceInput(typeof proposedPrice==="number"&&Number.isFinite(proposedPrice)&&proposedPrice>0?String(proposedPrice):typeof p==="number"&&Number.isFinite(p)&&p>0?String(p):"");
-    setError(!tradingReady?"Enable Trading to authorize TP/SL orders.":onSavePositionTpSl?"":"TP/SL handler not connected; check Trading setup.");
-    setAction({type:"trigger",kind,positionId:current.id});
+    setPositionMenuOpen(false);
+    // The parent opens the same validated TpSlModal as the Positions list.
+    // Never use the old standalone chart trigger form or submit here.
+    const prior=pending.find(o=>o.tpsl===kind);
+    const stored=prior?.triggerPrice??prior?.price??(kind==="tp"?current.tpPrice:current.slPrice);
+    const proposed=typeof proposedPrice==="number"&&Number.isFinite(proposedPrice)&&proposedPrice>0
+      ?proposedPrice:typeof stored==="number"&&Number.isFinite(stored)&&stored>0?stored:undefined;
+    if(!onRequestPositionTpSl){onSetupRequired?.();return}
+    onRequestPositionTpSl(current,kind==="tp"?{tp:proposed}:{sl:proposed});
   };
   const showBracket=(levels?:{tp?:number;sl?:number})=>{
     if(!current)return;
+    setPositionMenuOpen(false);
+    if(!onRequestPositionTpSl){onSetupRequired?.();return}
     const tp=pending.find(o=>o.tpsl==="tp");
     const sl=pending.find(o=>o.tpsl==="sl");
-    const priorTp=tp?.triggerPrice??tp?.price??current.tpPrice;
-    const priorSl=sl?.triggerPrice??sl?.price??current.slPrice;
-    setTargetMode("price");
-    setTpInput(typeof levels?.tp==="number"&&Number.isFinite(levels.tp)&&levels.tp>0?String(levels.tp):typeof priorTp==="number"&&Number.isFinite(priorTp)&&priorTp>0?String(priorTp):"");
-    setSlInput(typeof levels?.sl==="number"&&Number.isFinite(levels.sl)&&levels.sl>0?String(levels.sl):typeof priorSl==="number"&&Number.isFinite(priorSl)&&priorSl>0?String(priorSl):"");
-    setError(!tradingReady?"Enable Trading to authorize TP/SL orders.":onSavePositionTpSl?"":"TP/SL handler not connected; check Trading setup.");
-    setPositionMenuOpen(false);
-    setAction({type:"bracket",positionId:current.id});
+    onRequestPositionTpSl(current,{
+      tp:levels?.tp??tp?.triggerPrice??current.tpPrice,
+      sl:levels?.sl??sl?.triggerPrice??current.slPrice,
+    });
   };
   const showOrder=(order:OpenOrder,op:"cancel"|"edit")=>{
     if(!order.sourceCoin||typeof order.oid!=="number")return;

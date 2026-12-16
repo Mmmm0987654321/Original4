@@ -94,6 +94,7 @@ import MarketSelector, {
 import ShareCardPopup from "./share/ShareCardManager";
 import TVChart from "./TVChart";
 import ClosePositionModal from "./ClosePositionModal";
+import TpSlModal from "./TpSlModal";
 const ChartMultiWorkspace = React.lazy(() => import("./ChartMultiWorkspace"));
 import {
   buildChartLines,
@@ -683,6 +684,20 @@ export default function RedesignedTerminal({
   });
   const [vibeUnavailableCoin, setVibeUnavailableCoin] = useState<string | null>(null);
   const [chartCloseCandidate, setChartCloseCandidate] = useState<Position | null>(null);
+  // Single chart TP/SL editor uses the same TpSlModal and verified trading
+  // callback as the Positions section; charts never own order execution.
+  const [chartTpSlCandidate,setChartTpSlCandidate]=useState<{
+    positionId:string;sourceCoin:string;side:"LONG"|"SHORT";wallet:string;
+    prices?:{tp?:number|null;sl?:number|null};nonce:number;
+  }|null>(null);
+  const chartTpSlSeq=useRef(0);
+  const requestChartTpSl=useCallback((position:Position,prices?:{tp?:number|null;sl?:number|null})=>{
+    if(position.isSpot===true||position.status==="CLOSED"||!(Number(position.size)>0)||!position.sourceCoin)return;
+    setChartTpSlCandidate({
+      positionId:position.id,sourceCoin:position.sourceCoin,side:position.type,
+      wallet:currentWalletRef.current,prices,nonce:++chartTpSlSeq.current,
+    });
+  },[]);
 
   // Search navigation uses the same real chart/orderbook views.
   useEffect(() => {
@@ -4581,7 +4596,7 @@ export default function RedesignedTerminal({
             <React.Suspense fallback={<div className="flex min-h-[280px] items-center justify-center text-xs text-brand-sub">Loading chart workspace…</div>}>
               <ChartMultiWorkspace tokens={tokens} selectedSymbol={symbol} initialMode={chartMarketMode??(isPerp?"perp":"spot")} onSelectMarket={(nextSymbol,nextMode)=>{onSelectToken(nextSymbol);setIsPerp(nextMode==="perp")}}
                 positions={positions} orders={openOrders} tradeHistory={tradeHistory}
-                onPrepareOrder={prepareOrderFromChart} onClosePosition={setChartCloseCandidate}
+                onPrepareOrder={prepareOrderFromChart} onClosePosition={setChartCloseCandidate} onRequestPositionTpSl={requestChartTpSl}
                 onSavePositionTpSl={onSavePositionTpSl} tradingReady={setupComplete} onSetupRequired={onSetupRequired} onCancelOrder={onCancelOrder}
                 onModifyOrder={onModifyOrder}/>
             </React.Suspense>
@@ -4975,6 +4990,32 @@ export default function RedesignedTerminal({
       />
 </>}
       />
+      {/* Shared TP/SL editor. The same UI as Positions, with live position
+          and wallet identity validated again at confirmation time. */}
+      {chartTpSlCandidate&&(()=>{
+        const candidate=positions.find(p=>p.id===chartTpSlCandidate.positionId &&
+          p.sourceCoin===chartTpSlCandidate.sourceCoin && p.type===chartTpSlCandidate.side &&
+          p.status!=="CLOSED" && Number(p.size)>0 && p.isSpot!==true);
+        if(!candidate||currentWalletRef.current!==chartTpSlCandidate.wallet)return null;
+        return <TpSlModal key={chartTpSlCandidate.nonce}
+          position={candidate} openOrders={openOrders}
+          compact initialPrices={chartTpSlCandidate.prices}
+          onClose={()=>setChartTpSlCandidate(null)}
+          tradingEnabled={!!walletAddress&&setupComplete&&!!onSavePositionTpSl}
+          onSetupRequired={onSetupRequired} onCancelOrder={onCancelOrder}
+          onSave={async(tp,sl)=>{
+            const active=positions.find(p=>p.id===chartTpSlCandidate.positionId &&
+              p.sourceCoin===chartTpSlCandidate.sourceCoin &&
+              p.type===chartTpSlCandidate.side && p.status!=="CLOSED" &&
+              Number(p.size)>0 && p.isSpot!==true);
+            if(!walletAddress||!setupComplete||currentWalletRef.current!==chartTpSlCandidate.wallet)
+              throw new Error("Trading wallet changed. Verify trading setup before submitting.");
+            if(!active||!onSavePositionTpSl)
+              throw new Error("Verified trading handler or matching open position is unavailable.");
+            await onSavePositionTpSl(active,tp,sl);
+            setChartTpSlCandidate(null);
+          }}/>
+      })()}
       {/* Chart close action reuses the original confirmation modal and same
           wallet-scoped onClosePosition handler; never submits an order itself. */}
       {chartCloseCandidate && onClosePosition && positions.some(p=>

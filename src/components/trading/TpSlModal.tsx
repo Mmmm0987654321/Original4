@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { X, ChevronDown } from "lucide-react";
 import { Position, OpenOrder } from "../../types";
+import {validateChartTrigger} from "../../lib/chartTradingSafety";
 
 interface TpSlModalProps {
   position: Position;
@@ -8,6 +9,8 @@ interface TpSlModalProps {
   onClose: () => void;
   onSave: (tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   priceOnly?:boolean;
+  compact?:boolean;
+  initialPrices?:{tp?:number|null;sl?:number|null};
   tradingEnabled?: boolean;
   onSetupRequired?: () => void;
   onCancelOrder?: (id: string) => Promise<void> | void;
@@ -22,6 +25,8 @@ export default function TpSlModal({
   onSetupRequired,
   onCancelOrder,
   priceOnly=false,
+  compact=false,
+  initialPrices,
 }: TpSlModalProps) {
   const isLong = position.type === "LONG";
   const entryPrice = position.entryPrice;
@@ -33,12 +38,12 @@ export default function TpSlModal({
   const hasVerifiedLeverage = Number.isFinite(leverage) && leverage > 0;
 
   // Unit modes: "PRICE" | "PERCENT" | "PNL"
-  const [tpMode, setTpMode] = useState<"PRICE" | "PERCENT" | "PNL">("PERCENT");
-  const [slMode, setSlMode] = useState<"PRICE" | "PERCENT" | "PNL">("PERCENT");
+  const [tpMode, setTpMode] = useState<"PRICE" | "PERCENT" | "PNL">(initialPrices?.tp!=null||compact?"PRICE":"PERCENT");
+  const [slMode, setSlMode] = useState<"PRICE" | "PERCENT" | "PNL">(initialPrices?.sl!=null||compact?"PRICE":"PERCENT");
 
   // Input string values
-  const [tpInput, setTpInput] = useState<string>("");
-  const [slInput, setSlInput] = useState<string>("");
+  const [tpInput, setTpInput] = useState<string>(initialPrices?.tp!=null&&Number.isFinite(initialPrices.tp)&&initialPrices.tp>0?String(initialPrices.tp):"");
+  const [slInput, setSlInput] = useState<string>(initialPrices?.sl!=null&&Number.isFinite(initialPrices.sl)&&initialPrices.sl>0?String(initialPrices.sl):"");
 
   // Dropdown open states
   const [showTpDropdown, setShowTpDropdown] = useState(false);
@@ -77,8 +82,10 @@ export default function TpSlModal({
   // Only reset an editor when switching to a genuinely different position,
   // never when Lighter quotes or account snapshots update.
   useEffect(() => {
-    setTpInput("");
-    setSlInput("");
+    setTpInput(initialPrices?.tp!=null&&Number.isFinite(initialPrices.tp)&&initialPrices.tp>0?String(initialPrices.tp):"");
+    setSlInput(initialPrices?.sl!=null&&Number.isFinite(initialPrices.sl)&&initialPrices.sl>0?String(initialPrices.sl):"");
+    setTpMode(initialPrices?.tp!=null||compact?"PRICE":"PERCENT");
+    setSlMode(initialPrices?.sl!=null||compact?"PRICE":"PERCENT");
     setSaveError("");
   }, [position.id, position.symbol, position.type]);
 
@@ -208,6 +215,14 @@ export default function TpSlModal({
        (slInput.trim()&&(!Number.isFinite(slPrice)||!slPrice||slPrice<=0))){
       setSaveError("Enter a valid positive trigger price.");return;
     }
+    if(tpPrice!==null){
+      const problem=validateChartTrigger(position,"tp",tpPrice);
+      if(problem){setSaveError("Take Profit: "+problem);return;}
+    }
+    if(slPrice!==null){
+      const problem=validateChartTrigger(position,"sl",slPrice);
+      if(problem){setSaveError("Stop Loss: "+problem);return;}
+    }
     setSaving(true);setSaveError("");
     try{await onSave(tpPrice,slPrice);}catch(e){
       setSaveError(e instanceof Error?e.message:"Lighter TP/SL was not accepted.");
@@ -232,10 +247,10 @@ export default function TpSlModal({
   };
 
   return (
-    <div className="fixed inset-x-0 top-0 bottom-[calc(3rem+env(safe-area-inset-bottom,0px))] sm:inset-0 z-[170] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[3px] font-sans p-0 sm:p-4">
+    <div className={`fixed inset-0 z-[800] flex items-center justify-center bg-black/70 font-sans p-3 sm:p-4`}>
       {/* Premium highly compact popup wrapper */}
       <div role="dialog" aria-modal="true" aria-labelledby="tpsl-sheet-title"
-      className="bg-brand-bg border-t border-brand-border rounded-none sm:rounded-md sm:border w-full max-w-none sm:max-w-[520px] max-h-full sm:max-h-[85dvh] p-4 pb-4 sm:p-5 shadow-2xl relative animate-in slide-in-from-bottom-4 duration-200 text-brand-text overflow-y-auto overscroll-contain">
+      className="bg-brand-bg border border-brand-border rounded-xl w-full max-w-[430px] max-h-[calc(100dvh-24px)] p-3 sm:p-4 shadow-2xl relative text-brand-text overflow-y-auto overscroll-contain">
         
         {/* Close Button */}
         <button 
@@ -422,7 +437,7 @@ export default function TpSlModal({
         </div>
 
         {/* Existing Real Triggers Section (PRIMARY PARITY) */}
-        {existingPosTriggers.length > 0 && (
+        {!compact && existingPosTriggers.length > 0 && (
           <div className="mt-2.5 bg-brand-overlay-subtle rounded-xl p-2.5 border border-brand-border/40 space-y-1.5 font-mono text-[10px]">
             <span className="text-[8px] font-extrabold uppercase tracking-wider text-brand-muted block">
               Existing TP / SL
@@ -476,7 +491,7 @@ export default function TpSlModal({
         )}
 
         {/* Dynamic calculations summary (micro-compact size) */}
-        <div className="mt-3 bg-brand-overlay-subtle rounded-xl p-3 border border-brand-border/40 space-y-2 text-xs">
+        {!compact && <div className="mt-3 bg-brand-overlay-subtle rounded-xl p-3 border border-brand-border/40 space-y-2 text-xs">
           {/* Take Profit Live Analysis */}
           <div className="space-y-1">
             <div className="flex justify-between items-center">
@@ -524,12 +539,10 @@ export default function TpSlModal({
               </div>
             </div>
           </div>
-        </div>
-
-
+        </div>}
 
         {/* Quick Percent Buttons Side-By-Side Layout (dense styling) */}
-        <div className="grid grid-cols-2 gap-3 border-t border-brand-divider/10 pt-2.5 mt-2.5">
+        {!compact && <div className="grid grid-cols-2 gap-3 border-t border-brand-divider/10 pt-2.5 mt-2.5">
           {/* TP Presets */}
           <div className="space-y-1">
             <span className="text-[8px] text-brand-muted uppercase font-bold tracking-wider block text-center">TP Presets</span>
@@ -565,7 +578,7 @@ export default function TpSlModal({
               ))}
             </div>
           </div>
-        </div>
+        </div>}
 
         {saveError&&<p role="alert" className="text-xs text-brand-loss mt-2">{saveError}</p>}
         {!tradingEnabled && (

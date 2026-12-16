@@ -1068,6 +1068,12 @@ export function VibePane({
             onPointerUp={entryPointerEnd}
             onPointerCancel={entryPointerEnd}
             onContextMenu={event=>event.preventDefault()}
+            onDoubleClick={event=>{
+              // Double tap/click fits the ACTUAL entry onto the price axis
+              // without putting another button beside the compact badge.
+              event.preventDefault();event.stopPropagation();
+              if(mark.offscreen)onLineAction("fit",mark.key,mark.price);
+            }}
             onClick={event=>{
               event.stopPropagation();
               if(suppressEntryClickRef.current){suppressEntryClickRef.current=false;return}
@@ -1089,14 +1095,7 @@ export function VibePane({
             className="flex h-6 w-5 shrink-0 items-center justify-center border border-white/30 bg-[#171c22] text-sm font-bold text-white hover:bg-rose-900/80">
             ×
           </button>
-          {mark.offscreen&&<button type="button"
-            aria-label={"Fit real "+symbol+" entry price on chart"}
-            title={"Entry "+fmt(mark.price)+" is outside this price scale. Tap to fit."}
-            onPointerDown={event=>event.stopPropagation()}
-            onClick={event=>{event.stopPropagation();onLineAction("fit",mark.key,mark.price)}}
-            className="flex h-6 w-5 shrink-0 items-center justify-center rounded-r border border-white/35 bg-[#253143] text-[12px] font-bold text-white">
-            ↕
-          </button>}
+
         </div>
         :onLineAction&&(mark.kind==="tp"||mark.kind==="sl"||mark.kind==="buy"||mark.kind==="sell")
         ?<button type="button" title={"Manage "+mark.label+" — confirm exchange changes"}
