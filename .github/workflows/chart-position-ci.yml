@@ -65,35 +65,6 @@ jobs:
       - name: Audit locked dependencies without executing install scripts
         run: npm audit --audit-level=high
 
-  dependency-repair-candidate:
-    if: github.ref == 'refs/heads/audit/chart-scale-security-20261216'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: Generate non-forced lockfile repair candidate (no install scripts)
-        shell: bash
-        run: |
-          set +e
-          npm audit fix --package-lock-only --ignore-scripts --no-fund
-          repair_status=$?
-          set -e
-          echo "Repair exit code: $repair_status"
-          git diff --stat -- package.json package-lock.json
-          git diff -- package.json package-lock.json > /tmp/dependency-repair.patch
-          echo 'DEPENDENCY_REPAIR_PATCH_BEGIN'
-          base64 -w 120 /tmp/dependency-repair.patch
-          echo 'DEPENDENCY_REPAIR_PATCH_END'
-      - name: Audit candidate without claiming all vulnerabilities are fixed
-        run: npm audit --audit-level=high
-
   secret-history-scan:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -116,38 +87,3 @@ jobs:
           fi
           exit "$status"
 
-  dependency-override-experiment:
-    if: github.ref == 'refs/heads/audit/chart-scale-security-20261216'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: Generate compatible patch-level override proposal without updating production
-        shell: bash
-        run: |
-          node --input-type=module -e '
-            import fs from "node:fs";
-            const p=JSON.parse(fs.readFileSync("package.json","utf8"));
-            p.overrides={
-              "ws":"8.23.2",
-              "@walletconnect/jsonrpc-ws-connection":{"ws":"7.5.15"},
-              "@reown/appkit":{"semver":"7.8.6"},
-              "@nktkas/hyperliquid":{"valibot":"1.4.2"}
-            };
-            fs.writeFileSync("package.json",JSON.stringify(p,null,2));
-          '
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm audit --audit-level=high || true
-          git diff -- package.json package-lock.json > /tmp/overrides-proposal.patch
-          echo OVERRIDES_PATCH_BEGIN
-          base64 -w 120 /tmp/overrides-proposal.patch
-          echo OVERRIDES_PATCH_END
-      - name: Test locked install of override proposal
-        run: npm ci --ignore-scripts --no-audit --no-fund
