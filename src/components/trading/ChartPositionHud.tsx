@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {Check,ShieldAlert,X,ChevronDown} from "lucide-react";
 import TpSlModal from "./TpSlModal";
+import {compactPositionMenu} from "../../lib/compactChartControls";
 import type {Position,OpenOrder} from "../../types";
 import {validateChartTrigger,validPendingPrice,type TriggerKind} from "../../lib/chartTradingSafety";
 import {chartTargetModeError,priceToTargetValue,targetValueToPrice,type ChartTargetMode} from "../../lib/chartTriggerTargets";
@@ -44,7 +45,7 @@ export default function ChartPositionHud({
   const [busy,setBusy]=useState(false);
   const [ordersOpen,setOrdersOpen]=useState(false);
   const [positionMenuOpen,setPositionMenuOpen]=useState(false);
-  const [positionMenuTop,setPositionMenuTop]=useState(46);
+  const [positionMenuStyle,setPositionMenuStyle]=useState({left:44,top:46,width:164});
   // Own the editor next to the click target. The previous parent-level
   // request could be lost across workspace/terminal render boundaries.
   const [positionEditor,setPositionEditor]=useState<{
@@ -122,8 +123,10 @@ export default function ChartPositionHud({
       if(viewport){
         const bounds=viewport.getBoundingClientRect();
         const tag=viewport.querySelector<HTMLElement>('[data-testid="chart-entry-price-control"]');
-        const entryY=tag?tag.getBoundingClientRect().top-bounds.top:bounds.height/2;
-        setPositionMenuTop(Math.max(44,Math.min(entryY-152,Math.max(44,bounds.height-150))));
+        const relative=(r:DOMRect)=>({left:r.left-bounds.left,top:r.top-bounds.top,width:r.width,height:r.height});
+        const pane=viewport.querySelector<HTMLElement>(".vc-pane");
+        const plot=pane?relative(pane.getBoundingClientRect()):{left:4,top:32,width:Math.max(90,bounds.width-60),height:Math.max(70,bounds.height-64)};
+        setPositionMenuStyle(compactPositionMenu(plot,tag?relative(tag.getBoundingClientRect()):null));
       }
       setPositionMenuOpen(true);
       return;
@@ -288,32 +291,32 @@ export default function ChartPositionHud({
     {positionMenuOpen&&current&&
       <div ref={menuRef} data-testid="chart-position-action-menu" role="dialog"
         aria-label={"Manage "+positionSymbol+" open position"}
-        style={{top:positionMenuTop}}
+        style={positionMenuStyle}
         onPointerDown={event=>event.stopPropagation()}
         onClick={event=>event.stopPropagation()}
-        className="pointer-events-auto absolute right-[60px] z-[120] w-[calc(100%-76px)] max-w-[248px] rounded-lg border border-white/30 bg-[#1b2029] p-2 text-[12px] text-white shadow-2xl">
-        <div className="mb-2 flex items-center justify-between gap-2">
+        className="pointer-events-auto absolute z-[120] rounded-md border border-white/25 bg-[#171c24] p-1 text-[10px] text-white shadow-lg">
+        <div className="mb-1 flex h-4 items-center justify-between gap-1">
           <span className="min-w-0 truncate font-bold text-white">
             {current.type==="SHORT"?"↓":"↑"} {formatPrice(current.size)} {positionSymbol}
           </span>
           <button type="button" onClick={()=>setPositionMenuOpen(false)}
             aria-label="Close position actions menu"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/35 text-white">
-            <X size={15}/>
+            className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-white">
+            <X size={11}/>
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-3 gap-0.5">
           <button type="button" onClick={()=>{setPositionMenuOpen(false);showTrigger("tp")}}
-            className="min-h-9 rounded border border-white/35 bg-[#303744] px-2 py-2 font-semibold text-white hover:bg-[#404957]">
+            className="h-7 min-w-0 rounded border border-white/25 bg-[#303744] px-0.5 font-medium text-white hover:bg-[#404957]">
             Set TP
           </button>
           <button type="button" onClick={()=>{setPositionMenuOpen(false);showTrigger("sl")}}
-            className="min-h-9 rounded border border-white/35 bg-[#303744] px-2 py-2 font-semibold text-white hover:bg-[#404957]">
+            className="h-7 min-w-0 rounded border border-white/25 bg-[#303744] px-0.5 font-medium text-white hover:bg-[#404957]">
             Set SL
           </button>
           <button type="button" onClick={()=>{setPositionMenuOpen(false);onReviewClose(current)}}
-            className="col-span-2 min-h-9 rounded border border-white/35 bg-[#303744] px-2 py-2 font-semibold text-white hover:bg-[#404957]">
-            Close this position…
+            className="h-7 min-w-0 rounded border border-white/25 bg-[#303744] px-0.5 font-medium text-white hover:bg-[#404957]">
+            Close
           </button>
         </div>
       </div>}

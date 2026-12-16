@@ -5,7 +5,7 @@ type Context=Parameters<Drawing["render"]>[0];
 type Label={kind:"target"|"entry"|"stop";lines:string[];y:number;outside:number;color:string};
 export function layoutDrawingLabels(labels:ReadonlyArray<Label>,width:number,height:number,lineHeight:number){
   const margin=4,gap=3;
-  const ordered=labels.filter(l=>Number.isFinite(l.y)&&l.y>=0&&l.y<=height).map(l=>({...l,h:l.lines.length*lineHeight+6}));
+  const ordered=labels.filter(l=>Number.isFinite(l.y)&&l.y>=0&&l.y<=height).map(l=>({...l,h:l.lines.length*lineHeight+4}));
   const total=ordered.reduce((n,l)=>n+l.h,0)+Math.max(0,ordered.length-1)*gap;
   if(width<50||height<total+margin*2)return [];
   const result=ordered.map(l=>({...l,top:Math.max(margin,Math.min(height-margin-l.h,l.outside<0?l.y-l.h-4:l.outside>0?l.y+4:l.y-l.h/2))})).sort((a,b)=>a.y-b.y);
@@ -53,16 +53,14 @@ export function installNativePositionLabels(drawing:Drawing){
     const solid=(v:unknown,fallback:string)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
     const labels:Label[]=[
       {kind:"target",y:target.y,outside:target.y<entry.y?-1:1,color:solid(drawing.style.profitBackground,"#087f70"),lines:[
-        "Target: "+format(metrics.target,precision)+" ("+signed(metrics.targetPct)+"%)",
-        format(metrics.targetTicks,0)+" ticks · Est. +"+money(metrics.reward)]},
+        "Target: "+format(Math.abs(metrics.target-metrics.entry),precision)+" ("+format(Math.abs(metrics.targetPct))+"%)",
+        format(metrics.targetTicks,0)+" ticks · +"+money(metrics.reward)]},
       {kind:"entry",y:entry.y,outside:0,color:"#28504d",lines:[
-        "Qty: "+format(metrics.qty,8)+" · R:R "+format(metrics.ratio),
-        ...(estimatedPnl===null?[]:["Est. P/L: "+signed(estimatedPnl)+" "+metrics.currency]),
-        "Entry: "+format(metrics.entry,precision)+" · Risk "+money(metrics.riskAmount),
-        "Est. account TP "+format(metrics.accountAtTarget)+" / SL "+format(metrics.accountAtStop)]},
+        "Qty: "+format(metrics.qty,6)+" · R:R "+format(metrics.ratio),
+        ...(estimatedPnl===null?[]:["Est. P/L: "+signed(estimatedPnl)+" "+metrics.currency])]},
       {kind:"stop",y:stop.y,outside:stop.y<entry.y?-1:1,color:solid(drawing.style.stopBackground,"#c32c43"),lines:[
-        "Stop: "+format(metrics.stop,precision)+" ("+signed(metrics.stopPct)+"%)",
-        format(metrics.stopTicks,0)+" ticks · Est. −"+money(metrics.riskAmount)]}
+        "Stop: "+format(Math.abs(metrics.stop-metrics.entry),precision)+" ("+format(Math.abs(metrics.stopPct))+"%)",
+        format(metrics.stopTicks,0)+" ticks · −"+money(metrics.riskAmount)]}
     ];
     const ctx=rc.ctx;
     ctx.save();
@@ -71,20 +69,20 @@ export function installNativePositionLabels(drawing:Drawing){
       const visible=labels.filter(l=>l.y>=0&&l.y<=rc.height);
       const lines=visible.reduce((n,l)=>n+l.lines.length,0);
       const fitFont=lines?Math.floor((rc.height-8-visible.length*6-Math.max(0,visible.length-1)*3)/lines)-3:11;
-      const font=Math.max(8,Math.min(12,Number(drawing.style.fontSize)||11,fitFont));
-      const lineHeight=font+3;
-      ctx.font="500 "+font+"px "+rc.fontFamily;
+      const font=Math.max(8,Math.min(10,Number(drawing.style.fontSize)||10,fitFont,rc.width<260?9:10));
+      const lineHeight=font+2;
+      ctx.font="400 "+font+"px "+rc.fontFamily;
       ctx.textAlign="center";ctx.textBaseline="middle";
       const center=(entry.x+target.x)/2;
       for(const l of layoutDrawingLabels(labels,rc.width,rc.height,lineHeight)){
         const w=Math.min(rc.width-8,Math.max(...l.lines.map(t=>ctx.measureText(t).width))+12);
         const x=Math.max(4,Math.min(rc.width-w-4,center-w/2));
-        ctx.fillStyle=l.color;
+        ctx.globalAlpha=.92;ctx.fillStyle=l.color;
         ctx.fillRect(x,l.top,w,l.h);
-        ctx.strokeStyle="rgba(255,255,255,.65)";ctx.lineWidth=1;
+        ctx.strokeStyle="rgba(255,255,255,.22)";ctx.lineWidth=1;
         ctx.strokeRect(x+.5,l.top+.5,w-1,l.h-1);
-        ctx.fillStyle=typeof drawing.style.labelTextColor==="string"?drawing.style.labelTextColor:"#fff";
-        l.lines.forEach((t,i)=>ctx.fillText(t,x+w/2,l.top+3+lineHeight*(i+.5),w-10));
+        ctx.globalAlpha=1;ctx.fillStyle=typeof drawing.style.labelTextColor==="string"?drawing.style.labelTextColor:"#fff";
+        l.lines.forEach((t,i)=>ctx.fillText(t,x+w/2,l.top+2+lineHeight*(i+.5),w-10));
       }
     }finally{ctx.restore()}
   };

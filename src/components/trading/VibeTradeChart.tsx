@@ -9,7 +9,6 @@ import type {ChartPriceLine} from "../../lib/chartLines";
 import type {Position} from "../../types";
 import type {ChartLineAction} from "./ChartPositionHud";
 import ChartRiskRewardOverlay,{type RiskRewardDraft,type RiskRewardLayout} from "./ChartRiskRewardOverlay";
-import NativePositionDrawingPanel from "./NativePositionDrawingPanel";
 import {installNativePositionLabels} from "../../lib/nativePositionLabels";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import "./vibe-theme.css";
@@ -123,24 +122,6 @@ export function VibePane({
   const stopRiskPan=()=>{
     riskPanAt.current=null;
     if(riskPanTimer.current!==null){clearInterval(riskPanTimer.current);riskPanTimer.current=null}
-  };
-  const [nativePositionDetailsOpen,setNativePositionDetailsOpen]=useState(false);
-  const [nativeDrawingId,setNativeDrawingId]=useState<string|null>(null);
-  const [nativeDrawingRevision,setNativeDrawingRevision]=useState(0);
-  // A native Long/Short drawing is independent from an actual open position.
-  // Its text is readable when selected but must dismiss on request/outside tap.
-  const hideNativePositionDetails=()=>{
-    const chart=chartRef.current;
-    if(!chart)return;
-    const active=chart.drawings.selected;
-    if(active?.type!=="long_position"&&active?.type!=="short_position")return;
-    chart.drawings.select(null);
-    chart.drawings.hovered=null;
-    chart.requestRender("full");
-    setNativePositionDetailsOpen(false);
-    setNativeDrawingId(null);
-    mountRef.current?.closest<HTMLElement>(".hidedex-vibe-host")
-      ?.setAttribute("data-native-position-selected","false");
   };
   const openRiskReward=()=>{
     const chart=chartRef.current,p=position;
@@ -475,8 +456,6 @@ export function VibePane({
     const el=mountRef.current;
     if(!el)return;
     let cancelled=false,chart:Chart|null=null;
-    setNativePositionDetailsOpen(false);
-    setNativeDrawingId(null);
     let datafeed:VibeMarketDatafeed|null=null;
     let timer:ReturnType<typeof setTimeout>|null=null;
     const disposers:Array<()=>void>=[];
@@ -664,16 +643,13 @@ export function VibePane({
         if(!(target instanceof Element))return;
         // Native drawing gestures in the plot keep working. Actions outside
         // the drawing viewport dismiss descriptive labels immediately.
-        const ownHost=el.closest(".hidedex-vibe-host");
-        if(ownHost?.contains(target)&&target.closest('[data-testid="native-position-detail-panel"]'))return;
-        if(target.closest(".vc-dialog-backdrop,.vc-dialog,.hidedex-vibe-menu"))return;
+        if(target.closest(".vc-dialog-backdrop,.vc-dialog,.hidedex-vibe-menu,.vc-floating-toolbar,.vc-popover,.vc-dropdown,.vc-color-popup"))return;
         if(el.contains(target)&&(target.closest(".vc-pane")||
           target.closest(".vc-floating-toolbar")))return;
         chart?.drawings.select(null);
         if(chart)chart.drawings.hovered=null;
         chart?.requestRender("full");
-        setNativePositionDetailsOpen(false);
-      };
+          };
       document.addEventListener("pointerdown",clearNativeDetailsOnOutside,true);
       disposers.push(()=>document.removeEventListener("pointerdown",clearNativeDetailsOnOutside,true));
       // A selected position drawing covers a large rectangle. On touch screens
@@ -701,8 +677,7 @@ export function VibePane({
         chart?.drawings.select(null);
         if(chart)chart.drawings.hovered=null;
         chart?.requestRender("full");
-        setNativePositionDetailsOpen(false);
-      };
+          };
       const nativeTapCancel=()=>{pendingHideTap=null};
       el.addEventListener("pointerdown",nativeTapDown,true);
       document.addEventListener("pointerup",nativeTapUp,true);
@@ -712,36 +687,9 @@ export function VibePane({
         document.removeEventListener("pointerup",nativeTapUp,true);
         document.removeEventListener("pointercancel",nativeTapCancel,true);
       });
-      disposers.push(chart.subscribe("drawingSelected",drawing=>{
-        const isNative=!!drawing&&(drawing.type==="long_position"||drawing.type==="short_position");
-        setNativePositionDetailsOpen(isNative);
-        setNativeDrawingId(isNative?drawing!.id:null);
-        setNativeDrawingRevision(v=>v+1);
-        el.closest<HTMLElement>(".hidedex-vibe-host")
-          ?.setAttribute("data-native-position-selected",String(isNative));
-      }));
-      // Keep the selected drawing's metrics in sync while its handles move.
-      // Debounce state updates to one animation frame and persist edits via
-      // the chart's existing saved drawing format (no custom serialization).
-      let nativeDrawingFrame=0;
-      const refreshNativeDrawing=()=>{
-        if(nativeDrawingFrame||!chart?.drawings.selected)return;
-        nativeDrawingFrame=requestAnimationFrame(()=>{
-          nativeDrawingFrame=0;
-          if(!cancelled&&chart?.drawings.selected)
-            setNativeDrawingRevision(v=>v+1);
-        });
-      };
-      disposers.push(chart.drawings.changed.subscribe(()=>{
-        refreshNativeDrawing();
-        schedule();
-      }));
-      disposers.push(chart.subscribe("visibleRangeChanged",refreshNativeDrawing));
-      disposers.push(chart.subscribe("dataLoaded",refreshNativeDrawing));
-      disposers.push(()=>{if(nativeDrawingFrame)cancelAnimationFrame(nativeDrawingFrame)});
-      // The floating-toolbar shadow is hidden only while our native
-      // Long/Short controls are visible. Other drawing tools retain VibeChart
-      // standard controls, context menus and property dialogs.
+      // Native toolbar owns selection, edit, delete and visibility. Persist
+      // the library's own drawing changes without a parallel React toolbar.
+      disposers.push(chart.drawings.changed.subscribe(schedule));
       if(migrateToFive){
         try{localStorage.setItem(defaultKey,"1")}catch{}
       }
@@ -1040,26 +988,15 @@ export function VibePane({
       persist();cancelled=true;
       if(timer)clearTimeout(timer);
       for(const off of disposers)try{off()}catch{}
-      el.closest<HTMLElement>(".hidedex-vibe-host")
-        ?.removeAttribute("data-native-position-selected");
       chartRef.current=null;
       datafeed?.destroy();
       try{chart?.destroy()}catch{}
     };
   },[marketCoin,slot,storageKey,paint,restoreCandleAutoScale,onUnavailable,onReady,displayTicker,pricePrecision]);
-  const selectedNativeChart=chartRef.current;
-  const selectedNativeDrawing=selectedNativeChart?.drawings.selected;
   const entryPnl=position?.metricAvailability?.pnl===false||!Number.isFinite(position?.unrealizedPnl)
     ?null:Number(position?.unrealizedPnl);
   return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
     <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
-    {nativePositionDetailsOpen&&nativeDrawingId&&selectedNativeChart&&
-      selectedNativeDrawing?.id===nativeDrawingId&&
-      <NativePositionDrawingPanel key={nativeDrawingId}
-        chart={selectedNativeChart} drawing={selectedNativeDrawing}
-        host={mountRef.current} revision={nativeDrawingRevision}
-        onDismiss={hideNativePositionDetails}/>}
-
     {showScaleButton&&<button type="button" aria-label="Price and time scale controls" aria-expanded={scaleOpen}
       title="Price and time scale controls" className="hidedex-vibe-scale-trigger"
       onClick={()=>setScaleOpen(v=>!v)}>↕</button>}
@@ -1102,7 +1039,7 @@ export function VibePane({
           opacity:mark.offscreen?0.68:0.96}}
         >
         {mark.kind==="entry"&&onLineAction
-        ?<div className="pointer-events-auto absolute right-0 -top-[12px] flex h-6 max-w-full items-center shadow-sm"
+        ?riskDraft?null:<div className="pointer-events-auto absolute right-0 -top-[12px] flex h-6 max-w-full items-center shadow-sm"
           data-testid="chart-entry-price-control">
           <button type="button" title={"Manage position · "+mark.label+" · "+fmt(mark.price)}
             aria-label={"Manage "+symbol+" position; tap to set TP/SL or close"}

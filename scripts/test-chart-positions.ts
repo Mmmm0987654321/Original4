@@ -7,8 +7,7 @@ import {belongsToPerpMarket,plainPerpTicker} from "../src/lib/chartPositionMatch
 import {positionRiskPreview} from "../src/lib/positionRiskPreview";
 import {nativePositionMetrics} from "../src/lib/nativePositionMetrics";
 import {installNativePositionLabels,layoutDrawingLabels} from "../src/lib/nativePositionLabels";
-import NativePositionDrawingPanel from "../src/components/trading/NativePositionDrawingPanel";
-import type {Chart} from "vibechart";
+import {draftControlLayout,compactPositionMenu} from "../src/lib/compactChartControls";
 import {isValidChartTpSlPosition,resolveActiveChartTpSlPosition} from "../src/lib/chartTpSlPosition";
 import {buildChartLines} from "../src/lib/chartLines";
 import {validateChartTrigger,validPendingPrice} from "../src/lib/chartTradingSafety";
@@ -227,12 +226,8 @@ assert.ok(advanced.includes('chart.drawings.setTemplate("long_position"'),"Nativ
 assert.ok(advanced.includes("alwaysShowStats:false"),"Native stats hide when deselected.");
 assert.ok(advanced.includes("setPointerCapture(event.pointerId)"),"Keep gesture after long press.");
 assert.ok(advanced.includes("moveRiskHandle(kind,event.clientY)"),"Dragging Entry previews TP/SL.");
-assert.ok(hudSource.includes("style={{top:positionMenuTop}}"),"Small popup stays inside chart.");
-assert.ok(advanced.includes('chart.subscribe("drawingSelected"'),"Native drawing selection is tracked.");
-const nativeDrawingPanel=readFileSync("src/components/trading/NativePositionDrawingPanel.tsx","utf8");
+assert.ok(hudSource.includes("style={positionMenuStyle}")&&hudSource.includes("compactPositionMenu(plot"),"Small popup stays anchored to actual position inside the chart.");
 const vibeCss=readFileSync("src/components/trading/vibe-theme.css","utf8");
-assert.ok(nativeDrawingPanel.includes('data-testid="native-position-hide-details"'),
-  "Native Long/Short drawing has an explicit close-toolbar button.");
 assert.ok(advanced.includes("clearNativeDetailsOnOutside"),"Click outside chart hides drawing details.");
 assert.ok(advanced.includes("nativeTapDown")&&advanced.includes("nativeTapUp"),"Tapping a selected drawing body toggles off, while dragging remains intact.");
 assert.ok(advanced.includes("compact:true,alwaysShowStats:false"),
@@ -240,30 +235,14 @@ assert.ok(advanced.includes("compact:true,alwaysShowStats:false"),
 assert.ok(advanced.includes('typeof d.style.labelTextColor==="string"?d.style.labelTextColor:"#ffffff"'),
   "User-edited native drawing text color must survive chart reload.");
 assert.ok(advanced.includes("showPriceLabels:false"),"Native long/short drawing price tags must not duplicate the axis.");
-assert.ok(advanced.includes('import NativePositionDrawingPanel from "./NativePositionDrawingPanel"'),
-  "Use real native drawing (not a duplicate open-trade position popup).");
-assert.ok(advanced.includes("data-native-position-selected"),
-  "Hide native oversize editing bar only during Long/Short drawing selection.");
-assert.ok(vibeCss.includes('[data-native-position-selected="true"] .vc-floating-toolbar'),
-  "Other chart drawings keep the original VibeChart editing toolbar.");
+assert.ok(!advanced.includes("NativePositionDrawingPanel"),"Restore original native editing toolbar; no duplicate controls.");
+assert.ok(vibeCss.includes(".vc-floating-toolbar:not([hidden])")&&vibeCss.includes("flex-wrap:nowrap!important"),"Native toolbar stays in one row.");
+assert.ok(!vibeCss.includes('[data-native-position-selected="true"] .vc-floating-toolbar'),"Do not suppress native toolbar.");
 assert.ok(advanced.includes("chart.drawings.changed.subscribe("),
   "Drag, style edit, and lock changes must sync displayed numbers.");
 assert.ok(advanced.includes("chart.drawings.setTemplate(\"long_position\"")&&
           advanced.includes("chart.drawings.setTemplate(\"short_position\""),
   "Both drawing sides retain editable VibeChart tool templates.");
-assert.ok(nativeDrawingPanel.includes('aria-label="Change drawing target color"')&&
-          nativeDrawingPanel.includes('aria-label="Change drawing stop color"')&&
-          nativeDrawingPanel.includes('aria-label="Change drawing text color"'),
-  "Target, stop, and native text colors have separate touch-friendly editors.");
-assert.ok(nativeDrawingPanel.includes('aria-label="Open drawing settings"')&&
-          nativeDrawingPanel.includes('aria-label="Duplicate drawing"')&&
-          nativeDrawingPanel.includes('aria-label="Delete drawing"')&&
-          nativeDrawingPanel.includes('drawing.locked?"Unlock drawing":"Lock drawing"'),
-  "Editing toolbar has Settings, Clone, Delete and Lock actions.");
-assert.ok(nativeDrawingPanel.includes('aria-label="Confirm delete drawing"'),
-  "Deletion requires a second deliberate tap and must affect drawings only.");
-assert.ok(nativeDrawingPanel.includes("Drawing estimate only"),
-  "Estimates must never be confused with an active exchange trade.");
 const drawnLong={
   type:"long_position",points:[{time:0,price:100},{time:1,price:110},{time:1,price:95}],
   style:{accountSize:1000,risk:25,riskDisplayMode:"percents",pointValue:1,lotSize:1,qtyPrecision:2,currency:"USD"},
@@ -295,22 +274,6 @@ assert.equal(leveraged?.qty,20);
 assert.equal(leveraged?.reward,200);
 assert.equal(nativePositionMetrics({...drawnLong,points:[{time:0,price:0},...drawnLong.points.slice(1)]},0.5),null);
 assert.equal(nativePositionMetrics({...drawnLong,type:"hline"},0.5),null);
-const selectedDrawing={...drawnLong,id:"preview1",locked:false,visible:true};
-const fakeChart={
-  drawings:{selected:selectedDrawing,scaleFor:()=>({priceToY:(p:number)=>210-(p-100)*4})},
-  model:{timeScale:{timeToX:(t:number)=>60+t*50},mainSeries:{minMove:0.5,priceFormat:{precision:2}}},
-} as unknown as Chart;
-const fakeRect=(left:number,right:number,top:number,bottom:number)=>({left,right,top,bottom,width:right-left,height:bottom-top});
-const fakeHost={
-  closest:()=>({getBoundingClientRect:()=>fakeRect(0,330,0,420)}),
-  querySelector:()=>({getBoundingClientRect:()=>fakeRect(44,274,70,395)}),
-} as unknown as HTMLElement;
-const positionHtml=renderToStaticMarkup(React.createElement(NativePositionDrawingPanel,{
-  chart:fakeChart,drawing:selectedDrawing as unknown as NonNullable<Chart["drawings"]["selected"]>,
-  host:fakeHost,revision:0,onDismiss:()=>{},
-}));
-assert.ok(!positionHtml.includes("native-position-calculated-stats")&&!positionHtml.includes("Account at target"),
-  "No separate statistics panel covering the candles.");
 assert.ok(advanced.includes("installNativePositionLabels(drawing)"),"New drawings get in-place labels.");
 const emitted:string[]=[];
 const rects:{x:number;y:number;w:number;h:number}[]=[];
@@ -344,10 +307,39 @@ const collision=layoutDrawingLabels([
 assert.equal(collision.length,3);
 assert.ok(collision.every((r,i)=>r.top>=4&&r.top+r.h<=136&&(!i||r.top>=collision[i-1].top+collision[i-1].h)));
 
-assert.ok(positionHtml.includes("Change drawing target color")&&
-  positionHtml.includes("Delete drawing")&&positionHtml.includes("Open drawing settings"),
-  "Mobile markup includes real editable drawing actions.");
-
+// Exercise actual layout geometry for narrow phone, ordinary mobile,
+ // desktop, and near-coincident or offscreen target/stop handles.
+const overlaps=(a:{left:number;top:number;width:number;height:number},b:{left:number;top:number;width:number;height:number})=>
+  a.left<b.left+b.width&&a.left+a.width>b.left&&a.top<b.top+b.height&&a.top+a.height>b.top;
+for(const width of [160,220,260,320,720]){
+ for(const height of [140,220,420]){
+  const plot={plotLeft:45,plotTop:70,plotWidth:width,plotHeight:height};
+  for(const [tp,sl] of [[-300,900],[900,-300],[100,101],[100,100],[500,510],[80,90]]){
+   for(const fit of [true,false]){
+    const boxes=draftControlLayout(plot,tp,sl,fit);
+    const {toolbar,tp:targetBox,sl:stopBox}=boxes;
+    for(const b of Object.values(boxes)){
+      assert.ok(b.left>=plot.plotLeft&&b.left+b.width<=plot.plotLeft+width);
+      assert.ok(b.top>=plot.plotTop&&b.top+b.height<=plot.plotTop+height);
+    }
+    assert.ok(!overlaps(toolbar,targetBox)&&!overlaps(toolbar,stopBox)&&!overlaps(targetBox,stopBox),"Draft controls never cover either draggable target/stop handle.");
+   }
+  }
+ }
+}
+for(const width of [160,230,320,780]){
+ const plot={left:40,top:60,width,height:240};
+ for(const y of [65,165,265]){
+  const anchor={left:plot.left+width-115,top:y,width:110,height:24};
+  const box=compactPositionMenu(plot,anchor);
+  assert.ok(box.width<=164&&box.left>=plot.left&&box.left+box.width<=plot.left+width);
+  assert.ok(box.top>=plot.top&&box.top+60<=plot.top+plot.height);
+  assert.ok(!overlaps({...box,height:60},anchor));
+ }
+}
+assert.ok(riskTool.includes("if(active.current.moved)onDrag"),"Tapping a draft label without dragging must not change its trigger price.");
+assert.ok(!riskTool.includes("flex-1 truncate px-0.5"),"No oversized stats in the draft toolbar.");
+assert.ok(hudSource.includes("grid grid-cols-3 gap-0.5"),"Three compact actions in one row.");
 assert.ok(advanced.includes("right:mark.right"),"Chart position line must end before the real price axis.");
 assert.ok(!advanced.includes('aria-label={"Fit real "+symbol+" entry price on chart"}'),"Remove unwanted offscreen ↕ button.");
 assert.ok(advanced.includes('borderTopWidth:mark.offscreen?0:1'),"Real entry horizontal guide only at visible real price.");

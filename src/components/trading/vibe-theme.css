@@ -769,26 +769,24 @@
   display: none !important;
 }
 
-/* Hide only the oversized native floating toolbar for selected Long/Short
-   drawings; other drawings keep their original VibeChart editing tools.
-   Our responsive drawing toolbar lives inside the actual chart plot and
-   never extends over the price axis or outside the chart container. */
-.hidedex-vibe-host[data-native-position-selected="true"] .vc-floating-toolbar{
-  display:none!important;
+/* Restore the original native toolbar (including direct drawing delete).
+   Keep it in one row, with scroll access to the remaining native controls
+   on a narrow phone. Do not replace its actions or wrap a second row. */
+.hidedex-vibe-host .vc-floating-toolbar:not([hidden]){
+  max-width:calc(100% - 8px);
+  flex-wrap:nowrap!important;
+  overflow-x:auto;
+  scrollbar-width:none;
+  gap:2px!important;
+  padding:2px!important;
 }
-.hidedex-vibe-host [data-testid="native-position-detail-panel"]{
-  box-sizing:border-box;
-  min-width:0;
-  overflow:hidden;
+.hidedex-vibe-host .vc-floating-toolbar:not([hidden])>*{
+  flex-shrink:0;
 }
-.hidedex-vibe-host [data-testid="native-position-detail-panel"] button:disabled{
-  opacity:.45;
-  cursor:not-allowed;
-}
-@media(max-width:640px){
-  .hidedex-vibe-host [data-testid="native-position-calculated-stats"]{
-    scrollbar-width:thin;
-    overscroll-behavior:contain;
+.hidedex-vibe-host .vc-floating-toolbar::-webkit-scrollbar{display:none}
+@container (max-width:640px){
+  .hidedex-vibe-host .vc-floating-toolbar .vc-btn{
+    width:25px!important;height:25px!important;min-width:25px!important;padding:2px!important;
   }
 }
 

@@ -1,5 +1,6 @@
 import React,{useRef} from "react";
 import {positionRiskPreview} from "../../lib/positionRiskPreview";
+import {draftControlLayout} from "../../lib/compactChartControls";
 
 export type RiskRewardDraft={positionId:string;entry:number;tp:number;sl:number;side:"LONG"|"SHORT"};
 export type RiskRewardLayout={
@@ -15,7 +16,7 @@ export default function ChartRiskRewardOverlay({draft,layout,positionSize,onDrag
   onDragEnd:()=>void;
   onFit:()=>void;onReview:()=>void;onCancel:()=>void;
 }){
-  const active=useRef<{id:number;kind:"tp"|"sl"}|null>(null);
+  const active=useRef<{id:number;kind:"tp"|"sl";startY:number;moved:boolean}|null>(null);
   const fmt=(n:number)=>n.toLocaleString("en-US",{maximumFractionDigits:6});
   const preview=positionRiskPreview(draft.entry,draft.tp,draft.sl,draft.side,positionSize);
   const ratio=preview?.ratio??0;
@@ -30,6 +31,7 @@ export default function ChartRiskRewardOverlay({draft,layout,positionSize,onDrag
   const slOffscreen=layout.slY<layout.plotTop||layout.slY>plotBottom;
   const entryOffscreen=layout.entryY<layout.plotTop||layout.entryY>plotBottom;
   const anyOffscreen=tpOffscreen||slOffscreen||entryOffscreen;
+  const controls=draftControlLayout(layout,layout.tpY,layout.slY,anyOffscreen);
   const zone=(kind:"tp"|"sl",y:number)=><div
     data-testid={kind==="tp"?"chart-profit-zone":"chart-loss-zone"}
     className="pointer-events-none absolute border-y"
@@ -43,31 +45,30 @@ export default function ChartRiskRewardOverlay({draft,layout,positionSize,onDrag
   const handle=(kind:"tp"|"sl",actualY:number)=>{
     const offscreen=kind==="tp"?tpOffscreen:slOffscreen;
     const y=plotY(actualY);
-    const top=clamp(y-18,layout.plotTop+2,plotBottom-40);
     const price=fmt(draft[kind]);
     const pnl=kind==="tp"?preview?.targetPnlUsd:preview?.stopPnlUsd;
     const pct=kind==="tp"?preview?.targetPercent:preview?.stopPercent;
-    const labelWidth=Math.max(56,Math.min(224,layout.plotWidth-10));
-    const labelLeft=clamp(layout.left+layout.width-labelWidth,layout.plotLeft+5,
-      layout.plotLeft+layout.plotWidth-labelWidth-5);
+    const box=controls[kind];
     return <button type="button"
       data-testid={"risk-handle-"+kind}
       aria-label={"Drag "+(kind==="tp"?"Take Profit":"Stop Loss")+" level "+price}
       title={(offscreen?"Level outside visible range. Fit levels first. ":"")+"Drag to adjust; review before placing any order."}
       onPointerDown={event=>{
         event.preventDefault();event.stopPropagation();
-        active.current={id:event.pointerId,kind};
+        active.current={id:event.pointerId,kind,startY:event.clientY,moved:false};
         try{event.currentTarget.setPointerCapture(event.pointerId)}catch{}
       }}
       onPointerMove={event=>{
         if(active.current?.id!==event.pointerId||active.current.kind!==kind)return;
         event.preventDefault();event.stopPropagation();
-        onDrag(kind,event.clientY);
+        if(!active.current.moved&&Math.abs(event.clientY-active.current.startY)<3)return;
+        active.current.moved=true;onDrag(kind,event.clientY);
       }}
       onPointerUp={event=>{
         if(active.current?.id!==event.pointerId)return;
         event.preventDefault();event.stopPropagation();
-        onDrag(kind,event.clientY);active.current=null;onDragEnd();
+        if(active.current.moved)onDrag(kind,event.clientY);
+        active.current=null;onDragEnd();
         try{event.currentTarget.releasePointerCapture(event.pointerId)}catch{}
       }}
       onPointerCancel={()=>{active.current=null;onDragEnd()}}
@@ -77,9 +78,9 @@ export default function ChartRiskRewardOverlay({draft,layout,positionSize,onDrag
         const root=event.currentTarget.closest<HTMLElement>('[data-testid="chart-risk-reward-tool"]');
         if(root)onDrag(kind,root.getBoundingClientRect().top+y+(event.key==="ArrowUp"?-8:8));
       }}
-      className="pointer-events-auto absolute z-[3] flex h-9 flex-col items-center justify-center rounded border px-1 text-[10px] font-bold leading-[14px] tabular-nums text-white shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+      className="pointer-events-auto absolute z-[3] flex flex-col items-center justify-center rounded border px-1 text-[9px] font-medium leading-[12px] tabular-nums text-white shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
       style={{
-        left:labelLeft,width:labelWidth,top,
+        ...box,
         backgroundColor:kind==="tp"?"#064f40":"#7f1d32",
         borderColor:kind==="tp"?"#34d399":"#fb7185",
         touchAction:"none",userSelect:"none"
@@ -101,28 +102,22 @@ export default function ChartRiskRewardOverlay({draft,layout,positionSize,onDrag
     {handle("tp",layout.tpY)}
     {handle("sl",layout.slY)}
     {/* Compact editing actions. Review never places an exchange order. */}
-    <div className="pointer-events-auto absolute z-[5] flex items-center gap-1 rounded border border-white/35 bg-[#111923]/95 p-1 shadow-md"
+    <div className="pointer-events-auto absolute z-[5] flex items-center justify-center gap-0.5 rounded border border-white/25 bg-[#111923]/95 p-0.5 shadow-sm"
       data-testid="risk-draft-actions"
-      style={{left:layout.plotLeft+Math.max(4,layout.plotWidth-Math.min(210,layout.plotWidth-8)-4),
-        width:Math.min(210,layout.plotWidth-8),
-        top:clamp(layout.plotTop+8,layout.plotTop+2,plotBottom-42)}}>
-      <span className="min-w-0 flex-1 truncate px-0.5 text-[10px] font-semibold tabular-nums text-white/90"
-        title="Open position quantity and estimated reward divided by risk">
-        Qty {positionSize&&Number.isFinite(positionSize)?fmt(positionSize):"—"} · R:R {ratio.toFixed(2)}
-      </span>
-      <button type="button" aria-label="Fit TP/SL levels on chart" title="Fit entry, TP, SL and live candles"
+      style={controls.toolbar}>
+      {anyOffscreen&&<button type="button" aria-label="Fit TP/SL levels on chart" title="Fit entry, TP, SL and live candles"
         onClick={onFit}
-        className="flex h-8 w-7 items-center justify-center rounded border border-white/35 bg-[#283241] text-sm font-bold text-white hover:bg-white/15">
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-white/25 bg-[#283241] text-xs text-white">
         ↕
-      </button>
+      </button>}
       <button type="button" aria-label="Cancel TP/SL draft" title="Cancel"
         onClick={onCancel}
-        className="flex h-8 w-8 items-center justify-center rounded border border-white/35 bg-[#283241] text-base font-bold text-white hover:bg-white/15">
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-white/35 bg-[#283241] text-sm font-semibold text-white hover:bg-white/15">
         ×
       </button>
       <button type="button" aria-label="Review TP/SL before confirming" title={"Review TP/SL · Draft R:R "+ratio.toFixed(2)}
         onClick={onReview}
-        className="flex h-8 w-8 items-center justify-center rounded border border-emerald-300/50 bg-[#047857] text-base font-bold text-white hover:bg-[#059669]">
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-emerald-300/50 bg-[#047857] text-sm font-semibold text-white hover:bg-[#059669]">
         ✓
       </button>
       <span className="sr-only">Quantity {positionSize??"unknown"}. Draft risk/reward {ratio.toFixed(2)}. Estimated P/L excludes fees, funding and slippage. Review before submitting.</span>
