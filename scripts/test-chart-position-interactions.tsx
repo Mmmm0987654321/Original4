@@ -86,7 +86,7 @@ assert.deepEqual(saved[2],["demo-hype",90,51],"Risk/reward drag prices must reac
 await render(action("entry",5),false);
 await tap("Set TP");
 assert.ok(document.querySelector('[aria-label="Set TP/SL trigger"]'),"Missing trading handler must NOT cause silent no-op.");
-assert.ok(document.querySelector('[role="alert"]')?.textContent?.includes("unavailable"));
+assert.ok(document.querySelector('[role="alert"]')?.textContent?.includes("not connected"));
 assert.equal(saved.length,3,"Unavailable handler cannot submit an order.");
 // Real React DOM pointer gestures: green/red planning tool should accept
 // manual price-handle drags without touching the trading callback.
@@ -99,6 +99,7 @@ await act(async()=>riskRoot.render(React.createElement(ChartRiskRewardOverlay,{
   draft:{positionId:position.id,entry:78.629,tp:82,sl:55,side:"LONG"},
   layout:{left:90,width:190,entryY:150,tpY:100,slY:250,plotLeft:0,plotTop:0,plotWidth:320,plotHeight:300},
   onDrag:(kind,y)=>{previewMove={kind,y}},
+  onDragEnd:()=>{},
   onFit:()=>{},
   onReview:()=>{reviewed++},
   onCancel:()=>{discarded++},
@@ -120,8 +121,8 @@ await act(async()=>{
 assert.deepEqual(previewMove,{kind:"tp",y:122},
   "Draggable TP handle must generate the user's draft price movement.");
 assert.equal(saved.length,3,"Risk zone drag must never submit exchange orders.");
-await tap("Review TP/SL");
-await tap("Cancel");
+await tap("✓");
+await tap("×");
 assert.equal(reviewed,1);
 assert.equal(discarded,1);
 await act(async()=>riskRoot.unmount());

@@ -4582,7 +4582,7 @@ export default function RedesignedTerminal({
               <ChartMultiWorkspace tokens={tokens} selectedSymbol={symbol} initialMode={chartMarketMode??(isPerp?"perp":"spot")} onSelectMarket={(nextSymbol,nextMode)=>{onSelectToken(nextSymbol);setIsPerp(nextMode==="perp")}}
                 positions={positions} orders={openOrders} tradeHistory={tradeHistory}
                 onPrepareOrder={prepareOrderFromChart} onClosePosition={setChartCloseCandidate}
-                onSavePositionTpSl={onSavePositionTpSl} onCancelOrder={onCancelOrder}
+                onSavePositionTpSl={onSavePositionTpSl} tradingReady={setupComplete} onSetupRequired={onSetupRequired} onCancelOrder={onCancelOrder}
                 onModifyOrder={onModifyOrder}/>
             </React.Suspense>
           </div>}

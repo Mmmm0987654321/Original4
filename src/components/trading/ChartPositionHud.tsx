@@ -3,6 +3,7 @@ import {createPortal} from "react-dom";
 import {Check,ShieldAlert,X,ChevronDown} from "lucide-react";
 import type {Position,OpenOrder} from "../../types";
 import {validateChartTrigger,validPendingPrice,type TriggerKind} from "../../lib/chartTradingSafety";
+import {chartTargetModeError,priceToTargetValue,targetValueToPrice,type ChartTargetMode} from "../../lib/chartTriggerTargets";
 
 function formatPrice(value:number|null|undefined,decimals=6):string{
   return typeof value==="number"&&Number.isFinite(value)
@@ -13,10 +14,10 @@ type ChartAction=
   |{type:"trigger";kind:TriggerKind;positionId:string}
   |{type:"bracket";positionId:string}
   |{type:"order";op:"cancel"|"edit";orderId:string};
-export type ChartLineAction={kind:"entry"|"close"|"bracket"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number;isDrag?:boolean;tp?:number;sl?:number};
+export type ChartLineAction={kind:"entry"|"close"|"bracket"|"fit"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number;isDrag?:boolean;tp?:number;sl?:number};
 
 export default function ChartPositionHud({
-  position,positionSymbol,viewportRef,orders=[],onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,onFitPosition,
+  position,positionSymbol,viewportRef,orders=[],onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,onFitPosition,tradingReady=true,onSetupRequired,
   requestedLineAction,
 }:{
   position:Position|null;
@@ -25,6 +26,8 @@ export default function ChartPositionHud({
   orders?:OpenOrder[];
   onReviewClose:(position:Position)=>void;
   onFitPosition?:()=>void;
+  tradingReady?:boolean;
+  onSetupRequired?:()=>void;
   onSavePositionTpSl?:(position:Position,tp:number|null,sl:number|null)=>Promise<void>|void;
   onCancelOrder?:(id:string)=>Promise<void>|void;
   onModifyOrder?:(id:string,price:number,size:number)=>Promise<void>|void;
@@ -32,6 +35,7 @@ export default function ChartPositionHud({
 }){
   const [action,setAction]=useState<ChartAction|null>(null);
   const [priceInput,setPriceInput]=useState("");
+  const [targetMode,setTargetMode]=useState<ChartTargetMode>("price");
   const [tpInput,setTpInput]=useState("");
   const [slInput,setSlInput]=useState("");
   const [error,setError]=useState("");
@@ -46,13 +50,25 @@ export default function ChartPositionHud({
   const selectedOrder=action?.type==="order"?pending.find(o=>o.id===action.orderId):undefined;
   const selectedPosition=action&&(action.type==="trigger"||action.type==="bracket")&&current?.id===action.positionId?current:null;
 
+  const changeTargetMode=(next:ChartTargetMode)=>{
+    if(next===targetMode)return;
+    const convert=(raw:string)=>{
+      if(!raw.trim()||!current)return "";
+      const px=targetValueToPrice(current,targetMode,Number(raw));
+      const value=px===null?null:priceToTargetValue(current,next,px);
+      return value===null?"":String(Number(value.toPrecision(10)));
+    };
+    setPriceInput(old=>convert(old));setTpInput(old=>convert(old));setSlInput(old=>convert(old));
+    setTargetMode(next);setError("");
+  };
   const showTrigger=(kind:TriggerKind,proposedPrice?:number)=>{
     if(!current)return;
     const existing=pending.find(o=>o.tpsl===kind);
     const p=kind==="tp"?(existing?.triggerPrice??existing?.price??current.tpPrice)
       :(existing?.triggerPrice??existing?.price??current.slPrice);
+    setTargetMode("price");
     setPriceInput(typeof proposedPrice==="number"&&Number.isFinite(proposedPrice)&&proposedPrice>0?String(proposedPrice):typeof p==="number"&&Number.isFinite(p)&&p>0?String(p):"");
-    setError(onSavePositionTpSl?"":"TP/SL trading handler is unavailable. Check your connected trading wallet.");
+    setError(!tradingReady?"Enable Trading to authorize TP/SL orders.":onSavePositionTpSl?"":"TP/SL handler not connected; check Trading setup.");
     setAction({type:"trigger",kind,positionId:current.id});
   };
   const showBracket=(levels?:{tp?:number;sl?:number})=>{
@@ -61,9 +77,10 @@ export default function ChartPositionHud({
     const sl=pending.find(o=>o.tpsl==="sl");
     const priorTp=tp?.triggerPrice??tp?.price??current.tpPrice;
     const priorSl=sl?.triggerPrice??sl?.price??current.slPrice;
+    setTargetMode("price");
     setTpInput(typeof levels?.tp==="number"&&Number.isFinite(levels.tp)&&levels.tp>0?String(levels.tp):typeof priorTp==="number"&&Number.isFinite(priorTp)&&priorTp>0?String(priorTp):"");
     setSlInput(typeof levels?.sl==="number"&&Number.isFinite(levels.sl)&&levels.sl>0?String(levels.sl):typeof priorSl==="number"&&Number.isFinite(priorSl)&&priorSl>0?String(priorSl):"");
-    setError(onSavePositionTpSl?"":"TP/SL trading handler is unavailable. Check your connected trading wallet.");
+    setError(!tradingReady?"Enable Trading to authorize TP/SL orders.":onSavePositionTpSl?"":"TP/SL handler not connected; check Trading setup.");
     setPositionMenuOpen(false);
     setAction({type:"bracket",positionId:current.id});
   };
@@ -91,6 +108,10 @@ export default function ChartPositionHud({
         setPositionMenuTop(Math.max(44,Math.min(entryY-152,Math.max(44,bounds.height-150))));
       }
       setPositionMenuOpen(true);
+      return;
+    }
+    if(requestedLineAction.kind==="fit"&&current){
+      onFitPosition?.();
       return;
     }
     if(requestedLineAction.kind==="bracket"&&current){
@@ -151,24 +172,30 @@ export default function ChartPositionHud({
     setError("");
     if(action.type==="trigger"||action.type==="bracket"){
       if(!selectedPosition){setError("Position is no longer available.");return}
-      if(!onSavePositionTpSl){setError("Trading setup unavailable. Reconnect trading wallet before placing TP/SL.");return}
+      if(!tradingReady){setError("Enable Trading before submitting TP/SL orders.");onSetupRequired?.();return;}
+      if(!onSavePositionTpSl){setError("TP/SL action is not wired to a verified trading handler.");return}
+      const issueMode=chartTargetModeError(selectedPosition,targetMode);
+      if(issueMode){setError(issueMode);return;}
       let tp:number|null=null;
       let sl:number|null=null;
       if(action.type==="trigger"){
         if(!priceInput.trim()){setError("Enter a trigger price.");return}
-        const px=Number(priceInput);
+        const px=targetValueToPrice(selectedPosition,targetMode,Number(priceInput));
+        if(px===null){setError("Target does not produce a valid positive price.");return}
         const issue=validateChartTrigger(selectedPosition,action.kind,px);
         if(issue){setError(issue);return}
         if(action.kind==="tp")tp=px;
         else sl=px;
       }else{
         if(tpInput.trim()){
-          tp=Number(tpInput);
+          tp=targetValueToPrice(selectedPosition,targetMode,Number(tpInput));
+          if(tp===null){setError("Take Profit target does not produce a valid price.");return}
           const issue=validateChartTrigger(selectedPosition,"tp",tp);
           if(issue){setError("Take Profit: "+issue);return}
         }
         if(slInput.trim()){
-          sl=Number(slInput);
+          sl=targetValueToPrice(selectedPosition,targetMode,Number(slInput));
+          if(sl===null){setError("Stop Loss target does not produce a valid price.");return}
           const issue=validateChartTrigger(selectedPosition,"sl",sl);
           if(issue){setError("Stop Loss: "+issue);return}
         }
@@ -201,6 +228,18 @@ export default function ChartPositionHud({
     }
   };
 
+  const modeLabel:Record<ChartTargetMode,string>={price:"Price",pnl:"P/L (USDC)",roi:"ROI (%)"};
+  const preview=(raw:string)=>{
+    if(!selectedPosition||!raw.trim())return null;
+    const px=targetValueToPrice(selectedPosition,targetMode,Number(raw));
+    if(px===null)return <span className="text-rose-300">Invalid target.</span>;
+    const pnl=priceToTargetValue(selectedPosition,"pnl",px);
+    const roi=priceToTargetValue(selectedPosition,"roi",px);
+    return <span>Price {formatPrice(px,8)} USDC
+      {pnl!==null?" · est. P/L "+formatPrice(pnl,2)+" USDC":""}
+      {roi!==null?" · est. ROI "+formatPrice(roi,2)+"%":""}
+    </span>;
+  };
   if(!current&&!pending.length)return null;
   // Position identity, size, PnL and Close × now live on the actual Entry
   // price line inside both chart engines. This is only a tiny in-chart
@@ -275,33 +314,44 @@ export default function ChartPositionHud({
               ?`${positionSymbol} ${selectedPosition?.type??""} · Mark ${formatPrice(selectedPosition?.markPrice)} · Size ${formatPrice(selectedPosition?.size)}`
               :`${positionSymbol} · ${selectedOrder?.side??""} ${selectedOrder?.type??""} · Order #${selectedOrder?.oid??"—"}`}
           </p>
+          {(action.type==="trigger"||action.type==="bracket")&&selectedPosition&&
+            <div className="flex gap-1" role="group" aria-label="Target entry mode">
+              {(["price","pnl","roi"] as const).map(mode=><button key={mode} type="button"
+                onClick={()=>changeTargetMode(mode)} aria-pressed={targetMode===mode}
+                className={`min-h-9 flex-1 rounded border px-1.5 py-1 text-[11px] font-semibold ${targetMode===mode?"border-emerald-400 bg-emerald-700 text-white":"border-white/30 bg-white/5 text-white/80"}`}>
+                {modeLabel[mode]}
+              </button>)}
+            </div>}
           {(action.type==="trigger"||(action.type==="order"&&action.op==="edit"))&&
             <label className="block space-y-1.5">
               <span className="text-xs font-semibold text-white">
-                Exact {action.type==="trigger"?"trigger":"limit"} price (USDC)
+                {action.type==="trigger"?modeLabel[targetMode]+" target":"Exact limit price (USDC)"}
               </span>
-              <input type="number" min="0" step="any" inputMode="decimal"
+              <input type="number" min={action.type==="trigger"&&targetMode!=="price"?undefined:0} step="any" inputMode="decimal"
                 autoFocus value={priceInput} onChange={event=>setPriceInput(event.target.value)}
                 className="w-full rounded-md border border-white/40 bg-[#0d1119] px-3 py-2.5 text-base font-semibold text-white outline-offset-2 focus:border-emerald-400"/>
             </label>}
+          {action.type==="trigger"&&<p className="text-[11px] text-white/75">{preview(priceInput)}</p>}
           {action.type==="bracket"&&<>
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-emerald-300">Take Profit trigger price (USDC)</span>
-              <input type="number" min="0" step="any" inputMode="decimal"
+              <span className="text-xs font-semibold text-emerald-300">Take Profit {modeLabel[targetMode]}</span>
+              <input type="number" min={targetMode==="price"?0:undefined} step="any" inputMode="decimal"
                 value={tpInput} onChange={event=>setTpInput(event.target.value)}
                 placeholder="Enter TP price"
                 className="min-h-11 w-full rounded-md border border-emerald-400/65 bg-[#0d1119] px-3 py-2 text-base font-semibold tabular-nums text-white focus:border-emerald-300 focus:outline-none"/>
             </label>
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-rose-300">Stop Loss trigger price (USDC)</span>
-              <input type="number" min="0" step="any" inputMode="decimal"
+              <span className="text-xs font-semibold text-rose-300">Stop Loss {modeLabel[targetMode]}</span>
+              <input type="number" min={targetMode==="price"?0:undefined} step="any" inputMode="decimal"
                 value={slInput} onChange={event=>setSlInput(event.target.value)}
                 placeholder="Enter SL price"
                 className="min-h-11 w-full rounded-md border border-rose-400/65 bg-[#0d1119] px-3 py-2 text-base font-semibold tabular-nums text-white focus:border-rose-300 focus:outline-none"/>
             </label>
-            <p className="text-[11px] text-white/70">
-              Enter one or both levels. Blank means unchanged.
-              Prices are validated against the live market when confirmed.
+            <p className="text-[11px] text-white/75">TP: {preview(tpInput)||"—"}</p>
+            <p className="text-[11px] text-white/75">SL: {preview(slInput)||"—"}</p>
+            <p className="text-[10px] text-white/60">
+              Blank leaves unchanged. P/L and ROI estimates exclude fees and funding.
+              Exchange triggers use validated prices.
             </p>
           </>}
           <div className="flex items-start gap-2 rounded-md border border-white/20 bg-white/5 p-2 text-[11px] leading-relaxed text-white/80">
@@ -311,6 +361,10 @@ export default function ChartPositionHud({
               :action.op==="cancel"?"This cancels a live exchange order but will not close a position."
               :"This modifies a live limit order. It may fill immediately at the new price."}</span>
           </div>
+          {!tradingReady&&action.type!=="order"&&<button type="button" onClick={()=>onSetupRequired?.()}
+            className="min-h-9 w-full rounded border border-amber-300/50 bg-amber-950/40 px-2 text-xs font-semibold text-white">
+            Enable Trading to place TP/SL
+          </button>}
           {error&&<p role="alert" className="rounded border border-rose-400/50 bg-rose-500/10 px-2 py-1.5 text-xs font-semibold text-white">{error}</p>}
           <div className="flex gap-2">
             <button type="button" disabled={busy} onClick={()=>setAction(null)}
@@ -318,7 +372,7 @@ export default function ChartPositionHud({
               Back
             </button>
             <button type="button"
-              disabled={busy||(!selectedPosition&&action.type!=="order")||(!selectedOrder&&action.type==="order")}
+              disabled={busy||(!selectedPosition&&action.type!=="order")||(!selectedOrder&&action.type==="order")||(!tradingReady&&action.type!=="order")||(!onSavePositionTpSl&&action.type!=="order")}
               onClick={()=>{void save()}}
               className="min-h-11 flex-1 rounded border border-emerald-300/50 bg-[#047857] px-3 py-2 text-[12px] font-bold text-white disabled:opacity-50 hover:bg-[#059669]">
               {busy?"Submitting…":action.type==="bracket"?"Confirm TP + SL":

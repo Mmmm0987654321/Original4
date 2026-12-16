@@ -54,7 +54,7 @@ const norm=(s:string)=>String(s||"").replace(/-PERP$|-SPOT$|\/USDC$/gi,"").toUpp
 function MarketChartSlot({
   slot,index,displayIndex,tokens,selectedSymbol,positions,orders,tradeHistory,
   height,focused,onFocus,onClose,onSlotChange,onPicker,layoutControl,onClosePosition,
-  onPrepareOrder,onSavePositionTpSl,onCancelOrder,onModifyOrder,
+  onPrepareOrder,onSavePositionTpSl,onCancelOrder,onModifyOrder,tradingReady,onSetupRequired,
 }:{
   slot:Slot;index:number;displayIndex:number;tokens:TokenMetadata[];selectedSymbol:string;
   positions:Position[];orders:OpenOrder[];tradeHistory:TradeHistoryItem[];
@@ -63,6 +63,8 @@ function MarketChartSlot({
   onClosePosition:(position:Position)=>void;
   onPrepareOrder:(side:"BUY"|"SELL",token:TokenMetadata,mode:MarketMode)=>void;
   onSavePositionTpSl?:(position:Position,tp:number|null,sl:number|null)=>Promise<void>|void;
+  tradingReady?:boolean;
+  onSetupRequired?:()=>void;
   onCancelOrder?:(id:string)=>Promise<void>|void;
   onModifyOrder?:(id:string,price:number,size:number)=>Promise<void>|void;
 }){
@@ -198,7 +200,7 @@ function MarketChartSlot({
       forceShowPositionLines={lines.length>0}
       tradeHistory={originalHistory}
     />}
-    <ChartPositionHud position={matched??null} positionSymbol={symbolLabel} viewportRef={viewportRef}
+    <ChartPositionHud position={matched??null} positionSymbol={symbolLabel} viewportRef={viewportRef} tradingReady={tradingReady} onSetupRequired={onSetupRequired}
       orders={matchedOrders} onReviewClose={onClosePosition}
       onFitPosition={engine==="vibe"&&matched?()=>setFitPositionNonce(n=>n+1):undefined}
       onSavePositionTpSl={onSavePositionTpSl} onCancelOrder={onCancelOrder} onModifyOrder={onModifyOrder}
@@ -212,7 +214,7 @@ const MemoMarketChartSlot=React.memo(MarketChartSlot);
 
 export default function ChartMultiWorkspace({
   tokens,selectedSymbol,initialMode="perp",positions,orders,tradeHistory,
-  onClosePosition,onPrepareOrder,onSavePositionTpSl,onCancelOrder,onModifyOrder,onSelectMarket,
+  onClosePosition,onPrepareOrder,onSavePositionTpSl,onCancelOrder,onModifyOrder,onSelectMarket,tradingReady,onSetupRequired,
 }:{
   tokens:TokenMetadata[];selectedSymbol:string;initialMode?:MarketMode;positions:Position[];orders:OpenOrder[];
   tradeHistory:TradeHistoryItem[];
@@ -220,6 +222,8 @@ export default function ChartMultiWorkspace({
   onClosePosition:(position:Position)=>void;
   onSelectMarket?:(symbol:string,mode:MarketMode)=>void;
   onSavePositionTpSl?:(position:Position,tp:number|null,sl:number|null)=>Promise<void>|void;
+  tradingReady?:boolean;
+  onSetupRequired?:()=>void;
   onCancelOrder?:(id:string)=>Promise<void>|void;
   onModifyOrder?:(id:string,price:number,size:number)=>Promise<void>|void;
 }){
@@ -386,7 +390,7 @@ export default function ChartMultiWorkspace({
           layoutControl={displayIndex===0?layoutControl:undefined}
           onSlotChange={slotActions[slotId].onSlotChange}
           onClosePosition={onClosePosition} onPrepareOrder={onPrepareOrder}
-          onSavePositionTpSl={onSavePositionTpSl} onCancelOrder={onCancelOrder}
+          onSavePositionTpSl={onSavePositionTpSl} tradingReady={tradingReady} onSetupRequired={onSetupRequired} onCancelOrder={onCancelOrder}
           onModifyOrder={onModifyOrder}/>
       </div>)}
     </div>

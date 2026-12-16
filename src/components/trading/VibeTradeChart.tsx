@@ -82,7 +82,7 @@ type Props={
   onUnavailable:()=>void;
   marketKind?:"perp"|"spot";
 };
-type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;left:number;price:number;label:string;color:string;dashed:boolean;offscreen:"above"|"below"|null};
+type DrawLine={key:string;kind:ChartPriceLine["kind"];y:number;left:number;right:number;price:number;label:string;color:string;dashed:boolean;offscreen:"above"|"below"|null};
 export function VibePane({
   marketCoin,symbol,slot,height,lines,position=null,referencePrice,onUnavailable,onReady,selected,onSelect,onChooseMarket,onLineAction,fitPositionNonce=0,showScaleButton=true,
 }:{
@@ -103,6 +103,12 @@ export function VibePane({
   const riskRef=useRef<RiskRewardDraft|null>(null);
   const riskScaleBefore=useRef<{min:number;max:number;auto:boolean}|null>(null);
   const [riskLayout,setRiskLayout]=useState<RiskRewardLayout|null>(null);
+  const riskPanTimer=useRef<ReturnType<typeof setInterval>|null>(null);
+  const riskPanAt=useRef<{kind:"tp"|"sl";y:number}|null>(null);
+  const stopRiskPan=()=>{
+    riskPanAt.current=null;
+    if(riskPanTimer.current!==null){clearInterval(riskPanTimer.current);riskPanTimer.current=null}
+  };
   const [nativePositionDetailsOpen,setNativePositionDetailsOpen]=useState(false);
   // A native Long/Short drawing is independent from an actual open position.
   // Its text is readable when selected but must dismiss on request/outside tap.
@@ -137,10 +143,8 @@ export function VibePane({
         if(!riskScaleBefore.current){
           riskScaleBefore.current={min:r.min,max:r.max,auto:raw.options.autoScale};
         }
-        const low=Math.min(r.min,entry,tp,sl),high=Math.max(r.max,entry,tp,sl);
-        const pad=Math.max((high-low)*.085,entry*.001);
-        // User deliberately activated the tool: fit ACTUAL prices.
-        raw.setPriceRange({min:Math.max(.00000001,low-pad),max:high+pad},true);
+        // Starting a draft must not flatten the candle chart. The user may
+        // explicitly Fit levels or drag at an edge to extend the price view.
         chart.requestRender("full");
       }
     }catch{/* No wallet operation or fake price coordinate. */}
@@ -163,6 +167,7 @@ export function VibePane({
     }catch{/* This only adjusts the chart viewport; no orders are placed. */}
   };
   const cancelRiskReward=()=>{
+    stopRiskPan();
     riskRef.current=null;setRiskDraft(null);setRiskLayout(null);
     const previous=riskScaleBefore.current;
     riskScaleBefore.current=null;
@@ -182,8 +187,29 @@ export function VibePane({
     if(!draft||!chart||!pane)return;
     try{
       const rect=pane.getBoundingClientRect();
-      const y=Math.max(4,Math.min(rect.height-4,clientY-rect.top));
-      const px=chart.priceScale("main","right").raw.yToPrice(y);
+      const pointerY=clientY-rect.top;
+      const raw=chart.priceScale("main","right").raw;
+      if(pointerY<20||pointerY>rect.height-20){
+        // Scroll the native price axis while a finger remains against an edge.
+        // No order is ever sent from the drag or its auto-scroll timer.
+        riskPanAt.current={kind,y:clientY};
+        if(riskPanTimer.current===null){
+          riskPanTimer.current=setInterval(()=>{
+            const last=riskPanAt.current;
+            if(last&&riskRef.current)moveRiskHandle(last.kind,last.y);
+            else stopRiskPan();
+          },120);
+        }
+        const range=raw.priceRange();
+        if(range&&range.max>range.min){
+          const shift=Math.max((range.max-range.min)*.065,draft.entry*.00025);
+          if(pointerY<20)raw.setPriceRange({min:range.min,max:range.max+shift},true);
+          else raw.setPriceRange({min:Math.max(.00000001,range.min-shift),max:range.max},true);
+          chart.requestRender("full");
+        }
+      }else if(riskPanAt.current)stopRiskPan();
+      const y=Math.max(4,Math.min(rect.height-4,pointerY));
+      const px=raw.yToPrice(y);
       const mark=Number(position?.markPrice);
       const ref=Number.isFinite(mark)&&mark>0?mark:draft.entry;
       const epsilon=Math.max(draft.entry*.00005,.00000001);
@@ -252,10 +278,11 @@ export function VibePane({
   const entryPointerEnd=(event:React.PointerEvent<HTMLButtonElement>)=>{
     if(entryGestureRef.current?.pointerId!==event.pointerId)return;
     cancelEntryLongPress();
+    stopRiskPan();
     entryGestureRef.current=null;
     try{if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId)}catch{}
   };
-  useEffect(()=>()=>{if(entryLongPressRef.current!==null)clearTimeout(entryLongPressRef.current)},[]);
+  useEffect(()=>()=>{if(entryLongPressRef.current!==null)clearTimeout(entryLongPressRef.current);stopRiskPan()},[]);
   const beginLineDrag=(event:React.PointerEvent<HTMLButtonElement>,mark:DrawLine)=>{
     event.stopPropagation();
     // A touch browser may not synthesize click after a captured drag.
@@ -354,6 +381,7 @@ export function VibePane({
       if(!Number.isFinite(target))continue;
       linesOnScreen.push({key:item.id,kind:item.kind,y:target,
         left:Math.max(0,plot.left-root.left),
+        right:Math.max(0,root.right-plot.right),
         price:item.price,label:item.label,color:item.color,dashed:item.dashed,offscreen});
     }
     const draft=riskRef.current;
@@ -371,7 +399,7 @@ export function VibePane({
       }
     }
     setMarks(prev=>{
-      const same=prev.length===linesOnScreen.length && prev.every((p,i)=>p.key===linesOnScreen[i].key&&Math.abs(p.y-linesOnScreen[i].y)<0.3&&Math.abs(p.left-linesOnScreen[i].left)<0.3&&p.label===linesOnScreen[i].label&&p.offscreen===linesOnScreen[i].offscreen&&p.color===linesOnScreen[i].color);
+      const same=prev.length===linesOnScreen.length && prev.every((p,i)=>p.key===linesOnScreen[i].key&&Math.abs(p.y-linesOnScreen[i].y)<0.3&&Math.abs(p.left-linesOnScreen[i].left)<0.3&&p.label===linesOnScreen[i].label&&p.offscreen===linesOnScreen[i].offscreen&&p.right===linesOnScreen[i].right&&p.color===linesOnScreen[i].color);
       return same?prev:linesOnScreen;
     });
   },[]);
@@ -550,7 +578,7 @@ export function VibePane({
               // their saved price/time points, P/L math, or editable handles.
               drawings:state.drawings.map(d=>
                 d.type==="long_position"||d.type==="short_position"
-                  ?{...d,style:{...d.style,compact:false,alwaysShowStats:false,fontSize:10,
+                  ?{...d,style:{...d.style,compact:false,alwaysShowStats:false,showPriceLabels:false,fontSize:10,
                     labelTextColor:"#ffffff",labelBackgroundColor:"#19232d"}}
                   :d
               ),
@@ -596,7 +624,7 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
-      const concisePositionStyle={compact:false,alwaysShowStats:false,fontSize:10,
+      const concisePositionStyle={compact:false,alwaysShowStats:false,showPriceLabels:false,fontSize:10,
         labelTextColor:"#ffffff",labelBackgroundColor:"#19232d"};
       // VibeChart exposes per-tool defaults; use its native compact option.
       chart.drawings.setTemplate("long_position",concisePositionStyle);
@@ -1025,13 +1053,13 @@ export function VibePane({
       {marks.filter(mark=>mark.kind!=="liq").map(mark=><div
         key={mark.key} data-position-edge={mark.offscreen??"inside"}
         data-testid={mark.kind==="entry"?"chart-entry-price-line":"chart-order-price-line"}
-        className="absolute right-[2px]"
-        style={{top:mark.y,left:mark.left,borderTopWidth:mark.offscreen?0:1,
+        className="absolute"
+        style={{top:mark.y,left:mark.left,right:mark.right,borderTopWidth:mark.offscreen?0:1,
           borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",
           opacity:mark.offscreen?0.68:0.96}}
         >
         {mark.kind==="entry"&&onLineAction
-        ?<div className="pointer-events-auto absolute right-0 -top-[14px] flex h-7 max-w-full items-center shadow-sm"
+        ?<div className="pointer-events-auto absolute right-0 -top-[12px] flex h-6 max-w-full items-center shadow-sm"
           data-testid="chart-entry-price-control">
           <button type="button" title={"Manage position · "+mark.label+" · "+fmt(mark.price)}
             aria-label={"Manage "+symbol+" position; tap to set TP/SL or close"}
@@ -1045,12 +1073,12 @@ export function VibePane({
               if(suppressEntryClickRef.current){suppressEntryClickRef.current=false;return}
               onLineAction("entry",mark.key,mark.price);
             }}
-            className="flex h-7 min-w-0 max-w-[190px] items-center overflow-hidden rounded-l border border-r-0 text-[11px] font-bold tabular-nums hover:brightness-110 sm:max-w-[220px]"
+            className="flex h-6 min-w-0 max-w-[185px] items-center overflow-hidden rounded-l border border-r-0 text-[10px] font-bold tabular-nums hover:brightness-110 sm:max-w-[240px]"
             style={{borderColor:mark.color,backgroundColor:position?.type==="SHORT"?"#3b1721":"#10392d",touchAction:"none",userSelect:"none"}}>
-            <span className="shrink-0 whitespace-nowrap px-1.5 text-white">
+            <span className="shrink-0 whitespace-nowrap px-1 text-white">
               {position?.type==="SHORT"?"↓":"↑"} {fmt(Number(position?.size))}
             </span>
-            <span className="min-w-0 truncate whitespace-nowrap border-l border-white/25 px-1.5" style={{color:entryPnl===null?"#e2e8f0":entryPnl>=0?"#6ee7b7":"#fda4af"}}>
+            <span className="min-w-0 whitespace-nowrap border-l border-white/25 px-1" style={{color:entryPnl===null?"#e2e8f0":entryPnl>=0?"#6ee7b7":"#fda4af"}}>
               {entryPnl===null?"P/L —":(entryPnl>=0?"+":"")+entryPnl.toFixed(2)+" USD"}
             </span>
           </button>
@@ -1058,13 +1086,17 @@ export function VibePane({
             title="Close selected position only — confirmation required"
             onPointerDown={event=>event.stopPropagation()}
             onClick={event=>{event.stopPropagation();onLineAction("close",mark.key,mark.price)}}
-            className="flex h-7 w-6 shrink-0 items-center justify-center border border-white/30 bg-[#171c22] text-base font-bold text-white hover:bg-rose-900/80">
+            className="flex h-6 w-5 shrink-0 items-center justify-center border border-white/30 bg-[#171c22] text-sm font-bold text-white hover:bg-rose-900/80">
             ×
           </button>
-          {!mark.offscreen&&<span className="flex h-7 w-[50px] shrink-0 items-center justify-center rounded-r border border-l-0 px-0.5 text-[9px] font-bold tabular-nums sm:w-[57px] sm:text-[10px]"
-            style={{borderColor:mark.color,backgroundColor:mark.color,color:"#0d1119"}}>
-            {fmt(mark.price)}
-          </span>}
+          {mark.offscreen&&<button type="button"
+            aria-label={"Fit real "+symbol+" entry price on chart"}
+            title={"Entry "+fmt(mark.price)+" is outside this price scale. Tap to fit."}
+            onPointerDown={event=>event.stopPropagation()}
+            onClick={event=>{event.stopPropagation();onLineAction("fit",mark.key,mark.price)}}
+            className="flex h-6 w-5 shrink-0 items-center justify-center rounded-r border border-white/35 bg-[#253143] text-[12px] font-bold text-white">
+            ↕
+          </button>}
         </div>
         :onLineAction&&(mark.kind==="tp"||mark.kind==="sl"||mark.kind==="buy"||mark.kind==="sell")
         ?<button type="button" title={"Manage "+mark.label+" — confirm exchange changes"}
@@ -1090,7 +1122,7 @@ export function VibePane({
       </div>)}
       {riskDraft&&riskLayout&&riskDraft.positionId===position?.id&&
         <ChartRiskRewardOverlay draft={riskDraft} layout={riskLayout}
-          onDrag={moveRiskHandle} onFit={fitRiskReward}
+          onDrag={moveRiskHandle} onDragEnd={stopRiskPan} onFit={fitRiskReward}
           onReview={reviewRiskReward} onCancel={cancelRiskReward}/>}
       {dragPreview&&<div data-testid="chart-tpsl-drag-preview" className="absolute left-10 right-[60px] border-t border-dashed pointer-events-none"
         style={{top:dragPreview.y,borderTopColor:dragPreview.kind==="tp"?"#77c7af":"#ff9c9c"}}>
