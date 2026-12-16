@@ -13,7 +13,7 @@ interface TpSlModalProps {
   initialPrices?:{tp?:number|null;sl?:number|null};
   blockingMessage?:string|null;
   tradingEnabled?: boolean;
-  onSetupRequired?: () => void;
+  onSetupRequired?: () => void | boolean | Promise<boolean>;
   onCancelOrder?: (id: string) => Promise<void> | void;
 }
 
@@ -201,13 +201,29 @@ export default function TpSlModal({
 
   // Handle Save
   const [saving,setSaving]=useState(false);
+  const [verifyingSetup,setVerifyingSetup]=useState(false);
   const [saveError,setSaveError]=useState("");
   const handleSave = async () => {
     if(blockingMessage){setSaveError(blockingMessage);return;}
     if (!tradingEnabled) {
-      // Release the sheet so the real wallet setup modal can appear on top.
-      onClose();
-      onSetupRequired?.();
+      if(verifyingSetup)return;
+      if(!onSetupRequired){setSaveError("Trading verification is unavailable; reconnect your wallet.");return;}
+      setSaveError("");
+      setVerifyingSetup(true);
+      try {
+        // A verified wallet may already have all permissions. Keep this form
+        // open when the read-only recheck succeeds, so users can confirm TP/SL
+        // without opening another approval flow.
+        const alreadyApproved=await onSetupRequired();
+        if(alreadyApproved!==true){
+          // The parent has opened the existing single wallet setup sheet.
+          onClose();
+        }
+      } catch(e){
+        setSaveError(e instanceof Error?e.message:"Could not verify existing trading approvals.");
+      } finally {
+        setVerifyingSetup(false);
+      }
       return;
     }
     if (!tpInput.trim() && !slInput.trim()) return;
@@ -587,7 +603,8 @@ export default function TpSlModal({
         {blockingMessage&&<p role="alert" className="mt-2 rounded-md border border-rose-400/60 bg-rose-950/40 p-2 text-xs font-semibold text-white">{blockingMessage}</p>}
         {!blockingMessage&&!tradingEnabled && (
           <div className="mt-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-brand-text">
-            Trading is not enabled. Use Enable Trading to complete wallet setup.
+            This wallet's trading permissions have not yet been verified for this session.
+            Check existing approvals first. Any missing exchange permission requires your explicit wallet confirmation.
           </div>
         )}
         {/* Actions stay visible above phone navigation */}
@@ -602,10 +619,10 @@ export default function TpSlModal({
           <button
             onClick={handleSave}
             type="button"
-            disabled={!!blockingMessage||saving||(tradingEnabled && !tpInput.trim() && !slInput.trim())}
+            disabled={!!blockingMessage||saving||verifyingSetup||(tradingEnabled && !tpInput.trim() && !slInput.trim())}
             className="w-full min-w-0 h-11 rounded-md bg-brand-text text-brand-bg font-bold text-xs sm:text-sm transition-opacity cursor-pointer text-center flex items-center justify-center select-none hover:opacity-90 disabled:bg-brand-surface disabled:text-brand-muted disabled:border disabled:border-brand-border disabled:cursor-not-allowed"
           >
-            {saving?"Saving TP/SL…":blockingMessage?"Position unavailable":tradingEnabled ? "Confirm TP / SL" : "Enable Trading"}
+            {saving?"Saving TP/SL…":verifyingSetup?"Checking Approvals…":blockingMessage?"Position unavailable":tradingEnabled ? "Confirm TP / SL" : "Verify Trading"}
           </button>
         </div>
 

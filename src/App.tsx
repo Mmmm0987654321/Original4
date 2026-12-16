@@ -67,6 +67,7 @@ import {
   clearTradingSetupState,
   getHyperliquidTradingState,
   isBuilderFeeApproved,
+  inspectSeamlessSetupStatus,
   isPooledAccountMode,
   isTradingSetupComplete,
   markTradingSetupComplete,
@@ -888,6 +889,8 @@ export default function App() {
   const [tradingSetupRequested, setTradingSetupRequested] = useState(false);
   const [tradingSetupDismissed, setTradingSetupDismissed] = useState(false);
   const [tradingSetupBusy, setTradingSetupBusy] = useState(false);
+  const tradingSetupWalletRef = useRef(normalizedTradingAddress?.toLowerCase() ?? "");
+  tradingSetupWalletRef.current = normalizedTradingAddress?.toLowerCase() ?? "";
 
   // Wait until this connected wallet's local state has been read.
   // Never grant trading from an unverified browser cache.
@@ -950,10 +953,36 @@ export default function App() {
     setTradingSetupRequested(false);
   }, [normalizedTradingAddress]);
 
-  const requestTradingSetup = useCallback(() => {
+  const requestTradingSetup = useCallback(async ():Promise<boolean> => {
+    // First RECHECK existing exchange approvals, without signing a transaction
+    // or rotating this browser's trading agent. Being signed in does not
+    // necessarily mean all three requirements were verified by this session.
+    const address=normalizedTradingAddress;
+    if(!walletConnected||!address)return false;
+    const expected=address.toLowerCase();
+    try {
+      const existing=await inspectSeamlessSetupStatus(address);
+      if(tradingSetupWalletRef.current!==expected)return false;
+      if(existing.allComplete){
+        setTradingSetupComplete(true);
+        setSetupVerifiedAddress(expected);
+        setTradingSetupDismissed(false);
+        setTradingSetupRequested(false);
+        void markTradingSetupComplete().catch(()=>{});
+        return true;
+      }
+    } catch {
+      // A network error is not proof that approvals are absent. The existing
+      // setup sheet rechecks them before offering any signature.
+    }
+    if(tradingSetupWalletRef.current!==expected)return false;
+    // Open the *existing* agent/builder/account-mode setup sheet. Its own
+    // on-chain inspection skips already-completed steps; it never creates a
+    // second execution system.
     setTradingSetupDismissed(false);
     setTradingSetupRequested(true);
-  }, []);
+    return false;
+  },[normalizedTradingAddress,walletConnected]);
 
   const getTradingSetupProvider = useCallback(async (): Promise<Eip1193Provider> => {
     return activeWallet.getProvider();

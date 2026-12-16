@@ -251,6 +251,14 @@ assert.ok(workspace.includes("onSetupRequired={onSetupRequired}"),"Trading setup
 const sharedModal=readFileSync("src/components/trading/TpSlModal.tsx","utf8");
 assert.ok(sharedModal.includes('initialPrices?:{tp?:number|null;sl?:number|null}'),"Drag drafts prefill the same position editor.");
 assert.ok(sharedModal.includes('compact=false'),"Chart compact mode does not replace Positions workflow.");
+assert.ok(sharedModal.includes('const alreadyApproved=await onSetupRequired()'),
+  "Chart's Verify Trading must first check existing approvals.");
+assert.ok(sharedModal.includes('if(alreadyApproved!==true)'),
+  "Keep the TP/SL editor open when existing trading approval is verified.");
+assert.ok(sharedModal.includes('verifyingSetup?"Checking Approvals…"'),
+  "Users need a visible read-only verification state.");
+assert.ok(sharedModal.includes('existing approvals first'),
+  "Do not falsely claim permissions are absent before checking.");
 assert.ok(sharedModal.includes('blockingMessage?:string|null'),"Stale position shows a visible reason.");
 assert.ok(sharedModal.includes('disabled={!!blockingMessage||'),"Stale trade cannot submit.");
 assert.ok(sharedModal.includes('px-3 py-2 text-xs text-brand-text">'),"Trading setup warning must be valid JSX.");

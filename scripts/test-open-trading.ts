@@ -28,6 +28,16 @@ assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Dashboard,true),false,
   "Do not trigger transaction setup from non-trading screens.");
 assert.ok(app.includes("hasHyperliquidTradingTerminal(activeTab,wideTradingViewport)"),
   "Wallet setup gate and displayed trading terminal must match.");
+assert.ok(app.includes("inspectSeamlessSetupStatus(address)"),
+  "Retry existing Hyperliquid approvals before offering more authorization signatures.");
+assert.ok(app.includes("if(existing.allComplete)"),
+  "Already authorized wallets must be recognized rather than re-enrolled.");
+assert.ok(app.includes("setTradingSetupComplete(true)")&&app.includes("return true;"),
+  "Confirmed existing permissions must unblock trading without signing another approval.");
+assert.ok(app.includes("tradingSetupWalletRef.current!==expected"),
+  "Late verification responses for an old connected wallet must be ignored.");
+assert.ok(app.includes("setTradingSetupRequested(true)"),
+  "Incomplete authorizations still open the original wallet setup flow.");
 assert.ok(app.includes("activeTab === ActiveTab.Markets && wideTradingViewport"),
   "Full trading terminal is available on Markets wide screen.");
 assert.ok(app.includes("(tradingSetupRequested || tradingSetupBusy)"),
