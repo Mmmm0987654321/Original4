@@ -12,6 +12,7 @@ on:
       - 'src/lib/chartLines.ts'
       - 'src/lib/klineLines.ts'
       - 'scripts/test-chart-positions.ts'
+      - 'scripts/test-chart-position-interactions.tsx'
       - '.github/workflows/chart-position-ci.yml'
       - 'package.json'
       - 'package-lock.json'
@@ -27,6 +28,8 @@ jobs:
     steps:
       - name: Checkout exact branch revision
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Use Node.js 24
         uses: actions/setup-node@v4
         with:
@@ -54,4 +57,33 @@ jobs:
         with:
           node-version: '24'
       - name: Audit locked dependencies without executing install scripts
+        run: npm audit --audit-level=high
+
+  dependency-repair-candidate:
+    if: github.ref == 'refs/heads/audit/chart-scale-security-20261216'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Generate non-forced lockfile repair candidate (no install scripts)
+        shell: bash
+        run: |
+          set +e
+          npm audit fix --package-lock-only --ignore-scripts --no-fund
+          repair_status=$?
+          set -e
+          echo "Repair exit code: $repair_status"
+          git diff --stat -- package.json package-lock.json
+          git diff -- package.json package-lock.json > /tmp/dependency-repair.patch
+          echo 'DEPENDENCY_REPAIR_PATCH_BEGIN'
+          base64 -w 120 /tmp/dependency-repair.patch
+          echo 'DEPENDENCY_REPAIR_PATCH_END'
+      - name: Audit candidate without claiming all vulnerabilities are fixed
         run: npm audit --audit-level=high

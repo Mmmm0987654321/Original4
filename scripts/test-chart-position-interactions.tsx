@@ -12,6 +12,8 @@ const dom=new JSDOM("<!DOCTYPE html><html><body><div id='root'></div></body></ht
 Object.assign(globalThis,{window:dom.window,document:dom.window.document,Node:dom.window.Node,
   Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true});
 Object.defineProperty(globalThis,"navigator",{configurable:true,value:dom.window.navigator});
+Object.defineProperty(globalThis,"localStorage",{configurable:true,value:dom.window.localStorage});
+Object.defineProperty(globalThis,"sessionStorage",{configurable:true,value:dom.window.sessionStorage});
 const position:Position={
   id:"demo-hype",symbol:"HYPE-PERP",type:"LONG",leverage:5,
   sourceCoin:"HYPE",size:0.13,entryPrice:78.629,markPrice:60.077,
@@ -66,7 +68,7 @@ assert.equal(modal(),null,"Successful verified save closes shared editor.");
 
 await render({...action("bracket",5),tp:90,sl:51},false);
 assert.ok(modal(),"Even without wallet setup the form must be visible.");
-await tap("Enable Trading");
+await tap("Verify Trading");
 assert.equal(setupCalls,1,"Trading setup requested instead of unauthorized submission.");
 assert.equal(saved.length,1);
 await render(null,true,{...position,sourceCoin:undefined});
@@ -108,8 +110,8 @@ await act(async()=>{
 assert.deepEqual(previewMove,{kind:"tp",y:122},
   "Draggable TP handle must generate the user's draft price movement.");
 assert.equal(saved.length,1,"Risk zone drag must never submit exchange orders.");
-await tap("✓");
-await tap("×");
+await tap("Review TP/SL before confirming");
+await tap("Cancel TP/SL draft");
 assert.equal(reviewed,1);
 assert.equal(discarded,1);
 await act(async()=>riskRoot.unmount());
