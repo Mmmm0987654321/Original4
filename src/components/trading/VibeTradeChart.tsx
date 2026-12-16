@@ -100,6 +100,7 @@ export function VibePane({
   const [riskDraft,setRiskDraft]=useState<RiskRewardDraft|null>(null);
   const positionRef=useRef(position);
   positionRef.current=position;
+  const autoFittedEntry=useRef<string|null>(null);
   const riskRef=useRef<RiskRewardDraft|null>(null);
   const riskScaleBefore=useRef<{min:number;max:number;auto:boolean}|null>(null);
   const [riskLayout,setRiskLayout]=useState<RiskRewardLayout|null>(null);
@@ -290,7 +291,29 @@ export function VibePane({
     // Do not place a position line at a made-up zero coordinate while the
     // native price range is still loading. The on-chart position badge remains
     // visible and dataLoaded/visibleRangeChanged will repaint real lines.
-    if(!priceScale.raw.priceRange())return;
+    const visibleRange=priceScale.raw.priceRange();
+    if(!visibleRange)return;
+    // Fit an opened Entry ONCE when offscreen; never fake its price
+    // and never override the trader's later manual pan/zoom choices.
+    const openPos=positionRef.current;
+    const actualEntry=openPos?.metricAvailability?.entry===false?NaN:Number(openPos?.entryPrice);
+    if(openPos&&Number.isFinite(actualEntry)&&actualEntry>0&&
+       Number.isFinite(visibleRange.min)&&Number.isFinite(visibleRange.max)){
+      const key=openPos.id+":"+actualEntry;
+      if(autoFittedEntry.current!==key){
+        autoFittedEntry.current=key;
+        if(actualEntry<visibleRange.min||actualEntry>visibleRange.max){
+          try{
+            const lo=Math.min(visibleRange.min,actualEntry),hi=Math.max(visibleRange.max,actualEntry);
+            const pad=Math.max((hi-lo)*.08,actualEntry*.002);
+            priceScale.raw.setPriceRange({min:Math.max(.00000001,lo-pad),max:hi+pad},true);
+            chart.requestRender("full");
+            requestAnimationFrame(()=>{if(chartRef.current===chart)paint()});
+            return;
+          }catch{/* Keep native price scale on an unsupported axis. */}
+        }
+      }
+    }
     const linesOnScreen:DrawLine[]=[];
     let aboveSlot=0;
     let belowSlot=0;
@@ -863,6 +886,8 @@ export function VibePane({
       try{chart?.destroy()}catch{}
     };
   },[marketCoin,slot,storageKey,paint,onUnavailable,onReady,displayTicker,pricePrecision]);
+  const entryPnl=position?.metricAvailability?.pnl===false||!Number.isFinite(position?.unrealizedPnl)
+    ?null:Number(position?.unrealizedPnl);
   return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
     <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
     {showScaleButton&&<button type="button" aria-label="Price and time scale controls" aria-expanded={scaleOpen}
@@ -917,7 +942,7 @@ export function VibePane({
             {mark.offscreen==="above"?"↑":"↓"} Offscreen
           </span>}
         {mark.kind==="entry"&&onLineAction
-        ?<div className="pointer-events-auto absolute right-0 -top-[12px] flex h-6 max-w-full items-center shadow-sm"
+        ?<div className="pointer-events-auto absolute right-0 -top-[14px] flex h-7 max-w-full items-center shadow-sm"
           data-testid="chart-entry-price-control">
           <button type="button" title={"Manage position · "+mark.label+" · "+fmt(mark.price)}
             aria-label={"Manage "+symbol+" position; tap to set TP/SL or close"}
@@ -932,18 +957,23 @@ export function VibePane({
               if(suppressEntryClickRef.current){suppressEntryClickRef.current=false;return}
               onLineAction("entry",mark.key,mark.price);
             }}
-            className="h-6 max-w-[76px] truncate rounded-l border border-r-0 bg-brand-surface px-1 text-[9px] font-bold tabular-nums hover:bg-brand-card sm:max-w-[116px] sm:px-1.5 sm:text-[10px]"
-            style={{borderColor:mark.color,color:mark.color,touchAction:"none",userSelect:"none"}}>
-            {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.label.replace(/ USDC$/,"")}
+            className="flex h-7 min-w-0 max-w-[190px] items-center overflow-hidden rounded-l border border-r-0 text-[11px] font-bold tabular-nums hover:brightness-110 sm:max-w-[220px]"
+            style={{borderColor:mark.color,backgroundColor:position?.type==="SHORT"?"#3b1721":"#10392d",touchAction:"none",userSelect:"none"}}>
+            <span className="shrink-0 whitespace-nowrap px-1.5 text-white">
+              {position?.type==="SHORT"?"↓":"↑"} {fmt(Number(position?.size))}
+            </span>
+            <span className="min-w-0 truncate whitespace-nowrap border-l border-white/25 px-1.5" style={{color:entryPnl===null?"#e2e8f0":entryPnl>=0?"#6ee7b7":"#fda4af"}}>
+              {entryPnl===null?"P/L —":(entryPnl>=0?"+":"")+entryPnl.toFixed(2)+" USD"}
+            </span>
           </button>
           <button type="button" aria-label={"Close only "+symbol+" position (confirmation required)"}
             title="Close selected position only — confirmation required"
             onPointerDown={event=>event.stopPropagation()}
             onClick={event=>{event.stopPropagation();onLineAction("close",mark.key,mark.price)}}
-            className="flex h-6 w-5 shrink-0 items-center justify-center border border-brand-loss/65 bg-brand-surface text-sm font-bold text-white hover:bg-brand-loss/15 sm:w-6">
+            className="flex h-7 w-6 shrink-0 items-center justify-center border border-white/30 bg-[#171c22] text-base font-bold text-white hover:bg-rose-900/80">
             ×
           </button>
-          <span className="flex h-6 w-[50px] shrink-0 items-center justify-center rounded-r border border-l-0 px-0.5 text-[9px] font-bold tabular-nums sm:w-[57px] sm:text-[10px]"
+          <span className="flex h-7 w-[50px] shrink-0 items-center justify-center rounded-r border border-l-0 px-0.5 text-[9px] font-bold tabular-nums sm:w-[57px] sm:text-[10px]"
             style={{borderColor:mark.color,backgroundColor:mark.color,color:"#0d1119"}}>
             {fmt(mark.price)}
           </span>
@@ -980,12 +1010,6 @@ export function VibePane({
         </span>
       </div>}
     </div>
-    {showScaleButton&&position&&<div className="absolute z-[26] bottom-10 left-[44px] right-[62px] flex min-w-0 items-center gap-1.5 pointer-events-none" role="status" aria-label={`Open ${position.type} position, size ${position.size}, entry price ${position.metricAvailability?.entry===false?"unavailable":position.entryPrice}`}>
-      <span className={`shrink-0 rounded border border-brand-border bg-brand-surface/95 px-1.5 py-1 text-[10px] font-bold shadow-sm ${position.type==="LONG"?"text-brand-profit":"text-brand-loss"}`}>{position.type}</span>
-      <span className="min-w-0 truncate rounded border border-brand-border bg-brand-surface/95 px-1.5 py-1 text-[10px] font-semibold text-brand-text shadow-sm">
-        {fmt(position.size)} {symbol} · Entry {position.metricAvailability?.entry===false?"—":fmt(position.entryPrice)}
-      </span>
-    </div>}
     {!ready&&!error&&<div role="status" className="absolute bottom-8 left-12 rounded bg-brand-card px-2 py-1 text-xs text-brand-sub pointer-events-none">Loading chart…</div>}
     {error&&<div role="alert" className="absolute bottom-8 left-12 right-2 rounded bg-brand-card border border-brand-loss px-2 py-1 text-[11px] text-brand-loss">{error}</div>}
   </div>;

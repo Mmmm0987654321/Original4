@@ -55,6 +55,7 @@ assert.equal(document.querySelector('[data-testid="chart-position-action-menu"]'
 await render(action("entry",1));
 assert.ok(document.querySelector('[data-testid="chart-position-menu-backdrop"]'));
 const menu=document.querySelector('[data-testid="chart-position-action-menu"]')!;
+assert.ok(menu.textContent?.includes("↑ 0.13 HYPE")&&!menu.textContent?.includes("LONG 0.13"),"Popup direction arrow replaces LONG label.");
 const options=[...menu.querySelectorAll("button")].map(x=>x.textContent?.trim())
   .filter(x=>x==="Set TP"||x==="Set SL"||x?.startsWith("Close this position"));
 assert.deepEqual(options,["Set TP","Set SL","Close this position…"],

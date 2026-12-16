@@ -475,11 +475,9 @@ export function ensureKlinePriceLineOverlay():
           (typeof visible)[number],
       ) => {
         const line = item.line;
-        const label = line.kind === "entry"
-          // A compact exact price-axis tag, never floating Avg/Liq text.
-          ? line.label.replace(/ USDC$/, "")+" @"+
-            line.price.toLocaleString("en-US",{maximumFractionDigits:8})
-          : line.label;
+        // Price already sits on the axis; avoid duplicating it in the badge.
+        const label=line.label;
+        if(line.kind==="entry")return label;
         return item.edge==="above"?"↑ "+label:
           item.edge==="below"?"↓ "+label:label;
       };
@@ -795,7 +793,7 @@ export function ensureKlinePriceLineOverlay():
                 'fill',
 
               color:
-                TAG_BG,
+                line.kind==="entry"?(line.color==="#77c7af"?"#10392dee":"#3b1721ee"):TAG_BG,
 
               borderRadius:
                 3,
@@ -886,7 +884,7 @@ export function ensureKlinePriceLineOverlay():
               type:"text",
               attrs:{x:xRight-ENTRY_CLOSE_W/2,y:tagY,text:"×",
                 align:"center",baseline:"middle"},
-              styles:{style:"fill",color:"#ff9c9c",size:12,weight:700,
+              styles:{style:"fill",color:"#ffffff",size:12,weight:700,
                 family:FONT},
               ignoreEvent:false,
             });

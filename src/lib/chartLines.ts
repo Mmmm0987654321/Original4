@@ -43,7 +43,6 @@ export type ChartPriceLine = {
 const UP = '#77c7af';
 const DOWN = '#ff9c9c';
 const LIQ = '#ff9c9c';
-const MUTED = '#ffffff99';
 
 function formatPx(
   v:
@@ -124,59 +123,9 @@ function orderCoin(
   );
 }
 
-/**
- * Color the actual chart position by its verified live unrealized PnL.
- * Price-vs-entry is only a fallback when the PnL metric is unavailable.
- */
-function entryColor(
-  pos: Position,
-  mark: number | null,
-): string {
-  if(pos.metricAvailability?.pnl!==false&&
-    typeof pos.unrealizedPnl==="number"&&Number.isFinite(pos.unrealizedPnl)){
-    return pos.unrealizedPnl>=0?UP:DOWN;
-  }
-  const entry =
-    Number(
-      pos.entryPrice,
-    );
-
-  if (
-    !Number.isFinite(entry) ||
-    entry <= 0
-  ) {
-    return MUTED;
-  }
-
-  if (
-    mark == null ||
-    !Number.isFinite(mark) ||
-    mark <= 0
-  ) {
-    return MUTED;
-  }
-
-  const rawSzi =
-    Number(
-      pos.rawSzi,
-    );
-
-  const isLong =
-    Number.isFinite(rawSzi) &&
-    rawSzi !== 0
-      ? rawSzi >= 0
-      : pos.type ===
-        'LONG';
-
-  if (isLong) {
-    return mark >= entry
-      ? UP
-      : DOWN;
-  }
-
-  return mark <= entry
-    ? UP
-    : DOWN;
+/** Direction of an open position, independent of profit or loss. */
+function entryColor(pos:Position, _mark:number|null):string{
+  return pos.type==="SHORT"?DOWN:UP;
 }
 
 /**
@@ -256,7 +205,7 @@ export function buildChartLines(
       // The chart renderer places the actual entry price on the right axis;
       // do not repeat price/Avg/Liq or draw a large floating info card.
       label:
-        `${pos.type} ${Number(pos.size).toLocaleString("en-US",{maximumFractionDigits:6})} · ${pos.metricAvailability?.pnl===false||!Number.isFinite(pos.unrealizedPnl)?"PnL —":`${pos.unrealizedPnl>=0?"+":""}${pos.unrealizedPnl.toFixed(2)} USDC`}`,
+        `${pos.type==="SHORT"?"↓":"↑"} ${Number(pos.size).toLocaleString("en-US",{maximumFractionDigits:6})} · ${pos.metricAvailability?.pnl===false||!Number.isFinite(pos.unrealizedPnl)?"P/L —":`${pos.unrealizedPnl>=0?"+":""}${pos.unrealizedPnl.toFixed(2)} USD`}`,
 
       color:
         entryColor(

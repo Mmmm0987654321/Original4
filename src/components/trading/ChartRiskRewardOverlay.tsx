@@ -54,7 +54,7 @@ export default function ChartRiskRewardOverlay({draft,layout,onDrag,onReview,onC
       style={{left:layout.left,top:layout.entryY,width:layout.width}}/>
     <div className="pointer-events-none absolute rounded border border-white/40 bg-[#111827]/95 px-1.5 py-0.5 text-[10px] font-bold text-white"
       style={{left:layout.left,top:layout.entryY-23,maxWidth:layout.width}}>
-      {draft.side} Entry {f(draft.entry)} · R:R {ratio.toFixed(2)}
+      Draft · R:R {ratio.toFixed(2)}
     </div>
     {handle("tp",layout.tpY)}
     {handle("sl",layout.slY)}
@@ -62,7 +62,7 @@ export default function ChartRiskRewardOverlay({draft,layout,onDrag,onReview,onC
       <button type="button" onClick={onCancel}
         className="rounded border border-white/45 px-2 py-1.5 text-[11px] font-semibold text-white">Cancel</button>
       <button type="button" onClick={onReview}
-        className="rounded bg-emerald-500 px-2 py-1.5 text-[11px] font-bold text-[#052018]">Review TP/SL</button>
+        className="rounded bg-[#047857] px-2 py-1.5 text-[11px] font-bold text-white hover:bg-[#059669]">Review TP/SL</button>
     </div>
   </div>;
 }

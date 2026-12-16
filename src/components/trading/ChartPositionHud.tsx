@@ -212,7 +212,7 @@ export default function ChartPositionHud({
           className="pointer-events-auto w-full max-w-[330px] rounded-xl border border-white/25 bg-[#181b22] p-3 text-[13px] text-white shadow-2xl">
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="min-w-0 truncate font-bold text-white">
-              {current.type} {formatPrice(current.size)} {positionSymbol}
+              {current.type==="SHORT"?"↓":"↑"} {formatPrice(current.size)} {positionSymbol}
             </span>
             <button type="button" onClick={()=>setPositionMenuOpen(false)}
               aria-label="Close position actions menu"
@@ -225,17 +225,17 @@ export default function ChartPositionHud({
           </p>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={()=>{setPositionMenuOpen(false);showTrigger("tp")}}
-              className="min-h-10 rounded-md border border-emerald-400/70 bg-emerald-500/15 px-2 py-2 font-bold text-white active:bg-emerald-500/30" style={{color:"#ffffff"}}>
+              className="min-h-11 rounded-md border border-emerald-400/80 bg-[#065f46] px-2 py-2 font-bold text-white hover:bg-[#047857]" style={{color:"#ffffff",opacity:1}}>
               Set TP
             </button>
             <button type="button" onClick={()=>{setPositionMenuOpen(false);showTrigger("sl")}}
-              className="min-h-10 rounded-md border border-rose-400/70 bg-rose-500/15 px-2 py-2 font-bold text-white active:bg-rose-500/30" style={{color:"#ffffff"}}>
+              className="min-h-11 rounded-md border border-rose-400/80 bg-[#881337] px-2 py-2 font-bold text-white hover:bg-[#9f1239]" style={{color:"#ffffff",opacity:1}}>
               Set SL
             </button>
             <button type="button" onClick={()=>{
               setPositionMenuOpen(false);
               onReviewClose(current);
-            }} className="col-span-2 min-h-10 rounded-md border border-rose-400/75 bg-rose-500/15 px-2 py-2 font-bold text-white" style={{color:"#ffffff"}}>
+            }} className="col-span-2 min-h-11 rounded-md border border-rose-400/80 bg-[#4c1d2c] px-2 py-2 font-bold text-white hover:bg-[#701f36]" style={{color:"#ffffff",opacity:1}}>
               Close this position…
             </button>
 
