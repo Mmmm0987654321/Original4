@@ -10,6 +10,7 @@ import type {Position} from "../../types";
 import type {ChartLineAction} from "./ChartPositionHud";
 import ChartRiskRewardOverlay,{type RiskRewardDraft,type RiskRewardLayout} from "./ChartRiskRewardOverlay";
 import NativePositionDrawingPanel from "./NativePositionDrawingPanel";
+import {installNativePositionLabels} from "../../lib/nativePositionLabels";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import "./vibe-theme.css";
 
@@ -104,12 +105,18 @@ export function VibePane({
   const riskRef=useRef<RiskRewardDraft|null>(null);
   const riskScaleBefore=useRef<{min:number;max:number;auto:boolean}|null>(null);
   const [riskLayout,setRiskLayout]=useState<RiskRewardLayout|null>(null);
-  const [autoScaleActive,setAutoScaleActive]=useState(true);
-  const syncAutoScale=useCallback(()=>{
+  // Normal browsing automatically fits visible candles. An explicit axis
+  // drag or TP/SL planning draft can still temporarily use a manual range.
+  const restoreCandleAutoScale=useCallback(()=>{
+    const chart=chartRef.current;
+    if(!chart||riskRef.current)return;
     try{
-      const auto=chartRef.current?.priceScale("main","right").raw.options.autoScale;
-      if(typeof auto==="boolean")setAutoScaleActive(old=>old===auto?old:auto);
-    }catch{/* Scale not yet initialized during a market transition. */}
+      const price=chart.priceScale("main","right");
+      if(!price.raw.options.autoScale){
+        price.setAutoScale(true);
+        chart.requestRender("full");
+      }
+    }catch{/* Chart may be initializing. */}
   },[]);
   const riskPanTimer=useRef<ReturnType<typeof setInterval>|null>(null);
   const riskPanAt=useRef<{kind:"tp"|"sl";y:number}|null>(null);
@@ -175,7 +182,7 @@ export function VibePane({
       const high=Math.max(draft.entry,draft.tp,draft.sl,live,view?.max??live);
       const pad=Math.max((high-low)*.12,draft.entry*.002);
       raw.setPriceRange({min:Math.max(.00000001,low-pad),max:high+pad},true);
-      setAutoScaleActive(false);
+      
       chart.requestRender("full");
       requestAnimationFrame(paint);
     }catch{/* This only adjusts the chart viewport; no orders are placed. */}
@@ -191,8 +198,8 @@ export function VibePane({
       if(!chart)return;
       const raw=chart.priceScale("main","right").raw;
       raw.setPriceRange({min:previous.min,max:previous.max},true);
-      raw.setAutoScale(previous.auto);
-      setAutoScaleActive(previous.auto);
+      raw.setAutoScale(true);
+      
       chart.requestRender("full");
     }catch{/* Restoring an optional visual planning tool must not change trades. */}
   };
@@ -447,18 +454,18 @@ export function VibePane({
     try{
       const time=chart.timeScale(),price=chart.priceScale("main","right"),raw=price.raw;
       const mid=raw.height/2;
-      if(action==="up"){raw.scrollByPixels(-34);setAutoScaleActive(false);}
-      else if(action==="down"){raw.scrollByPixels(34);setAutoScaleActive(false);}
-      else if(action==="taller"){raw.scaleAround(mid,.84);setAutoScaleActive(false);}
-      else if(action==="shorter"){raw.scaleAround(mid,1.19);setAutoScaleActive(false);}
+      if(action==="up"){raw.scrollByPixels(-34);}
+      else if(action==="down"){raw.scrollByPixels(34);}
+      else if(action==="taller"){raw.scaleAround(mid,.84);}
+      else if(action==="shorter"){raw.scaleAround(mid,1.19);}
       else if(action==="wider")time.zoomIn();
       else if(action==="narrower")time.zoomOut();
       else if(action==="left"||action==="right"){
         const range=time.getVisibleLogicalRange();
         if(range){const shift=action==="left"?-8:8;time.setVisibleLogicalRange(range.from+shift,range.to+shift)}
-      }else if(action==="auto"){price.setAutoScale(true);setAutoScaleActive(true);}
-      else if(action==="center"){time.scrollToRealtime();price.setAutoScale(true);setAutoScaleActive(true);}
-      else if(action==="reset"){chart.resetView();setAutoScaleActive(true);}
+      }else if(action==="auto"){price.setAutoScale(true);}
+      else if(action==="center"){time.scrollToRealtime();price.setAutoScale(true);}
+      else if(action==="reset"){chart.resetView();}
       chart.requestRender("full");
       requestAnimationFrame(paint);
       try{localStorage.setItem(storageKey,JSON.stringify(chart.save()))}catch{}
@@ -637,7 +644,7 @@ export function VibePane({
         symbolSettings:{precision:pricePrecision},
         ...(restored?{savedData:restored}:{}),
         toolbar:{symbolSearch:false,compare:false},
-        handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
+        handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
@@ -646,6 +653,10 @@ export function VibePane({
       // VibeChart exposes per-tool defaults; use its native compact option.
       chart.drawings.setTemplate("long_position",concisePositionStyle);
       chart.drawings.setTemplate("short_position",concisePositionStyle);
+      const refreshNativeLabels=()=>{if(chart)for(const d of chart.drawings.drawings)installNativePositionLabels(d)};
+      refreshNativeLabels();
+      disposers.push(chart.subscribe("drawingCreated",drawing=>installNativePositionLabels(drawing)));
+      disposers.push(chart.drawings.changed.subscribe(refreshNativeLabels));
       const clearNativeDetailsOnOutside=(event:PointerEvent)=>{
         const selectedDrawing=chart?.drawings.selected;
         if(selectedDrawing?.type!=="long_position"&&selectedDrawing?.type!=="short_position")return;
@@ -653,8 +664,11 @@ export function VibePane({
         if(!(target instanceof Element))return;
         // Native drawing gestures in the plot keep working. Actions outside
         // the drawing viewport dismiss descriptive labels immediately.
+        const ownHost=el.closest(".hidedex-vibe-host");
+        if(ownHost?.contains(target)&&target.closest('[data-testid="native-position-detail-panel"]'))return;
+        if(target.closest(".vc-dialog-backdrop,.vc-dialog,.hidedex-vibe-menu"))return;
         if(el.contains(target)&&(target.closest(".vc-pane")||
-          target.closest(".vc-floating-toolbar")||target.closest(".vc-dialog")))return;
+          target.closest(".vc-floating-toolbar")))return;
         chart?.drawings.select(null);
         if(chart)chart.drawings.hovered=null;
         chart?.requestRender("full");
@@ -934,65 +948,47 @@ export function VibePane({
         el.removeEventListener("pointerup",axisEnd,true);
         el.removeEventListener("pointercancel",axisEnd,true);
       });
-      // Native VibeChart touch handling only pans horizontally; vertTouchDrag
-      // is exposed in options but the library v0.1.1 ignores dy in touchmove.
-      // Add vertical *price* panning for one-finger gestures on the plot only.
-      // Keep native horizontal scrolling, pinch zoom, drawing gestures and
-      // axis scaling untouched. Never remount the chart on gesture updates.
-      type TouchPan={id:number;startX:number;startY:number;lastY:number;paneId:string;vertical:boolean;changed:boolean};
-      let touchPan:TouchPan|null=null;
-      const startPlotPan=(event:TouchEvent)=>{
-        if(event.touches.length!==1){touchPan=null;return;}
-        const t=event.touches[0];
+      // Plot gestures browse time, not a disconnected vertical range.
+      // Auto-fit resumes without any visible button after a normal plot
+      // gesture, while the explicit right-axis drag and TP/SL draft keep
+      // their own manual price scale.
+      let plotBrowsing=false;
+      let autoFitFrame=0;
+      const queueCandleFit=()=>{
+        if(autoFitFrame||riskRef.current||axisTouch)return;
+        autoFitFrame=requestAnimationFrame(()=>{
+          autoFitFrame=0;
+          if(!cancelled&&!axisTouch)restoreCandleAutoScale();
+        });
+      };
+      const beginPlotBrowse=(event:PointerEvent)=>{
         const target=event.target;
         const pane=target instanceof Element?target.closest<HTMLElement>(".vc-pane"):null;
-        if(!pane||!el.contains(pane)){touchPan=null;return;}
-        touchPan={id:t.identifier,startX:t.clientX,startY:t.clientY,lastY:t.clientY,paneId:pane.closest<HTMLElement>(".vc-pane-row")?.dataset.pane||pane.dataset.pane||"main",vertical:false,changed:false};
-      };
-      const movePlotPan=(event:TouchEvent)=>{
-        if(!chart||!touchPan)return;
-        if(event.touches.length!==1){touchPan=null;return;}
-        const t=event.touches[0];
-        if(t.identifier!==touchPan.id)return;
-        const drag=(chart as unknown as {_drag?:{kind:string;paneId:string}|null})._drag;
-        if(drag?.kind!=="scroll"||drag.paneId!==touchPan.paneId){
-          touchPan.lastY=t.clientY;
-          return;
+        plotBrowsing=!!pane&&el.contains(pane);
+        if(plotBrowsing&&chart&&pane){
+          // Drawing handles/body are not a chart-browsing gesture.
+          const rect=pane.getBoundingClientRect();
+          const paneId=pane.closest<HTMLElement>(".vc-pane-row")?.dataset.pane||pane.dataset.pane||"main";
+          if(chart.drawings.activeTool||chart.drawings.creating||
+            chart.drawings.hitTest(event.clientX-rect.left,event.clientY-rect.top,paneId))plotBrowsing=false;
         }
-        const dy=t.clientY-touchPan.lastY;
-        const travelY=Math.abs(t.clientY-touchPan.startY);
-        const travelX=Math.abs(t.clientX-touchPan.startX);
-        touchPan.lastY=t.clientY;
-        if(!touchPan.vertical){
-          if(travelY<7||travelY<travelX*1.15)return;
-          touchPan.vertical=true;
-        }
-        if(Math.abs(dy)<0.1)return;
-        try{
-          const scale=chart.model.getPane(touchPan.paneId)?.mainScale;
-          if(!scale)return;
-          scale.scrollByPixels(dy);
-          chart.requestRender("full");
-          touchPan.changed=true;
-          requestAnimationFrame(paint);
-          event.preventDefault();
-        }catch{/* Keep horizontal dragging working if the pane is removed. */}
+        if(plotBrowsing)queueCandleFit();
       };
-      const finishPlotPan=()=>{
-        if(touchPan?.changed)schedule();
-        touchPan=null;
+      const movePlotBrowse=()=>{if(plotBrowsing)queueCandleFit()};
+      const finishPlotBrowse=()=>{
+        if(plotBrowsing)queueCandleFit();
+        plotBrowsing=false;
       };
-      el.addEventListener("touchstart",startPlotPan,{capture:true,passive:true});
-      // Bubble after VibeChart's own handler has decided whether it is
-      // panning or editing a drawing. Do not stop native event propagation.
-      el.addEventListener("touchmove",movePlotPan,{passive:false});
-      el.addEventListener("touchend",finishPlotPan,{passive:true});
-      el.addEventListener("touchcancel",finishPlotPan,{passive:true});
+      el.addEventListener("pointerdown",beginPlotBrowse,true);
+      document.addEventListener("pointermove",movePlotBrowse);
+      document.addEventListener("pointerup",finishPlotBrowse);
+      document.addEventListener("pointercancel",finishPlotBrowse);
       disposers.push(()=>{
-        el.removeEventListener("touchstart",startPlotPan,true);
-        el.removeEventListener("touchmove",movePlotPan);
-        el.removeEventListener("touchend",finishPlotPan);
-        el.removeEventListener("touchcancel",finishPlotPan);
+        el.removeEventListener("pointerdown",beginPlotBrowse,true);
+        document.removeEventListener("pointermove",movePlotBrowse);
+        document.removeEventListener("pointerup",finishPlotBrowse);
+        document.removeEventListener("pointercancel",finishPlotBrowse);
+        if(autoFitFrame)cancelAnimationFrame(autoFitFrame);
       });
       // The app owns the palette. Repaint the canvas immediately when the global
       // appearance changes (including user-selected monochrome/light presets).
@@ -1020,18 +1016,14 @@ export function VibePane({
       for(const event of ["visibleRangeChanged","optionsChanged","indicatorAdded","indicatorRemoved","drawingCreated","drawingRemoved","symbolChanged","intervalChanged","chartTypeChanged"] as const){
         disposers.push(chart.subscribe(event,()=>{
           repaint();
-          if(event==="intervalChanged"){
-            // Every new timeframe starts by fitting the currently visible
-            // candles, without changing manual control while browsing.
-            try{chart!.priceScale("main","right").setAutoScale(true);setAutoScaleActive(true);chart!.requestRender("full")}catch{}
-          }else if(event==="optionsChanged")syncAutoScale();
+          if(event==="intervalChanged"||event==="visibleRangeChanged")queueCandleFit();
           // Do not schedule expensive full chart serialization on each
           // drag frame; pointerup/touchend/wheel save the final state.
           if(event!=="visibleRangeChanged")schedule();
         }));
       }
-      disposers.push(chart.subscribe("dataLoaded",()=>{repaint();syncAutoScale()}));
-      const finishInteraction=()=>{repaint();syncAutoScale();schedule()};
+      disposers.push(chart.subscribe("dataLoaded",()=>{repaint();if(plotBrowsing)queueCandleFit()}));
+      const finishInteraction=()=>{repaint();if(plotBrowsing)queueCandleFit();schedule()};
       for(const event of ["pointerup","touchend","wheel"])el.addEventListener(event,finishInteraction,{passive:true});
       disposers.push(()=>{for(const event of ["pointerup","touchend","wheel"])el.removeEventListener(event,finishInteraction)});
       // VibeChart already owns the actual canvas ResizeObserver.
@@ -1039,7 +1031,7 @@ export function VibePane({
       const resize=new ResizeObserver(repaint);
       resize.observe(el);disposers.push(()=>resize.disconnect());
       setReady(true);onReady();
-      syncAutoScale();repaint();
+      restoreCandleAutoScale();repaint();
     }catch(err){
       if(!cancelled){setError(err instanceof Error?err.message:"Chart cannot start");onUnavailable()}
     }
@@ -1054,7 +1046,7 @@ export function VibePane({
       datafeed?.destroy();
       try{chart?.destroy()}catch{}
     };
-  },[marketCoin,slot,storageKey,paint,syncAutoScale,onUnavailable,onReady,displayTicker,pricePrecision]);
+  },[marketCoin,slot,storageKey,paint,restoreCandleAutoScale,onUnavailable,onReady,displayTicker,pricePrecision]);
   const selectedNativeChart=chartRef.current;
   const selectedNativeDrawing=selectedNativeChart?.drawings.selected;
   const entryPnl=position?.metricAvailability?.pnl===false||!Number.isFinite(position?.unrealizedPnl)
@@ -1071,14 +1063,6 @@ export function VibePane({
     {showScaleButton&&<button type="button" aria-label="Price and time scale controls" aria-expanded={scaleOpen}
       title="Price and time scale controls" className="hidedex-vibe-scale-trigger"
       onClick={()=>setScaleOpen(v=>!v)}>↕</button>}
-    {!autoScaleActive&&!riskDraft&&<button type="button"
-      aria-label="Restore automatic price scaling to visible candles"
-      title="Auto fit price axis to visible candles"
-      onPointerDown={event=>event.stopPropagation()}
-      onClick={event=>{event.stopPropagation();scaleAction("auto")}}
-      className="pointer-events-auto absolute bottom-[45px] right-[62px] z-[46] rounded-md border border-white/40 bg-[#17232b]/95 px-2 py-1.5 text-[11px] font-bold text-white shadow-md">
-      Auto
-    </button>}
     {showScaleButton&&scaleOpen&&<div className="hidedex-vibe-scale-panel" role="group" aria-label="Move and resize chart">
       <div className="scale-title">PRICE / HEIGHT</div>
       <div className="scale-row">
@@ -1099,7 +1083,6 @@ export function VibePane({
         <button type="button" title="Newer candles" onClick={()=>scaleAction("right")}>→</button>
       </div>
       <div className="scale-row">
-        <button type="button" title="Automatic price fit" onClick={()=>scaleAction("auto")}>Auto</button>
         <button type="button" title="Latest candle and auto price fit" onClick={()=>scaleAction("center")}>Center</button>
       </div>
       <div className="scale-row">

@@ -791,3 +791,9 @@
     overscroll-behavior:contain;
   }
 }
+
+/* Auto-fitting follows normal chart browsing without an extra control.
+   Preserve the percentage/log controls and explicit axis drag/zoom. */
+.hidedex-vibe-host .vc-bottom-bar .vc-scale-btn[title^="Toggle auto scale"] {
+  display:none!important;
+}

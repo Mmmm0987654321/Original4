@@ -6,6 +6,7 @@ import ChartPositionHud from "../src/components/trading/ChartPositionHud";
 import {belongsToPerpMarket,plainPerpTicker} from "../src/lib/chartPositionMatching";
 import {positionRiskPreview} from "../src/lib/positionRiskPreview";
 import {nativePositionMetrics} from "../src/lib/nativePositionMetrics";
+import {installNativePositionLabels,layoutDrawingLabels} from "../src/lib/nativePositionLabels";
 import NativePositionDrawingPanel from "../src/components/trading/NativePositionDrawingPanel";
 import type {Chart} from "vibechart";
 import {isValidChartTpSlPosition,resolveActiveChartTpSlPosition} from "../src/lib/chartTpSlPosition";
@@ -235,7 +236,7 @@ assert.ok(nativeDrawingPanel.includes('data-testid="native-position-hide-details
 assert.ok(advanced.includes("clearNativeDetailsOnOutside"),"Click outside chart hides drawing details.");
 assert.ok(advanced.includes("nativeTapDown")&&advanced.includes("nativeTapUp"),"Tapping a selected drawing body toggles off, while dragging remains intact.");
 assert.ok(advanced.includes("compact:true,alwaysShowStats:false"),
-  "Compact native canvas labels avoid overflowing mobile while custom panel shows full details.");
+  "Native canvas labels are replaced by bounded in-place drawing labels.");
 assert.ok(advanced.includes('typeof d.style.labelTextColor==="string"?d.style.labelTextColor:"#ffffff"'),
   "User-edited native drawing text color must survive chart reload.");
 assert.ok(advanced.includes("showPriceLabels:false"),"Native long/short drawing price tags must not duplicate the axis.");
@@ -296,8 +297,8 @@ assert.equal(nativePositionMetrics({...drawnLong,points:[{time:0,price:0},...dra
 assert.equal(nativePositionMetrics({...drawnLong,type:"hline"},0.5),null);
 const selectedDrawing={...drawnLong,id:"preview1",locked:false,visible:true};
 const fakeChart={
-  drawings:{selected:selectedDrawing},
-  model:{mainSeries:{minMove:0.5,priceFormat:{precision:2}}},
+  drawings:{selected:selectedDrawing,scaleFor:()=>({priceToY:(p:number)=>210-(p-100)*4})},
+  model:{timeScale:{timeToX:(t:number)=>60+t*50},mainSeries:{minMove:0.5,priceFormat:{precision:2}}},
 } as unknown as Chart;
 const fakeRect=(left:number,right:number,top:number,bottom:number)=>({left,right,top,bottom,width:right-left,height:bottom-top});
 const fakeHost={
@@ -308,10 +309,41 @@ const positionHtml=renderToStaticMarkup(React.createElement(NativePositionDrawin
   chart:fakeChart,drawing:selectedDrawing as unknown as NonNullable<Chart["drawings"]["selected"]>,
   host:fakeHost,revision:0,onDismiss:()=>{},
 }));
-assert.ok(positionHtml.includes("Target")&&positionHtml.includes("Stop")&&
-  positionHtml.includes("ticks")&&positionHtml.includes("R:R")&&
-  positionHtml.includes("Account at target")&&positionHtml.includes("Account at stop"),
-  "Mobile markup includes full, readable target/stop statistics.");
+assert.ok(!positionHtml.includes("native-position-calculated-stats")&&!positionHtml.includes("Account at target"),
+  "No separate statistics panel covering the candles.");
+assert.ok(advanced.includes("installNativePositionLabels(drawing)"),"New drawings get in-place labels.");
+const emitted:string[]=[];
+const rects:{x:number;y:number;w:number;h:number}[]=[];
+const fakeCanvas={
+  save:()=>{},restore:()=>{},setLineDash:()=>{},measureText:(t:string)=>({width:t.length*6}),
+  fillRect:(x:number,y:number,w:number,h:number)=>rects.push({x,y,w,h}),
+  strokeRect:()=>{},fillText:(t:string)=>emitted.push(t),
+};
+let originalCalls=0;
+const nativeMock={...drawnLong,style:{...drawnLong.style,alwaysShowStats:false,showPriceLabels:false},
+  render:(rc:{selected:boolean})=>{originalCalls++;assert.equal(rc.selected,false)}};
+installNativePositionLabels(nativeMock as any);
+const nativeCtx={ctx:fakeCanvas,selected:true,creating:false,hovered:false,width:220,height:300,
+  priceFormat:{precision:2},mainSeries:{minMove:.5,bars:[{close:101}]},fontFamily:"sans-serif",
+  toPixel:(p:{time:number;price:number})=>({x:60+p.time*50,y:150-(p.price-100)*4})};
+nativeMock.render(nativeCtx);
+assert.equal(originalCalls,1);
+assert.ok(emitted.some(t=>t.startsWith("Target:"))&&emitted.some(t=>t.startsWith("Stop:"))&&
+  emitted.some(t=>t.includes("ticks"))&&emitted.some(t=>t.includes("R:R"))&&emitted.some(t=>t.includes("Est. P/L")),
+  "Actual canvas render includes Target, Stop, P/L, quantity, ticks and ratio.");
+assert.equal(rects.length,3);
+for(const r of rects)assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=220&&r.y+r.h<=300);
+for(let i=1;i<rects.length;i++)assert.ok(rects[i].y>=rects[i-1].y+rects[i-1].h);
+emitted.length=0;nativeMock.render({...nativeCtx,selected:false});
+assert.equal(emitted.length,0,"Deselected drawing hides stats.");
+const collision=layoutDrawingLabels([
+  {kind:"target",lines:["Target","profit"],y:40,outside:-1,color:"green"},
+  {kind:"entry",lines:["Entry","Qty"],y:41,outside:0,color:"grey"},
+  {kind:"stop",lines:["Stop","loss"],y:42,outside:1,color:"red"},
+],160,140,12);
+assert.equal(collision.length,3);
+assert.ok(collision.every((r,i)=>r.top>=4&&r.top+r.h<=136&&(!i||r.top>=collision[i-1].top+collision[i-1].h)));
+
 assert.ok(positionHtml.includes("Change drawing target color")&&
   positionHtml.includes("Delete drawing")&&positionHtml.includes("Open drawing settings"),
   "Mobile markup includes real editable drawing actions.");
@@ -380,8 +412,11 @@ assert.ok(riskTool.includes("positionSize?"),"Risk toolbar receives actual open 
 assert.ok(riskTool.includes("Target")&&riskTool.includes("Stop")&&riskTool.includes("est."),"Labels include readable target/stop and estimated P/L.");
 assert.ok(riskTool.includes('aria-label="Fit TP/SL levels on chart"'),"Native price range can be fitted without leaving the planner.");
 assert.ok(advanced.includes('positionSize={position?.size}'),"Risk preview uses the actual position quantity.");
-assert.ok(advanced.includes("Restore automatic price scaling to visible candles"),"Manual price scrolling exposes an Auto restore action.");
-assert.ok(advanced.includes('event==="intervalChanged"')&&advanced.includes('setAutoScale(true)'),"Changing timeframe restores candle auto-scale.");
+assert.ok(!advanced.includes("Restore automatic price scaling to visible candles"),"No floating Auto button.");
+assert.ok(advanced.includes("restoreCandleAutoScale")&&advanced.includes("queueCandleFit"),"Automatic fitting after plot browsing.");
+assert.ok(!advanced.includes("movePlotPan"),"No touch handler that forces manual price range while browsing.");
+assert.ok(vibeCss.includes('[title^="Toggle auto scale"]'),"Hide native bottom auto toggle too.");
+assert.ok(advanced.includes('event==="intervalChanged"||event==="visibleRangeChanged"')&&advanced.includes('setAutoScale(true)'),"Timeframe and visible-range changes restore candle auto-scale.");
 const longPreview=positionRiskPreview(100,110,95,"LONG",2);
 assert.ok(longPreview);
 assert.equal(longPreview!.targetPercent,10);
