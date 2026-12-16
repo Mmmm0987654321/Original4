@@ -58,7 +58,7 @@ assert.ok(!Object.keys(routeInfo).includes("/early-access"),"Do not prerender th
 const indexHtml=read("index.html");
 assert.equal(indexHtml.split("/_vercel/insights/script.js").length-1,1,
   "Vercel Analytics client script must be present once.");
-assert.ok(indexHtml.includes('path === "/time-machine"'),"Time Machine must have dedicated search metadata.");
+assert.ok(read("public/hidedex-route-metadata.js").includes('path === "/time-machine"'),"Time Machine must have dedicated search metadata.");
 for(const p of ["/",...Object.keys(routeInfo),"/time-machine"])
   assert.ok(sitemap.includes("<loc>https://www.hidedex.com"+p+"</loc>"),"Missing indexable sitemap route "+p);
 assert.equal((sitemap.match(/<loc>/g)||[]).length,Object.keys(routeInfo).length+2,
