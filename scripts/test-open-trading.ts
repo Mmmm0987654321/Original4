@@ -15,7 +15,7 @@ const points=read("src/components/dashboard/HideDexPointsHub.tsx");
 const source=read("src/components/dashboard/SupportPanel.tsx");
 const cfg=JSON.parse(read("vercel.json"));
 const sitemap=read("public/sitemap.xml");
-const routeInfo=JSON.parse(read("index.html").match(/var routeInfo = (\{[^\n]+\});/)![1]);
+const routeInfo=JSON.parse(read("public/hidedex-route-metadata.js").match(/var routeInfo = (\{[^\n]+\});/)![1]);
 assert.ok(app.includes("const hasPerpApproval = hasTradingAccess;"),"Public Spot and Perp must not depend on registration.");
 assert.ok(app.includes("perpTradingApproved={hasPerpApproval}"),"Every venue must receive publicly available trade entry.");
 assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Spot,false),true);

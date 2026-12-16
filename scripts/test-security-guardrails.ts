@@ -46,4 +46,10 @@ assert.ok(!close.includes("requireFreshMarketReference(args.referencePx"),
 assert.ok(close.includes("tif: 'FrontendMarket'")&&close.includes("r: false")&&close.includes("Math.min(args.slippageBps ?? 300, 450)"));
 assert.ok(candles.includes("end-limit*INTERVAL_MS[interval]"));
 assert.ok(vercel.headers.some((e:any)=>e.source==="/(.*)"));
+const policy=vercel.headers.flatMap((h:any)=>h.headers).find((h:any)=>h.key==="Content-Security-Policy")?.value??"";
+assert.ok(policy.includes("script-src 'self'") && !policy.includes("'unsafe-inline'") && !policy.includes("'unsafe-eval'"),
+ "Block inline/eval JavaScript while allowing approved script origins.");
+assert.ok(!/    <script>/.test(read("index.html")),"Executable inline JS must be moved into separately served assets.");
+assert.ok(read("public/hidedex-route-metadata.js").includes("var routeInfo = "), "Prerender route information stays available.");
+
 console.log("Security guardrails pass: valid legacy keys preserved; corrupt records and revoked agents blocked; wallet-switch safety, fresh Spot Close quotes, bounded public history and existing UI preserved.");

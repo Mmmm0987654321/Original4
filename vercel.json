@@ -91,7 +91,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; upgrade-insecure-requests; script-src-attr 'none'"
+          "value": "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; upgrade-insecure-requests; script-src-attr 'none'; script-src 'self' https://www.googletagmanager.com https://www.google-analytics.com"
         },
         {
           "key": "Permissions-Policy",
