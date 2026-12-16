@@ -4,6 +4,8 @@ import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import HideDexLandingPage from "../src/components/dashboard/HideDexLandingPage";
 import PublicInfoPage from "../src/components/dashboard/PublicInfoPage";
+import {ActiveTab} from "../src/types";
+import {hasHyperliquidTradingTerminal} from "../src/lib/tradingSetupNavigation";
 import LandingPage from "../src/components/dashboard/LandingPage";
 
 const read=(p:string)=>readFileSync(p,"utf8");
@@ -16,7 +18,24 @@ const sitemap=read("public/sitemap.xml");
 const routeInfo=JSON.parse(read("index.html").match(/var routeInfo = (\{[^\n]+\});/)![1]);
 assert.ok(app.includes("const hasPerpApproval = hasTradingAccess;"),"Public Spot and Perp must not depend on registration.");
 assert.ok(app.includes("perpTradingApproved={hasPerpApproval}"),"Every venue must receive publicly available trade entry.");
-assert.ok(app.includes("activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp"),"Wallet trading setup must be available to Spot and Perp.");
+assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Spot,false),true);
+assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Perp,false),true);
+assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Markets,true),true,
+  "Enable Trading must open real wallet setup in Markets desktop terminal.");
+assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Markets,false),false,
+  "Markets narrow preview cannot authorize transactions.");
+assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Dashboard,true),false,
+  "Do not trigger transaction setup from non-trading screens.");
+assert.ok(app.includes("hasHyperliquidTradingTerminal(activeTab,wideTradingViewport)"),
+  "Wallet setup gate and displayed trading terminal must match.");
+assert.ok(app.includes("activeTab === ActiveTab.Markets && wideTradingViewport"),
+  "Full trading terminal is available on Markets wide screen.");
+assert.ok(app.includes("(tradingSetupRequested || tradingSetupBusy)"),
+  "Authorization must remain an explicit user-triggered action.");
+assert.ok(app.includes("!tradingSetupComplete")&&app.includes("!showTrustShieldPopup"),
+  "Do not bypass wallet setup validation or trust shield.");
+assert.ok(app.includes("<BuilderFeePopup")&&app.includes("isOpen={showTradingSetup}"),
+  "Enable Trading must mount verified exchange authorization modal.");
 assert.ok(!app.includes('action: "access", wallet'),"Remove legacy enrollment status lookup from trading.");
 assert.ok(!app.includes("connectedAccess")&&!app.includes("showPerpAccessSheet"),"No old approval gate or join popup.");
 assert.ok(!sidebar.includes('label: "Early Access"'),"Sidebar must not display retired registration.");

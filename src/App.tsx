@@ -4,6 +4,7 @@
  */
 
 import {deriveHyperliquidPositionMetrics} from "./lib/positionMetricIntegrity";
+import {hasHyperliquidTradingTerminal} from "./lib/tradingSetupNavigation";
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { 
@@ -949,19 +950,6 @@ export default function App() {
     setTradingSetupRequested(false);
   }, [normalizedTradingAddress]);
 
-  // Only offer Hyperliquid signing on the actual Spot/Perp terminal.
-  // A zero-balance user may still configure trading permissions voluntarily.
-  const isTradeTerminalActive = hasTradingAccess &&
-    (activeTab === ActiveTab.Spot || activeTab === ActiveTab.Perp);
-  const showTradingSetup =
-    isTradeTerminalActive &&
-    !!normalizedTradingAddress &&
-    !showTrustShieldPopup &&
-    !tradingSetupComplete &&
-    !tradingSetupDismissed &&
-    // Show authorisation only on an explicit button click, not automatically at startup.
-    (tradingSetupRequested || tradingSetupBusy);
-
   const requestTradingSetup = useCallback(() => {
     setTradingSetupDismissed(false);
     setTradingSetupRequested(true);
@@ -1260,6 +1248,19 @@ export default function App() {
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, []);
+  // The actual trading terminal is also mounted on Markets in desktop / browser
+  // Desktop Site mode. Previously the Enable Trading request was accepted but
+  // the wallet setup popup could never mount from that view.
+  const isTradeTerminalActive = hasTradingAccess &&
+    hasHyperliquidTradingTerminal(activeTab,wideTradingViewport);
+  const showTradingSetup =
+    isTradeTerminalActive &&
+    !!normalizedTradingAddress &&
+    !showTrustShieldPopup &&
+    !tradingSetupComplete &&
+    !tradingSetupDismissed &&
+    // Wallet authorization only on explicit user action, never automatically.
+    (tradingSetupRequested || tradingSetupBusy);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showWalletModal, setShowWalletModal] = useState(false);
   const [customAddressInput, setCustomAddressInput] = useState("");
