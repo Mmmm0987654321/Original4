@@ -9,6 +9,7 @@ import type {ChartPriceLine} from "../../lib/chartLines";
 import type {Position} from "../../types";
 import type {ChartLineAction} from "./ChartPositionHud";
 import ChartRiskRewardOverlay,{type RiskRewardDraft,type RiskRewardLayout} from "./ChartRiskRewardOverlay";
+import NativePositionDrawingPanel from "./NativePositionDrawingPanel";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import "./vibe-theme.css";
 
@@ -117,6 +118,8 @@ export function VibePane({
     if(riskPanTimer.current!==null){clearInterval(riskPanTimer.current);riskPanTimer.current=null}
   };
   const [nativePositionDetailsOpen,setNativePositionDetailsOpen]=useState(false);
+  const [nativeDrawingId,setNativeDrawingId]=useState<string|null>(null);
+  const [nativeDrawingRevision,setNativeDrawingRevision]=useState(0);
   // A native Long/Short drawing is independent from an actual open position.
   // Its text is readable when selected but must dismiss on request/outside tap.
   const hideNativePositionDetails=()=>{
@@ -128,6 +131,9 @@ export function VibePane({
     chart.drawings.hovered=null;
     chart.requestRender("full");
     setNativePositionDetailsOpen(false);
+    setNativeDrawingId(null);
+    mountRef.current?.closest<HTMLElement>(".hidedex-vibe-host")
+      ?.setAttribute("data-native-position-selected","false");
   };
   const openRiskReward=()=>{
     const chart=chartRef.current,p=position;
@@ -462,6 +468,8 @@ export function VibePane({
     const el=mountRef.current;
     if(!el)return;
     let cancelled=false,chart:Chart|null=null;
+    setNativePositionDetailsOpen(false);
+    setNativeDrawingId(null);
     let datafeed:VibeMarketDatafeed|null=null;
     let timer:ReturnType<typeof setTimeout>|null=null;
     const disposers:Array<()=>void>=[];
@@ -587,8 +595,8 @@ export function VibePane({
               // their saved price/time points, P/L math, or editable handles.
               drawings:state.drawings.map(d=>
                 d.type==="long_position"||d.type==="short_position"
-                  ?{...d,style:{...d.style,compact:false,alwaysShowStats:false,showPriceLabels:false,fontSize:10,
-                    labelTextColor:"#ffffff",labelBackgroundColor:"#19232d"}}
+                  ?{...d,style:{...d.style,compact:true,alwaysShowStats:false,showPriceLabels:false,fontSize:10,
+                    labelTextColor:typeof d.style.labelTextColor==="string"?d.style.labelTextColor:"#ffffff",labelBackgroundColor:"#19232d"}}
                   :d
               ),
               interval:migrateToFive?"5":state.interval,
@@ -633,7 +641,7 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
-      const concisePositionStyle={compact:false,alwaysShowStats:false,showPriceLabels:false,fontSize:10,
+      const concisePositionStyle={compact:true,alwaysShowStats:false,showPriceLabels:false,fontSize:10,
         labelTextColor:"#ffffff",labelBackgroundColor:"#19232d"};
       // VibeChart exposes per-tool defaults; use its native compact option.
       chart.drawings.setTemplate("long_position",concisePositionStyle);
@@ -691,8 +699,35 @@ export function VibePane({
         document.removeEventListener("pointercancel",nativeTapCancel,true);
       });
       disposers.push(chart.subscribe("drawingSelected",drawing=>{
-        setNativePositionDetailsOpen(drawing?.type==="long_position"||drawing?.type==="short_position");
+        const isNative=!!drawing&&(drawing.type==="long_position"||drawing.type==="short_position");
+        setNativePositionDetailsOpen(isNative);
+        setNativeDrawingId(isNative?drawing!.id:null);
+        setNativeDrawingRevision(v=>v+1);
+        el.closest<HTMLElement>(".hidedex-vibe-host")
+          ?.setAttribute("data-native-position-selected",String(isNative));
       }));
+      // Keep the selected drawing's metrics in sync while its handles move.
+      // Debounce state updates to one animation frame and persist edits via
+      // the chart's existing saved drawing format (no custom serialization).
+      let nativeDrawingFrame=0;
+      const refreshNativeDrawing=()=>{
+        if(nativeDrawingFrame||!chart?.drawings.selected)return;
+        nativeDrawingFrame=requestAnimationFrame(()=>{
+          nativeDrawingFrame=0;
+          if(!cancelled&&chart?.drawings.selected)
+            setNativeDrawingRevision(v=>v+1);
+        });
+      };
+      disposers.push(chart.drawings.changed.subscribe(()=>{
+        refreshNativeDrawing();
+        schedule();
+      }));
+      disposers.push(chart.subscribe("visibleRangeChanged",refreshNativeDrawing));
+      disposers.push(chart.subscribe("dataLoaded",refreshNativeDrawing));
+      disposers.push(()=>{if(nativeDrawingFrame)cancelAnimationFrame(nativeDrawingFrame)});
+      // The floating-toolbar shadow is hidden only while our native
+      // Long/Short controls are visible. Other drawing tools retain VibeChart
+      // standard controls, context menus and property dialogs.
       if(migrateToFive){
         try{localStorage.setItem(defaultKey,"1")}catch{}
       }
@@ -1013,23 +1048,26 @@ export function VibePane({
       persist();cancelled=true;
       if(timer)clearTimeout(timer);
       for(const off of disposers)try{off()}catch{}
+      el.closest<HTMLElement>(".hidedex-vibe-host")
+        ?.removeAttribute("data-native-position-selected");
       chartRef.current=null;
       datafeed?.destroy();
       try{chart?.destroy()}catch{}
     };
   },[marketCoin,slot,storageKey,paint,syncAutoScale,onUnavailable,onReady,displayTicker,pricePrecision]);
+  const selectedNativeChart=chartRef.current;
+  const selectedNativeDrawing=selectedNativeChart?.drawings.selected;
   const entryPnl=position?.metricAvailability?.pnl===false||!Number.isFinite(position?.unrealizedPnl)
     ?null:Number(position?.unrealizedPnl);
   return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
     <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
-    {nativePositionDetailsOpen&&<button type="button"
-      data-testid="native-position-hide-details"
-      aria-label="Hide selected drawing details"
-      onPointerDown={event=>event.stopPropagation()}
-      onClick={event=>{event.stopPropagation();hideNativePositionDetails()}}
-      className="pointer-events-auto absolute right-[70px] top-[45px] z-[48] flex items-center gap-1 rounded border border-white/40 bg-[#1b2330]/95 px-2 py-1 text-[10px] font-semibold text-white shadow-lg">
-      Hide details <span aria-hidden="true">×</span>
-    </button>}
+    {nativePositionDetailsOpen&&nativeDrawingId&&selectedNativeChart&&
+      selectedNativeDrawing?.id===nativeDrawingId&&
+      <NativePositionDrawingPanel key={nativeDrawingId}
+        chart={selectedNativeChart} drawing={selectedNativeDrawing}
+        host={mountRef.current} revision={nativeDrawingRevision}
+        onDismiss={hideNativePositionDetails}/>}
+
     {showScaleButton&&<button type="button" aria-label="Price and time scale controls" aria-expanded={scaleOpen}
       title="Price and time scale controls" className="hidedex-vibe-scale-trigger"
       onClick={()=>setScaleOpen(v=>!v)}>↕</button>}

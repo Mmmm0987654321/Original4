@@ -768,3 +768,26 @@
 .hidedex-vibe-host .vc-pane-buttons {
   display: none !important;
 }
+
+/* Hide only the oversized native floating toolbar for selected Long/Short
+   drawings; other drawings keep their original VibeChart editing tools.
+   Our responsive drawing toolbar lives inside the actual chart plot and
+   never extends over the price axis or outside the chart container. */
+.hidedex-vibe-host[data-native-position-selected="true"] .vc-floating-toolbar{
+  display:none!important;
+}
+.hidedex-vibe-host [data-testid="native-position-detail-panel"]{
+  box-sizing:border-box;
+  min-width:0;
+  overflow:hidden;
+}
+.hidedex-vibe-host [data-testid="native-position-detail-panel"] button:disabled{
+  opacity:.45;
+  cursor:not-allowed;
+}
+@media(max-width:640px){
+  .hidedex-vibe-host [data-testid="native-position-calculated-stats"]{
+    scrollbar-width:thin;
+    overscroll-behavior:contain;
+  }
+}
