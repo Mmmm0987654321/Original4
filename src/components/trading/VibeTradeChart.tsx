@@ -100,7 +100,6 @@ export function VibePane({
   const [riskDraft,setRiskDraft]=useState<RiskRewardDraft|null>(null);
   const positionRef=useRef(position);
   positionRef.current=position;
-  const autoFittedEntry=useRef<string|null>(null);
   const riskRef=useRef<RiskRewardDraft|null>(null);
   const riskScaleBefore=useRef<{min:number;max:number;auto:boolean}|null>(null);
   const [riskLayout,setRiskLayout]=useState<RiskRewardLayout|null>(null);
@@ -185,12 +184,14 @@ export function VibePane({
       entryLongPressRef.current=null;
     }
   };
-  const entryPointerDown=(event:React.PointerEvent<HTMLButtonElement>,mark:DrawLine)=>{
+  const entryPointerDown=(event:React.PointerEvent<HTMLButtonElement>,_mark:DrawLine)=>{
     event.stopPropagation();
     if(event.pointerType==="mouse"&&event.button!==0)return;
     cancelEntryLongPress();
     suppressEntryClickRef.current=false;
     entryGestureRef.current={pointerId:event.pointerId,x:event.clientX,y:event.clientY,fired:false};
+    // Pointer capture keeps touch gestures active when the finger leaves the tag.
+    try{event.currentTarget.setPointerCapture(event.pointerId)}catch{}
     entryLongPressRef.current=setTimeout(()=>{
       const gesture=entryGestureRef.current;
       if(!gesture||gesture.pointerId!==event.pointerId)return;
@@ -198,19 +199,31 @@ export function VibePane({
       suppressEntryClickRef.current=true;
       entryLongPressRef.current=null;
       openRiskReward();
-    },2000);
+    },700);
   };
   const entryPointerMove=(event:React.PointerEvent<HTMLButtonElement>)=>{
     const gesture=entryGestureRef.current;
-    if(gesture&&gesture.pointerId===event.pointerId&&
-       Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)>9)
-      cancelEntryLongPress();
+    if(!gesture||gesture.pointerId!==event.pointerId)return;
+    if(gesture.fired){
+      const draft=riskRef.current,chart=chartRef.current;
+      const pane=mountRef.current?.querySelector<HTMLElement>(".vc-pane");
+      if(!draft||!chart||!pane)return;
+      try{
+        const entryY=chart.priceScale("main","right").priceToCoordinate(draft.entry);
+        const y=event.clientY-pane.getBoundingClientRect().top;
+        if(!Number.isFinite(entryY))return;
+        const kind:"tp"|"sl"=(y<entryY)===(draft.side==="LONG")?"tp":"sl";
+        moveRiskHandle(kind,event.clientY);
+      }catch{/* Gesture changes a visual draft only, never live orders. */}
+      return;
+    }
+    if(Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)>22)cancelEntryLongPress();
   };
   const entryPointerEnd=(event:React.PointerEvent<HTMLButtonElement>)=>{
-    if(entryGestureRef.current?.pointerId===event.pointerId){
-      cancelEntryLongPress();
-      entryGestureRef.current=null;
-    }
+    if(entryGestureRef.current?.pointerId!==event.pointerId)return;
+    cancelEntryLongPress();
+    entryGestureRef.current=null;
+    try{if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId)}catch{}
   };
   useEffect(()=>()=>{if(entryLongPressRef.current!==null)clearTimeout(entryLongPressRef.current)},[]);
   const beginLineDrag=(event:React.PointerEvent<HTMLButtonElement>,mark:DrawLine)=>{
@@ -291,29 +304,7 @@ export function VibePane({
     // Do not place a position line at a made-up zero coordinate while the
     // native price range is still loading. The on-chart position badge remains
     // visible and dataLoaded/visibleRangeChanged will repaint real lines.
-    const visibleRange=priceScale.raw.priceRange();
-    if(!visibleRange)return;
-    // Fit an opened Entry ONCE when offscreen; never fake its price
-    // and never override the trader's later manual pan/zoom choices.
-    const openPos=positionRef.current;
-    const actualEntry=openPos?.metricAvailability?.entry===false?NaN:Number(openPos?.entryPrice);
-    if(openPos&&Number.isFinite(actualEntry)&&actualEntry>0&&
-       Number.isFinite(visibleRange.min)&&Number.isFinite(visibleRange.max)){
-      const key=openPos.id+":"+actualEntry;
-      if(autoFittedEntry.current!==key){
-        autoFittedEntry.current=key;
-        if(actualEntry<visibleRange.min||actualEntry>visibleRange.max){
-          try{
-            const lo=Math.min(visibleRange.min,actualEntry),hi=Math.max(visibleRange.max,actualEntry);
-            const pad=Math.max((hi-lo)*.08,actualEntry*.002);
-            priceScale.raw.setPriceRange({min:Math.max(.00000001,lo-pad),max:hi+pad},true);
-            chart.requestRender("full");
-            requestAnimationFrame(()=>{if(chartRef.current===chart)paint()});
-            return;
-          }catch{/* Keep native price scale on an unsupported axis. */}
-        }
-      }
-    }
+    if(!priceScale.raw.priceRange())return;
     const linesOnScreen:DrawLine[]=[];
     let aboveSlot=0;
     let belowSlot=0;
@@ -524,6 +515,14 @@ export function VibePane({
             restored={
               ...state,
               symbol:displayTicker,
+              // Simplify old native Long/Short drawings without changing
+              // their saved price/time points, P/L math, or editable handles.
+              drawings:state.drawings.map(d=>
+                d.type==="long_position"||d.type==="short_position"
+                  ?{...d,style:{...d.style,compact:true,alwaysShowStats:true,fontSize:10,
+                    labelTextColor:"#ffffff",labelBackgroundColor:"#19232d"}}
+                  :d
+              ),
               interval:migrateToFive?"5":state.interval,
               options:{
                 ...state.options,
@@ -566,6 +565,11 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
+      const concisePositionStyle={compact:true,alwaysShowStats:true,fontSize:10,
+        labelTextColor:"#ffffff",labelBackgroundColor:"#19232d"};
+      // VibeChart exposes per-tool defaults; use its native compact option.
+      chart.drawings.setTemplate("long_position",concisePositionStyle);
+      chart.drawings.setTemplate("short_position",concisePositionStyle);
       if(migrateToFive){
         try{localStorage.setItem(defaultKey,"1")}catch{}
       }
@@ -928,19 +932,10 @@ export function VibePane({
         key={mark.key} data-position-edge={mark.offscreen??"inside"}
         data-testid={mark.kind==="entry"?"chart-entry-price-line":"chart-order-price-line"}
         className="absolute right-[2px]"
-        style={{top:mark.y,left:mark.left,borderTopWidth:1,
-          borderTopColor:mark.color,borderTopStyle:mark.offscreen?"dotted":mark.dashed?"dashed":"solid",
+        style={{top:mark.y,left:mark.left,borderTopWidth:mark.offscreen?0:1,
+          borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",
           opacity:mark.offscreen?0.68:0.96}}
-        title={mark.offscreen?"Offscreen "+mark.kind.toUpperCase()+" at "+fmt(mark.price)+" (dotted guide only)":undefined}>
-        {/* The price is offscreen when Entry is 78 but candles are at 60.
-            The desktop dotted rule is an OFFSCREEN direction guide only;
-            never pretend the rule's y-coordinate equals Entry price. */}
-        {mark.offscreen&&mark.kind==="entry"&&
-          <span data-testid="chart-offscreen-level-guide"
-            className="pointer-events-none absolute left-0 -top-4 text-[9px] font-semibold"
-            style={{color:mark.color}} aria-label="Entry outside visible price range">
-            {mark.offscreen==="above"?"↑":"↓"} Offscreen
-          </span>}
+        >
         {mark.kind==="entry"&&onLineAction
         ?<div className="pointer-events-auto absolute right-0 -top-[14px] flex h-7 max-w-full items-center shadow-sm"
           data-testid="chart-entry-price-control">
@@ -950,7 +945,6 @@ export function VibePane({
             onPointerMove={entryPointerMove}
             onPointerUp={entryPointerEnd}
             onPointerCancel={entryPointerEnd}
-            onPointerLeave={event=>{if(entryGestureRef.current?.pointerId===event.pointerId)cancelEntryLongPress()}}
             onContextMenu={event=>event.preventDefault()}
             onClick={event=>{
               event.stopPropagation();
@@ -973,10 +967,10 @@ export function VibePane({
             className="flex h-7 w-6 shrink-0 items-center justify-center border border-white/30 bg-[#171c22] text-base font-bold text-white hover:bg-rose-900/80">
             ×
           </button>
-          <span className="flex h-7 w-[50px] shrink-0 items-center justify-center rounded-r border border-l-0 px-0.5 text-[9px] font-bold tabular-nums sm:w-[57px] sm:text-[10px]"
+          {!mark.offscreen&&<span className="flex h-7 w-[50px] shrink-0 items-center justify-center rounded-r border border-l-0 px-0.5 text-[9px] font-bold tabular-nums sm:w-[57px] sm:text-[10px]"
             style={{borderColor:mark.color,backgroundColor:mark.color,color:"#0d1119"}}>
             {fmt(mark.price)}
-          </span>
+          </span>}
         </div>
         :onLineAction&&(mark.kind==="tp"||mark.kind==="sl"||mark.kind==="buy"||mark.kind==="sell")
         ?<button type="button" title={"Manage "+mark.label+" — confirm exchange changes"}

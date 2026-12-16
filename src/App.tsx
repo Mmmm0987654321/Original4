@@ -1104,7 +1104,12 @@ export default function App() {
     refetchUserFills,
     refetchSpotClearinghouseState,
   ]);
-  const [selectedSymbol, setSelectedSymbol] = useState("");
+  // A public market-view preference only; never affects wallet authorization.
+  const [selectedSymbol, setSelectedSymbol] = useState<string>(()=>{
+    try{const saved=localStorage.getItem("hidedex_last_selected_symbol_v1")||"";
+      return saved.length<=100?saved:"";
+    }catch{return ""}
+  });
 
   useEffect(() => {
     // Switching wallet does not change the requested Spot/Perp tab.
@@ -1668,11 +1673,15 @@ export default function App() {
     setTokens(mappedTokens);
 
     setSelectedSymbol((current) =>
-      current ||
-      mappedTokens[0]?.symbol ||
-      ""
+      !mappedTokens.length?current:
+      mappedTokens.some(t=>t.symbol===current)?current:
+      mappedTokens[0]?.symbol||""
     );
   }, [cryptoData, rwaData]);
+  useEffect(()=>{
+    if(!selectedSymbol||!tokens.some(t=>t.symbol===selectedSymbol))return;
+    try{localStorage.setItem("hidedex_last_selected_symbol_v1",selectedSymbol)}catch{}
+  },[selectedSymbol,tokens]);
   const [registryStatus, setRegistryStatus] = useState<"loading" | "ready" | "error">("loading");
   const [registryError, setRegistryError] = useState<string | null>(null);
 

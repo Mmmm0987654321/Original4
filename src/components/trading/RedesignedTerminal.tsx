@@ -4579,7 +4579,7 @@ export default function RedesignedTerminal({
           view={topViewMode}
           chart={<div className="relative w-full min-w-0" id="hidedex-chart-engine-container">
             <React.Suspense fallback={<div className="flex min-h-[280px] items-center justify-center text-xs text-brand-sub">Loading chart workspace…</div>}>
-              <ChartMultiWorkspace tokens={tokens} selectedSymbol={symbol} initialMode={chartMarketMode??(isPerp?"perp":"spot")}
+              <ChartMultiWorkspace tokens={tokens} selectedSymbol={symbol} initialMode={chartMarketMode??(isPerp?"perp":"spot")} onSelectMarket={(nextSymbol,nextMode)=>{onSelectToken(nextSymbol);setIsPerp(nextMode==="perp")}}
                 positions={positions} orders={openOrders} tradeHistory={tradeHistory}
                 onPrepareOrder={prepareOrderFromChart} onClosePosition={setChartCloseCandidate}
                 onSavePositionTpSl={onSavePositionTpSl} onCancelOrder={onCancelOrder}

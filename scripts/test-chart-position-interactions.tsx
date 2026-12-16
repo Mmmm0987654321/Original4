@@ -53,7 +53,7 @@ const action=(kind:ChartLineAction["kind"],nonce:number):ChartLineAction=>({
 await render(null);
 assert.equal(document.querySelector('[data-testid="chart-position-action-menu"]'),null);
 await render(action("entry",1));
-assert.ok(document.querySelector('[data-testid="chart-position-menu-backdrop"]'));
+assert.equal(document.querySelector('[data-testid="chart-position-menu-backdrop"]'),null,"No full-screen action backdrop.");
 const menu=document.querySelector('[data-testid="chart-position-action-menu"]')!;
 assert.ok(menu.textContent?.includes("↑ 0.13 HYPE")&&!menu.textContent?.includes("LONG 0.13"),"Popup direction arrow replaces LONG label.");
 const options=[...menu.querySelectorAll("button")].map(x=>x.textContent?.trim())
@@ -62,7 +62,7 @@ assert.deepEqual(options,["Set TP","Set SL","Close this position…"],
   "Popup must retain only the original three position actions.");
 assert.ok([...menu.querySelectorAll("button")]
  .filter(x=>x.textContent?.trim()==="Set TP"||x.textContent?.trim()==="Set SL"||x.textContent?.startsWith("Close this position"))
- .every(x=>(x as HTMLElement).style.color==="rgb(255, 255, 255)"),"All three buttons must have white text.");
+ .every(x=>(x as HTMLElement).className.includes("text-white")),"All three buttons must have white text.");
 await tap("Set TP");
 assert.ok(document.querySelector('[aria-label="Set TP/SL trigger"]'),"Set TP must open a real form.");
 assert.equal((document.querySelector('input[type="number"]') as HTMLInputElement).value,"82");

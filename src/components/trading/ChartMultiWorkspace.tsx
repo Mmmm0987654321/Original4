@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
-import {Maximize2,Minimize2,Search,ChevronDown,Check,X,Plus} from "lucide-react";
+import {Maximize2,Minimize2,Search,ChevronDown,Check,X} from "lucide-react";
 import type {TokenMetadata,Position,OpenOrder,TradeHistoryItem} from "../../types";
 import {getSpotAssetData} from "../../lib/hyperliquid";
 import {buildChartLines,type ChartPriceLine} from "../../lib/chartLines";
@@ -81,7 +81,6 @@ function MarketChartSlot({
   const valid=!!token&&!!marketCoin&&validCoin(marketCoin);
   const [failedCoin,setFailedCoin]=useState<string|null>(null);
   const [fitPositionNonce,setFitPositionNonce]=useState(0);
-  const [tradeMenu,setTradeMenu]=useState(false);
   const [lineAction,setLineAction]=useState<ChartLineAction|null>(null);
   const lineActionCounter=useRef(0);
   // Spot and perpetuals must never show the other's price. The spot context
@@ -146,6 +145,7 @@ function MarketChartSlot({
   const originalHistory=activeMarket&&sameSpot?tradeHistory:[];
   const unavailable=useCallback(()=>setFailedCoin(marketCoin),[marketCoin]);
   const noop=useCallback(()=>{},[]);
+  const viewportRef=useRef<HTMLDivElement|null>(null);
   return <section className="relative min-w-0 overflow-visible border border-brand-border bg-brand-bg" data-chart-slot={displayIndex+1} data-chart-slot-id={index} data-chart-symbol={slot.symbol}>
     <div className="relative z-[60] flex h-[38px] w-full min-w-0 items-center gap-1 border-b border-brand-border bg-brand-surface px-1">
       <button type="button" aria-label={`Choose market for chart ${displayIndex+1}`} onClick={onPicker}
@@ -168,22 +168,6 @@ function MarketChartSlot({
         <X size={15} strokeWidth={2}/>
       </button>}
       {layoutControl}
-      <div className="relative z-[95] shrink-0">
-        <button type="button" aria-label="Trade from this chart" aria-expanded={tradeMenu}
-          disabled={!token||!valid} onClick={()=>setTradeMenu(v=>!v)}
-          title="Prepare a Buy or Sell order for this exact market"
-          className="flex h-7 w-7 items-center justify-center rounded border border-brand-border text-brand-text disabled:opacity-40">
-          <Plus size={15}/>
-        </button>
-        {tradeMenu&&token&&<div className="absolute left-0 top-[calc(100%+5px)] z-[100] min-w-[126px] rounded-lg border border-brand-border bg-brand-card p-1 shadow-xl">
-          {(["BUY","SELL"] as const).map(side=><button type="button" key={side}
-            className={`block w-full rounded px-2 py-2 text-left text-[11px] font-bold hover:bg-brand-overlay-normal ${side==="BUY"?"text-brand-profit":"text-brand-loss"}`}
-            onClick={()=>{setTradeMenu(false);onPrepareOrder(side,token,isSpot?"spot":"perp")}}>
-            {side==="BUY"?(isSpot?"Buy":"Buy / Long"):(isSpot?"Sell":"Sell / Short")}
-          </button>)}
-          <span className="block border-t border-brand-border px-2 py-1 text-[9px] text-brand-sub">Opens existing order form</span>
-        </div>}
-      </div>
       <div className="ml-auto shrink-0">
         <ChartModeToggle inline active={engine} advancedAvailable={advancedReady} onChange={next=>onSlotChange({engine:next})}/>
       </div>
@@ -194,7 +178,7 @@ function MarketChartSlot({
     </div>
     {/* Exactly one chart viewport. The position is painted at its real
         price level inside the engine, not in a row above the timeframe. */}
-    <div className="relative isolate min-w-0" data-testid="chart-price-position-viewport">
+    <div ref={viewportRef} className="relative isolate min-w-0" data-testid="chart-price-position-viewport">
     {!valid?<div className="flex min-h-[240px] items-center justify-center p-4 text-center text-xs text-brand-muted">
       {isSpot&&spotQuery.isPending?"Loading exact Spot market…":isSpot&&spotQuery.isError?"Spot market not available; choose another listed market.":"This market has no verified chart feed; choose another market."}
     </div>:engine==="vibe"?<React.Suspense fallback={<div className="flex items-center justify-center text-xs text-brand-muted" style={{height}}>Loading Advanced chart…</div>}>
@@ -214,7 +198,7 @@ function MarketChartSlot({
       forceShowPositionLines={lines.length>0}
       tradeHistory={originalHistory}
     />}
-    <ChartPositionHud position={matched??null} positionSymbol={symbolLabel}
+    <ChartPositionHud position={matched??null} positionSymbol={symbolLabel} viewportRef={viewportRef}
       orders={matchedOrders} onReviewClose={onClosePosition}
       onFitPosition={engine==="vibe"&&matched?()=>setFitPositionNonce(n=>n+1):undefined}
       onSavePositionTpSl={onSavePositionTpSl} onCancelOrder={onCancelOrder} onModifyOrder={onModifyOrder}
@@ -228,12 +212,13 @@ const MemoMarketChartSlot=React.memo(MarketChartSlot);
 
 export default function ChartMultiWorkspace({
   tokens,selectedSymbol,initialMode="perp",positions,orders,tradeHistory,
-  onClosePosition,onPrepareOrder,onSavePositionTpSl,onCancelOrder,onModifyOrder,
+  onClosePosition,onPrepareOrder,onSavePositionTpSl,onCancelOrder,onModifyOrder,onSelectMarket,
 }:{
   tokens:TokenMetadata[];selectedSymbol:string;initialMode?:MarketMode;positions:Position[];orders:OpenOrder[];
   tradeHistory:TradeHistoryItem[];
   onPrepareOrder:(side:"BUY"|"SELL",token:TokenMetadata,mode:MarketMode)=>void;
   onClosePosition:(position:Position)=>void;
+  onSelectMarket?:(symbol:string,mode:MarketMode)=>void;
   onSavePositionTpSl?:(position:Position,tp:number|null,sl:number|null)=>Promise<void>|void;
   onCancelOrder?:(id:string)=>Promise<void>|void;
   onModifyOrder?:(id:string,price:number,size:number)=>Promise<void>|void;
@@ -417,6 +402,6 @@ export default function ChartMultiWorkspace({
     {picker!==null&&<MarketSelector
       tokens={tokens} selectedSymbol={slots[picker].symbol} initialCategory={slots[picker].mode==="spot"?"spot":"perps"}
       onClose={()=>setPicker(null)}
-      onSelectToken={(symbol,mode)=>{const tok=tokens.find(t=>t.symbol===symbol);if(!tok)return;patchSlot(picker,{symbol,mode:tok.isSpotOnly?"spot":mode});setPicker(null)}}/>}
+      onSelectToken={(symbol,mode)=>{const tok=tokens.find(t=>t.symbol===symbol);if(!tok)return;const nextMode=tok.isSpotOnly?"spot":mode;patchSlot(picker,{symbol,mode:nextMode});if(visibleSlotIds.length===1)onSelectMarket?.(symbol,nextMode);setPicker(null)}}/>}
   </div>;
 }

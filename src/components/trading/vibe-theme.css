@@ -760,3 +760,11 @@
     height: 28px;
   }
 }
+
+
+/* Native pane buttons (up/down/maximize/collapse) have no useful action
+   on a single price pane and persist on touch after tap. Hide this chrome;
+   retain drawing edit toolbar, zoom, scale, indicators and chart type. */
+.hidedex-vibe-host .vc-pane-buttons {
+  display: none !important;
+}
