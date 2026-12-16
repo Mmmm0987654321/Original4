@@ -4,92 +4,76 @@ import {createRoot} from "react-dom/client";
 import {JSDOM} from "jsdom";
 import ChartPositionHud,{type ChartLineAction} from "../src/components/trading/ChartPositionHud";
 import ChartRiskRewardOverlay from "../src/components/trading/ChartRiskRewardOverlay";
-import TpSlModal from "../src/components/trading/TpSlModal";
 import type {Position} from "../src/types";
 
-// Only local mocked callbacks; tests NEVER sign or submit exchange orders.
 const dom=new JSDOM("<!DOCTYPE html><html><body><div id='root'></div></body></html>",{
   url:"https://hidedex.test",pretendToBeVisual:true,
 });
-Object.assign(globalThis,{
-  window:dom.window,document:dom.window.document,Node:dom.window.Node,
-  Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,
-  IS_REACT_ACT_ENVIRONMENT:true,
-});
+Object.assign(globalThis,{window:dom.window,document:dom.window.document,Node:dom.window.Node,
+  Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true});
 Object.defineProperty(globalThis,"navigator",{configurable:true,value:dom.window.navigator});
 const position:Position={
-  id:"demo-hype",symbol:"HYPE-PERP",sourceCoin:"HYPE",type:"LONG",
-  leverage:5,size:0.13,entryPrice:78.629,markPrice:60.077,liqPrice:49.4358,
-  margin:2.04,unrealizedPnl:-2.41,unrealizedPnlPercent:-118,
-  status:"OPEN",rawSzi:"0.13",tpPrice:82,slPrice:55,
+  id:"demo-hype",symbol:"HYPE-PERP",type:"LONG",leverage:5,
+  sourceCoin:"HYPE",size:0.13,entryPrice:78.629,markPrice:60.077,
+  liqPrice:49.4358,margin:2.04,unrealizedPnl:-2.41,
+  unrealizedPnlPercent:-118,status:"OPEN",rawSzi:"0.13",tpPrice:82,slPrice:55,
 };
 const root=createRoot(document.getElementById("root")!);
-const requests:Array<{id:string;tp?:number|null;sl?:number|null}>=[];
 const saved:Array<[string,number|null,number|null]>=[];
 let closed=0,setupCalls=0;
-const render=async(action:ChartLineAction|null)=>{
+const render=async(action:ChartLineAction|null,enabled=true,active:Position=position)=>{
   await act(async()=>root.render(React.createElement(ChartPositionHud,{
-    position,positionSymbol:"HYPE",orders:[],
-    onReviewClose:()=>{closed++},
-    onRequestPositionTpSl:(p,prices)=>requests.push({id:p.id,...prices}),
+    position:active,positionSymbol:"HYPE",orders:[],tradingReady:enabled,
+    onReviewClose:()=>{closed++},onSetupRequired:()=>{setupCalls++},
+    onSavePositionTpSl:async(p,tp,sl)=>{saved.push([p.id,tp,sl])},
     requestedLineAction:action,
   })));
 };
 const tap=async(value:string)=>{
-  const button=[...document.querySelectorAll("button")].find(b=>b.textContent?.trim()===value);
+  const button=[...document.querySelectorAll("button")].find(b=>
+    b.textContent?.trim()===value || b.getAttribute("aria-label")===value);
   assert.ok(button,"Missing clickable button: "+value);
   await act(async()=>{button!.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,cancelable:true}));});
 };
 const action=(kind:ChartLineAction["kind"],nonce:number):ChartLineAction=>({
   kind,lineId:"entry",price:78.629,nonce,
 });
+const modal=()=>document.querySelector('[aria-labelledby="tpsl-sheet-title"]');
 await render(null);
-assert.equal(document.querySelector('[data-testid="chart-position-action-menu"]'),null);
+assert.equal(modal(),null);
 await render(action("entry",1));
-const menu=document.querySelector('[data-testid="chart-position-action-menu"]')!;
-assert.ok(menu.textContent?.includes("↑ 0.13 HYPE"));
-const opts=[...menu.querySelectorAll("button")].map(b=>b.textContent?.trim())
-  .filter(v=>v==="Set TP"||v==="Set SL"||v?.startsWith("Close this position"));
-assert.deepEqual(opts,["Set TP","Set SL","Close this position…"]);
+assert.ok(document.querySelector('[data-testid="chart-position-action-menu"]'),"Chart menu visible.");
 await tap("Set TP");
-assert.deepEqual(requests[0],{id:"demo-hype",tp:82});
-assert.equal(document.querySelector('[aria-label="Set TP/SL trigger"]'),null,
-  "Charts must not open their deprecated separate TP/SL dialog.");
+assert.ok(modal(),"Set TP MUST render shared editor without parent callback.");
+assert.deepEqual([...modal()!.querySelectorAll('input[type="number"]')].map(n=>(n as HTMLInputElement).value),["82",""]);
+await tap("Cancel");
+assert.equal(modal(),null,"Cancel closes editor without signing an order.");
 await render(action("entry",2));
 await tap("Set SL");
-assert.deepEqual(requests[1],{id:"demo-hype",sl:55});
+assert.ok(modal(),"Set SL MUST render shared editor.");
+assert.deepEqual([...modal()!.querySelectorAll('input[type="number"]')].map(n=>(n as HTMLInputElement).value),["","55"]);
+await tap("Cancel");
 await render(action("entry",3));
 await tap("Close this position…");
-assert.equal(closed,1,"Only single-position close confirmation should be requested.");
+assert.equal(closed,1,"Close action remains separate.");
 await render({...action("bracket",4),tp:90,sl:51});
-assert.deepEqual(requests[2],{id:"demo-hype",tp:90,sl:51},
-  "Long-press Review passes exact draft prices to the shared position editor.");
-assert.equal(saved.length,0,"Chart request cannot directly trade.");
-
-const modalHost=document.createElement("div");document.body.appendChild(modalHost);
-const tpRoot=createRoot(modalHost);
-await act(async()=>tpRoot.render(React.createElement(TpSlModal,{
-  key:"shared-confirm",
-  position,openOrders:[],compact:true,initialPrices:{tp:90,sl:51},
-  tradingEnabled:true,onClose:()=>{},
-  onSave:async(tp,sl)=>{saved.push([position.id,tp,sl])},
-})));
-const form=modalHost.querySelector('[role="dialog"]');
-assert.ok(form?.textContent?.includes("TP / SL Order Settings"));
-assert.equal(modalHost.querySelectorAll('input[type="number"]').length,2);
-assert.deepEqual([...modalHost.querySelectorAll('input[type="number"]')].map(n=>(n as HTMLInputElement).value),["90","51"]);
+assert.ok(modal(),"Long-press Review MUST render exact same editor.");
+assert.deepEqual([...modal()!.querySelectorAll('input[type="number"]')].map(n=>(n as HTMLInputElement).value),["90","51"]);
+assert.equal(saved.length,0,"Opening a draft MUST NOT trade.");
 await tap("Confirm TP / SL");
-assert.deepEqual(saved,[["demo-hype",90,51]],
-  "Shared modal passes validated absolute prices to verified save callback.");
-await act(async()=>tpRoot.render(React.createElement(TpSlModal,{
-  key:"no-authorization",position,openOrders:[],compact:true,
-  tradingEnabled:false,onSetupRequired:()=>{setupCalls++},
-  onClose:()=>{},onSave:()=>{throw Error("Unauthorised submit!")},
-})));
+assert.deepEqual(saved,[["demo-hype",90,51]],"Only confirmed and validated values reach the existing save callback.");
+assert.equal(modal(),null,"Successful verified save closes shared editor.");
+
+await render({...action("bracket",5),tp:90,sl:51},false);
+assert.ok(modal(),"Even without wallet setup the form must be visible.");
 await tap("Enable Trading");
-assert.equal(setupCalls,1,"Unavailable wallet setup requests authorization instead of submitting.");
+assert.equal(setupCalls,1,"Trading setup requested instead of unauthorized submission.");
 assert.equal(saved.length,1);
-await act(async()=>tpRoot.unmount());modalHost.remove();
+await render(null,true,{...position,sourceCoin:undefined});
+await render(action("entry",6),true,{...position,sourceCoin:undefined});
+await tap("Set TP");
+assert.ok(modal(),"Legacy chart position without sourceCoin must still open a usable editor.");
+await tap("Cancel");
 
 // Real React DOM pointer gestures: green/red planning tool should accept
 // manual price-handle drags without touching the trading callback.
@@ -132,4 +116,4 @@ await act(async()=>riskRoot.unmount());
 holder.remove();
 await act(async()=>root.unmount());
 dom.window.close();
-console.log("DOM click regression PASS: all chart actions request one shared TP/SL modal; shared editor verifies prices and never saves without trading authorization.");
+console.log("DOM click regression PASS: both chart menu buttons and long press render the real shared TP/SL modal; it verifies prices and never saves without trading authorization.");

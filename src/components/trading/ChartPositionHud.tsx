@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {Check,ShieldAlert,X,ChevronDown} from "lucide-react";
+import TpSlModal from "./TpSlModal";
 import type {Position,OpenOrder} from "../../types";
 import {validateChartTrigger,validPendingPrice,type TriggerKind} from "../../lib/chartTradingSafety";
 import {chartTargetModeError,priceToTargetValue,targetValueToPrice,type ChartTargetMode} from "../../lib/chartTriggerTargets";
@@ -44,12 +45,34 @@ export default function ChartPositionHud({
   const [ordersOpen,setOrdersOpen]=useState(false);
   const [positionMenuOpen,setPositionMenuOpen]=useState(false);
   const [positionMenuTop,setPositionMenuTop]=useState(46);
+  // Own the editor next to the click target. The previous parent-level
+  // request could be lost across workspace/terminal render boundaries.
+  const [positionEditor,setPositionEditor]=useState<{
+    position:Position;positionId:string;symbol:string;side:"LONG"|"SHORT";sourceCoin?:string;
+    initialPrices?:{tp?:number|null;sl?:number|null};nonce:number;
+  }|null>(null);
+  const positionEditorCounter=useRef(0);
   const menuRef=useRef<HTMLDivElement>(null);
   const ordersRef=useRef<HTMLDivElement>(null);
   const current=position&&position.status!=="CLOSED"&&Number(position.size)>0?position:null;
   const pending=orders.filter(o=>o.status==="OPEN"||o.status==="PARTIAL");
   const selectedOrder=action?.type==="order"?pending.find(o=>o.id===action.orderId):undefined;
   const selectedPosition=action&&(action.type==="trigger"||action.type==="bracket")&&current?.id===action.positionId?current:null;
+  const editorPosition=positionEditor&&current&&
+    current.id===positionEditor.positionId &&
+    current.symbol===positionEditor.symbol &&
+    current.type===positionEditor.side &&
+    current.sourceCoin===positionEditor.sourceCoin ? current : null;
+  const openPositionEditor=(prices?:{tp?:number|null;sl?:number|null})=>{
+    if(!current)return;
+    setPositionMenuOpen(false);
+    setOrdersOpen(false);
+    setPositionEditor({
+      position:current,positionId:current.id,symbol:current.symbol,side:current.type,
+      sourceCoin:current.sourceCoin,initialPrices:prices,
+      nonce:++positionEditorCounter.current,
+    });
+  };
 
   const changeTargetMode=(next:ChartTargetMode)=>{
     if(next===targetMode)return;
@@ -64,23 +87,17 @@ export default function ChartPositionHud({
   };
   const showTrigger=(kind:TriggerKind,proposedPrice?:number)=>{
     if(!current)return;
-    setPositionMenuOpen(false);
-    // The parent opens the same validated TpSlModal as the Positions list.
-    // Never use the old standalone chart trigger form or submit here.
     const prior=pending.find(o=>o.tpsl===kind);
     const stored=prior?.triggerPrice??prior?.price??(kind==="tp"?current.tpPrice:current.slPrice);
     const proposed=typeof proposedPrice==="number"&&Number.isFinite(proposedPrice)&&proposedPrice>0
       ?proposedPrice:typeof stored==="number"&&Number.isFinite(stored)&&stored>0?stored:undefined;
-    if(!onRequestPositionTpSl){onSetupRequired?.();return}
-    onRequestPositionTpSl(current,kind==="tp"?{tp:proposed}:{sl:proposed});
+    openPositionEditor(kind==="tp"?{tp:proposed}:{sl:proposed});
   };
   const showBracket=(levels?:{tp?:number;sl?:number})=>{
     if(!current)return;
-    setPositionMenuOpen(false);
-    if(!onRequestPositionTpSl){onSetupRequired?.();return}
     const tp=pending.find(o=>o.tpsl==="tp");
     const sl=pending.find(o=>o.tpsl==="sl");
-    onRequestPositionTpSl(current,{
+    openPositionEditor({
       tp:levels?.tp??tp?.triggerPrice??current.tpPrice,
       sl:levels?.sl??sl?.triggerPrice??current.slPrice,
     });
@@ -241,12 +258,33 @@ export default function ChartPositionHud({
       {roi!==null?" · est. ROI "+formatPrice(roi,2)+"%":""}
     </span>;
   };
-  if(!current&&!pending.length)return null;
+  if(!current&&!pending.length&&!positionEditor)return null;
   // Position identity, size, PnL and Close × now live on the actual Entry
   // price line inside both chart engines. This is only a tiny in-chart
   // toolbox for adding protection and managing matching pending orders.
   // No full-width row is allowed above the chart.
   return <>
+    {positionEditor&&typeof document!=="undefined"&&createPortal(
+      <TpSlModal
+        key={positionEditor.nonce}
+        position={editorPosition??positionEditor.position}
+        openOrders={pending}
+        compact
+        initialPrices={positionEditor.initialPrices}
+        blockingMessage={!editorPosition
+          ?"The selected open position changed. Close this editor and select the active position again."
+          :null}
+        tradingEnabled={tradingReady&&!!onSavePositionTpSl&&!!editorPosition}
+        onSetupRequired={onSetupRequired}
+        onCancelOrder={onCancelOrder}
+        onClose={()=>setPositionEditor(null)}
+        onSave={async(tp,sl)=>{
+          if(!editorPosition||!onSavePositionTpSl||!tradingReady)
+            throw new Error("Position or trading authorization is unavailable. Nothing was submitted.");
+          await onSavePositionTpSl(editorPosition,tp,sl);
+          setPositionEditor(null);
+        }}
+      />,document.body)}
     {positionMenuOpen&&current&&
       <div ref={menuRef} data-testid="chart-position-action-menu" role="dialog"
         aria-label={"Manage "+positionSymbol+" open position"}
