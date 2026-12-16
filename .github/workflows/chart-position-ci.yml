@@ -105,4 +105,49 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Scan Git history for leaked credentials (redacted output)
-        run: docker run --rm -v "$PWD:/repo:ro" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact --no-banner /repo
+        shell: bash
+        run: |
+          set +e
+          docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP:/report" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact --no-banner --report-format=json --report-path=/report/gitleaks.json /repo
+          status=$?
+          set -e
+          if [ -f "$RUNNER_TEMP/gitleaks.json" ]; then
+            node --input-type=module -e 'import fs from "node:fs";const findings=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/gitleaks.json","utf8"));console.log("GITLEAKS_SAFE_METADATA",JSON.stringify(findings.map(f=>({rule:f.RuleID,file:f.File,startLine:f.StartLine,commit:f.Commit}))))'
+          fi
+          exit "$status"
+
+  dependency-override-experiment:
+    if: github.ref == 'refs/heads/audit/chart-scale-security-20261216'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Generate compatible patch-level override proposal without updating production
+        shell: bash
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const p=JSON.parse(fs.readFileSync("package.json","utf8"));
+            p.overrides={
+              "ws":"8.23.2",
+              "@walletconnect/jsonrpc-ws-connection":{"ws":"7.5.15"},
+              "@reown/appkit":{"semver":"7.8.6"},
+              "@nktkas/hyperliquid":{"valibot":"1.4.2"}
+            };
+            fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\\n");
+          '
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high || true
+          git diff -- package.json package-lock.json > /tmp/overrides-proposal.patch
+          echo OVERRIDES_PATCH_BEGIN
+          base64 -w 120 /tmp/overrides-proposal.patch
+          echo OVERRIDES_PATCH_END
+      - name: Test locked install of override proposal
+        run: npm ci --ignore-scripts --no-audit --no-fund
