@@ -57,8 +57,10 @@ try{
       await external.waitFor({state:"visible",timeout:15000});
       await external.click();
       await page.waitForTimeout(1800);
-      const reownMount=await page.locator("appkit-modal").count();
-      assert.ok(reownMount>=1,"Reown wallet selector failed to mount");
+      // Reown's normal externally opened dialog is w3m-modal. appkit-modal
+      // is the separate embedded variant, not the standard wallet selector.
+      const modalCard=page.locator('w3m-modal [data-testid="w3m-modal-card"], appkit-modal [data-testid="w3m-modal-card"]').first();
+      await modalCard.waitFor({state:"visible",timeout:10000});
       const selectorViolations=await page.evaluate(()=>window.__hidedexCspViolations||[]);
       assert.deepEqual(selectorViolations.filter(v=>v.directive.startsWith("script-src")),[],
         "Wallet selector triggered script CSP violations");
