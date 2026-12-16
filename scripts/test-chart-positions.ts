@@ -203,6 +203,7 @@ assert.ok(hudSource.includes('Trading action unavailable') || hudSource.includes
 assert.ok(managementWorkspace.includes('onFitPosition={engine==="vibe"&&matched?'));
 assert.ok(klineOverlays.includes('onRightClick:onTagContext'));
 assert.ok(klineOverlays.includes('onDoubleClick:onTagContext'));
+const riskTool=readFileSync("src/components/trading/ChartRiskRewardOverlay.tsx","utf8");
 const appTrading=readFileSync("src/App.tsx","utf8");
 assert.ok(appTrading.includes("hidedex_last_selected_symbol_v1"),"Preserve active market on reload.");
 assert.ok(appTrading.includes("mappedTokens.some(t=>t.symbol===current)"),"Validate market before restore.");
@@ -224,7 +225,6 @@ const vibeStyles=readFileSync("src/components/trading/vibe-theme.css","utf8");
 assert.ok(vibeStyles.includes(".vc-pane-buttons")&&vibeStyles.includes("display: none !important"),"Remove redundant pane chrome.");
 assert.ok(appTrading.includes("onSavePositionTpSl={"));
 assert.ok(appTrading.includes("handleSavePositionTpSl"));
-const riskTool=readFileSync("src/components/trading/ChartRiskRewardOverlay.tsx","utf8");
 assert.ok(riskTool.includes('"chart-profit-zone"'));
 assert.ok(riskTool.includes('"chart-loss-zone"'));
 assert.ok(riskTool.includes('data-testid={"risk-handle-"+kind}'));
