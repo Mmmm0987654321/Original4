@@ -1,68 +1,110 @@
 import React,{useRef} from "react";
 
 export type RiskRewardDraft={positionId:string;entry:number;tp:number;sl:number;side:"LONG"|"SHORT"};
-export type RiskRewardLayout={left:number;width:number;entryY:number;tpY:number;slY:number};
+export type RiskRewardLayout={
+  left:number;width:number;entryY:number;tpY:number;slY:number;
+  plotLeft:number;plotTop:number;plotWidth:number;plotHeight:number;
+};
 
-/** This is a planning tool. Pointer gestures never submit any order. */
-export default function ChartRiskRewardOverlay({draft,layout,onDrag,onReview,onCancel}:{
+/** Visual planning only. Nothing here submits a trade: Review opens the existing
+ * protected TP/SL confirmation workflow. Prices and bands use true chart coordinates. */
+export default function ChartRiskRewardOverlay({draft,layout,onDrag,onFit,onReview,onCancel}:{
   draft:RiskRewardDraft;layout:RiskRewardLayout;
   onDrag:(kind:"tp"|"sl",clientY:number)=>void;
-  onReview:()=>void;onCancel:()=>void;
+  onFit:()=>void;onReview:()=>void;onCancel:()=>void;
 }){
   const active=useRef<{id:number;kind:"tp"|"sl"}|null>(null);
-  const f=(n:number)=>n.toLocaleString("en-US",{maximumFractionDigits:6});
-  const risk=Math.abs(draft.entry-draft.sl);
-  const ratio=risk>0?Math.abs(draft.tp-draft.entry)/risk:0;
-  const zone=(y:number,positive:boolean)=><div
-    data-testid={positive?"chart-profit-zone":"chart-loss-zone"}
+  const fmt=(n:number)=>n.toLocaleString("en-US",{maximumFractionDigits:6});
+  const ratio=Math.abs(draft.entry-draft.sl)>0?
+    Math.abs(draft.tp-draft.entry)/Math.abs(draft.entry-draft.sl):0;
+  const plotBottom=layout.plotTop+layout.plotHeight;
+  const clamp=(v:number,min:number,max:number)=>Math.min(Math.max(v,min),Math.max(min,max));
+  const plotY=(v:number)=>clamp(v,layout.plotTop+1,plotBottom-1);
+  const tpOffscreen=layout.tpY<layout.plotTop||layout.tpY>plotBottom;
+  const slOffscreen=layout.slY<layout.plotTop||layout.slY>plotBottom;
+  const entryOffscreen=layout.entryY<layout.plotTop||layout.entryY>plotBottom;
+  const anyOffscreen=tpOffscreen||slOffscreen||entryOffscreen;
+  const zone=(kind:"tp"|"sl",y:number)=><div
+    data-testid={kind==="tp"?"chart-profit-zone":"chart-loss-zone"}
     className="pointer-events-none absolute border-y"
-    style={{left:layout.left,width:layout.width,
-      top:Math.min(layout.entryY,y),height:Math.max(2,Math.abs(layout.entryY-y)),
-      backgroundColor:positive?"rgba(16,185,129,.22)":"rgba(244,63,94,.22)",
-      borderColor:positive?"rgba(16,185,129,.72)":"rgba(244,63,94,.72)"}}/>;
-  const handle=(kind:"tp"|"sl",y:number)=><button type="button"
-    data-testid={"risk-handle-"+kind}
-    aria-label={"Drag "+(kind==="tp"?"Take Profit":"Stop Loss")+" level"}
-    onPointerDown={e=>{
-      e.preventDefault();e.stopPropagation();
-      active.current={id:e.pointerId,kind};
-      try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}
-    }}
-    onPointerMove={e=>{
-      if(active.current?.id!==e.pointerId||active.current.kind!==kind)return;
-      e.preventDefault();e.stopPropagation();onDrag(kind,e.clientY);
-    }}
-    onPointerUp={e=>{
-      if(active.current?.id!==e.pointerId)return;
-      e.preventDefault();e.stopPropagation();onDrag(kind,e.clientY);
-      active.current=null;
-      try{e.currentTarget.releasePointerCapture(e.pointerId)}catch{}
-    }}
-    onPointerCancel={()=>{active.current=null}}
-    className="pointer-events-auto absolute flex h-7 items-center justify-center rounded border px-2 text-[11px] font-bold text-white shadow-lg"
-    style={{left:layout.left+Math.max(0,layout.width-140)/2,top:y-14,
-      minWidth:Math.min(140,layout.width),backgroundColor:kind==="tp"?"#065f46":"#9f1239",
-      borderColor:kind==="tp"?"#34d399":"#fb7185",touchAction:"none",userSelect:"none"}}>
-    {kind.toUpperCase()} {f(draft[kind])} ↕
-  </button>;
+    style={{
+      left:layout.left,width:layout.width,
+      top:Math.min(plotY(layout.entryY),plotY(y)),
+      height:Math.max(2,Math.abs(plotY(layout.entryY)-plotY(y))),
+      backgroundColor:kind==="tp"?"rgba(16,185,129,.13)":"rgba(244,63,94,.13)",
+      borderColor:kind==="tp"?"rgba(52,211,153,.7)":"rgba(251,113,133,.7)"
+    }}/>;
+  const handle=(kind:"tp"|"sl",actualY:number)=>{
+    const offscreen=kind==="tp"?tpOffscreen:slOffscreen;
+    const y=plotY(actualY);
+    const top=clamp(y-16,layout.plotTop+2,plotBottom-36);
+    const price=fmt(draft[kind]);
+    return <button type="button"
+      data-testid={"risk-handle-"+kind}
+      aria-label={"Drag "+(kind==="tp"?"Take Profit":"Stop Loss")+" level "+price}
+      title={(offscreen?"Level outside visible range. Fit levels first. ":"")+"Drag to adjust; review before placing any order."}
+      onPointerDown={event=>{
+        event.preventDefault();event.stopPropagation();
+        active.current={id:event.pointerId,kind};
+        try{event.currentTarget.setPointerCapture(event.pointerId)}catch{}
+      }}
+      onPointerMove={event=>{
+        if(active.current?.id!==event.pointerId||active.current.kind!==kind)return;
+        event.preventDefault();event.stopPropagation();
+        onDrag(kind,event.clientY);
+      }}
+      onPointerUp={event=>{
+        if(active.current?.id!==event.pointerId)return;
+        event.preventDefault();event.stopPropagation();
+        onDrag(kind,event.clientY);active.current=null;
+        try{event.currentTarget.releasePointerCapture(event.pointerId)}catch{}
+      }}
+      onPointerCancel={()=>{active.current=null}}
+      onKeyDown={event=>{
+        if(event.key!=="ArrowUp"&&event.key!=="ArrowDown")return;
+        event.preventDefault();
+        const root=event.currentTarget.closest<HTMLElement>('[data-testid="chart-risk-reward-tool"]');
+        if(root)onDrag(kind,root.getBoundingClientRect().top+y+(event.key==="ArrowUp"?-8:8));
+      }}
+      className="pointer-events-auto absolute z-[3] flex min-h-8 max-w-[180px] items-center justify-center gap-1 rounded-md border px-2 text-[10px] font-bold tabular-nums text-white shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+      style={{
+        left:layout.left+Math.max(0,layout.width-Math.min(164,layout.width))/2,
+        width:Math.min(164,layout.width),top,
+        backgroundColor:kind==="tp"?"#064f40":"#7f1d32",
+        borderColor:kind==="tp"?"#34d399":"#fb7185",
+        touchAction:"none",userSelect:"none"
+      }}>
+      <span className="whitespace-nowrap">{kind.toUpperCase()} {price}</span>
+      <span className="shrink-0 text-white/70" aria-hidden="true">{offscreen?"↕":"⋮"}</span>
+    </button>;
+  };
+  const controlWidth=Math.max(160,Math.min(302,layout.plotWidth-12));
   return <div data-testid="chart-risk-reward-tool" role="group"
-    aria-label="Draggable green profit and red stop-loss zones"
+    aria-label="Take profit and stop loss planning preview"
     className="pointer-events-none absolute inset-0 z-[34]">
-    {zone(layout.tpY,true)}
-    {zone(layout.slY,false)}
-    <div className="pointer-events-none absolute border-t border-dashed border-white/70"
-      style={{left:layout.left,top:layout.entryY,width:layout.width}}/>
-    <div className="pointer-events-none absolute rounded border border-white/40 bg-[#111827]/95 px-1.5 py-0.5 text-[10px] font-bold text-white"
-      style={{left:layout.left,top:layout.entryY-23,maxWidth:layout.width}}>
-      Draft · R:R {ratio.toFixed(2)}
-    </div>
+    {zone("tp",layout.tpY)}
+    {zone("sl",layout.slY)}
+    {!entryOffscreen&&<div className="pointer-events-none absolute border-t border-dashed border-white/70"
+      style={{left:layout.left,top:layout.entryY,width:layout.width}}/>}
     {handle("tp",layout.tpY)}
     {handle("sl",layout.slY)}
-    <div className="pointer-events-auto absolute right-[64px] bottom-[53px] flex items-center gap-1 rounded border border-white/35 bg-[#161b23]/95 p-1.5 shadow-xl">
+    <div className="pointer-events-auto absolute z-[5] flex flex-wrap items-center gap-1.5 rounded-lg border border-white/30 bg-[#111923]/95 p-1.5 text-white shadow-lg"
+      style={{left:layout.plotLeft+6,top:clamp(layout.plotTop+44,layout.plotTop+4,plotBottom-90),width:controlWidth,maxWidth:"calc(100% - 12px)"}}>
+      <div className="min-w-0 flex-1 whitespace-nowrap text-[10px] font-semibold tabular-nums text-white">
+        TP/SL draft <span className="text-white/65">· R:R {ratio.toFixed(2)}</span>
+      </div>
+      {anyOffscreen&&<button type="button" onClick={onFit}
+        className="min-h-8 rounded border border-white/35 px-2 text-[10px] font-bold text-white">
+        Fit levels
+      </button>}
       <button type="button" onClick={onCancel}
-        className="rounded border border-white/45 px-2 py-1.5 text-[11px] font-semibold text-white">Cancel</button>
+        className="min-h-8 rounded border border-white/35 px-2 text-[10px] font-semibold text-white hover:bg-white/10">
+        Cancel
+      </button>
       <button type="button" onClick={onReview}
-        className="rounded bg-[#047857] px-2 py-1.5 text-[11px] font-bold text-white hover:bg-[#059669]">Review TP/SL</button>
+        className="min-h-8 rounded border border-emerald-300/60 bg-[#047857] px-2 text-[10px] font-bold text-white hover:bg-[#059669]">
+        Review TP/SL
+      </button>
     </div>
   </div>;
 }

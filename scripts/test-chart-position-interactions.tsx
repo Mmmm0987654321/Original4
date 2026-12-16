@@ -97,8 +97,9 @@ let previewMove:{kind:string;y:number}|null=null;
 let reviewed=0,discarded=0;
 await act(async()=>riskRoot.render(React.createElement(ChartRiskRewardOverlay,{
   draft:{positionId:position.id,entry:78.629,tp:82,sl:55,side:"LONG"},
-  layout:{left:90,width:190,entryY:150,tpY:100,slY:250},
+  layout:{left:90,width:190,entryY:150,tpY:100,slY:250,plotLeft:0,plotTop:0,plotWidth:320,plotHeight:300},
   onDrag:(kind,y)=>{previewMove={kind,y}},
+  onFit:()=>{},
   onReview:()=>{reviewed++},
   onCancel:()=>{discarded++},
 })));

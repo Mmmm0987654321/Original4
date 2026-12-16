@@ -103,6 +103,19 @@ export function VibePane({
   const riskRef=useRef<RiskRewardDraft|null>(null);
   const riskScaleBefore=useRef<{min:number;max:number;auto:boolean}|null>(null);
   const [riskLayout,setRiskLayout]=useState<RiskRewardLayout|null>(null);
+  const [nativePositionDetailsOpen,setNativePositionDetailsOpen]=useState(false);
+  // A native Long/Short drawing is independent from an actual open position.
+  // Its text is readable when selected but must dismiss on request/outside tap.
+  const hideNativePositionDetails=()=>{
+    const chart=chartRef.current;
+    if(!chart)return;
+    const active=chart.drawings.selected;
+    if(active?.type!=="long_position"&&active?.type!=="short_position")return;
+    chart.drawings.select(null);
+    chart.drawings.hovered=null;
+    chart.requestRender("full");
+    setNativePositionDetailsOpen(false);
+  };
   const openRiskReward=()=>{
     const chart=chartRef.current,p=position;
     const entry=Number(p?.entryPrice),mark=Number(p?.markPrice);
@@ -131,6 +144,23 @@ export function VibePane({
         chart.requestRender("full");
       }
     }catch{/* No wallet operation or fake price coordinate. */}
+  };
+  const fitRiskReward=()=>{
+    const draft=riskRef.current,chart=chartRef.current;
+    if(!draft||!chart)return;
+    try{
+      const raw=chart.priceScale("main","right").raw;
+      const view=raw.priceRange();
+      const mark=Number(positionRef.current?.markPrice);
+      const live=Number.isFinite(mark)&&mark>0?mark:draft.entry;
+      // Keep real candles as well as the planned levels on the same axis.
+      const low=Math.min(draft.entry,draft.tp,draft.sl,live,view?.min??live);
+      const high=Math.max(draft.entry,draft.tp,draft.sl,live,view?.max??live);
+      const pad=Math.max((high-low)*.12,draft.entry*.002);
+      raw.setPriceRange({min:Math.max(.00000001,low-pad),max:high+pad},true);
+      chart.requestRender("full");
+      requestAnimationFrame(paint);
+    }catch{/* This only adjusts the chart viewport; no orders are placed. */}
   };
   const cancelRiskReward=()=>{
     riskRef.current=null;setRiskDraft(null);setRiskLayout(null);
@@ -332,9 +362,10 @@ export function VibePane({
       const entryY=toY(draft.entry),tpY=toY(draft.tp),slY=toY(draft.sl);
       if([entryY,tpY,slY].every(Number.isFinite)){
         const plotLeft=Math.max(0,plot.left-root.left),plotWidth=Math.max(60,plot.width);
-        const width=Math.max(100,Math.min(220,plotWidth*.42));
-        const left=plotLeft+Math.max(6,plotWidth-width-18);
-        const next:RiskRewardLayout={entryY,tpY,slY,left,width};
+        const width=Math.max(100,Math.min(188,plotWidth*.37));
+        const left=plotLeft+Math.max(6,plotWidth-width-12);
+        const next:RiskRewardLayout={entryY,tpY,slY,left,width,
+          plotLeft,plotTop:plot.top-root.top,plotWidth,plotHeight:plot.height};
         setRiskLayout(prev=>prev&&
           (Object.keys(next) as (keyof RiskRewardLayout)[]).every(k=>Math.abs(prev[k]-next[k])<.4)?prev:next);
       }
@@ -519,7 +550,7 @@ export function VibePane({
               // their saved price/time points, P/L math, or editable handles.
               drawings:state.drawings.map(d=>
                 d.type==="long_position"||d.type==="short_position"
-                  ?{...d,style:{...d.style,compact:true,alwaysShowStats:true,fontSize:10,
+                  ?{...d,style:{...d.style,compact:false,alwaysShowStats:false,fontSize:10,
                     labelTextColor:"#ffffff",labelBackgroundColor:"#19232d"}}
                   :d
               ),
@@ -565,11 +596,66 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
-      const concisePositionStyle={compact:true,alwaysShowStats:true,fontSize:10,
+      const concisePositionStyle={compact:false,alwaysShowStats:false,fontSize:10,
         labelTextColor:"#ffffff",labelBackgroundColor:"#19232d"};
       // VibeChart exposes per-tool defaults; use its native compact option.
       chart.drawings.setTemplate("long_position",concisePositionStyle);
       chart.drawings.setTemplate("short_position",concisePositionStyle);
+      const clearNativeDetailsOnOutside=(event:PointerEvent)=>{
+        const selectedDrawing=chart?.drawings.selected;
+        if(selectedDrawing?.type!=="long_position"&&selectedDrawing?.type!=="short_position")return;
+        const target=event.target;
+        if(!(target instanceof Element))return;
+        // Native drawing gestures in the plot keep working. Actions outside
+        // the drawing viewport dismiss descriptive labels immediately.
+        if(el.contains(target)&&(target.closest(".vc-pane")||
+          target.closest(".vc-floating-toolbar")||target.closest(".vc-dialog")))return;
+        chart?.drawings.select(null);
+        if(chart)chart.drawings.hovered=null;
+        chart?.requestRender("full");
+        setNativePositionDetailsOpen(false);
+      };
+      document.addEventListener("pointerdown",clearNativeDetailsOnOutside,true);
+      disposers.push(()=>document.removeEventListener("pointerdown",clearNativeDetailsOnOutside,true));
+      // A selected position drawing covers a large rectangle. On touch screens
+      // tapping its body again must dismiss details, while an actual drag or
+      // tapping an editable handle must remain an ordinary drawing gesture.
+      let pendingHideTap:{id:number;x:number;y:number}|null=null;
+      const nativeTapDown=(event:PointerEvent)=>{
+        pendingHideTap=null;
+        const selectedDrawing=chart?.drawings.selected;
+        const target=event.target;
+        if((selectedDrawing?.type!=="long_position"&&selectedDrawing?.type!=="short_position")||
+          !(target instanceof Element)||event.button!==0)return;
+        const pane=target.closest<HTMLElement>(".vc-pane");
+        if(!pane||!el.contains(pane))return;
+        const rect=pane.getBoundingClientRect();
+        const hit=chart?.drawings.hitTest(event.clientX-rect.left,event.clientY-rect.top,pane.dataset.pane||"main");
+        if(hit?.drawing===selectedDrawing&&hit.target?.type==="body")
+          pendingHideTap={id:event.pointerId,x:event.clientX,y:event.clientY};
+      };
+      const nativeTapUp=(event:PointerEvent)=>{
+        const pending=pendingHideTap;
+        pendingHideTap=null;
+        if(!pending||pending.id!==event.pointerId||
+          Math.hypot(event.clientX-pending.x,event.clientY-pending.y)>9)return;
+        chart?.drawings.select(null);
+        if(chart)chart.drawings.hovered=null;
+        chart?.requestRender("full");
+        setNativePositionDetailsOpen(false);
+      };
+      const nativeTapCancel=()=>{pendingHideTap=null};
+      el.addEventListener("pointerdown",nativeTapDown,true);
+      document.addEventListener("pointerup",nativeTapUp,true);
+      document.addEventListener("pointercancel",nativeTapCancel,true);
+      disposers.push(()=>{
+        el.removeEventListener("pointerdown",nativeTapDown,true);
+        document.removeEventListener("pointerup",nativeTapUp,true);
+        document.removeEventListener("pointercancel",nativeTapCancel,true);
+      });
+      disposers.push(chart.subscribe("drawingSelected",drawing=>{
+        setNativePositionDetailsOpen(drawing?.type==="long_position"||drawing?.type==="short_position");
+      }));
       if(migrateToFive){
         try{localStorage.setItem(defaultKey,"1")}catch{}
       }
@@ -894,6 +980,14 @@ export function VibePane({
     ?null:Number(position?.unrealizedPnl);
   return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
     <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
+    {nativePositionDetailsOpen&&<button type="button"
+      data-testid="native-position-hide-details"
+      aria-label="Hide selected drawing details"
+      onPointerDown={event=>event.stopPropagation()}
+      onClick={event=>{event.stopPropagation();hideNativePositionDetails()}}
+      className="pointer-events-auto absolute right-[70px] top-[45px] z-[48] flex items-center gap-1 rounded border border-white/40 bg-[#1b2330]/95 px-2 py-1 text-[10px] font-semibold text-white shadow-lg">
+      Hide details <span aria-hidden="true">×</span>
+    </button>}
     {showScaleButton&&<button type="button" aria-label="Price and time scale controls" aria-expanded={scaleOpen}
       title="Price and time scale controls" className="hidedex-vibe-scale-trigger"
       onClick={()=>setScaleOpen(v=>!v)}>↕</button>}
@@ -996,7 +1090,8 @@ export function VibePane({
       </div>)}
       {riskDraft&&riskLayout&&riskDraft.positionId===position?.id&&
         <ChartRiskRewardOverlay draft={riskDraft} layout={riskLayout}
-          onDrag={moveRiskHandle} onReview={reviewRiskReward} onCancel={cancelRiskReward}/>}
+          onDrag={moveRiskHandle} onFit={fitRiskReward}
+          onReview={reviewRiskReward} onCancel={cancelRiskReward}/>}
       {dragPreview&&<div data-testid="chart-tpsl-drag-preview" className="absolute left-10 right-[60px] border-t border-dashed pointer-events-none"
         style={{top:dragPreview.y,borderTopColor:dragPreview.kind==="tp"?"#77c7af":"#ff9c9c"}}>
         <span className="absolute right-0 -top-4 rounded border border-brand-border bg-brand-card px-1.5 py-0.5 text-[10px] font-semibold text-brand-text">
