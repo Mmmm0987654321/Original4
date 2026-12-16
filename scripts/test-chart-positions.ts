@@ -315,8 +315,10 @@ for(const width of [160,220,260,320,720]){
  for(const height of [140,220,420]){
   const plot={plotLeft:45,plotTop:70,plotWidth:width,plotHeight:height};
   for(const [tp,sl] of [[-300,900],[900,-300],[100,101],[100,100],[500,510],[80,90]]){
-   for(const fit of [true,false]){
-    const boxes=draftControlLayout(plot,tp,sl,fit);
+   {
+    const boxes=draftControlLayout(plot,tp,sl);
+    assert.equal(boxes.toolbar.width,44);
+    assert.equal(boxes.toolbar.height,22);
     const {toolbar,tp:targetBox,sl:stopBox}=boxes;
     for(const b of Object.values(boxes)){
       assert.ok(b.left>=plot.plotLeft&&b.left+b.width<=plot.plotLeft+width);
@@ -347,7 +349,7 @@ assert.ok(advanced.includes("riskPanTimer.current=setInterval"),"Hold near an ed
 assert.ok(advanced.includes("stopRiskPan()"),"Pan timer always stops on release/cancel.");
 assert.ok(riskTool.includes("plotBottom")&&riskTool.includes("plotY"),"Risk zones stay inside the actual plot.");
 assert.ok(advanced.includes("plotTop:plot.top-root.top"),"Risk layout uses live chart geometry.");
-assert.ok(riskTool.includes("onFit"),"Offscreen TP/SL levels offer an exact-price fit.");
+assert.ok(!riskTool.includes("onClick={onFit}"),"Remove the visible fit action; retain existing edge dragging.");
 const vibeStyles=readFileSync("src/components/trading/vibe-theme.css","utf8");
 assert.ok(vibeStyles.includes(".vc-pane-buttons")&&vibeStyles.includes("display: none !important"),"Remove redundant pane chrome.");
 assert.ok(appTrading.includes("onSavePositionTpSl={"));
@@ -402,7 +404,7 @@ assert.ok(riskTool.includes("Review TP/SL"));
 assert.ok(riskTool.includes("positionRiskPreview("),"Target/Stop labels calculate position-based read-only metrics.");
 assert.ok(riskTool.includes("positionSize?"),"Risk toolbar receives actual open position quantity.");
 assert.ok(riskTool.includes("Target")&&riskTool.includes("Stop")&&riskTool.includes("est."),"Labels include readable target/stop and estimated P/L.");
-assert.ok(riskTool.includes('aria-label="Fit TP/SL levels on chart"'),"Native price range can be fitted without leaving the planner.");
+assert.ok(!riskTool.includes('aria-label="Fit TP/SL levels on chart"'),"Only cancel and review buttons are visible.");
 assert.ok(advanced.includes('positionSize={position?.size}'),"Risk preview uses the actual position quantity.");
 assert.ok(!advanced.includes("Restore automatic price scaling to visible candles"),"No floating Auto button.");
 assert.ok(advanced.includes("restoreCandleAutoScale")&&advanced.includes("queueCandleFit"),"Automatic fitting after plot browsing.");

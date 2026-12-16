@@ -2,26 +2,42 @@
 type Plot={plotLeft:number;plotTop:number;plotWidth:number;plotHeight:number};
 type Rect={left:number;top:number;width:number;height:number};
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(Math.max(min,max),v));
-export function draftControlLayout(p:Plot,tpY:number,slY:number,fit:boolean){
-  const pad=4,gap=4,h=30,barH=28;
-  const right=p.plotLeft+p.plotWidth-pad,bottom=p.plotTop+p.plotHeight-pad;
-  const barW=fit?84:56;
+export function draftControlLayout(p:Plot,tpY:number,slY:number){
+  const pad=4,gap=4,h=30,barH=22,barW=44;
+  const left=p.plotLeft+pad,right=p.plotLeft+p.plotWidth-pad;
+  const top=p.plotTop+pad,bottom=p.plotTop+p.plotHeight-pad;
   const labelW=Math.min(158,Math.max(40,p.plotWidth-2*pad));
-  const barLeft=p.plotLeft+pad;
-  // Wide plots place controls in a different horizontal lane. Tiny charts
-  // reserve a separate strip above the handles, never overlay their hit area.
-  const separate=p.plotWidth>=barW+labelW+3*pad;
-  const barTop=clamp(p.plotTop+40,p.plotTop+pad,separate?bottom-barH:bottom-barH-2*h-2*gap);
-  const minTop=separate?p.plotTop+pad:barTop+barH+gap;
-  const maxTop=Math.max(minTop,bottom-h);
+  const labelLeft=right-labelW;
+  const maxTop=Math.max(top,bottom-h);
   const firstIsTp=tpY<=slY;
-  const a=clamp(Math.min(tpY,slY)-h/2,minTop,maxTop);
-  const b=clamp(Math.max(tpY,slY)-h/2,minTop,maxTop);
-  const second=Math.min(maxTop,Math.max(b,a+h+gap));
-  const first=Math.max(minTop,Math.min(a,second-h-gap));
+  const a=clamp(Math.min(tpY,slY)-h/2,top,maxTop);
+  const b=clamp(Math.max(tpY,slY)-h/2,top,maxTop);
+  let second=Math.min(maxTop,Math.max(b,a+h+gap));
+  let first=Math.max(top,Math.min(a,second-h-gap));
+  const preferred=p.plotTop+(p.plotHeight-barH)/2;
+  const centerX=clamp(p.plotLeft+(p.plotWidth-barW)/2,left,right-barW);
+  // Prefer a central two-button toolbar between the actual level labels.
+  // If levels converge, use a free vertical band or a separate side lane.
+  const spaces=[[first+h+gap,second-gap],[top,first-gap],[second+h+gap,bottom]];
+  const available=spaces.filter(([lo,hi])=>hi-lo>=barH)
+    .map(([lo,hi],index)=>({y:clamp(preferred,lo,hi-barH),index}));
+  let barLeft=centerX,barTop:number;
+  if(available.length){
+    const best=available.find(v=>v.index===0&&spaces[0][1]-spaces[0][0]>=barH)
+      ??available.sort((u,v)=>Math.abs(u.y-preferred)-Math.abs(v.y-preferred))[0];
+    barTop=best.y;
+  }else if(labelLeft-left>=barW+gap){
+    barLeft=clamp(centerX,left,labelLeft-gap-barW);
+    barTop=clamp(preferred,top,bottom-barH);
+  }else{
+    // Very narrow plots: preserve both handles and reserve a middle strip.
+    barTop=clamp(preferred,top+h+gap,bottom-h-gap-barH);
+    first=Math.min(first,barTop-h-gap);
+    second=Math.max(second,barTop+barH+gap);
+  }
   return {toolbar:{left:barLeft,top:barTop,width:barW,height:barH},
-    tp:{left:right-labelW,top:firstIsTp?first:second,width:labelW,height:h},
-    sl:{left:right-labelW,top:firstIsTp?second:first,width:labelW,height:h}};
+    tp:{left:labelLeft,top:firstIsTp?first:second,width:labelW,height:h},
+    sl:{left:labelLeft,top:firstIsTp?second:first,width:labelW,height:h}};
 }
 export function compactPositionMenu(plot:Rect,anchor:Rect|null){
   const width=Math.max(80,Math.min(164,plot.width-8)),height=60;

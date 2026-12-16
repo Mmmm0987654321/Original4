@@ -1,4 +1,5 @@
 import React,{useRef} from "react";
+import {Check,X} from "lucide-react";
 import {positionRiskPreview} from "../../lib/positionRiskPreview";
 import {draftControlLayout} from "../../lib/compactChartControls";
 
@@ -10,7 +11,7 @@ export type RiskRewardLayout={
 
 /** Visual planning only. Nothing here submits a trade: Review opens the existing
  * protected TP/SL confirmation workflow. Prices and bands use true chart coordinates. */
-export default function ChartRiskRewardOverlay({draft,layout,positionSize,onDrag,onDragEnd,onFit,onReview,onCancel}:{
+export default function ChartRiskRewardOverlay({draft,layout,positionSize,onDrag,onDragEnd,onReview,onCancel}:{
   draft:RiskRewardDraft;layout:RiskRewardLayout;positionSize?:number|null;
   onDrag:(kind:"tp"|"sl",clientY:number)=>void;
   onDragEnd:()=>void;
@@ -30,8 +31,7 @@ export default function ChartRiskRewardOverlay({draft,layout,positionSize,onDrag
   const tpOffscreen=layout.tpY<layout.plotTop||layout.tpY>plotBottom;
   const slOffscreen=layout.slY<layout.plotTop||layout.slY>plotBottom;
   const entryOffscreen=layout.entryY<layout.plotTop||layout.entryY>plotBottom;
-  const anyOffscreen=tpOffscreen||slOffscreen||entryOffscreen;
-  const controls=draftControlLayout(layout,layout.tpY,layout.slY,anyOffscreen);
+  const controls=draftControlLayout(layout,layout.tpY,layout.slY);
   const zone=(kind:"tp"|"sl",y:number)=><div
     data-testid={kind==="tp"?"chart-profit-zone":"chart-loss-zone"}
     className="pointer-events-none absolute border-y"
@@ -52,7 +52,7 @@ export default function ChartRiskRewardOverlay({draft,layout,positionSize,onDrag
     return <button type="button"
       data-testid={"risk-handle-"+kind}
       aria-label={"Drag "+(kind==="tp"?"Take Profit":"Stop Loss")+" level "+price}
-      title={(offscreen?"Level outside visible range. Fit levels first. ":"")+"Drag to adjust; review before placing any order."}
+      title={(offscreen?"Level outside visible range. Drag near the chart edge to extend the price view. ":"")+"Drag to adjust; review before placing any order."}
       onPointerDown={event=>{
         event.preventDefault();event.stopPropagation();
         active.current={id:event.pointerId,kind,startY:event.clientY,moved:false};
@@ -102,23 +102,18 @@ export default function ChartRiskRewardOverlay({draft,layout,positionSize,onDrag
     {handle("tp",layout.tpY)}
     {handle("sl",layout.slY)}
     {/* Compact editing actions. Review never places an exchange order. */}
-    <div className="pointer-events-auto absolute z-[5] flex items-center justify-center gap-0.5 rounded border border-white/25 bg-[#111923]/95 p-0.5 shadow-sm"
+    <div className="pointer-events-auto absolute z-[5] flex items-center justify-center gap-0.5"
       data-testid="risk-draft-actions"
       style={controls.toolbar}>
-      {anyOffscreen&&<button type="button" aria-label="Fit TP/SL levels on chart" title="Fit entry, TP, SL and live candles"
-        onClick={onFit}
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-white/25 bg-[#283241] text-xs text-white">
-        ↕
-      </button>}
       <button type="button" aria-label="Cancel TP/SL draft" title="Cancel"
         onClick={onCancel}
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-white/35 bg-[#283241] text-sm font-semibold text-white hover:bg-white/15">
-        ×
+        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border border-white/20 bg-[#202730] text-white hover:bg-[#303946] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+        <X size={12} strokeWidth={1.8}/>
       </button>
       <button type="button" aria-label="Review TP/SL before confirming" title={"Review TP/SL · Draft R:R "+ratio.toFixed(2)}
         onClick={onReview}
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-emerald-300/50 bg-[#047857] text-sm font-semibold text-white hover:bg-[#059669]">
-        ✓
+        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border border-emerald-400/35 bg-[#12382e] text-emerald-300 hover:bg-[#1a5140] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+        <Check size={12} strokeWidth={1.8}/>
       </button>
       <span className="sr-only">Quantity {positionSize??"unknown"}. Draft risk/reward {ratio.toFixed(2)}. Estimated P/L excludes fees, funding and slippage. Review before submitting.</span>
     </div>
