@@ -46,6 +46,26 @@ try{
       assert.ok((await page.locator("#root").innerHTML()).length>15,"React shell missing "+route);
       count++;
     }
+    // Exercise the live wallet selector UI without signing or connecting a wallet.
+    // This catches Zod 3 -> 4 runtime incompatibilities that static builds miss.
+    if(viewport.width>1000){
+      await page.goto("http://127.0.0.1:4173/",{waitUntil:"domcontentloaded",timeout:30000});
+      const openWallet=page.locator("#connect-wallet-btn");
+      await openWallet.waitFor({state:"visible",timeout:20000});
+      await openWallet.click();
+      const external=page.getByRole("button",{name:/Connect External Wallet/i});
+      await external.waitFor({state:"visible",timeout:15000});
+      await external.click();
+      await page.waitForTimeout(1800);
+      const reownMount=await page.locator("appkit-modal").count();
+      assert.ok(reownMount>=1,"Reown wallet selector failed to mount");
+      const selectorViolations=await page.evaluate(()=>window.__hidedexCspViolations||[]);
+      assert.deepEqual(selectorViolations.filter(v=>v.directive.startsWith("script-src")),[],
+        "Wallet selector triggered script CSP violations");
+      assert.deepEqual(violations.filter(e=>/zod|reown|appkit|walletconnect|TypeError|ReferenceError/i.test(e)),[],
+        "Wallet SDK runtime errors");
+      count++;
+    }
     const errors=violations.filter(s=>/Content Security Policy|Refused to execute script|Refused to load the script/i.test(s));
     assert.deepEqual(errors,[],"Browser script security errors");
     await page.close();

@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - audit/chart-scale-security-20261216
+      - security/zod4-compat-20261216
       - position-mobile-compact-longpress-tpsl
   pull_request:
     paths:
