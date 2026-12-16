@@ -4221,6 +4221,7 @@ export default function App() {
               onCancelAllOrders={handleCancelAllOpenOrders}
               onClosePosition={handleClosePerpPosition}
               onCloseAllPositions={handleCloseAllPerpPositions}
+              onSavePositionTpSl={handleSavePositionTpSl}
               spotAvailableBalances={spotAvailableBalances}
               onCloseSpotPosition={handleCloseSpotPosition}
               onCloseAllSpotPositions={handleCloseAllSpotPositions}

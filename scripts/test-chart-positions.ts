@@ -248,6 +248,26 @@ assert.ok(!tradingTerminal.includes("!position.sourceCoin)return"),"Optional leg
 assert.ok(tradingTerminal.includes("resolveActiveChartTpSlPosition(positions,request.position)"),"Current position verified.");
 assert.ok(tradingTerminal.includes("tradingReady={setupComplete}"),"Chart receives actual trading authorization state.");
 assert.ok(workspace.includes("onSetupRequired={onSetupRequired}"),"Trading setup action reaches chart.");
+const mobileMarkets=readFileSync("src/components/dashboard/MarketsPanel.tsx","utf8");
+// Critical regression: Markets on narrow screens mounts a DIFFERENT chart
+// workspace than the wide Spot/Perp terminal. Previously this route omitted
+// BOTH onSavePositionTpSl and onSetupRequired, producing a fake "not enabled"
+// state and an unavailable Verify button on an already-authorized wallet.
+assert.ok(appTrading.includes("onSavePositionTpSl={handleSavePositionTpSl}"),
+  "App must pass the existing TP/SL exchange handler to mobile Markets.");
+assert.ok(mobileMarkets.includes("onSavePositionTpSl={onSavePositionTpSl} tradingReady={walletConnected&&setupComplete}"),
+  "Mobile Markets chart must use the real wallet trading state and handler.");
+assert.ok(mobileMarkets.includes("onSetupRequired={onSetupRequired} onCancelOrder={onCancelOrder}"),
+  "Mobile chart must pass the existing verification callback, never a fake fallback.");
+assert.ok(!mobileMarkets.includes("onSetupRequired = () => {}"),
+  "Never hide a missing wallet setup callback behind a no-op.");
+assert.equal((mobileMarkets.match(/<TradingDashboardTabs/g)||[]).length,2,
+  "Both Markets Chart and Order Book tabs must share one position-order callback.");
+assert.equal((mobileMarkets.match(/onSavePositionTpSl={onSavePositionTpSl}/g)||[]).length,3,
+  "Mobile chart + two Positions sections must all receive the same TP/SL handler.");
+assert.equal((mobileMarkets.match(/setupComplete={setupComplete}/g)||[]).length,2,
+  "Positions sections must not use the old misleading true setupComplete default.");
+
 const sharedModal=readFileSync("src/components/trading/TpSlModal.tsx","utf8");
 assert.ok(sharedModal.includes('initialPrices?:{tp?:number|null;sl?:number|null}'),"Drag drafts prefill the same position editor.");
 assert.ok(sharedModal.includes('compact=false'),"Chart compact mode does not replace Positions workflow.");

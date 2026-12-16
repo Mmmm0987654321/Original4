@@ -22,8 +22,8 @@ assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Spot,false),true);
 assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Perp,false),true);
 assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Markets,true),true,
   "Enable Trading must open real wallet setup in Markets desktop terminal.");
-assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Markets,false),false,
-  "Markets narrow preview cannot authorize transactions.");
+assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Markets,false),true,
+  "Markets mobile chart has a real Positions panel and must support its existing wallet authorization flow.");
 assert.equal(hasHyperliquidTradingTerminal(ActiveTab.Dashboard,true),false,
   "Do not trigger transaction setup from non-trading screens.");
 assert.ok(app.includes("hasHyperliquidTradingTerminal(activeTab,wideTradingViewport)"),
@@ -40,6 +40,8 @@ assert.ok(app.includes("setTradingSetupRequested(true)"),
   "Incomplete authorizations still open the original wallet setup flow.");
 assert.ok(app.includes("activeTab === ActiveTab.Markets && wideTradingViewport"),
   "Full trading terminal is available on Markets wide screen.");
+assert.ok(app.includes('onSavePositionTpSl={handleSavePositionTpSl}'),
+  "Use same Hyperliquid TP/SL order handler on both trading screens.");
 assert.ok(app.includes("(tradingSetupRequested || tradingSetupBusy)"),
   "Authorization must remain an explicit user-triggered action.");
 assert.ok(app.includes("!tradingSetupComplete")&&app.includes("!showTrustShieldPopup"),

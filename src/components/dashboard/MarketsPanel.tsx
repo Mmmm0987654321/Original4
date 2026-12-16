@@ -62,6 +62,8 @@ interface MarketsPanelProps {
   onCancelAllOrders?: () => Promise<void> | void;
   onClosePosition?: (position: Position, closePercent: number) => Promise<void> | void;
   onCloseAllPositions?: () => Promise<void> | void;
+  /** The SAME live Hyperliquid callback used by Spot/Perp Positions. */
+  onSavePositionTpSl?: (position: Position, tpPrice: number | null, slPrice: number | null) => Promise<void> | void;
   spotAvailableBalances?: Record<string, number>;
   onCloseSpotPosition?: (baseSymbol: string) => Promise<void> | void;
   onCloseAllSpotPositions?: () => Promise<void> | void;
@@ -102,6 +104,7 @@ export default function MarketsPanel({
   onCancelAllOrders = () => {},
   onClosePosition = () => {},
   onCloseAllPositions = () => {},
+  onSavePositionTpSl,
   spotAvailableBalances,
   onCloseSpotPosition,
   onCloseAllSpotPositions,
@@ -113,7 +116,7 @@ export default function MarketsPanel({
   onConnectWallet = () => {},
   setupComplete = false,
   hasBalance = false,
-  onSetupRequired = () => {},
+  onSetupRequired,
   onSelectOrderBookPrice = () => {},
   lighterMarketId,
   lighterLastPrice,
@@ -727,7 +730,9 @@ export default function MarketsPanel({
               <React.Suspense fallback={<div className="flex h-[280px] items-center justify-center text-xs text-brand-sub">Loading chart workspace…</div>}>
                 <ChartMultiWorkspace tokens={tokens} selectedSymbol={selectedSymbol} initialMode={chartIsSpot?"spot":"perp"}
                   positions={positions} orders={openOrders} tradeHistory={tradeHistory}
-                  onPrepareOrder={prepareOrderFromMarketChart} onClosePosition={setSelectedClosePosition}/>
+                  onPrepareOrder={prepareOrderFromMarketChart} onClosePosition={setSelectedClosePosition}
+                  onSavePositionTpSl={onSavePositionTpSl} tradingReady={walletConnected&&setupComplete}
+                  onSetupRequired={onSetupRequired} onCancelOrder={onCancelOrder}/>
               </React.Suspense>}
           </div>
 
@@ -753,6 +758,9 @@ export default function MarketsPanel({
               onCloseAllSpotPositions={onCloseAllSpotPositions}
               onSelectToken={(s) => onSelectToken(s, "spot")}
               walletConnected={walletConnected}
+              setupComplete={setupComplete}
+              onSetupRequired={onSetupRequired}
+              onSavePositionTpSl={onSavePositionTpSl}
             />
             )}
           </div>
@@ -805,6 +813,9 @@ export default function MarketsPanel({
               onCloseAllSpotPositions={onCloseAllSpotPositions}
               onSelectToken={(s) => onSelectToken(s, "spot")}
               walletConnected={walletConnected}
+              setupComplete={setupComplete}
+              onSetupRequired={onSetupRequired}
+              onSavePositionTpSl={onSavePositionTpSl}
             />
             )}
           </div>
