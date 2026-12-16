@@ -56,7 +56,7 @@ assert.ok(modal(),"Set SL MUST render shared editor.");
 assert.deepEqual([...modal()!.querySelectorAll('input[type="number"]')].map(n=>(n as HTMLInputElement).value),["","55"]);
 await tap("Cancel");
 await render(action("entry",3));
-await tap("Close this position…");
+await tap("Close");
 assert.equal(closed,1,"Close action remains separate.");
 await render({...action("bracket",4),tp:90,sl:51});
 assert.ok(modal(),"Long-press Review MUST render exact same editor.");
