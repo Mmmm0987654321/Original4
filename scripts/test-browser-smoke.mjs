@@ -32,7 +32,7 @@ try{
     await page.addInitScript(()=>{
       window.__hidedexCspViolations=[];
       document.addEventListener("securitypolicyviolation",e=>{
-        window.__hidedexCspViolations.push({directive:e.violatedDirective,url:e.blockedURI});
+        window.__hidedexCspViolations.push({directive:e.violatedDirective,url:e.blockedURI,sourceFile:e.sourceFile,line:e.lineNumber,column:e.columnNumber});
       });
     });
     page.on("pageerror",error=>violations.push("page: "+error.message));
