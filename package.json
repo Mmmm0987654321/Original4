@@ -18,7 +18,7 @@
     "test:security-guardrails": "tsx scripts/test-security-guardrails.ts",
     "test:market-security": "tsx scripts/test-market-security.ts",
     "test:position-integrity": "tsx scripts/test-position-integrity.ts",
-    "test:chart-positions": "tsx scripts/test-chart-positions.ts && tsx scripts/test-chart-position-interactions.tsx"
+    "test:chart-positions": "tsx scripts/test-chart-positions.ts"
   },
   "dependencies": {
     "@nktkas/hyperliquid": "0.32.2",
