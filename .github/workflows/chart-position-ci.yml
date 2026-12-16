@@ -112,7 +112,7 @@ jobs:
           status=$?
           set -e
           if [ -f "$RUNNER_TEMP/gitleaks.json" ]; then
-            node --input-type=module -e 'import fs from "node:fs";const findings=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/gitleaks.json","utf8"));console.log("GITLEAKS_SAFE_METADATA",JSON.stringify(findings.map(f=>({rule:f.RuleID,file:f.File,startLine:f.StartLine,commit:f.Commit}))))'
+            node --input-type=module -e 'import fs from "node:fs";const findings=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/gitleaks.json","utf8"));console.log("GITLEAKS_SAFE_METADATA",JSON.stringify(findings.map(f=>({rule:f.RuleID,file:f.File,startLine:f.StartLine,commit:f.Commit,fingerprint:f.Fingerprint}))))'
           fi
           exit "$status"
 
@@ -141,7 +141,7 @@ jobs:
               "@reown/appkit":{"semver":"7.8.6"},
               "@nktkas/hyperliquid":{"valibot":"1.4.2"}
             };
-            fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\\n");
+            fs.writeFileSync("package.json",JSON.stringify(p,null,2));
           '
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high || true
