@@ -19,9 +19,17 @@ app.use((req, res, next) => {
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("X-XSS-Protection", "1; mode=block");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  // Same-origin clients do not need CORS. Cross-origin development clients
+  // must be explicitly allowed; never reflect arbitrary request origins.
+  const origin = req.get("Origin");
+  const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  res.vary("Origin");
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  }
   if (req.method === "OPTIONS") {
     return res.sendStatus(204);
   }

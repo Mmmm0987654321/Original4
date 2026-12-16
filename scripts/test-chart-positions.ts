@@ -407,10 +407,10 @@ assert.ok(riskTool.includes("Target")&&riskTool.includes("Stop")&&riskTool.inclu
 assert.ok(!riskTool.includes('aria-label="Fit TP/SL levels on chart"'),"Only cancel and review buttons are visible.");
 assert.ok(advanced.includes('positionSize={position?.size}'),"Risk preview uses the actual position quantity.");
 assert.ok(!advanced.includes("Restore automatic price scaling to visible candles"),"No floating Auto button.");
-assert.ok(advanced.includes("restoreCandleAutoScale")&&advanced.includes("queueCandleFit"),"Automatic fitting after plot browsing.");
+assert.ok(!advanced.includes("restoreCandleAutoScale")&&!advanced.includes("queueCandleFit"),"Horizontal browsing must not force automatic price scaling.");
 assert.ok(!advanced.includes("movePlotPan"),"No touch handler that forces manual price range while browsing.");
 assert.ok(vibeCss.includes('[title^="Toggle auto scale"]'),"Hide native bottom auto toggle too.");
-assert.ok(advanced.includes('event==="intervalChanged"||event==="visibleRangeChanged"')&&advanced.includes('setAutoScale(true)'),"Timeframe and visible-range changes restore candle auto-scale.");
+assert.ok(!advanced.includes('event==="intervalChanged"||event==="visibleRangeChanged"')&&advanced.includes('action==="auto"'),"Preserve manually selected price scale; keep explicit reset controls.");
 const longPreview=positionRiskPreview(100,110,95,"LONG",2);
 assert.ok(longPreview);
 assert.equal(longPreview!.targetPercent,10);
