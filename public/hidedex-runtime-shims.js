@@ -1,5 +1,12 @@
 (function() {
         if (typeof window !== 'undefined') {
+          // Pinned Zod 4.6.7 reads this shared configuration on module load.
+          // Disable Function/eval JIT probes before the wallet bundle starts.
+          // Keep strict CSP: never enable unsafe-eval to hide a violation.
+          var zodConfig = window.__zod_globalConfig;
+          if (!zodConfig || typeof zodConfig !== 'object') zodConfig = {};
+          zodConfig.jitless = true;
+          window.__zod_globalConfig = zodConfig;
           if (typeof window.global === 'undefined') {
             window.global = window;
           }

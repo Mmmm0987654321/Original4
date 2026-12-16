@@ -50,6 +50,9 @@ const policy=vercel.headers.flatMap((h:any)=>h.headers).find((h:any)=>h.key==="C
 assert.ok(policy.includes("script-src 'self'") && !policy.includes("'unsafe-inline'") && !policy.includes("'unsafe-eval'"),
  "Block inline/eval JavaScript while allowing approved script origins.");
 assert.ok(!/    <script>/.test(read("index.html")),"Executable inline JS must be moved into separately served assets.");
+assert.ok(read("public/hidedex-runtime-shims.js").includes("window.__zod_globalConfig"),
+  "Zod must be configured before the wallet module graph is loaded to preserve strict CSP.");
+
 assert.ok(read("public/hidedex-route-metadata.js").includes("var routeInfo = "), "Prerender route information stays available.");
 
 console.log("Security guardrails pass: valid legacy keys preserved; corrupt records and revoked agents blocked; wallet-switch safety, fresh Spot Close quotes, bounded public history and existing UI preserved.");
