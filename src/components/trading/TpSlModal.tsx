@@ -11,6 +11,7 @@ interface TpSlModalProps {
   priceOnly?:boolean;
   compact?:boolean;
   initialPrices?:{tp?:number|null;sl?:number|null};
+  blockingMessage?:string|null;
   tradingEnabled?: boolean;
   onSetupRequired?: () => void;
   onCancelOrder?: (id: string) => Promise<void> | void;
@@ -27,6 +28,7 @@ export default function TpSlModal({
   priceOnly=false,
   compact=false,
   initialPrices,
+  blockingMessage=null,
 }: TpSlModalProps) {
   const isLong = position.type === "LONG";
   const entryPrice = position.entryPrice;
@@ -201,6 +203,7 @@ export default function TpSlModal({
   const [saving,setSaving]=useState(false);
   const [saveError,setSaveError]=useState("");
   const handleSave = async () => {
+    if(blockingMessage){setSaveError(blockingMessage);return;}
     if (!tradingEnabled) {
       // Release the sheet so the real wallet setup modal can appear on top.
       onClose();
@@ -581,7 +584,8 @@ export default function TpSlModal({
         </div>}
 
         {saveError&&<p role="alert" className="text-xs text-brand-loss mt-2">{saveError}</p>}
-        {!tradingEnabled && (
+        {blockingMessage&&<p role="alert" className="mt-2 rounded-md border border-rose-400/60 bg-rose-950/40 p-2 text-xs font-semibold text-white">{blockingMessage}</p>}
+        {!blockingMessage&&!tradingEnabled && (
           <div className="mt-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-brand-text">
             Trading is not enabled. Use Enable Trading to complete wallet setup.
           </div>
@@ -598,10 +602,10 @@ export default function TpSlModal({
           <button
             onClick={handleSave}
             type="button"
-            disabled={saving||(tradingEnabled && !tpInput.trim() && !slInput.trim())}
+            disabled={!!blockingMessage||saving||(tradingEnabled && !tpInput.trim() && !slInput.trim())}
             className="w-full min-w-0 h-11 rounded-md bg-brand-text text-brand-bg font-bold text-xs sm:text-sm transition-opacity cursor-pointer text-center flex items-center justify-center select-none hover:opacity-90 disabled:bg-brand-surface disabled:text-brand-muted disabled:border disabled:border-brand-border disabled:cursor-not-allowed"
           >
-            {saving?"Saving TP/SL…":tradingEnabled ? "Confirm TP / SL" : "Enable Trading"}
+            {saving?"Saving TP/SL…":blockingMessage?"Position unavailable":tradingEnabled ? "Confirm TP / SL" : "Enable Trading"}
           </button>
         </div>
 
