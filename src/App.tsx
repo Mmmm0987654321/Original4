@@ -4,6 +4,7 @@
  */
 
 import {deriveHyperliquidPositionMetrics} from "./lib/positionMetricIntegrity";
+import type {ChartMarketSelection} from "./lib/chartMarketSelection";
 import {hasHyperliquidTradingTerminal} from "./lib/tradingSetupNavigation";
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -1127,6 +1128,15 @@ export default function App() {
       return saved.length<=100?saved:"";
     }catch{return ""}
   });
+
+  // The narrow Markets preview is independent of the order-entry tab.
+  // Keep the requested market KIND alongside the selected coin.
+  const [marketViewSelection,setMarketViewSelection]=useState<ChartMarketSelection|null>(null);
+  const handleMobileMarketSelection=(symbol:string,mode:"spot"|"perp"|"prediction")=>{
+    if(mode!=="spot"&&mode!=="perp")return;
+    setMarketViewSelection({symbol,mode});
+    setSelectedSymbol(symbol);
+  };
 
   useEffect(() => {
     // Switching wallet does not change the requested Spot/Perp tab.
@@ -4205,8 +4215,9 @@ export default function App() {
             <MarketsPanel 
               tokens={tokens}
               setActiveTab={setActiveTab}
-              onSelectToken={(sym) => setSelectedSymbol(sym)} 
+              onSelectToken={handleMobileMarketSelection}
               selectedSymbol={selectedSymbol}
+              selectedMarket={marketViewSelection}
               setSelectedSymbol={setSelectedSymbol}
               watchlist={watchlist}
               onToggleWatchlist={handleToggleWatchlist}

@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { TokenMetadata, ActiveTab, Position, OpenOrder, TradeHistoryItem, getPerpLeverageFormatted } from "../../types";
 import { getSpotAssetData } from "../../lib/hyperliquid";
+import {resolveMarketPreviewMode,type ChartMarketSelection} from "../../lib/chartMarketSelection";
 import { useLiveAssetCtxs, useLivePrices } from "../../providers/WebSocketProvider";
 
 import TVChart from "../trading/TVChart";
@@ -53,6 +54,7 @@ interface MarketsPanelProps {
   
   // Custom trading states passed from parent
   selectedSymbol?: string;
+  selectedMarket?: ChartMarketSelection|null;
   setSelectedSymbol?: (symbol: string) => void;
   positions?: Position[];
   openOrders?: OpenOrder[];
@@ -95,6 +97,7 @@ export default function MarketsPanel({
   watchlist,
   onToggleWatchlist,
   selectedSymbol = "",
+  selectedMarket,
   setSelectedSymbol = () => {},
   positions = [],
   openOrders = [],
@@ -143,6 +146,8 @@ export default function MarketsPanel({
 
   // Coin selection dropdown state
   const [isSelectorOpen, setIsSelectorOpen] = useState(false);
+  // Explicitly reselecting the same global market must also sync all panes.
+  const [globalMarketSelectionRevision,setGlobalMarketSelectionRevision]=useState(0);
   const selectorRef = useRef<HTMLDivElement>(null);
 
   // Market info dropdown state
@@ -198,12 +203,22 @@ export default function MarketsPanel({
     return tokens.find((t) => t.symbol === selectedSymbol) || tokens[0] || null;
   }, [tokens, selectedSymbol]);
 
-  const chartIsSpot = asterMarket ? asterMarket.kind === "spot" : currentToken?.isSpotOnly === true;
+  const isInternalMarket=!asterMarket&&lighterMarketId===undefined;
+  const chartIsSpot=asterMarket ? asterMarket.kind==="spot"
+    : isInternalMarket ? resolveMarketPreviewMode(selectedSymbol,currentToken,selectedMarket)==="spot"
+    : currentToken?.isSpotOnly===true;
 
   const chartMarketCoin =
     React.useMemo(() => {
       if (!currentToken || asterMarket) {
         return "";
+      }
+
+      // For the internal market, subscribe only to the selected venue's
+      // exact market identifier, never a dual token's Perp price in Spot.
+      if(isInternalMarket){
+        if(chartIsSpot)return String(currentToken.spotSymbol||"");
+        return String(currentToken.sourceCoin||currentToken.displayBaseAsset||"");
       }
 
       if (
@@ -243,6 +258,8 @@ export default function MarketsPanel({
     }, [
       currentToken,
       asterMarket,
+      isInternalMarket,
+      chartIsSpot,
     ]);
 
   const {
@@ -491,7 +508,15 @@ export default function MarketsPanel({
       ],
     );
 
-  const isCurrentTokenPerp = asterMarket ? asterMarket.kind === "perp" : currentToken?.openInterest !== undefined && currentToken?.category !== "spot";
+  const isCurrentTokenPerp=asterMarket ? asterMarket.kind==="perp"
+    : isInternalMarket ? !chartIsSpot
+    : currentToken?.openInterest!==undefined&&currentToken?.category!=="spot";
+  // Do not display a dual token's perpetual 24h change as its Spot change.
+  const prevSpotPx=Number(currentToken?.spotCtx?.prevDayPx);
+  const selectedChange24h=isInternalMarket&&chartIsSpot
+    ? (marketsCurrentPrice!=null&&Number.isFinite(prevSpotPx)&&prevSpotPx>0
+      ? (marketsCurrentPrice-prevSpotPx)/prevSpotPx*100:null)
+    : currentToken?.change24h??null;
   const lighterDepth = React.useMemo(() => {
     const mul = Number.isFinite(lighterMultiplier) && lighterMultiplier > 0 ? lighterMultiplier : 1;
     const convert = (levels: LighterMarketFeed["bids"] | undefined, reverse: boolean) => {
@@ -512,7 +537,12 @@ export default function MarketsPanel({
     symbol: string,
     mode: "spot" | "perp"
   ) => {
-    setSelectedSymbol(symbol);
+    if(isInternalMarket){
+      setGlobalMarketSelectionRevision(revision=>revision+1);
+    }else{
+      // External venues retain their existing selection callbacks.
+      setSelectedSymbol(symbol);
+    }
     setIsSelectorOpen(false);
     onSelectToken(symbol, mode);
   };
@@ -568,7 +598,7 @@ export default function MarketsPanel({
                 selectedSymbol={selectedSymbol}
                 onSelectToken={handleSelectAsset}
                 onClose={() => setIsSelectorOpen(false)}
-                initialCategory={(asterMarket||lighterMarketId !== undefined) && chartIsSpot ? "spot" : undefined}
+                initialCategory={chartIsSpot?"spot":"perps"}
                 favorites={watchlist ?? []}
                 onToggleFavorite={onToggleWatchlist}
                 externalPricesOnly={Boolean(asterMarket)||lighterMarketId !== undefined}
@@ -634,7 +664,7 @@ export default function MarketsPanel({
               <div className="flex flex-col items-start gap-3 font-mono text-xs">
                 {/* Current Price / Mark Price */}
                 <div className="border-b border-brand-border/20 pb-1.5">
-                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">Mark Price</span>
+                  <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">{isInternalMarket&&chartIsSpot?"Spot Price":"Mark Price"}</span>
                   <span className="text-success font-extrabold text-sm block mt-0.5">
                     {typeof marketsCurrentPrice === "number" && Number.isFinite(marketsCurrentPrice)
                       ? `$${marketsCurrentPrice.toLocaleString(undefined, { minimumFractionDigits: currentToken?.symbol === "PURR" ? 4 : 2 })}` 
@@ -646,12 +676,12 @@ export default function MarketsPanel({
                 <div className="border-b border-brand-border/20 pb-1.5">
                   <span className="text-gray-500 block text-[9px] font-sans font-bold uppercase tracking-wider leading-tight">24H Change</span>
                   <span className={`text-xs font-extrabold flex items-center gap-0.5 mt-1 leading-none ${
-                    typeof currentToken?.change24h === "number" && Number.isFinite(currentToken.change24h)
-                      ? (currentToken.change24h >= 0 ? "text-emerald-400" : "text-rose-500") 
+                    typeof selectedChange24h === "number" && Number.isFinite(selectedChange24h)
+                      ? (selectedChange24h >= 0 ? "text-emerald-400" : "text-rose-500") 
                       : "text-gray-400"
                   }`}>
-                    {typeof currentToken?.change24h === "number" && Number.isFinite(currentToken.change24h)
-                      ? `${currentToken.change24h >= 0 ? "+" : ""}${currentToken.change24h.toFixed(2)}%` 
+                    {typeof selectedChange24h === "number" && Number.isFinite(selectedChange24h)
+                      ? `${selectedChange24h >= 0 ? "+" : ""}${selectedChange24h.toFixed(2)}%` 
                       : "--"}
                   </span>
                 </div>
@@ -729,6 +759,8 @@ export default function MarketsPanel({
             /> :
               <React.Suspense fallback={<div className="flex h-[280px] items-center justify-center text-xs text-brand-sub">Loading chart workspace…</div>}>
                 <ChartMultiWorkspace tokens={tokens} selectedSymbol={selectedSymbol} initialMode={chartIsSpot?"spot":"perp"}
+                  globalSelectionRevision={globalMarketSelectionRevision}
+                  onSelectMarket={(symbol,mode)=>onSelectToken(symbol,mode)}
                   positions={positions} orders={openOrders} tradeHistory={tradeHistory}
                   onPrepareOrder={prepareOrderFromMarketChart} onClosePosition={setSelectedClosePosition}
                   onSavePositionTpSl={onSavePositionTpSl} tradingReady={walletConnected&&setupComplete}
@@ -780,7 +812,8 @@ export default function MarketsPanel({
               ) : (
               <OrderBook 
                 symbol={selectedSymbol} 
-                marketCoin={chartMarketCoin}
+                key={chartIsSpot?"spot:"+chartCandleCoin:"perp:"+chartMarketCoin}
+                marketCoin={chartIsSpot?chartCandleCoin:chartMarketCoin}
                 currentPrice={marketsCurrentPrice} 
                 onSelectPrice={(price) => {
                   onSelectOrderBookPrice(

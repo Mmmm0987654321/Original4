@@ -40,3 +40,17 @@ export function selectSingleChartMarket<T extends ChartMarketSelection>(
   return slots.map((slot,i)=>i!==index||slot.symbol===symbol&&slot.mode===mode
     ?slot:{...slot,symbol,mode});
 }
+
+/** The mode chosen for this exact coin in the mobile Markets preview is
+ * independent of the asset's Perp metadata. Never treat a dual-market
+ * token as Perp solely because isSpotOnly is false. A selection for a
+ * different coin must not leak across navigation or catalog refresh. */
+export function resolveMarketPreviewMode(
+  symbol:string,
+  token:SpotMarketIdentity|null|undefined,
+  selection:ChartMarketSelection|null|undefined,
+):ChartMarketMode{
+  if(token?.isSpotOnly===true)return "spot";
+  if(selection?.symbol===symbol)return selection.mode;
+  return "perp";
+}

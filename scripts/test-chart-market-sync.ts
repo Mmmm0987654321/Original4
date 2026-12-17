@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {
-  hasVerifiedSpotIdentity,syncGlobalMarketSlots,selectSingleChartMarket,
+  hasVerifiedSpotIdentity,syncGlobalMarketSlots,selectSingleChartMarket,resolveMarketPreviewMode,
 } from "../src/lib/chartMarketSelection";
 
 // A Spot token has to come from the official catalog, not a Perp fallback.
@@ -67,3 +67,25 @@ assert.ok(workspace.includes("globalSelectionRevision"));
 assert.ok(selector.includes("hasVerifiedSpotIdentity(tok)"),
   "Global and per-chart Spot selectors use the same verified catalog rule.");
 console.log("Spot/Perp global selection + 1–4 chart synchronization regressions PASS.");
+
+/* The narrow Markets screen, unlike the trade terminal, has a separate
+ * header and separate callback. Reproduce a dual-market HYPE selection. */
+const dual={hasSpot:true,isSpotOnly:false,spotSymbol:"@123"};
+const spotOnly={hasSpot:true,isSpotOnly:true,spotSymbol:"PURR/USDC"};
+assert.equal(resolveMarketPreviewMode("HYPE",dual,{symbol:"HYPE",mode:"spot"}),"spot");
+assert.equal(resolveMarketPreviewMode("HYPE",dual,{symbol:"HYPE",mode:"perp"}),"perp");
+assert.equal(resolveMarketPreviewMode("HYPE",dual,null),"perp");
+assert.equal(resolveMarketPreviewMode("BTC",dual,{symbol:"HYPE",mode:"spot"}),"perp");
+assert.equal(resolveMarketPreviewMode("PURR",spotOnly,{symbol:"PURR",mode:"perp"}),"spot");
+const mobile=readFileSync("src/components/dashboard/MarketsPanel.tsx","utf8");
+const mobileApp=app.slice(app.indexOf("{/* MARKETS TABLE SCREEN */}"),app.indexOf("{/* SPOT & PERPETUAL TRADING VIEW TERMINAL */}"));
+assert.ok(mobileApp.includes("onSelectToken={handleMobileMarketSelection}"));
+assert.ok(mobileApp.includes("selectedMarket={marketViewSelection}"));
+assert.ok(app.includes("setMarketViewSelection({symbol,mode})"));
+assert.ok(mobile.includes('resolveMarketPreviewMode(selectedSymbol,currentToken,selectedMarket)==="spot"'));
+assert.ok(mobile.includes("globalSelectionRevision={globalMarketSelectionRevision}"));
+assert.ok(mobile.includes("onSelectMarket={(symbol,mode)=>onSelectToken(symbol,mode)}"));
+assert.ok(mobile.includes("setGlobalMarketSelectionRevision(revision=>revision+1)"));
+assert.ok(mobile.includes("marketCoin={chartIsSpot?chartCandleCoin:chartMarketCoin}"));
+assert.ok(mobile.includes("initialCategory={chartIsSpot?\"spot\":\"perps\"}"));
+console.log("Mobile Markets header dual-market selection and exact order-book route regressions PASS.");
