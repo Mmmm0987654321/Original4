@@ -80,7 +80,7 @@ assert.ok(document.querySelector("#hyperliquid-transaction-detail .text-brand-lo
   "Outgoing withdrawals use theme-aware loss color");
 assert.ok(withdrawalText.includes("Not in Hyperliquid record"),
   "Unverified external withdrawal destination must not be guessed.");
-assert.ok(withdrawalText.includes("Fee: 1 USDC"),"Preserve exchange-reported fee.");
+assert.ok(withdrawalText.includes("Fee")&&withdrawalText.includes("1 USDC"),"Preserve exchange-reported fee in compact layout.");
 await act(async()=>document.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Escape",bubbles:true})));
 assert.equal(closes,1,"Escape closes transaction details");
 await act(async()=>root.unmount());
