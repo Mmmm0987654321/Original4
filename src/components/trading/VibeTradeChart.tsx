@@ -472,25 +472,6 @@ export function VibePane({
       event.stopImmediatePropagation();
       if(selector)chooseMarketRef.current?.();
     };
-    // VibeChart's main drawing button activates the last tool while its tiny
-    // corner arrow opens the group. Make the entire main icon open the native
-    // options flyout instead; keep all native selection/drawing callbacks.
-    const openDrawingGroupOnClick=(event:MouseEvent)=>{
-      const target=event.target;
-      if(!(target instanceof Element))return;
-      const toolButton=target.closest<HTMLButtonElement>(".vc-left-toolbar .vc-tool-group > .vc-tool-btn");
-      if(!toolButton||!el.contains(toolButton))return;
-      const arrow=toolButton.parentElement?.querySelector<HTMLElement>(":scope > .vc-tool-arrow-zone");
-      // Only drawing groups and the cursor group have flyouts on mouseenter.
-      // Leave magnet, favorites, zoom, erase, lock and other one-click actions alone.
-      if(!arrow||(!arrow.hasAttribute("title")&&!toolButton.classList.contains("vc-cursor-btn")))return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      arrow.dispatchEvent(new MouseEvent("mouseenter"));
-    };
-    el.addEventListener("click",openDrawingGroupOnClick,true);
-    disposers.push(()=>el.removeEventListener("click",openDrawingGroupOnClick,true));
     el.addEventListener("click",handleSymbolClick,true);
     el.addEventListener("keydown",handleSymbolKey,true);
     disposers.push(()=>{
@@ -510,8 +491,7 @@ export function VibePane({
       if(popupNodes.has(node))return;
       const isDialog=node.classList.contains("vc-dialog-backdrop");
       const isMenu=node.classList.contains("vc-menu");
-      const isFlyout=node.classList.contains("vc-tool-flyout");
-      if(!isDialog&&!isMenu&&!isFlyout)return;
+      if(!isDialog&&!isMenu)return;
       // Some native chart actions (e.g. keyboard shortcuts or context-menu
       // actions) can still request the bundled one-symbol search. Close it
       // through the chart's own dialog button and open HideDex's complete
@@ -525,16 +505,6 @@ export function VibePane({
       const rect=node.getBoundingClientRect();
       updatePopupColors(node);
       if(isDialog)node.classList.add("hidedex-vibe-dialog-backdrop");
-      else if(isFlyout){
-        // The native flyout is normally clipped by the chart's overflow:hidden.
-        // Portal only its presentation; native rows and handlers stay intact.
-        node.classList.add("hidedex-vibe-tool-flyout");
-        const width=Math.min(Math.max(rect.width,220),innerWidth-16);
-        const height=Math.min(rect.height,innerHeight*.72,520);
-        node.style.left=Math.max(8,Math.min(rect.left,innerWidth-width-8))+"px";
-        node.style.top=Math.max(8,Math.min(rect.top,innerHeight-height-8))+"px";
-        node.style.width=width+"px";
-      }
       else{
         node.classList.add("hidedex-vibe-menu");
         const width=Math.min(Math.max(rect.width,185),innerWidth-16);
@@ -552,8 +522,8 @@ export function VibePane({
     const popupWatcher=new MutationObserver(records=>{
       for(const record of records)for(const added of Array.from(record.addedNodes)){
         if(!(added instanceof HTMLElement))continue;
-        if(added.matches(".vc-dialog-backdrop,.vc-menu,.vc-tool-flyout"))portalPopup(added);
-        added.querySelectorAll<HTMLElement>(".vc-dialog-backdrop,.vc-menu,.vc-tool-flyout").forEach(portalPopup);
+        if(added.matches(".vc-dialog-backdrop,.vc-menu"))portalPopup(added);
+        added.querySelectorAll<HTMLElement>(".vc-dialog-backdrop,.vc-menu").forEach(portalPopup);
       }
     });
     popupWatcher.observe(el,{subtree:true,childList:true});

@@ -259,25 +259,6 @@
   background:var(--vc-active)!important;
   border-radius:6px!important;
 }
-/* Native drawing group menus, moved to body so short multi-chart panes cannot clip them. */
-.hidedex-vibe-tool-flyout{
-  position:fixed!important;
-  z-index:2147483001!important;
-  box-sizing:border-box;
-  background:var(--vc-bg)!important;
-  color:var(--vc-text)!important;
-  border:1px solid var(--vc-border)!important;
-  border-radius:10px!important;
-  box-shadow:0 15px 34px rgba(0,0,0,.32)!important;
-  max-width:calc(100vw - 16px)!important;
-  max-height:min(72dvh,520px)!important;
-  overflow-y:auto!important;
-  overscroll-behavior:contain;
-}
-.hidedex-vibe-tool-flyout .vc-menu-item{
-  min-height:38px;
-  touch-action:manipulation;
-}
 .hidedex-vibe-menu{
   position:fixed!important;
   z-index:2147483001!important;
@@ -516,15 +497,15 @@
   min-width:37px!important;
   height:40px!important;
   min-height:40px!important;
-  padding:5px!important;
+  padding:7px!important;
 }
 .hidedex-vibe-host .vc-tool-group{
   min-height:40px!important;
 }
 .hidedex-vibe-host .vc-left-toolbar .vc-icon,
 .hidedex-vibe-host .vc-left-toolbar .vc-icon svg{
-  width:26px!important;
-  height:26px!important;
+  width:20px!important;
+  height:20px!important;
 }
 /* "Go to date" is the calendar icon next to UTC. Its popup duplicates the
    app's navigation, takes space on mobile, and is not used for market selection.

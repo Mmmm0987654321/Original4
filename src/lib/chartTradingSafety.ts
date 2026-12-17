@@ -11,7 +11,7 @@ export function validateChartTrigger(
   proposed:number,
 ):string|null {
   if(position.status==="CLOSED"||!(Number(position.size)>0))return "Position is no longer open.";
-  if(!position.sourceCoin)return "A verified market ID is required.";
+  if(!position.sourceCoin)return "A verified Hyperliquid market ID is required.";
   if(!Number.isFinite(proposed)||proposed<=0)return "Enter a valid positive trigger price.";
   const mark=Number(position.markPrice);
   if(!Number.isFinite(mark)||mark<=0)return "Current mark price is unavailable. Refresh market data.";

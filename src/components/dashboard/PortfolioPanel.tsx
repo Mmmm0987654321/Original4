@@ -59,7 +59,7 @@ import AnalyticsPanel, { DailyFillVolumeBars } from "./AnalyticsPanel";
 import { hasPrivacyPassword, verifyPrivacyPassword } from "../../lib/privacyPassword";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { useLanguage } from "../../lib/LanguageContext";
-import HideDexHyperliquidActivity from "./HideDexHyperliquidActivity";
+import { HIDEDEX_FUNDS_ACTIVITY_START_MS, isHideDexFundsCutoffActive } from "../../lib/hidedexFundsActivityCutoff";
 import { 
   type PnlTimeseries,
   lastPnlHistoryValue,
@@ -112,7 +112,7 @@ interface PortfolioPanelProps {
   walletAddress: string;
   balanceUSDC: number; // Perpetual cash balance
   realWalletUsdc?: number; // Real connected Web3 wallet USDC balance on Arbitrum
-  onDeposit: (amount: number) => Promise<string | void> | void;
+  onDeposit: (amount: number) => Promise<void> | void;
   onWithdraw: (amountUsd: string) => Promise<void> | void;
   onTransferUsdBetweenSpotAndPerp?: (args: {
     amountUsd: string;
@@ -135,7 +135,6 @@ interface PortfolioPanelProps {
   openOrders?: OpenOrder[];
   onCancelOrder?: (id: string) => void;
   hlLedger?: any[];
-  fundingHistory?: readonly unknown[];
   pnlTimeseries?: PnlTimeseries | null;
   userFills?: readonly unknown[];
   userFillsLoading?: boolean;
@@ -244,7 +243,6 @@ export default function PortfolioPanel({
   openOrders = [],
   onCancelOrder,
   hlLedger = [],
-  fundingHistory = [],
   pnlTimeseries = null,
   userFills = [],
   userFillsLoading = false,
@@ -253,6 +251,14 @@ export default function PortfolioPanel({
 }: PortfolioPanelProps) {
   
   const { t } = useLanguage();
+  // Display-only analytics cutoff activates at midnight IST even if the tab stays open.
+  const [fundsCutoffActive, setFundsCutoffActive] = useState(isHideDexFundsCutoffActive);
+  useEffect(() => {
+    if (isHideDexFundsCutoffActive()) { setFundsCutoffActive(true); return; }
+    const delayMs = Math.max(0, HIDEDEX_FUNDS_ACTIVITY_START_MS - Date.now());
+    const timer = window.setTimeout(() => setFundsCutoffActive(true), delayMs + 50);
+    return () => window.clearTimeout(timer);
+  }, []);
   const hyperliquidAccountModeLabel =
     !tradingStateReady || !accountModeKnown
       ? "--"
@@ -348,9 +354,6 @@ export default function PortfolioPanel({
   const [destinationAddress, setDestinationAddress] = useState<string>("");
   const [transferDirection, setTransferDirection] = useState<"spot_to_perp" | "perp_to_spot">("spot_to_perp");
   const [txErrorMessage, setTxErrorMessage] = useState<string | null>(null);
-  const [activityRefreshKey, setActivityRefreshKey] = useState(0);
-  const [confirmedArbitrumDeposit, setConfirmedArbitrumDeposit] = useState<{wallet:string;hash:string} | null>(null);
-  const [withdrawalSubmittedWallet, setWithdrawalSubmittedWallet] = useState<string | null>(null);
   const [isDepositing, setIsDepositing] = useState(false);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
   const [isTransferring, setIsTransferring] = useState(false);
@@ -372,7 +375,36 @@ export default function PortfolioPanel({
     }
   }, [activeModal]);
 
-  // The dedicated Hyperliquid ledger handles display, merging and paging.
+  const customHistory: HyperliquidTransaction[] = useMemo(() => {
+    if (!Array.isArray(hlLedger) || hlLedger.length === 0) return [];
+    const mapped: HyperliquidTransaction[] = [];
+    hlLedger.forEach((update: any, index: number) => {
+      const delta = update?.delta || {};
+      const rawType = String(delta.type || '').toLowerCase();
+      if (rawType !== 'deposit' && rawType !== 'withdraw' && rawType !== 'withdrawal') {
+        return;
+      }
+      const type: "DEPOSIT" | "WITHDRAW" = (rawType === 'withdraw' || rawType === 'withdrawal') ? "WITHDRAW" : "DEPOSIT";
+      const amount = Number(delta.usdc ?? 0);
+      const timestampMs = Number(update.time ?? 0);
+      const hash = String(update.hash ?? '');
+      const formattedTimestamp = timestampMs > 0 ? new Date(timestampMs).toLocaleString() : 'N/A';
+
+      mapped.push({
+        id: hash || `${type}:${timestampMs}:${index}`,
+        type,
+        symbol: "USDC",
+        amount,
+        fee: 0,
+        status: "CONFIRMED",
+        timestamp: formattedTimestamp,
+        hash,
+        txHash: hash,
+        networkId: "Hyperliquid",
+      });
+    });
+    return mapped;
+  }, [hlLedger]);
 
   const toggleHideBalances = () => {
     toggleTempReveal("portfolio");
@@ -567,13 +599,10 @@ export default function PortfolioPanel({
          * Part 1 performs the real tested
          * Native USDC -> Bridge2 transaction.
          */
-        const submittedWallet = walletAddress.toLowerCase();
-        const confirmedHash = await onDeposit(amt);
-        setConfirmedArbitrumDeposit(
-          typeof confirmedHash === "string" && /^0x[0-9a-fA-F]{64}$/.test(confirmedHash)
-            ? {wallet:submittedWallet,hash:confirmedHash} : null
+        await onDeposit(
+          amt
         );
-        setActivityRefreshKey(n => n + 1);
+
         setAmount("");
       } catch (
         err: any
@@ -623,10 +652,7 @@ export default function PortfolioPanel({
 
     setIsWithdrawing(true);
     try {
-      const submittedWallet = walletAddress.toLowerCase();
       await onWithdraw(trimmed);
-      setWithdrawalSubmittedWallet(submittedWallet);
-      setActivityRefreshKey(n => n + 1);
       setAmount("");
       setActiveModal(null);
     } catch (err: any) {
@@ -693,7 +719,6 @@ export default function PortfolioPanel({
       });
       setAmount("");
       setActiveModal(null);
-      setActivityRefreshKey(n => n + 1);
     } catch (err: any) {
       const msg = err?.message ? String(err.message) : "Failed to execute transfer";
       setTxErrorMessage(msg);
@@ -786,13 +811,13 @@ export default function PortfolioPanel({
   const selectedPerformanceEntry = pnlTimeseries?.[performancePeriod] ?? null;
 
   const selectedNetPnl = useMemo(() => {
-    // Preserve real exchange history across the full selected period.
-    if (!selectedPerformanceEntry?.pnlHistory) return null;
+    // Exchange cumulative PnL includes the period before the requested reset.
+    if (fundsCutoffActive || !selectedPerformanceEntry?.pnlHistory) return null;
     if (performancePeriod === "allTime") {
       return lastPnlHistoryValue(selectedPerformanceEntry.pnlHistory);
     }
     return windowPnlHistoryDelta(selectedPerformanceEntry.pnlHistory);
-  }, [selectedPerformanceEntry, performancePeriod]);
+  }, [selectedPerformanceEntry, performancePeriod, fundsCutoffActive]);
 
   const selectedPerformanceVolume = useMemo(() => {
     if (!selectedPerformanceEntry?.vlm) return null;
@@ -812,12 +837,13 @@ export default function PortfolioPanel({
       if (!Array.isArray(item) || item.length < 2) continue;
       const t = Number(item[0]);
       const v = Number(item[1]);
-      if (Number.isFinite(t) && Number.isFinite(v)) {
+      if (Number.isFinite(t) && Number.isFinite(v) &&
+          (!fundsCutoffActive || t >= HIDEDEX_FUNDS_ACTIVITY_START_MS)) {
         points.push({ timestamp: t, value: v });
       }
     }
     return points;
-  }, [selectedPerformanceEntry]);
+  }, [selectedPerformanceEntry, fundsCutoffActive]);
 
   return (
     <div className="space-y-0 text-brand-text font-sans bg-brand-bg p-0 pb-2 sm:pb-6 rounded-none max-w-none w-full" id="funds-dashboard-master">
@@ -950,7 +976,6 @@ export default function PortfolioPanel({
               market={performanceMarket}
               onMarket={setPerformanceMarket}
               summary={<><AnalyticsPanel
-                disableFundsActivityCutoff
                 walletConnected={walletConnected}
                 walletAddress={walletAddress}
                 fills={userFills}
@@ -963,34 +988,21 @@ export default function PortfolioPanel({
                 sensitiveHidden={shouldHideBalances}
               /></>}
               chart={<HideDexPerformanceAreaChart
-                key={performancePeriod}
+                key={performancePeriod + (fundsCutoffActive ? "-reset" : "-normal")}
                 period={performancePeriod}
                 data={pnlTimeseries ? equityChartData : []}
                 label="Equity"
                 hidden={shouldHideBalances}
-                emptyMessage="No verified performance history for this period"
+                emptyMessage={fundsCutoffActive ? "No equity samples since 22 Oct 2026, 00:00 IST" : "No performance history yet"}
               />}
             />
 
             {/* Last Funds section: visual daily executed trading volume, replacing Holdings. */}
             <DailyFillVolumeBars
-              disableFundsActivityCutoff
               fills={userFills}
               period={performancePeriod}
               walletConnected={walletConnected}
               sensitiveHidden={shouldHideBalances}
-            />
-
-            {withdrawalSubmittedWallet === walletAddress.toLowerCase() && <p role="status"
-              className="mx-3 mt-3 rounded-lg border border-brand-border bg-brand-surface p-3 text-xs text-brand-sub sm:mx-4">
-              Withdrawal request submitted. Check transaction history for the latest recorded status.
-            </p>}
-            <HideDexHyperliquidActivity
-              key={walletAddress.toLowerCase()}
-              walletAddress={walletAddress}
-              seedLedger={hlLedger}
-              refreshKey={activityRefreshKey}
-              hidden={shouldHideBalances}
             />
 
           </motion.div>
@@ -1140,31 +1152,10 @@ export default function PortfolioPanel({
                           }}/>
 
                         <HideDexFundingFeeCard deposit fee="0.00 USDC"
-                          feeLabel="Deposit fee (excludes network gas)"
                           receive={estimatedDepositReceive.toFixed(2)+" USDC"}/>
-                        <p className="text-[10px] text-brand-muted">
-                          Arbitrum network gas is paid separately in ETH and shown by your wallet.
-                          Existing deposit amounts and limits remain unchanged.
-                        </p>
                         
                         <HideDexFundingSubmit deposit submit busy={isDepositing}
                           disabled={!amount||!Number.isFinite(parseFloat(amount))||parseFloat(amount)<MIN_DEPOSIT_USDC}/>
-                        {confirmedArbitrumDeposit?.wallet === walletAddress.toLowerCase() && <div role="status"
-                          className="rounded-lg border border-brand-border bg-brand-surface p-3 text-xs text-brand-sub">
-                          <p className="font-bold text-brand-text">Arbitrum deposit transaction confirmed.</p>
-                          <p className="mt-1">Your trading balance updates when the deposit is credited.</p>
-                          <a href={"https://arbiscan.io/tx/"+confirmedArbitrumDeposit.hash}
-                            target="_blank" rel="noopener noreferrer"
-                            className="mt-2 block break-all font-mono text-brand-primary underline">
-                            View Arbitrum transaction: {confirmedArbitrumDeposit.hash}
-                          </a>
-                        </div>}
-                        <button type="button" onClick={()=>{
-                          setActiveModal(null);
-                          window.requestAnimationFrame(()=>document.getElementById("hyperliquid-activity-history")?.scrollIntoView({behavior:"smooth",block:"start"}));
-                        }} className="w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2 text-xs font-bold text-brand-text hover:bg-brand-overlay-normal">
-                          View transaction history
-                        </button>
                       </form>
                     ) : (
                       /* WITHDRAW FORM */
@@ -1193,12 +1184,6 @@ export default function PortfolioPanel({
                         <HideDexFundingSubmit deposit={false} submit busy={isWithdrawing}
                           disabled={!tradingStateReady||!amount||!Number.isFinite(Number(amount))||
                             Number(amount)<MIN_WITHDRAWAL_USDC||Number(amount)>withdrawableUsd+0.01}/>
-                        <button type="button" onClick={()=>{
-                          setActiveModal(null);
-                          window.requestAnimationFrame(()=>document.getElementById("hyperliquid-activity-history")?.scrollIntoView({behavior:"smooth",block:"start"}));
-                        }} className="w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2 text-xs font-bold text-brand-text hover:bg-brand-overlay-normal">
-                          View transaction history
-                        </button>
                       </form>
                     )}
               </HideDexFundsDialogShell>
@@ -1291,9 +1276,9 @@ export default function PortfolioPanel({
                       </div>
                       <ChevronRight className="w-3.5 h-3.5 text-brand-muted shrink-0" />
                       <div className="text-right">
-                        <span className="text-[8px] text-brand-muted block uppercase font-bold leading-none mb-1">Destination Available</span>
+                        <span className="text-[8px] text-brand-muted block uppercase font-bold leading-none mb-1">Dest Balance</span>
                         <span className="text-brand-text font-bold">
-                          {transferDirection === "spot_to_perp" ? (tradingStateReady ? formatAmount(availablePerpBalance) : "—") : (spotBalancesHydrated ? formatAmount(spotUSDC) : "—")}
+                          {transferDirection === "spot_to_perp" ? formatAmount(perpCashBalance) : formatAmount(spotUSDC)} USDC
                         </span>
                       </div>
                     </div>

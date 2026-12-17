@@ -10,8 +10,8 @@ const PRIMARY_ORIGIN = "https://www.hidedex.com";
 
 const pageInfo: Record<PublicInfoSection, { title: string; description: string; eyebrow: string }> = {
   "exchange-info": { title: "HideDex Exchange Listing Information", description: "Verifiable public project details, community references and gaps for exchange listing reviews.", eyebrow: "Official exchange reference" },
-  "exchange-api": { title: "HideDex API and Integration Reference", description: "Public documentation of connected trading data sources and API ownership.", eyebrow: "Protocol integration disclosure" },
-  "market-info": { title: "HideDex Spot & Perpetual Market Information", description: "Spot and perpetual markets, live prices and market-data source information.", eyebrow: "Underlying market reference" },
+  "exchange-api": { title: "HideDex API and Integration Reference", description: "Underlying Hyperliquid public information endpoints; no independent HideDex exchange API is claimed.", eyebrow: "Protocol integration disclosure" },
+  "market-info": { title: "HideDex Spot & Perpetual Market Information", description: "Public information on Hyperliquid spot and perpetual markets and the source of live market data.", eyebrow: "Underlying market reference" },
   fees: { title: "HideDex Trading Fees", description: "HideDex builder-fee disclosure, underlying protocol trading fees and payment-method limitations.", eyebrow: "Fee disclosures" },
   docs: {
     title: "HideDex Documentation",
@@ -25,7 +25,7 @@ const pageInfo: Record<PublicInfoSection, { title: string; description: string; 
   },
   whitepaper: {
     title: "HideDex Whitepaper",
-    description: "Platform vision, integrated trading infrastructure, user control and the HIDE token roadmap.",
+    description: "Vision, Hyperliquid trading infrastructure, user control, HIDE token roadmap and planned airdrop.",
     eyebrow: "Project document · Version 0.1",
   },
   terms: { title: "Terms of Service", description: "Terms for using HideDex and its wallet-connected trading interface.", eyebrow: "Platform terms" },
@@ -299,7 +299,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p><strong>Margin trading:</strong> Yes, eligible approved wallets can trade supported perpetual markets with leverage and cross/isolated margin where allowed by the selected instrument and protocol account mode. Funding and liquidation risk apply. <a className="underline text-[#145fbd]" href="/risk">Read risks</a>.</p>
               </Section>
               <Section title="Fiat acceptance and payment methods">
-                <p>Direct HideDex bank/card/fiat payment rails are not independently verified. Do <strong>not</strong> list fiat currencies (USD, EUR, GBP, etc.) or bank transfers, payment cards or e-wallet payments as directly accepted without a working integration. HideDex currently documents wallet-connected digital-asset trading on Hyperliquid mainnet.</p>
+                <p>Direct HideDex bank/card/fiat payment rails are not independently verified. Do <strong>not</strong> list fiat currencies (USD, EUR, INR, etc.) or bank transfers, payment cards or e-wallet payments as directly accepted without a working integration. HideDex currently documents wallet-connected digital-asset trading on Hyperliquid mainnet.</p>
               </Section>
             </>
           )}
@@ -336,7 +336,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 </div>
               </nav>
               <Section id="overview" title="1. Project overview">
-                <p>HideDex is a self-custody-oriented trading interface using integrated third-party infrastructure for Spot and Perpetual markets. It provides live market discovery, charts, order-book information and wallet-authorized trading. Third-party protocols and wallet providers remain responsible for their own execution, signatures and settlement. See <a href="/exchange-info" className="font-semibold text-[#145fbd] underline">platform information</a> for the exact integration.</p>
+                <p>HideDex is a self-custody-oriented trading frontend connected to <strong>Hyperliquid mainnet</strong>. It provides live market discovery, charting, order-book information and wallet-authorized Spot and Perpetual trading workflows. The exchange protocol, wallet provider and related services remain responsible for their own execution, signatures and settlement.</p>
                 <p>HideDex is not a separate blockchain or a promise of custody, guaranteed execution, profits or anonymity. Current account and market conditions are determined by live supported protocol data.</p>
               </Section>
               <Section id="start" title="2. Getting started">
@@ -456,7 +456,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
             <>
               <p className="text-xs text-[#677c90]">Version 0.1 · October 14, 2026 · Project-provided roadmap; token details may change</p>
               <Section title="1. Executive overview">
-                <p>HideDex is a wallet-connected trading interface for supported Spot and Perpetual markets. Our focus is to bring charts, market information and order controls together while leaving users in control of their own wallet permissions. Trading uses integrated third-party protocols.</p>
+                <p>HideDex is a privacy-minded, wallet-connected trading interface for supported Hyperliquid mainnet Spot and Perpetual markets. Our focus is to bring charts, market information, order controls and wallet-authorized trading together while leaving users in control of their own wallet permissions.</p>
                 <p>HideDex Spot and Perpetual interfaces are open without a site waitlist. A future HIDE token and community airdrop are part of HideDex's announced project plans; distribution is not live.</p>
               </Section>
               <Section title="2. Vision: privacy and user control">
@@ -464,7 +464,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
                 <p>Users keep control of their own external wallet keys. HideDex support does not require or request seed phrases, private keys or recovery codes. No website can guarantee that a phone, browser or wallet is absolutely safe from compromise.</p>
               </Section>
               <Section title="3. Current trading platform">
-                <p>HideDex's interface supports discovery and trading workflows for Spot and Perpetual markets, including charting, order-book views and order-management controls. Opening the trading workspace requires no site enrollment; actual orders require wallet and protocol authorization.</p>
+                <p>HideDex's existing interface supports discovery and trading workflows for Hyperliquid mainnet Spot and Perpetual markets, including charting, order-book views and order-management controls. Opening the trading workspace requires no site enrollment; actual orders require wallet and protocol authorization.</p>
                 <p>Transactions are authorized through the appropriate wallet or agent signing flow and are executed through supported underlying protocols. The HideDex interface is not an independently operated blockchain or a guarantee of transaction settlement.</p>
               </Section>
               <Section title="4. Privacy and data practices">
@@ -574,7 +574,7 @@ export default function PublicInfoPage({ section }: { section: PublicInfoSection
           {section === "about" && (
             <>
               <Section title="What is HideDex?">
-                <p>HideDex is a wallet-connected interface for Spot and Perpetual markets. It brings market selection, live charts, order books and wallet-authorized trading together in one workspace, with execution handled by integrated third-party protocols. <a href="/exchange-info" className="font-semibold text-[#145fbd] underline">Platform details</a> explain the underlying infrastructure.</p>
+                <p>HideDex is a wallet-connected interface for viewing cryptocurrency markets and accessing supported spot and perpetual trading through integrated protocols, including Hyperliquid. It brings market selection, charts, order book and order management together in one responsive workspace.</p>
               </Section>
               <Section title="Wallet-controlled experience">
                 <p>Users connect their own wallets. Transactions and trading authorizations require the applicable wallet or authorized-agent permissions and underlying protocol checks. Trading access does not require registration, and visiting these pages does not authorize an order.</p>

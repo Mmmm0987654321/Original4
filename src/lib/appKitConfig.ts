@@ -31,7 +31,7 @@ export const appKit = createAppKit({
   projectId,
   metadata: {
     name: "HideDex",
-    description: "HideDex spot and perpetual trading workspace",
+    description: "Hyperliquid spot and perpetual trading interface",
     url: typeof window !== "undefined" ? window.location.origin : "",
     icons: ["https://www.hidedex.com/hidedex-wallet-icon-20261013.png"],
   },
