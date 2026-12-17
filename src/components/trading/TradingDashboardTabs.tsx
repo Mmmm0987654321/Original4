@@ -772,7 +772,9 @@ export default function TradingDashboardTabs({
           <HideDexTradeHistory
             paginate
             items={walletConnected ? tradeHistory.map(hist=>({
-              id:hist.id,symbol:hist.symbol,side:hist.side,isSpot:hist.isSpot===true,
+              id:hist.id,symbol:hist.symbol,
+              side:hist.side==="LONG"?"BUY":hist.side==="SHORT"?"SELL":hist.side,
+              isSpot:hist.isSpot===true,
               price:hist.price,size:hist.size,value:hist.value,
               realizedPnl:hist.pnl,roi:hist.pnlPercent,fee:hist.fee,timestamp:hist.timestamp
             })) : []}

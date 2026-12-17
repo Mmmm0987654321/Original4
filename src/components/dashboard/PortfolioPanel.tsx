@@ -1292,9 +1292,9 @@ export default function PortfolioPanel({
                       </div>
                       <ChevronRight className="w-3.5 h-3.5 text-brand-muted shrink-0" />
                       <div className="text-right">
-                        <span className="text-[8px] text-brand-muted block uppercase font-bold leading-none mb-1">Dest Balance</span>
+                        <span className="text-[8px] text-brand-muted block uppercase font-bold leading-none mb-1">Destination Available</span>
                         <span className="text-brand-text font-bold">
-                          {transferDirection === "spot_to_perp" ? formatAmount(perpCashBalance) : formatAmount(spotUSDC)} USDC
+                          {transferDirection === "spot_to_perp" ? (tradingStateReady ? formatAmount(availablePerpBalance) : "—") : (spotBalancesHydrated ? formatAmount(spotUSDC) : "—")}
                         </span>
                       </div>
                     </div>
