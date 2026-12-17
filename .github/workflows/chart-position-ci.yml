@@ -32,6 +32,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Use Node.js 24
         uses: actions/setup-node@v4
         with:
@@ -53,7 +54,6 @@ jobs:
           set +e
           npm run lint > /tmp/branch-tsc.txt 2>&1
           set -e
-          git fetch --no-tags --depth=1 origin dc6927e26634ee0b6a8331f49edbe7e5582dee94
           git worktree add --detach /tmp/hidedex-lint-baseline dc6927e26634ee0b6a8331f49edbe7e5582dee94
           ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/hidedex-lint-baseline/node_modules
           (cd /tmp/hidedex-lint-baseline && npm run lint > /tmp/baseline-tsc.txt 2>&1) || true
