@@ -15,6 +15,7 @@ import {followManualPriceRange} from "../src/lib/chartManualPriceFollow";
 import {ensureSingleUseDrawingMode} from "../src/lib/chartDrawingToolMode";
 import {lastPriceEdgePlacement} from "../src/lib/chartLastPriceEdge";
 import {installPositionDrawingInteractionGuard} from "../src/lib/chartPositionDrawingGuard";
+import {installSelectedPositionTapDismiss} from "../src/lib/chartSelectedPositionTapDismiss";
 import {validateChartTrigger,validPendingPrice} from "../src/lib/chartTradingSafety";
 import {chartTargetModeError,priceToTargetValue,targetValueToPrice} from "../src/lib/chartTriggerTargets";
 import type {Position,OpenOrder} from "../src/types";
@@ -617,3 +618,11 @@ console.log("Open-position badges never block native Long/Short tool regression 
 // have no drawing in its saved state. The touch-only guard is deployed.
 assert.ok(advanced.includes('enableTouchPanAcrossPositionDrawings(el,chart)'));
 console.log("Saved HYPE Risk/Reward chart-pan collision regression PASS.");
+
+// The old selected-position body-tap handler used to deselect a NEW one-click
+// Horizontal/Long/Short immediately after it was created over old HYPE plans.
+assert.equal(typeof installSelectedPositionTapDismiss,"function");
+assert.ok(advanced.includes("installSelectedPositionTapDismiss(el,chart)"));
+assert.ok(!advanced.includes("pendingHideTap"),
+  "Do not leave the old race-prone pointerup dismissal handler installed.");
+console.log("HYPE selected planning drawing vs. new tool pointerup regression PASS.");

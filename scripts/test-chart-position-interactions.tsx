@@ -8,6 +8,7 @@ import {installReliableLegendTouchActions} from "../src/lib/chartLegendTouchActi
 import {installChartDisclosureControls} from "../src/lib/chartDisclosureControls";
 import {installPositionDrawingInteractionGuard} from "../src/lib/chartPositionDrawingGuard";
 import {enableTouchPanAcrossPositionDrawings} from "../src/lib/chartRiskRewardTouchPan";
+import {installSelectedPositionTapDismiss} from "../src/lib/chartSelectedPositionTapDismiss";
 import type {Position} from "../src/types";
 
 const dom=new JSDOM("<!DOCTYPE html><html><body><div id='root'></div></body></html>",{
@@ -269,6 +270,65 @@ activeTool=null;
 offTouchPan();
 assert.equal(touchManager.onPointerDown,originalDown,"Restore native pointer handling when pane closes.");
 plot.remove();
+
+// HYPE-specific regression: a previously selected native Risk/Reward planning
+// drawing must not cause the NEXT Horizontal/Long/Short tool to disappear on
+// pointerup. This exact race occurs because the new tool is one-shot, so
+// activeTool becomes null BEFORE pointerup.
+const dismissHost=document.createElement("div");
+dismissHost.innerHTML='<div class="vc-pane" data-pane="main"></div>';
+document.body.appendChild(dismissHost);
+const dismissPane=dismissHost.querySelector<HTMLElement>(".vc-pane")!;
+dismissPane.getBoundingClientRect=()=>({left:10,top:20,width:320,height:260,right:330,bottom:280,x:10,y:20,toJSON:()=>({})});
+const oldPlan={type:"long_position",id:"old-hype"};
+const newPlan={type:"short_position",id:"fresh-hype"};
+const newHorizontal={type:"horizontal_line",id:"new-horizontal"};
+let selectedPlan:typeof oldPlan|typeof newPlan|typeof newHorizontal|null=oldPlan;
+let drawingTool:string|null=null;
+let creatingPlan:unknown=null,selectedClears=0,rendered=0;
+const dismissManager={
+  get selected(){return selectedPlan},
+  get creating(){return creatingPlan},
+  hitTest:()=>({drawing:oldPlan,target:{type:"body"}}),
+  select:(value:null)=>{selectedClears++;selectedPlan=value},
+  hovered:null as unknown,
+};
+const stopSelectedDismiss=installSelectedPositionTapDismiss(dismissHost,{
+  get activeTool(){return drawingTool},
+  drawings:dismissManager,
+  requestRender:()=>{rendered++},
+});
+const dispatchPointer=(eventName:string,x=85,y=125,pointerId=47)=>{
+  const event=new dom.window.Event(eventName,{bubbles:true,cancelable:true});
+  Object.assign(event,{pointerId,button:0,clientX:x,clientY:y});
+  (eventName==="pointerdown"?dismissPane:document).dispatchEvent(event);
+};
+drawingTool="horizontal_line";
+dispatchPointer("pointerdown");
+selectedPlan=newHorizontal;drawingTool=null; // native one-click tool finished
+dispatchPointer("pointerup");
+assert.equal(selectedPlan,newHorizontal,"HYPE new horizontal line stays selected.");
+assert.equal(selectedClears,0,"Old HYPE selection never erases a fresh drawing.");
+selectedPlan=oldPlan;drawingTool=null;
+dispatchPointer("pointerdown");
+selectedPlan=newPlan; // selection changes before release; never hide the new one
+dispatchPointer("pointerup");
+assert.equal(selectedPlan,newPlan,"New Long/Short remains selected after native completion.");
+assert.equal(selectedClears,0);
+selectedPlan=oldPlan;drawingTool=null;
+dispatchPointer("pointerdown");dispatchPointer("pointerup");
+assert.equal(selectedPlan,null,"Deliberate second tap deselects the SAME old drawing.");
+assert.equal(selectedClears,1);assert.equal(rendered,1);
+selectedPlan=oldPlan;
+dispatchPointer("pointerdown");
+dispatchPointer("pointerup",135,160);
+assert.equal(selectedClears,1,"A drag never hides selected drawing.");
+selectedPlan=oldPlan;drawingTool="long_position";
+dispatchPointer("pointerdown");
+dispatchPointer("pointerup");
+assert.equal(selectedClears,1,"Active tool must not trigger selected-drawing tap hide.");
+stopSelectedDismiss();
+dismissHost.remove();
 await act(async()=>root.unmount());
 dom.window.close();
 console.log("DOM click regression PASS: both chart menu buttons and long press render the real shared TP/SL modal; it verifies prices and never saves without trading authorization.");

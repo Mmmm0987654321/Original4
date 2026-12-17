@@ -17,6 +17,7 @@ import {ensureSingleUseDrawingMode} from "../../lib/chartDrawingToolMode";
 import {lastPriceEdgePlacement} from "../../lib/chartLastPriceEdge";
 import {installPositionDrawingInteractionGuard} from "../../lib/chartPositionDrawingGuard";
 import {enableTouchPanAcrossPositionDrawings} from "../../lib/chartRiskRewardTouchPan";
+import {installSelectedPositionTapDismiss} from "../../lib/chartSelectedPositionTapDismiss";
 import {installReliableLegendTouchActions} from "../../lib/chartLegendTouchActions";
 import {installChartDisclosureControls} from "../../lib/chartDisclosureControls";
 import "./vibe-theme.css";
@@ -792,41 +793,10 @@ export function VibePane({
           };
       document.addEventListener("pointerdown",clearNativeDetailsOnOutside,true);
       disposers.push(()=>document.removeEventListener("pointerdown",clearNativeDetailsOnOutside,true));
-      // A selected position drawing covers a large rectangle. On touch screens
-      // tapping its body again must dismiss details, while an actual drag or
-      // tapping an editable handle must remain an ordinary drawing gesture.
-      let pendingHideTap:{id:number;x:number;y:number}|null=null;
-      const nativeTapDown=(event:PointerEvent)=>{
-        pendingHideTap=null;
-        const selectedDrawing=chart?.drawings.selected;
-        const target=event.target;
-        if((selectedDrawing?.type!=="long_position"&&selectedDrawing?.type!=="short_position")||
-          !(target instanceof Element)||event.button!==0)return;
-        const pane=target.closest<HTMLElement>(".vc-pane");
-        if(!pane||!el.contains(pane))return;
-        const rect=pane.getBoundingClientRect();
-        const hit=chart?.drawings.hitTest(event.clientX-rect.left,event.clientY-rect.top,pane.dataset.pane||"main");
-        if(hit?.drawing===selectedDrawing&&hit.target?.type==="body")
-          pendingHideTap={id:event.pointerId,x:event.clientX,y:event.clientY};
-      };
-      const nativeTapUp=(event:PointerEvent)=>{
-        const pending=pendingHideTap;
-        pendingHideTap=null;
-        if(!pending||pending.id!==event.pointerId||
-          Math.hypot(event.clientX-pending.x,event.clientY-pending.y)>9)return;
-        chart?.drawings.select(null);
-        if(chart)chart.drawings.hovered=null;
-        chart?.requestRender("full");
-          };
-      const nativeTapCancel=()=>{pendingHideTap=null};
-      el.addEventListener("pointerdown",nativeTapDown,true);
-      document.addEventListener("pointerup",nativeTapUp,true);
-      document.addEventListener("pointercancel",nativeTapCancel,true);
-      disposers.push(()=>{
-        el.removeEventListener("pointerdown",nativeTapDown,true);
-        document.removeEventListener("pointerup",nativeTapUp,true);
-        document.removeEventListener("pointercancel",nativeTapCancel,true);
-      });
+      // A single-touch native Long/Short drawing can be created between
+      // pointerdown and pointerup. Never deselect the newly created drawing
+      // with the old selected-position hide handler (HYPE-only regression).
+      disposers.push(installSelectedPositionTapDismiss(el,chart));
       // Native toolbar owns selection, edit, delete and visibility. Persist
       // the library's own drawing changes without a parallel React toolbar.
       disposers.push(chart.drawings.changed.subscribe(schedule));
