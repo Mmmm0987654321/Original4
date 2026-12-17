@@ -877,3 +877,12 @@
 .hidedex-vibe-host[data-chart-controls-visible="true"] .vc-nav-btn[hidden] {
   display:none!important;
 }
+
+/* A selected drawing's editing bar must stay at ONE stable screen location.
+   Upstream follows drawing bounds on each pan/zoom and jumps vertically.
+   Keep its native buttons/menus intact; let desktop grip dragging override. */
+.hidedex-vibe-host .vc-floating-toolbar:not([hidden]):not(.hidedex-floating-user-drag) {
+  left:8px!important;
+  top:64px!important;
+  max-width:calc(100% - 16px)!important;
+}

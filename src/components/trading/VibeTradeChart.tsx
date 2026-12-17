@@ -10,6 +10,7 @@ import type {Position} from "../../types";
 import type {ChartLineAction} from "./ChartPositionHud";
 import ChartRiskRewardOverlay,{type RiskRewardDraft,type RiskRewardLayout} from "./ChartRiskRewardOverlay";
 import {installNativePositionLabels} from "../../lib/nativePositionLabels";
+import {installNativePositionSizingTracking} from "../../lib/nativePositionSizing";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import {followManualPriceRange} from "../../lib/chartManualPriceFollow";
 import {keepDrawingToolActiveAfterPlacement} from "../../lib/chartDrawingToolMode";
@@ -722,10 +723,37 @@ export function VibePane({
       // to the CURRENT native button without inventing new chart actions.
       disposers.push(installReliableLegendTouchActions(el));
       const concisePositionStyle={compact:true,alwaysShowStats:false,showPriceLabels:false,fontSize:10,
-        labelTextColor:"#ffffff",labelBackgroundColor:"#19232d"};
+        labelTextColor:"#ffffff",labelBackgroundColor:"#19232d",
+        // Native defaults fabricate a $1,000 account and 25% risk. Hide all
+        // monetary scenarios until the user explicitly sets BOTH Inputs.
+        accountSize:0,risk:0,hidedexAccountEntered:false,hidedexRiskEntered:false};
       // VibeChart exposes per-tool defaults; use its native compact option.
       chart.drawings.setTemplate("long_position",concisePositionStyle);
       chart.drawings.setTemplate("short_position",concisePositionStyle);
+      disposers.push(installNativePositionSizingTracking(chart.drawings,()=>chart?.requestRender("full")));
+      // A position drawing is only a scenario, never proof of an OPEN position.
+      // Real orders and position overlays are exclusively sourced from wallet data.
+      // A selected drawing's native toolbar contains the working Settings,
+      // Delete, Lock, Colour and More buttons. Keep it in a stable spot when
+      // prices/visible range change, instead of jumping above/below the target.
+      // Desktop grip drag is still supported as an explicit user override.
+      const toolbarGripDown=(event:MouseEvent)=>{
+        if(event.button!==0)return;
+        const target=event.target;
+        if(!(target instanceof Element)||!target.closest(".vc-floating-toolbar .vc-ft-grip"))return;
+        const bar=target.closest<HTMLElement>(".vc-floating-toolbar");
+        if(!bar||!el.contains(bar))return;
+        const left=bar.offsetLeft,top=bar.offsetTop;
+        bar.style.left=left+"px";
+        bar.style.top=top+"px";
+        bar.classList.add("hidedex-floating-user-drag");
+      };
+      el.addEventListener("mousedown",toolbarGripDown,true);
+      disposers.push(()=>el.removeEventListener("mousedown",toolbarGripDown,true));
+      disposers.push(chart.drawings.selectionChanged.subscribe(()=>{
+        const bar=el.querySelector<HTMLElement>(".vc-floating-toolbar");
+        bar?.classList.remove("hidedex-floating-user-drag");
+      }));
       const refreshNativeLabels=()=>{if(chart)for(const d of chart.drawings.drawings)installNativePositionLabels(d)};
       refreshNativeLabels();
       disposers.push(chart.subscribe("drawingCreated",drawing=>installNativePositionLabels(drawing)));

@@ -6,6 +6,7 @@ import ChartPositionHud from "../src/components/trading/ChartPositionHud";
 import {belongsToPerpMarket,plainPerpTicker} from "../src/lib/chartPositionMatching";
 import {positionRiskPreview} from "../src/lib/positionRiskPreview";
 import {nativePositionMetrics} from "../src/lib/nativePositionMetrics";
+import {installNativePositionSizingTracking} from "../src/lib/nativePositionSizing";
 import {installNativePositionLabels,layoutDrawingLabels} from "../src/lib/nativePositionLabels";
 import {draftControlLayout,compactPositionMenu} from "../src/lib/compactChartControls";
 import {isValidChartTpSlPosition,resolveActiveChartTpSlPosition} from "../src/lib/chartTpSlPosition";
@@ -247,10 +248,12 @@ assert.ok(advanced.includes("chart.drawings.setTemplate(\"long_position\"")&&
   "Both drawing sides retain editable VibeChart tool templates.");
 const drawnLong={
   type:"long_position",points:[{time:0,price:100},{time:1,price:110},{time:1,price:95}],
-  style:{accountSize:1000,risk:25,riskDisplayMode:"percents",pointValue:1,lotSize:1,qtyPrecision:2,currency:"USD"},
+  style:{accountSize:1000,risk:25,riskDisplayMode:"percents",pointValue:1,lotSize:1,qtyPrecision:2,currency:"USD",
+    hidedexAccountEntered:true,hidedexRiskEntered:true},
 };
 const nativeLong=nativePositionMetrics(drawnLong,0.5);
 assert.ok(nativeLong);
+assert.equal(nativeLong!.sizingConfirmed,true);
 assert.equal(nativeLong!.qty,50);
 assert.equal(nativeLong!.reward,500);
 assert.equal(nativeLong!.riskAmount,250);
@@ -294,7 +297,7 @@ const nativeCtx={ctx:fakeCanvas,selected:true,creating:false,hovered:false,width
 nativeMock.render(nativeCtx);
 assert.equal(originalCalls,1);
 assert.ok(emitted.some(t=>t.startsWith("Target:"))&&emitted.some(t=>t.startsWith("Stop:"))&&
-  emitted.some(t=>t.includes("ticks"))&&emitted.some(t=>t.includes("R:R"))&&emitted.some(t=>t.includes("Est. P/L")),
+  emitted.some(t=>t.includes("ticks"))&&emitted.some(t=>t.includes("R:R"))&&emitted.some(t=>t.includes("Scenario P/L")),
   "Actual canvas render includes Target, Stop, P/L, quantity, ticks and ratio.");
 assert.equal(rects.length,3);
 for(const r of rects)assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=220&&r.y+r.h<=300);
@@ -534,3 +537,50 @@ assert.ok(vibeCss.includes('.vc-nav-buttons:not([style*="display: none"])'),
 assert.ok(vibeCss.includes(".vc-nav-btn[hidden]"),
   "Keep native realtime button hidden while already at latest candle.");
 console.log("Advanced chart native action disclosure CSS regression PASS.");
+
+// A visual risk/reward PLAN is not a live position; no fictional $1,000
+// account, 25% risk, quantity, dollars or live Open P&L before inputs.
+const defaultPosition={...drawnLong,style:{accountSize:1000,risk:25,riskDisplayMode:"percents"}};
+const defaultMetrics=nativePositionMetrics(defaultPosition,0.5);
+assert.ok(defaultMetrics);
+assert.equal(defaultMetrics!.sizingConfirmed,false);
+assert.equal(defaultMetrics!.qty,0,"Library's default account must not fabricate position quantity.");
+assert.equal(defaultMetrics!.reward,0);
+assert.equal(defaultMetrics!.riskAmount,0);
+assert.equal(defaultMetrics!.account,0);
+assert.equal(defaultMetrics!.ratio,2,"R:R is purely geometric and needs no account size.");
+const unsizedMock={...defaultPosition,style:{...defaultPosition.style,alwaysShowStats:false,showPriceLabels:false},
+  render:(_rc:unknown)=>{}};
+installNativePositionLabels(unsizedMock as any);
+emitted.length=0;
+unsizedMock.render(nativeCtx as any);
+assert.ok(emitted.some(t=>t.includes("PLAN ONLY"))&&emitted.some(t=>t.includes("Not an open position")));
+assert.ok(emitted.some(t=>t.includes("amount not set")));
+assert.ok(!emitted.some(t=>/Qty[: ]|P\/L|USD|\$|Open/.test(t)),"Without account/risk no fake money or Open P&L.");
+// Confirm account and risk separately through the REAL native edit API.
+const changedObservers=new Set<()=>void>();
+const mockDrawing:any={type:"long_position",style:{accountSize:0,risk:0},onChanged:()=>{}};
+const mockManager:any={
+  updateStyle:(d:any,patch:Record<string,unknown>)=>{Object.assign(d.style,patch);},
+  changed:{fire:()=>{for(const fn of changedObservers)fn()}},
+};
+let redraws=0;
+const restoreNativeSizing=installNativePositionSizingTracking(mockManager,()=>{redraws++});
+mockManager.updateStyle(mockDrawing,{accountSize:1000});
+assert.equal(mockDrawing.style.hidedexAccountEntered,true);
+assert.notEqual(mockDrawing.style.hidedexRiskEntered,true);
+assert.equal(nativePositionMetrics({...drawnLong,style:mockDrawing.style},0.5)?.sizingConfirmed,false);
+mockManager.updateStyle(mockDrawing,{risk:25});
+assert.equal(nativePositionMetrics({...drawnLong,style:mockDrawing.style},0.5)?.sizingConfirmed,true);
+assert.equal(redraws,2);
+mockManager.updateStyle(mockDrawing,{accountSize:0});
+assert.equal(nativePositionMetrics({...drawnLong,style:mockDrawing.style},0.5)?.sizingConfirmed,false);
+restoreNativeSizing();
+assert.ok(advanced.includes('accountSize:0,risk:0,hidedexAccountEntered:false,hidedexRiskEntered:false'),
+  "New Long/Short drawings start with no fictitious position size.");
+assert.ok(advanced.includes("installNativePositionSizingTracking(chart.drawings"));
+assert.ok(vibeCss.includes(".vc-floating-toolbar:not([hidden]):not(.hidedex-floating-user-drag)"),
+  "Selected drawing edit menu must be anchored, not follow moving candles.");
+assert.ok(advanced.includes('bar.classList.add("hidedex-floating-user-drag")'),
+  "Desktop grip may explicitly move the toolbar when desired.");
+console.log("Risk/reward plan sizing and fixed native editing toolbar regressions PASS.");
