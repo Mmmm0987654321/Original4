@@ -12,6 +12,7 @@ import ChartRiskRewardOverlay,{type RiskRewardDraft,type RiskRewardLayout} from 
 import {installNativePositionLabels} from "../../lib/nativePositionLabels";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import {followManualPriceRange} from "../../lib/chartManualPriceFollow";
+import {keepDrawingToolActiveAfterPlacement} from "../../lib/chartDrawingToolMode";
 import "./vibe-theme.css";
 
 const VIBE_HEIGHT_KEY="user_chart_height";
@@ -665,6 +666,14 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
+      // VibeChart normally calls setTool(null) after each completed drawing.
+      // Preserve the user's explicit tool selection for repeated use, while
+      // keeping the native Cursor menu and outside-tap/Escape cancellation.
+      // Only turn on sticky mode AFTER a real drawing tool was selected.
+      // Starting the chart must not preselect any toolbar item.
+      disposers.push(chart.subscribe("toolChanged",tool=>{
+        if(chart)keepDrawingToolActiveAfterPlacement(chart.drawings,tool);
+      }));
       const concisePositionStyle={compact:true,alwaysShowStats:false,showPriceLabels:false,fontSize:10,
         labelTextColor:"#ffffff",labelBackgroundColor:"#19232d"};
       // VibeChart exposes per-tool defaults; use its native compact option.

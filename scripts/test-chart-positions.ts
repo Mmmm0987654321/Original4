@@ -11,6 +11,7 @@ import {draftControlLayout,compactPositionMenu} from "../src/lib/compactChartCon
 import {isValidChartTpSlPosition,resolveActiveChartTpSlPosition} from "../src/lib/chartTpSlPosition";
 import {buildChartLines} from "../src/lib/chartLines";
 import {followManualPriceRange} from "../src/lib/chartManualPriceFollow";
+import {keepDrawingToolActiveAfterPlacement} from "../src/lib/chartDrawingToolMode";
 import {validateChartTrigger,validPendingPrice} from "../src/lib/chartTradingSafety";
 import {chartTargetModeError,priceToTargetValue,targetValueToPrice} from "../src/lib/chartTriggerTargets";
 import type {Position,OpenOrder} from "../src/types";
@@ -482,3 +483,29 @@ assert.ok(advanced.includes('scale.scrollByPixels(dy)')&&advanced.includes('gest
 assert.ok(advanced.includes('document.addEventListener("pointerdown",dismissToolbarOnOutside,true)'));
 assert.ok(vibeCss.includes('data-cursor-interacted="true"'),"Default cursor highlight must be neutral.");
 console.log("Advanced chart cursor deselection and manual Y-range follow regressions PASS.");
+
+// Drawing-tool selection persists after the first drawing, rather than
+// silently switching the left toolbar back to default Cross.
+const sticky={stayInDrawingMode:false};
+assert.equal(keepDrawingToolActiveAfterPlacement(sticky,null),false,
+  "Default Cross/Arrow/Dot/Eraser must not auto-select a drawing tool.");
+assert.equal(sticky.stayInDrawingMode,false);
+assert.equal(keepDrawingToolActiveAfterPlacement(sticky,"trend_line"),true,
+  "Selecting Trend Line enables the library's native repeat-drawing mode.");
+assert.equal(sticky.stayInDrawingMode,true);
+assert.equal(keepDrawingToolActiveAfterPlacement(sticky,"trend_line"),false,
+  "Already selected drawing mode stays enabled without redundant updates.");
+assert.equal(keepDrawingToolActiveAfterPlacement(sticky,null),false,
+  "Cursor choice or outside-click does not forcibly create another drawing.");
+sticky.stayInDrawingMode=false;
+assert.equal(keepDrawingToolActiveAfterPlacement(sticky,"fib_retracement"),true,
+  "Other native drawing groups also retain their selected tool.");
+assert.ok(advanced.includes('chart.subscribe("toolChanged",tool=>'),
+  "Actual chart instance listens for explicit tool selections.");
+assert.ok(advanced.includes("keepDrawingToolActiveAfterPlacement(chart.drawings,tool)"),
+  "Native drawing manager receives sticky-mode updates from tool selections.");
+assert.ok(advanced.includes('if(chart?.activeTool)chart.setTool(null)'),
+  "Outside-click cancellation still deactivates an active drawing tool.");
+assert.ok(advanced.includes('const isFlyout=node.classList.contains("vc-tool-flyout")'),
+  "Cross/Dot/Arrow/Eraser keep their native options flyout.");
+console.log("Advanced chart drawing selection persistence regression PASS.");
