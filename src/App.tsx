@@ -3683,7 +3683,7 @@ export default function App() {
   );
 
   const portfolioAccountStateError = hyperliquidTradingStateError
-    ? (hyperliquidTradingStateErrorObject as any)?.message || "Hyperliquid account data failed to load."
+    ? String((hyperliquidTradingStateErrorObject as any)?.message || "Trading account data failed to load.").replace(/hyperliquid/gi, "trading service")
     : null;
   const portfolioWithdrawableUsd =
     portfolioTradingStateReady
@@ -3911,6 +3911,8 @@ export default function App() {
         refetchHyperliquidTradingState(),
         refetchDepositWithdrawHistory(),
       ]);
+      // This is the verified Arbitrum source transaction, not Hyperliquid credit.
+      return tx.hash;
     };
 
   const handlePortfolioWithdraw = async (amountUsd: string) => {
@@ -4495,6 +4497,7 @@ export default function App() {
                 userFillsLoading={userFillsLoading}
                 userFillsError={userFillsError}
                 hlLedger={hlLedger}
+                fundingHistory={userFundingData}
               />
             ) : (
               <ConnectionRequired tabName="Portfolio" onConnect={() => setShowWalletModal(true)} />

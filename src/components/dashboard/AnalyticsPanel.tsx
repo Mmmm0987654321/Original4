@@ -16,6 +16,8 @@ interface Props {
   loading: boolean;
   failed: boolean;
   sensitiveHidden?: boolean;
+  /** Hyperliquid only: restore true lifetime performance and history. */
+  disableFundsActivityCutoff?: boolean;
   /** Optional venue-specific, already verified aggregates. The visual summary
    * is identical for Hyperliquid and Lighter; neither exchange reads the other's data. */
   venueStats?: {
@@ -37,17 +39,17 @@ const signedUsd = (value: number) => (value < 0 ? "-" : value > 0 ? "+" : "") + 
 export default function AnalyticsPanel({
   period, market, pnlTimeseries = null, portfolioPnl = null,
   walletConnected, walletAddress, fills, loading, failed, sensitiveHidden = false,
-  venueStats
+  disableFundsActivityCutoff = false, venueStats
 }: Props) {
   const rawCombinedVolume = pnlTimeseries?.[period]?.vlm;
   const parsedCombinedVolume = rawCombinedVolume == null ? NaN : Number(rawCombinedVolume);
   const combinedVolume = Number.isFinite(parsedCombinedVolume) ? parsedCombinedVolume : null;
   const combinedPnl = portfolioPnl;
-  const cutoffActive = isHideDexFundsCutoffActive();
+  const cutoffActive = !disableFundsActivityCutoff && isHideDexFundsCutoffActive();
   const stats = useMemo(() => {
     const days = period === "day" ? 1 : period === "week" ? 7 : period === "month" ? 30 : null;
     const periodCutoff = days === null ? 0 : Date.now() - days * 86400000;
-    const cutoff = isHideDexFundsCutoffActive() ? Math.max(periodCutoff, HIDEDEX_FUNDS_ACTIVITY_START_MS) : periodCutoff;
+    const cutoff = cutoffActive ? Math.max(periodCutoff, HIDEDEX_FUNDS_ACTIVITY_START_MS) : periodCutoff;
     const rows = (Array.isArray(fills) ? fills : []).filter((item) => {
       if (!item || typeof item !== "object") return false;
       const f = item as Record<string, unknown>;
@@ -144,7 +146,8 @@ export default function AnalyticsPanel({
  * Respects the Funds period; never labels this sample as complete lifetime data.
  */
 export function DailyFillVolumeBars({
-  fills, period, walletConnected, sensitiveHidden = false, unavailableMessage, sourceLabel = "loaded fills"
+  fills, period, walletConnected, sensitiveHidden = false, unavailableMessage, sourceLabel = "loaded fills",
+  disableFundsActivityCutoff = false
 }: {
   fills: readonly unknown[];
   period: Period;
@@ -152,8 +155,9 @@ export function DailyFillVolumeBars({
   sensitiveHidden?: boolean;
   unavailableMessage?: string;
   sourceLabel?: string;
+  disableFundsActivityCutoff?: boolean;
 }) {
-  const resetActive = isHideDexFundsCutoffActive();
+  const resetActive = !disableFundsActivityCutoff && isHideDexFundsCutoffActive();
   const bars = useMemo(() => {
     const days = period === "day" ? 1 : period === "week" ? 7 : period === "month" ? 30 : null;
     const periodCutoff = days === null ? 0 : Date.now() - days * 86400000;

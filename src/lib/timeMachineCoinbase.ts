@@ -21,7 +21,7 @@ const cache = new Map<string,{at:number;result:{candles:HistoricalCandle[];sourc
 type CoinbaseProduct={id?:string;base_currency?:string;quote_currency?:string;status?:string;trading_disabled?:boolean};
 const DISPLAY_NAMES:Record<string,string> = {
   BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",XRP:"XRP",BNB:"BNB",ADA:"Cardano",
-  DOGE:"Dogecoin",HYPE:"Hyperliquid",AVAX:"Avalanche",LINK:"Chainlink",
+  DOGE:"Dogecoin",HYPE:"HYPE",AVAX:"Avalanche",LINK:"Chainlink",
   LTC:"Litecoin",TRX:"TRON",BCH:"Bitcoin Cash",SUI:"Sui",DOT:"Polkadot",
   NEAR:"NEAR",UNI:"Uniswap",AAVE:"Aave",XLM:"Stellar",PEPE:"Pepe",
 };

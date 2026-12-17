@@ -13,6 +13,8 @@ export type NativePositionMetrics={
   reward:number;riskAmount:number;ratio:number;
   qty:number;account:number;accountAtTarget:number;accountAtStop:number;
   currency:string;
+  /** False until the user explicitly enters BOTH account size and risk. */
+  sizingConfirmed:boolean;
 };
 const positive=(value:unknown,fallback:number):number=>
   typeof value==="number"&&Number.isFinite(value)&&value>0?value:fallback;
@@ -27,9 +29,14 @@ export function nativePositionMetrics(d:NativePositionDrawingData,tick:number):N
   const dir=d.type==="long_position"?1:-1;
   if(dir*(target-entry)<=0||dir*(entry-stop)<=0)return null;
   const step=positive(tick,0);
-  const account=nonNegative(d.style.accountSize,1000);
-  const riskInput=nonNegative(d.style.risk,25);
-  const riskSize=d.style.riskDisplayMode==="money"?riskInput:account*riskInput/100;
+  // VibeChart ships accountSize=1000 and risk=25 as tool defaults.
+  // Never treat either preset as money that the user actually committed.
+  // Both input values must be explicitly entered in the chart's Inputs tab.
+  const account=nonNegative(d.style.accountSize,0);
+  const riskInput=nonNegative(d.style.risk,0);
+  const sizingConfirmed=d.style.hidedexAccountEntered===true&&
+    d.style.hidedexRiskEntered===true&&account>0&&riskInput>0;
+  const riskSize=!sizingConfirmed?0:d.style.riskDisplayMode==="money"?riskInput:account*riskInput/100;
   const pointValue=positive(d.style.pointValue,1);
   const lotSize=positive(d.style.lotSize,1);
   const leverage=nonNegative(d.style.leverage,0);
@@ -50,6 +57,8 @@ export function nativePositionMetrics(d:NativePositionDrawingData,tick:number):N
     targetTicks:step>0?targetDistance/step:0,
     stopTicks:step>0?stopDistance/step:0,
     reward,riskAmount:loss,ratio:stopDistance>0?targetDistance/stopDistance:0,
-    qty,account,accountAtTarget:account+reward,accountAtStop:account-loss,currency,
+    qty,account:sizingConfirmed?account:0,
+    accountAtTarget:sizingConfirmed?account+reward:0,
+    accountAtStop:sizingConfirmed?account-loss:0,currency,sizingConfirmed,
   };
 }

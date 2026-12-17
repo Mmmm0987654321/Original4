@@ -154,12 +154,14 @@ console.log("Time Machine actual React results-row rendering, ambiguous exits an
 // effects, to verify essential fields stay visible and advanced input is collapsed.
 import TimeMachinePanel from "../src/components/dashboard/TimeMachinePanel";
 const compactUI=renderToStaticMarkup(React.createElement(TimeMachinePanel));
-for(const id of ["tm-coin-picker","tm-interval","tm-history","tm-horizon","tm-notional","tm-leverage","tm-language","tm-advanced"])
+for(const id of ["tm-coin-picker","tm-interval","tm-history","tm-horizon","tm-notional","tm-leverage","tm-advanced"])
   assert.ok(compactUI.includes('id="'+id+'"'),"Missing mobile Time Machine control "+id);
 assert.ok(compactUI.includes("<details")&&!compactUI.includes('id="tm-advanced" open'),
   "Advanced fields must be collapsed by default.");
-assert.ok(tmPanel.includes('value:"hi",label:"हिंदी"')&&tmPanel.includes('value:"hinglish",label:"Hinglish"'),
-  "Local Hindi and Hinglish custom picker choices missing.");
+assert.ok(!/[\u0900-\u097F]/.test(tmPanel)&&!tmPanel.includes("hidedex_tm_language"),
+  "Time Machine must have no Hindi text or persisted language switcher.");
+assert.ok(!compactUI.includes('id="tm-language"'),
+  "Time Machine language switcher must not appear.");
 assert.ok(compactUI.includes("Leverage")&&compactUI.includes("Estimated margin"),
   "Perp leverage and estimated margin information missing.");
 assert.ok(!compactUI.includes("Replay real Hyperliquid candle history to study"),
@@ -167,7 +169,7 @@ assert.ok(!compactUI.includes("Replay real Hyperliquid candle history to study")
 assert.ok(TM_LOGO_TEST_GUARD(),
   "Bundled BTC SVG mapping missing.");
 function TM_LOGO_TEST_GUARD(){return tmPanel.includes('"/tm-logos/"+asset.symbol.toLowerCase()+".svg"');}
-console.log("Compact Time Machine SSR controls, leverage margin, languages and advanced collapse checks passed.");
+console.log("Compact Time Machine SSR controls, leverage margin, English-only interface and advanced collapse checks passed.");
 
 
 // Complete market list: the first 65 render immediately, remaining rows are

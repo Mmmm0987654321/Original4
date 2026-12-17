@@ -6,10 +6,16 @@ import ChartPositionHud from "../src/components/trading/ChartPositionHud";
 import {belongsToPerpMarket,plainPerpTicker} from "../src/lib/chartPositionMatching";
 import {positionRiskPreview} from "../src/lib/positionRiskPreview";
 import {nativePositionMetrics} from "../src/lib/nativePositionMetrics";
+import {installNativePositionSizingTracking} from "../src/lib/nativePositionSizing";
 import {installNativePositionLabels,layoutDrawingLabels} from "../src/lib/nativePositionLabels";
 import {draftControlLayout,compactPositionMenu} from "../src/lib/compactChartControls";
 import {isValidChartTpSlPosition,resolveActiveChartTpSlPosition} from "../src/lib/chartTpSlPosition";
 import {buildChartLines} from "../src/lib/chartLines";
+import {followManualPriceRange} from "../src/lib/chartManualPriceFollow";
+import {ensureSingleUseDrawingMode} from "../src/lib/chartDrawingToolMode";
+import {lastPriceEdgePlacement} from "../src/lib/chartLastPriceEdge";
+import {installPositionDrawingInteractionGuard} from "../src/lib/chartPositionDrawingGuard";
+import {installSelectedPositionTapDismiss} from "../src/lib/chartSelectedPositionTapDismiss";
 import {validateChartTrigger,validPendingPrice} from "../src/lib/chartTradingSafety";
 import {chartTargetModeError,priceToTargetValue,targetValueToPrice} from "../src/lib/chartTriggerTargets";
 import type {Position,OpenOrder} from "../src/types";
@@ -229,7 +235,7 @@ assert.ok(advanced.includes("moveRiskHandle(kind,event.clientY)"),"Dragging Entr
 assert.ok(hudSource.includes("style={positionMenuStyle}")&&hudSource.includes("compactPositionMenu(plot"),"Small popup stays anchored to actual position inside the chart.");
 const vibeCss=readFileSync("src/components/trading/vibe-theme.css","utf8");
 assert.ok(advanced.includes("clearNativeDetailsOnOutside"),"Click outside chart hides drawing details.");
-assert.ok(advanced.includes("nativeTapDown")&&advanced.includes("nativeTapUp"),"Tapping a selected drawing body toggles off, while dragging remains intact.");
+assert.ok(advanced.includes("installSelectedPositionTapDismiss(el,chart)"),"Only the originally selected drawing may be dismissed by a body tap; new tools and drags must be preserved.");
 assert.ok(advanced.includes("compact:true,alwaysShowStats:false"),
   "Native canvas labels are replaced by bounded in-place drawing labels.");
 assert.ok(advanced.includes('typeof d.style.labelTextColor==="string"?d.style.labelTextColor:"#ffffff"'),
@@ -245,10 +251,12 @@ assert.ok(advanced.includes("chart.drawings.setTemplate(\"long_position\"")&&
   "Both drawing sides retain editable VibeChart tool templates.");
 const drawnLong={
   type:"long_position",points:[{time:0,price:100},{time:1,price:110},{time:1,price:95}],
-  style:{accountSize:1000,risk:25,riskDisplayMode:"percents",pointValue:1,lotSize:1,qtyPrecision:2,currency:"USD"},
+  style:{accountSize:1000,risk:25,riskDisplayMode:"percents",pointValue:1,lotSize:1,qtyPrecision:2,currency:"USD",
+    hidedexAccountEntered:true,hidedexRiskEntered:true},
 };
 const nativeLong=nativePositionMetrics(drawnLong,0.5);
 assert.ok(nativeLong);
+assert.equal(nativeLong!.sizingConfirmed,true);
 assert.equal(nativeLong!.qty,50);
 assert.equal(nativeLong!.reward,500);
 assert.equal(nativeLong!.riskAmount,250);
@@ -292,7 +300,7 @@ const nativeCtx={ctx:fakeCanvas,selected:true,creating:false,hovered:false,width
 nativeMock.render(nativeCtx);
 assert.equal(originalCalls,1);
 assert.ok(emitted.some(t=>t.startsWith("Target:"))&&emitted.some(t=>t.startsWith("Stop:"))&&
-  emitted.some(t=>t.includes("ticks"))&&emitted.some(t=>t.includes("R:R"))&&emitted.some(t=>t.includes("Est. P/L")),
+  emitted.some(t=>t.includes("ticks"))&&emitted.some(t=>t.includes("R:R"))&&emitted.some(t=>t.includes("Scenario P/L")),
   "Actual canvas render includes Target, Stop, P/L, quantity, ticks and ratio.");
 assert.equal(rects.length,3);
 for(const r of rects)assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=220&&r.y+r.h<=300);
@@ -461,3 +469,160 @@ assert.equal(resolveActiveChartTpSlPosition([{...legacy,symbol:"HYPE:PERP"}],leg
 const hip3={...position,id:"dex-position",sourceCoin:"xyz:HYPE",symbol:"HYPE-PERP"};
 assert.equal(resolveActiveChartTpSlPosition([{...hip3,sourceCoin:"abc:HYPE"}],hip3),null,"Never match a different HIP-3 market.");
 assert.equal(resolveActiveChartTpSlPosition([hip3],hip3),hip3);
+
+// User-reported regression: manual price-axis shrink must keep EXACT candle
+// height as time is scrolled, and Y can be panned independently on mobile.
+const initialManualRange={min:44000,max:46000};
+assert.equal(followManualPriceRange(initialManualRange,{min:44800,max:45200}),null);
+const higherCandles=followManualPriceRange(initialManualRange,{min:46000,max:46300});
+assert.ok(higherCandles&&higherCandles.max>=46300);
+assert.equal(higherCandles!.max-higherCandles!.min,2000,"Never resize user-selected manual candle height.");
+const lowerCandles=followManualPriceRange(initialManualRange,{min:43000,max:43300});
+assert.ok(lowerCandles&&lowerCandles.min<=43000);
+assert.equal(lowerCandles!.max-lowerCandles!.min,2000);
+const widerCandles=followManualPriceRange(initialManualRange,{min:42000,max:48000});
+assert.ok(widerCandles===null||widerCandles.max-widerCandles.min===2000,"Too-wide candles may be centered but never rescaled.");
+assert.equal(followManualPriceRange({min:0,max:0},{min:2,max:4}),null);
+assert.ok(advanced.includes('chart.subscribe("visibleRangeChanged",followVisibleManualCandles)'));
+assert.ok(advanced.includes('scale.scrollByPixels(dy)')&&advanced.includes('gesture.direction==="pending"'),
+  "Mobile vertical pan must not interfere with horizontal navigation.");
+assert.ok(advanced.includes('document.addEventListener("pointerdown",dismissToolbarOnOutside,true)'));
+assert.ok(vibeCss.includes('data-cursor-interacted="true"'),"Default cursor highlight must be neutral.");
+console.log("Advanced chart cursor deselection and manual Y-range follow regressions PASS.");
+
+// Regression: a One-click Long/Short must not keep hijacking later scrolls.
+const oneShot={stayInDrawingMode:true};
+assert.equal(ensureSingleUseDrawingMode(oneShot),true,"Migrate old saved sticky state.");
+assert.equal(oneShot.stayInDrawingMode,false);
+assert.equal(ensureSingleUseDrawingMode(oneShot),false,"Do not re-emit redundant changes.");
+oneShot.stayInDrawingMode=true;
+assert.equal(ensureSingleUseDrawingMode(oneShot),true,"Every tool selection remains single-use.");
+assert.equal(oneShot.stayInDrawingMode,false);
+assert.ok(advanced.includes('ensureSingleUseDrawingMode(chart.drawings)'),
+  "Native one-shot mode is enforced on startup and selection.");
+assert.ok(advanced.includes('chart.subscribe("toolChanged",() =>') ||
+          advanced.includes('chart.subscribe("toolChanged",()=>'),
+  "Tool change listener must enforce native single-use mode.");
+assert.ok(advanced.includes('if(chart?.activeTool)chart.setTool(null)'),
+  "Outside-click cancellation still deactivates unfinished tool selection.");
+assert.ok(advanced.includes('const isFlyout=node.classList.contains("vc-tool-flyout")'),
+  "Cross/Dot/Arrow/Eraser keep their native options flyout.");
+console.log("Advanced chart one-shot drawing lifecycle regression PASS.");
+
+// Regression: native legend settings / more controls must be reachable on phones
+// while the live OHLC popup closes when clicking outside.
+assert.ok(advanced.includes('document.addEventListener("pointerdown",ohlcCloseOutside,true)'));
+assert.ok(advanced.includes('document.addEventListener("keydown",ohlcCloseEscape,true)'));
+assert.ok(advanced.includes('target.closest(".hidedex-ohlc-toggle,.vc-legend-main .vc-legend-values")'));
+assert.ok(advanced.includes("setOhlcExpanded(!ohlcExpanded)"));
+assert.ok(advanced.includes("installReliableLegendTouchActions(el)"));
+assert.ok(advanced.includes("showGroupPreview(toolButton)"));
+assert.ok(advanced.includes('node.classList.add("hidedex-vibe-tool-flyout")'));
+assert.ok(vibeCss.includes(".vc-tool-btn.hidedex-tool-group-open"));
+assert.ok(vibeCss.includes(".vc-legend-main .vc-legend-btn"));
+console.log("Advanced chart native toolbar/legend popup regression checks PASS.");
+
+// Interaction-only disclosure: OHLC/legend and native Zoom-/+/Reset must stay
+// hidden before a chart click, not rely on sticky mobile hover or nav-show.
+assert.ok(advanced.includes("installChartDisclosureControls(legendHost,el)"));
+assert.ok(vibeCss.includes('data-chart-controls-visible="true"] .vc-legend-main .vc-legend-buttons'));
+assert.ok(vibeCss.includes('data-chart-controls-visible="true"] .vc-nav-buttons'));
+assert.ok(vibeCss.includes(".vc-nav-buttons.vc-nav-show"));
+assert.ok(vibeCss.includes('.vc-nav-buttons:not([style*="display: none"])'),
+  "Respect native disable-navigation setting.");
+assert.ok(vibeCss.includes(".vc-nav-btn[hidden]"),
+  "Keep native realtime button hidden while already at latest candle.");
+console.log("Advanced chart native action disclosure CSS regression PASS.");
+
+// A visual risk/reward PLAN is not a live position; no fictional $1,000
+// account, 25% risk, quantity, dollars or live Open P&L before inputs.
+const defaultPosition={...drawnLong,style:{accountSize:1000,risk:25,riskDisplayMode:"percents"}};
+const defaultMetrics=nativePositionMetrics(defaultPosition,0.5);
+assert.ok(defaultMetrics);
+assert.equal(defaultMetrics!.sizingConfirmed,false);
+assert.equal(defaultMetrics!.qty,0,"Library's default account must not fabricate position quantity.");
+assert.equal(defaultMetrics!.reward,0);
+assert.equal(defaultMetrics!.riskAmount,0);
+assert.equal(defaultMetrics!.account,0);
+assert.equal(defaultMetrics!.ratio,2,"R:R is purely geometric and needs no account size.");
+const unsizedMock={...defaultPosition,style:{...defaultPosition.style,alwaysShowStats:false,showPriceLabels:false},
+  render:(_rc:unknown)=>{}};
+installNativePositionLabels(unsizedMock as any);
+emitted.length=0;
+unsizedMock.render(nativeCtx as any);
+assert.ok(emitted.some(t=>t.includes("PLAN ONLY"))&&emitted.some(t=>t.includes("Not an open position")));
+assert.ok(emitted.some(t=>t.includes("amount not set")));
+assert.ok(!emitted.some(t=>/Qty[: ]|P\/L|USD|\$|Open/.test(t)),"Without account/risk no fake money or Open P&L.");
+// Confirm account and risk separately through the REAL native edit API.
+const changedObservers=new Set<()=>void>();
+const mockDrawing:any={type:"long_position",style:{accountSize:0,risk:0},onChanged:()=>{}};
+const mockManager:any={
+  updateStyle:(d:any,patch:Record<string,unknown>)=>{Object.assign(d.style,patch);},
+  changed:{fire:()=>{for(const fn of changedObservers)fn()}},
+};
+let redraws=0;
+const restoreNativeSizing=installNativePositionSizingTracking(mockManager,()=>{redraws++});
+mockManager.updateStyle(mockDrawing,{accountSize:1000});
+assert.equal(mockDrawing.style.hidedexAccountEntered,true);
+assert.notEqual(mockDrawing.style.hidedexRiskEntered,true);
+assert.equal(nativePositionMetrics({...drawnLong,style:mockDrawing.style},0.5)?.sizingConfirmed,false);
+mockManager.updateStyle(mockDrawing,{risk:25});
+assert.equal(nativePositionMetrics({...drawnLong,style:mockDrawing.style},0.5)?.sizingConfirmed,true);
+assert.equal(redraws,2);
+mockManager.updateStyle(mockDrawing,{accountSize:0});
+assert.equal(nativePositionMetrics({...drawnLong,style:mockDrawing.style},0.5)?.sizingConfirmed,false);
+restoreNativeSizing();
+assert.ok(advanced.includes('accountSize:0,risk:0,hidedexAccountEntered:false,hidedexRiskEntered:false'),
+  "New Long/Short drawings start with no fictitious position size.");
+assert.ok(advanced.includes("installNativePositionSizingTracking(chart.drawings"));
+assert.ok(vibeCss.includes(".vc-floating-toolbar:not([hidden]):not(.hidedex-floating-user-drag)"),
+  "Selected drawing edit menu must be anchored, not follow moving candles.");
+assert.ok(advanced.includes('bar.classList.add("hidedex-floating-user-drag")'),
+  "Desktop grip may explicitly move the toolbar when desired.");
+console.log("Risk/reward plan sizing and fixed native editing toolbar regressions PASS.");
+
+// Historic chart navigation may move latest candle close outside the
+// visible Y axis. Never confuse that LAST quote with the crosshair's price.
+assert.deepEqual(lastPriceEdgePlacement(45670,-33,400),{edge:"above",top:15});
+assert.deepEqual(lastPriceEdgePlacement(42430,433,400),{edge:"below",top:385});
+assert.equal(lastPriceEdgePlacement(43100,200,400),null,
+  "Native axis last-price label handles in-range values; no duplicate.");
+assert.equal(lastPriceEdgePlacement(NaN,-1,400),null);
+assert.equal(lastPriceEdgePlacement(-1,-1,400),null);
+assert.equal(lastPriceEdgePlacement(40000,NaN,400),null);
+assert.equal(lastPriceEdgePlacement(40000,-20,25),null);
+assert.ok(advanced.includes('chart.model.mainSeries.lastBar()?.close'),
+  "Latest price must come from the newest candle, not the crosshair candle.");
+assert.ok(advanced.includes('chart.model.invalidated.subscribe(scheduleLastPriceEdge)'),
+  "Current-price indicator updates on pan, scale and live bar changes.");
+assert.ok(vibeCss.includes('left:152px!important;')&&
+  vibeCss.includes('.vc-legend-main > .vc-legend-buttons'),
+  "Native legend action icons must not reflow the symbol and OHLC row.");
+assert.ok(vibeCss.includes('.hidedex-last-price-edge[hidden]'),
+  "Inside-range native label must never be duplicated.");
+console.log("History last-price edge and stable legend layout regressions PASS.");
+
+// Open-position-only regression: an interactive HYPE position badge sits above
+// the pane, but must not intercept a one-shot Long/Short native drawing.
+// Snapshot/position repaint must also pause while that gesture is active.
+assert.ok(advanced.includes('installPositionDrawingInteractionGuard(chartHost,chart,()=>'));
+assert.ok(advanced.includes('if(chart.activeTool||chart.drawings.creating)return;'));
+assert.ok(advanced.includes('data-chart-position-mark="true"'));
+assert.ok(vibeCss.includes('[data-chart-tool-active="true"] [data-chart-position-mark] *'));
+assert.ok(advanced.includes('chart?.activeTool||chart?.drawings.creating)return'));
+assert.ok(advanced.includes('ensureSingleUseDrawingMode(chart.drawings)'),
+  "Finish or cancel must leave drawing tool inactive on real-position markets.");
+console.log("Open-position badges never block native Long/Short tool regression PASS.");
+
+// Saved HYPE Risk/Reward body hit steals chart touch-panning while SOL may
+// have no drawing in its saved state. The touch-only guard is deployed.
+assert.ok(advanced.includes('enableTouchPanAcrossPositionDrawings(el,chart)'));
+console.log("Saved HYPE Risk/Reward chart-pan collision regression PASS.");
+
+// The old selected-position body-tap handler used to deselect a NEW one-click
+// Horizontal/Long/Short immediately after it was created over old HYPE plans.
+assert.equal(typeof installSelectedPositionTapDismiss,"function");
+assert.ok(advanced.includes("installSelectedPositionTapDismiss(el,chart)"));
+assert.ok(!advanced.includes("pendingHideTap"),
+  "Do not leave the old race-prone pointerup dismissal handler installed.");
+console.log("HYPE selected planning drawing vs. new tool pointerup regression PASS.");

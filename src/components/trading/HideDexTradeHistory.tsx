@@ -5,11 +5,13 @@ export interface HideDexHistoryRow {
  price:number; size:number; value:number;
  realizedPnl?:number|null; roi?:number|null; fee?:number|null; timestamp:string;
 }
-interface Props { items:readonly HideDexHistoryRow[] | null; noDataMessage?:string; }
+interface Props { items:readonly HideDexHistoryRow[] | null; noDataMessage?:string; paginate?:boolean; }
 /** Original responsive HideDex trade-history card/table presentation for both venues.
  * null items means records were never verified/loaded (not zero trades).
  */
-export default function HideDexTradeHistory({items,noDataMessage}:Props){
+export default function HideDexTradeHistory({items,noDataMessage,paginate=false}:Props){
+ const [visibleCount,setVisibleCount]=React.useState(15);
+ React.useEffect(()=>setVisibleCount(15),[items?.length,items?.[0]?.id]);
  if(!items?.length) return <div className="flex flex-col items-center justify-center py-8 text-brand-muted text-center">
    <Layers className="w-6 h-6 text-brand-text/5 mb-2"/>
    <p className="text-xs font-mono font-medium text-brand-sub">
@@ -20,7 +22,7 @@ export default function HideDexTradeHistory({items,noDataMessage}:Props){
  const pnl=(n:number|null|undefined)=>n!=null&&Number.isFinite(n)&&n!==0?(n>=0?"+$":"-$")+Math.abs(n).toFixed(2):"—";
  const roi=(n:number|null|undefined)=>n!=null&&Number.isFinite(n)&&n!==0?(n>=0?"+":"")+n.toFixed(1)+"%":"—";
  const fee=(n:number|null|undefined)=>n!=null&&Number.isFinite(n)?"$"+n.toFixed(4):"—";
- const rows=items.slice(0,15);
+ const rows=items.slice(0,paginate?visibleCount:15);
  return <>
    <div className="block md:hidden flex flex-col gap-3 w-full max-h-[360px] overflow-y-auto pr-1">
      {rows.map(hist=><div key={hist.id}
@@ -72,5 +74,10 @@ export default function HideDexTradeHistory({items,noDataMessage}:Props){
        </tbody>
      </table>
    </div>
+   {paginate && rows.length<items.length && <button type="button"
+     onClick={()=>setVisibleCount(n=>n+15)}
+     className="mt-3 w-full rounded-lg border border-brand-border bg-brand-surface px-4 py-2.5 text-xs font-bold text-brand-text hover:bg-brand-overlay-normal">
+     Show more trades ({items.length-rows.length} remaining)
+   </button>}
  </>;
 }

@@ -4,13 +4,18 @@ import {createRoot} from "react-dom/client";
 import {JSDOM} from "jsdom";
 import ChartPositionHud,{type ChartLineAction} from "../src/components/trading/ChartPositionHud";
 import ChartRiskRewardOverlay from "../src/components/trading/ChartRiskRewardOverlay";
+import {installReliableLegendTouchActions} from "../src/lib/chartLegendTouchActions";
+import {installChartDisclosureControls} from "../src/lib/chartDisclosureControls";
+import {installPositionDrawingInteractionGuard} from "../src/lib/chartPositionDrawingGuard";
+import {enableTouchPanAcrossPositionDrawings} from "../src/lib/chartRiskRewardTouchPan";
+import {installSelectedPositionTapDismiss} from "../src/lib/chartSelectedPositionTapDismiss";
 import type {Position} from "../src/types";
 
 const dom=new JSDOM("<!DOCTYPE html><html><body><div id='root'></div></body></html>",{
   url:"https://hidedex.test",pretendToBeVisual:true,
 });
 Object.assign(globalThis,{window:dom.window,document:dom.window.document,Node:dom.window.Node,
-  Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true});
+  Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,MouseEvent:dom.window.MouseEvent,IS_REACT_ACT_ENVIRONMENT:true});
 Object.defineProperty(globalThis,"navigator",{configurable:true,value:dom.window.navigator});
 Object.defineProperty(globalThis,"localStorage",{configurable:true,value:dom.window.localStorage});
 Object.defineProperty(globalThis,"sessionStorage",{configurable:true,value:dom.window.sessionStorage});
@@ -116,6 +121,214 @@ assert.equal(reviewed,1);
 assert.equal(discarded,1);
 await act(async()=>riskRoot.unmount());
 holder.remove();
+// Real DOM regression: mobile Settings and More remain tappable even if
+// streaming candle data replaces their button between down and up.
+const legendMount=document.createElement("div");
+document.body.appendChild(legendMount);
+const nativeCalls:Array<{action:string;x:number;y:number}>=[];
+const renderLegend=()=>{
+  legendMount.innerHTML='<div class="vc-legend-row vc-legend-main" data-source="main"><button class="vc-legend-btn" data-action="settings">Settings</button><button class="vc-legend-btn" data-action="moreMenu">More</button></div>';
+  for(const btn of legendMount.querySelectorAll<HTMLButtonElement>(".vc-legend-btn"))
+    btn.addEventListener("click",event=>{
+      nativeCalls.push({action:btn.dataset.action??"",x:event.clientX,y:event.clientY});
+    });
+};
+const pointer=(name:string,target:Element,pointerId:number,x:number,y:number)=>{
+  const e=new dom.window.Event(name,{bubbles:true,cancelable:true});
+  Object.assign(e,{pointerId,pointerType:"touch",clientX:x,clientY:y});
+  target.dispatchEvent(e);
+};
+renderLegend();
+const uninstallLegendTouch=installReliableLegendTouchActions(legendMount);
+pointer("pointerdown",legendMount.querySelector('[data-action="settings"]')!,21,180,110);
+renderLegend(); // Live update just before pointerup: original click listener is gone.
+pointer("pointerup",legendMount,21,180,110);
+assert.deepEqual(nativeCalls,[{action:"settings",x:180,y:110}],
+  "Native Settings action survives an OHLC live redraw.");
+// Native browser click after pointerup must not call the same action twice.
+legendMount.querySelector('[data-action="settings"]')!.dispatchEvent(
+  new dom.window.MouseEvent("click",{bubbles:true,clientX:180,clientY:110,detail:1}));
+assert.equal(nativeCalls.length,1,"One touch triggers exactly one Settings action.");
+pointer("pointerdown",legendMount.querySelector('[data-action="moreMenu"]')!,22,240,120);
+renderLegend();
+pointer("pointerup",legendMount,22,240,120);
+assert.deepEqual(nativeCalls[1],{action:"moreMenu",x:240,y:120},
+  "Native More menu receives real pointer coordinates after redraw.");
+pointer("pointerdown",legendMount.querySelector('[data-action="settings"]')!,23,180,110);
+pointer("pointerup",legendMount,23,260,190);
+assert.equal(nativeCalls.length,2,"Scrolling away never opens Settings.");
+uninstallLegendTouch();
+legendMount.remove();
+// User interaction regression: no permanent Eye/Settings/More or zoom chrome.
+// A chart/OHLC tap reveals them, outside tap or Escape conceals them.
+const disclosureHost=document.createElement("div");
+disclosureHost.className="hidedex-vibe-host";
+disclosureHost.innerHTML='<div class="chart-mount"><div class="vc-chart-area"><div class="vc-pane"><button class="hidedex-ohlc-toggle">OHLC</button><div class="vc-nav-buttons"><button class="vc-nav-btn">Zoom in</button></div></div></div><div class="vc-top-toolbar">Outside chart canvas</div></div>';
+document.body.appendChild(disclosureHost);
+const disclosureMount=disclosureHost.querySelector<HTMLElement>(".chart-mount")!;
+const uninstallDisclosure=installChartDisclosureControls(disclosureHost,disclosureMount);
+const visible=()=>disclosureHost.getAttribute("data-chart-controls-visible");
+assert.equal(visible(),"false","No auto-open action bars on first render.");
+const dispatchDown=(target:Element)=>{
+  target.dispatchEvent(new dom.window.Event("pointerdown",{bubbles:true,cancelable:true}));
+};
+dispatchDown(disclosureHost.querySelector(".vc-pane")!);
+assert.equal(visible(),"true","Plot tap reveals native legend and navigation actions.");
+dispatchDown(disclosureHost.querySelector(".vc-nav-btn")!);
+assert.equal(visible(),"true","Using zoom controls keeps the chart actions visible.");
+dispatchDown(disclosureHost.querySelector(".vc-top-toolbar")!);
+assert.equal(visible(),"false","Tapping outside the plot conceals both action groups.");
+dispatchDown(disclosureHost.querySelector(".hidedex-ohlc-toggle")!);
+assert.equal(visible(),"true","OHLC tap reveals the action controls.");
+document.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+assert.equal(visible(),"false","Escape hides transient action bars.");
+dispatchDown(disclosureHost.querySelector(".vc-pane")!);
+dispatchDown(document.body);
+assert.equal(visible(),"false","Tap outside chart hides the action buttons.");
+uninstallDisclosure();
+assert.equal(disclosureHost.hasAttribute("data-chart-controls-visible"),false);
+disclosureHost.remove();
+// Position + drawing integration: a live position has an interactive badge
+// above the plot. Entering any drawing tool must switch its hit testing off;
+// completing a one-shot tool must restore the real position controls.
+const positionedHost=document.createElement("div");
+positionedHost.className="hidedex-vibe-host";
+positionedHost.innerHTML='<div class="vc-pane">HYPE chart</div><div data-chart-position-mark="true"><button data-testid="chart-entry-price-control">↑0.13 P/L</button></div>';
+document.body.appendChild(positionedHost);
+let tool:string|null=null;
+const toolListeners=new Set<()=>void>();
+let navigationReturns=0;
+const chartWithPosition={
+  get activeTool(){return tool},
+  drawings:{creating:null as unknown},
+  subscribe:(event:string,fn:()=>void)=>{
+    assert.equal(event,"toolChanged");
+    toolListeners.add(fn);
+    return()=>{toolListeners.delete(fn)};
+  },
+};
+const endPositionGuard=installPositionDrawingInteractionGuard(positionedHost,chartWithPosition,()=>navigationReturns++);
+const syncTool=()=>{for(const fn of toolListeners)fn()};
+assert.equal(positionedHost.dataset.chartToolActive,"false",
+  "With an open position and no tool, management badges must stay enabled.");
+tool="long_position";syncTool();
+assert.equal(positionedHost.dataset.chartToolActive,"true",
+  "Selecting Long/Short must send touches past the live position badge.");
+tool=null;syncTool(); // Native VibeChart's single-use drawing completion
+assert.equal(positionedHost.dataset.chartToolActive,"false");
+assert.equal(navigationReturns,1,"When drawing is complete, restore the real position controls.");
+tool="short_position";syncTool();
+tool=null;syncTool(); // Outside tap cancels without opening an exchange action
+assert.equal(navigationReturns,2);
+endPositionGuard();
+assert.equal(positionedHost.hasAttribute("data-chart-tool-active"),false);
+assert.equal(toolListeners.size,0,"No stale touch / chart subscriptions after teardown.");
+positionedHost.remove();
+// A previously saved HYPE long_position can cover the plot. It must not
+// absorb the user's next horizontal swipe, unlike a genuine handle drag.
+const plot=document.createElement("div");
+plot.innerHTML='<div class="vc-pane" data-pane="main" style="width:320px;height:260px"></div>';
+document.body.appendChild(plot);
+const pane=plot.querySelector<HTMLElement>(".vc-pane")!;
+pane.getBoundingClientRect=()=>({left:10,top:20,width:320,height:260,right:330,bottom:280,x:10,y:20,toJSON:()=>({})});
+let activeTool:string|null=null,dragTouches=0,selectedDrawing:any=null;
+const savedHypePlan={type:"long_position",id:"saved-hype",points:[{time:1,price:65}]};
+const touchManager:any={
+  creating:null,
+  hitTest:(x:number,y:number)=>({drawing:savedHypePlan,target:{type:"body"}}),
+  onPointerDown:()=>{dragTouches++;return true;},
+  select:(shape:unknown)=>{selectedDrawing=shape},
+};
+const chartAdapter:any={drawings:touchManager,get activeTool(){return activeTool}};
+const originalDown=touchManager.onPointerDown;
+const offTouchPan=enableTouchPanAcrossPositionDrawings(plot,chartAdapter);
+const touchEvent=(name:string,x:number,y:number)=>{
+  const event=new dom.window.Event(name,{bubbles:true,cancelable:true});
+  const contact={identifier:19,clientX:x,clientY:y};
+  Object.defineProperty(event,"touches",{value:name==="touchend"?[]:[contact]});
+  Object.defineProperty(event,"changedTouches",{value:[contact]});
+  pane.dispatchEvent(event);
+};
+touchEvent("touchstart",80,105);
+assert.equal(touchManager.onPointerDown({x:70,y:85,paneId:"main"}),false,
+  "HYPE saved Risk/Reward body must not steal the native chart pan.");
+touchEvent("touchmove",135,112);
+touchEvent("touchend",135,112);
+assert.equal(selectedDrawing,null,"A swipe must not select or move a saved HYPE drawing.");
+assert.equal(dragTouches,0,"Body hit is bypassed only for touch panning.");
+touchEvent("touchstart",80,105);
+assert.equal(touchManager.onPointerDown({x:70,y:85,paneId:"main"}),false);
+touchEvent("touchend",80,105);
+assert.equal(selectedDrawing,savedHypePlan,"A stationary tap still selects the saved drawing.");
+selectedDrawing=null;
+activeTool="short_position";
+touchEvent("touchstart",80,105);
+assert.equal(touchManager.onPointerDown({x:70,y:85,paneId:"main"}),true,
+  "A NEW Short drawing must receive its native tool touch.");
+assert.equal(dragTouches,1);
+activeTool=null;
+offTouchPan();
+assert.equal(touchManager.onPointerDown,originalDown,"Restore native pointer handling when pane closes.");
+plot.remove();
+
+// HYPE-specific regression: a previously selected native Risk/Reward planning
+// drawing must not cause the NEXT Horizontal/Long/Short tool to disappear on
+// pointerup. This exact race occurs because the new tool is one-shot, so
+// activeTool becomes null BEFORE pointerup.
+const dismissHost=document.createElement("div");
+dismissHost.innerHTML='<div class="vc-pane" data-pane="main"></div>';
+document.body.appendChild(dismissHost);
+const dismissPane=dismissHost.querySelector<HTMLElement>(".vc-pane")!;
+dismissPane.getBoundingClientRect=()=>({left:10,top:20,width:320,height:260,right:330,bottom:280,x:10,y:20,toJSON:()=>({})});
+const oldPlan={type:"long_position",id:"old-hype"};
+const newPlan={type:"short_position",id:"fresh-hype"};
+const newHorizontal={type:"horizontal_line",id:"new-horizontal"};
+let selectedPlan:typeof oldPlan|typeof newPlan|typeof newHorizontal|null=oldPlan;
+let drawingTool:string|null=null;
+let creatingPlan:unknown=null,selectedClears=0,rendered=0;
+const dismissManager={
+  get selected(){return selectedPlan},
+  get creating(){return creatingPlan},
+  hitTest:()=>({drawing:oldPlan,target:{type:"body"}}),
+  select:(value:null)=>{selectedClears++;selectedPlan=value},
+  hovered:null as unknown,
+};
+const stopSelectedDismiss=installSelectedPositionTapDismiss(dismissHost,{
+  get activeTool(){return drawingTool},
+  drawings:dismissManager,
+  requestRender:()=>{rendered++},
+});
+const dispatchPointer=(eventName:string,x=85,y=125,pointerId=47)=>{
+  const event=new dom.window.Event(eventName,{bubbles:true,cancelable:true});
+  Object.assign(event,{pointerId,button:0,clientX:x,clientY:y});
+  (eventName==="pointerdown"?dismissPane:document).dispatchEvent(event);
+};
+drawingTool="horizontal_line";
+dispatchPointer("pointerdown");
+selectedPlan=newHorizontal;drawingTool=null; // native one-click tool finished
+dispatchPointer("pointerup");
+assert.equal(selectedPlan,newHorizontal,"HYPE new horizontal line stays selected.");
+assert.equal(selectedClears,0,"Old HYPE selection never erases a fresh drawing.");
+selectedPlan=oldPlan;drawingTool=null;
+dispatchPointer("pointerdown");
+selectedPlan=newPlan; // selection changes before release; never hide the new one
+dispatchPointer("pointerup");
+assert.equal(selectedPlan,newPlan,"New Long/Short remains selected after native completion.");
+assert.equal(selectedClears,0);
+selectedPlan=oldPlan;drawingTool=null;
+dispatchPointer("pointerdown");dispatchPointer("pointerup");
+assert.equal(selectedPlan,null,"Deliberate second tap deselects the SAME old drawing.");
+assert.equal(selectedClears,1);assert.equal(rendered,1);
+selectedPlan=oldPlan;
+dispatchPointer("pointerdown");
+dispatchPointer("pointerup",135,160);
+assert.equal(selectedClears,1,"A drag never hides selected drawing.");
+selectedPlan=oldPlan;drawingTool="long_position";
+dispatchPointer("pointerdown");
+dispatchPointer("pointerup");
+assert.equal(selectedClears,1,"Active tool must not trigger selected-drawing tap hide.");
+stopSelectedDismiss();
+dismissHost.remove();
 await act(async()=>root.unmount());
 dom.window.close();
 console.log("DOM click regression PASS: both chart menu buttons and long press render the real shared TP/SL modal; it verifies prices and never saves without trading authorization.");

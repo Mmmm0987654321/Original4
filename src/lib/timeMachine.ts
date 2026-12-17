@@ -79,7 +79,7 @@ const historyCache = new Map<string,{at:number;result:{candles:HistoricalCandle[
 // Known display names only. Unknown listed markets display their verified
 // exchange ticker rather than a guessed full asset/project name.
 const KNOWN_NAMES:Readonly<Record<string,string>>=Object.freeze({
- BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",HYPE:"Hyperliquid",XRP:"XRP",BNB:"BNB",
+ BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",HYPE:"HYPE",XRP:"XRP",BNB:"BNB",
  DOGE:"Dogecoin",ADA:"Cardano",AVAX:"Avalanche",LINK:"Chainlink",SUI:"Sui",
  LTC:"Litecoin",BCH:"Bitcoin Cash",ARB:"Arbitrum",OP:"Optimism",TRX:"TRON",
  AAVE:"Aave",UNI:"Uniswap",NEAR:"NEAR Protocol",DOT:"Polkadot",ATOM:"Cosmos",
@@ -117,14 +117,14 @@ export async function loadTimeMachineAssets(signal?:AbortSignal):Promise<TimeMac
         const simple=raw.split(":").pop()||raw;
         const symbol=simple.toUpperCase();
         add({id:"perp:"+sourceCoin,sourceCoin,symbol,name:KNOWN_NAMES[symbol]||symbol,
-          logoSymbol:symbol,venue:dex.toUpperCase()||"Hyperliquid",market:"perp",quote:"USDC",
+          logoSymbol:symbol,venue:dex.toUpperCase()||"Perpetual",market:"perp",quote:"USDC",
           maxLeverage:Number.isFinite(coin.maxLeverage)&&Number(coin.maxLeverage)>=1?Math.floor(Number(coin.maxLeverage)):undefined});
       }
     }
     // Never cache a deceptively "complete" catalog missing the essential
     // native-perp or spot listing. The next attempt can then retry immediately.
     if (resolved[0].status !== "fulfilled" || resolved[1].status !== "fulfilled")
-      throw Error("Hyperliquid core or Spot listings are temporarily unavailable. Retry loading the market list.");
+      throw Error("Spot and perpetual markets are temporarily unavailable. Retry loading the market list.");
     const spot=resolved[1];
     if(spot.status==="fulfilled"){
       const m=spot.value as {universe?:Array<{name?:string;tokens?:number[];isDelisted?:boolean}>;
@@ -137,10 +137,10 @@ export async function loadTimeMachineAssets(signal?:AbortSignal):Promise<TimeMac
         if(!raw||quote!=="USDC")continue; // USD-defined PnL, only actual USDC quote pairs
         const symbol=displaySymbol(raw);
         add({id:"spot:"+row.name,sourceCoin:row.name,symbol,
-          name:KNOWN_NAMES[symbol]||symbol,logoSymbol:symbol,venue:"Hyperliquid Spot",market:"spot",quote:"USDC"});
+          name:KNOWN_NAMES[symbol]||symbol,logoSymbol:symbol,venue:"Spot",market:"spot",quote:"USDC"});
       }
     }
-    if(assets.length===0)throw Error("Live Hyperliquid asset list could not be loaded. Retry when the public API is available.");
+    if(assets.length===0)throw Error("Live market list is unavailable. Try again.");
     assets.sort((a,b)=>(a.symbol==="BTC"?-1:a.symbol==="ETH"?-0.5:0)-
       (b.symbol==="BTC"?-1:b.symbol==="ETH"?-0.5:0)||a.symbol.localeCompare(b.symbol)||a.venue.localeCompare(b.venue));
     catalogCache={at:Date.now(),assets};
@@ -165,12 +165,12 @@ async function info(body: unknown, signal?: AbortSignal): Promise<unknown> {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body), signal: controller.signal,
     });
-    if (response.status === 429) throw new Error("Hyperliquid public API rate limit reached. Try again later.");
-    if (!response.ok) throw new Error("Hyperliquid request failed (HTTP " + response.status + ").");
+    if (response.status === 429) throw new Error("Market data rate limit reached. Try again later.");
+    if (!response.ok) throw new Error("Market data request failed (HTTP " + response.status + ").");
     return await response.json();
   } catch (error) {
     if (controller.signal.aborted && !signal?.aborted)
-      throw new Error("Hyperliquid API request timed out after 15 seconds. Check your network and retry.");
+      throw new Error("Market data request timed out. Check your connection and retry.");
     throw error;
   } finally {
     clearTimeout(timeout);
@@ -183,7 +183,7 @@ export async function resolveTimeMachineCoin(ticker:string,market:TimeMachineMar
   const assets=(await loadTimeMachineAssets(signal)).filter(a=>a.market===market);
   const raw=ticker.trim();
   const selected=assets.find(a=>a.sourceCoin===raw)||assets.find(a=>a.symbol===raw.toUpperCase());
-  if(!selected)throw Error("This "+market+" market is not listed by Hyperliquid. Select an asset from the live coin list.");
+  if(!selected)throw Error("This "+market+" market is unavailable. Select an asset from the live market list.");
   return selected.sourceCoin;
 }
 export function validateHistoricalCandles(raw: unknown, interval: TimeMachineInterval, now: number): HistoricalCandle[] {

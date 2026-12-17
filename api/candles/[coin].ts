@@ -66,7 +66,7 @@ export async function GET(req:Request):Promise<Response>{
   const valid=universe.some(m=>isSpot
     ?m?.name===coin || (coin.startsWith("@")&&m?.index===Number(coin.slice(1)))
     :m?.name===coin || (dex&&m?.name===localCoin));
-  if(!valid)return json({detail:"Asset not listed in selected Hyperliquid market"},404);
+  if(!valid)return json({detail:"Asset is not listed in the selected market"},404);
   const rawCandles=await info({type:"candleSnapshot",req:{coin,interval,
     startTime:Math.floor(start),endTime:Math.floor(end)}});
   if(!Array.isArray(rawCandles))throw Error("Invalid external candle result");

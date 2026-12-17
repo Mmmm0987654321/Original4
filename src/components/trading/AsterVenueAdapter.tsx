@@ -974,7 +974,7 @@ export default function AsterVenueAdapter(p:{
     />
    </div>}
   {fundingModal&&<HideDexFundsDialogShell deposit={fundingModal==="deposit"} busy={busy}
-   onClose={()=>{setFundingModal(null);setFundingAmount("");}} subtitle="Aster mainnet USDT — never sends funds to Hyperliquid or Lighter">
+   onClose={()=>{setFundingModal(null);setFundingAmount("");}} subtitle="Aster mainnet USDT · deposits stay on Aster">
    <HideDexFundingNetworkAsset assetSymbol="USDT" network={ASTER_CHAINS[fundingNetwork].name} chainId={fundingNetwork}
      options={(Object.entries(ASTER_CHAINS) as Array<[string,{name:string}]>).map(([id,c])=>({value:id,label:c.name,chainId:Number(id)}))}
      value={String(fundingNetwork)} onNetworkChange={v=>setFundingNetwork(Number(v) as AsterChainId)} pickerStyle="modal" disabled={busy}/>

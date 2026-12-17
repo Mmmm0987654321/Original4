@@ -216,7 +216,7 @@ async function fetchHyperliquidInfo(
 
   if (!response.ok) {
     throw new Error(
-      `Hyperliquid API error: ${response.status}`
+      `Market data API error: ${response.status}`
     );
   }
 
@@ -1054,7 +1054,7 @@ app.get(
           )
         ) {
           let detail =
-            "Invalid candle data from Hyperliquid";
+            "Invalid candle data from market feed";
 
           if (
             data &&
@@ -1063,7 +1063,7 @@ app.get(
             "error" in data
           ) {
             detail =
-              `Invalid candle data from Hyperliquid: ${String(
+              `Invalid candle data from market feed: ${String(
                 (
                   data as {
                     error?: unknown;
