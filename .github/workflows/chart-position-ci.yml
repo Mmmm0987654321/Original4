@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - fix/hl-simple-bottom-sheet-20261217
       - fix/hl-transaction-receipts-20261217
       - fix/hyperliquid-activity-20261217
       - audit/chart-scale-security-20261216

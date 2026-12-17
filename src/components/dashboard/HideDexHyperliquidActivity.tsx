@@ -1,5 +1,6 @@
 import React, {useEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
+import {motion} from "motion/react";
 import {
   ArrowDownLeft,ArrowUpRight,ArrowLeftRight,CalendarDays,
   Check,ChevronDown,Copy,Download,History,
@@ -61,14 +62,14 @@ export function hyperliquidReceiptFlow(row:HyperliquidActivityRow):{source:FlowS
     description:"Account tied to this ledger history"
   });
   if(row.kind==="DEPOSIT")return {
-    source:{heading:"From",location:"External funding wallet",address:row.from,
-      description:"Source wallet is not included in this Hyperliquid ledger entry"},
+    source:{heading:"From",location:"External wallet",address:row.from,
+      description:"Not in Hyperliquid record"},
     destination:accountSide("To")
   };
   if(row.kind==="WITHDRAWAL")return {
     source:accountSide("From"),
-    destination:{heading:"To",location:"External withdrawal wallet",address:row.to,
-      description:"Destination address is not included in this ledger entry"}
+    destination:{heading:"To",location:"External wallet",address:row.to,
+      description:"Not in Hyperliquid record"}
   };
   if(row.kind==="TRANSFER"){
     const location=(a:string|null,fallback:string)=>a||fallback;
@@ -77,13 +78,13 @@ export function hyperliquidReceiptFlow(row:HyperliquidActivityRow):{source:FlowS
         heading:"From",
         location:location(row.fromAccount,"Hyperliquid account"),
         address:row.from,
-        description:row.from?"Recorded sender":"Source balance, not an external wallet"
+        description:row.from?"Recorded sender":"Not in Hyperliquid record"
       },
       destination:{
         heading:"To",
         location:location(row.toAccount,"Hyperliquid account"),
         address:row.to,
-        description:row.to?"Recorded recipient":"Destination balance, not an external wallet"
+        description:row.to?"Recorded recipient":"Not in Hyperliquid record"
       }
     };
   }
@@ -98,19 +99,23 @@ export function hyperliquidReceiptFlow(row:HyperliquidActivityRow):{source:FlowS
 function ReceiptParty({side,onCopy,copied}:{
   side:FlowSide;onCopy:(v:string)=>void;copied:string|null
 }){
-  return <div className="flex min-w-0 flex-col gap-1">
-    <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">{side.heading}</p>
-    <p className="text-xs font-bold leading-snug text-brand-text">{side.location}</p>
-    {side.address?
-      <div className="flex min-w-0 items-start gap-1.5">
-        <span className="min-w-0 flex-1 break-all font-mono text-[11px] leading-relaxed text-brand-sub">{side.address}</span>
-        <button type="button" aria-label={"Copy "+(side.heading==="From"?"Source":"Destination")+" wallet"}
-          title="Copy wallet address" onClick={()=>onCopy(side.address!)}
-          className="shrink-0 rounded-lg border border-brand-border bg-brand-bg p-1.5 text-brand-sub hover:text-brand-text">
-          {copied===side.address?<Check size={14}/>:<Copy size={14}/>}
-        </button>
-      </div>:
-      <p className="text-[11px] leading-snug text-brand-muted">{side.description}</p>}
+  return <div className="flex min-w-0 items-center justify-between gap-2.5 py-1.5">
+    <div className="min-w-0 flex-1">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-muted">{side.heading}</p>
+      <p className="mt-0.5 truncate text-xs font-semibold text-brand-text">{side.location}</p>
+      {side.address?
+        <p className="mt-0.5 truncate font-mono text-[11px] text-brand-sub" title={side.address}>
+          {short(side.address)}
+        </p>:
+        <p className="mt-0.5 text-[11px] text-brand-muted">{side.description}</p>}
+    </div>
+    {side.address && <button type="button"
+      aria-label={"Copy "+(side.heading==="From"?"Source":"Destination")+" wallet"}
+      title="Copy full wallet address"
+      onClick={()=>onCopy(side.address!)}
+      className="shrink-0 rounded-lg border border-brand-border bg-brand-bg p-2 text-brand-sub hover:text-brand-text">
+      {copied===side.address?<Check size={15}/>:<Copy size={15}/>}
+    </button>}
   </div>;
 }
 
@@ -132,91 +137,74 @@ export function TransactionDetail({row,onClose}:{
   },[onClose]);
   const flow=hyperliquidReceiptFlow(row);
   const fee=row.fee!==null?row.fee+" "+(row.feeAsset||"USDC"):null;
+  const when=new Date(row.timestampMs);
+  const date=when.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
+  const time=when.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"});
+  const amountColor=row.direction==="IN"?"text-brand-profit":
+    row.direction==="OUT"?"text-brand-loss":"text-brand-text";
   return createPortal(
-    <div className="fixed inset-0 z-[180] flex items-center justify-center bg-black/70 p-3 backdrop-blur-[2px] sm:p-5"
+    <div className="fixed inset-x-0 top-0 bottom-[calc(3rem+env(safe-area-inset-bottom,0px))] z-[180] flex items-end justify-center bg-black/75 backdrop-blur-[2px] md:inset-0 md:items-center md:p-5"
       onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
-      <section role="dialog" aria-modal="true" aria-labelledby="hl-transaction-detail-heading"
-        className="flex max-h-[min(84dvh,690px)] w-full max-w-[480px] flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-bg text-brand-text shadow-2xl"
+      <motion.section role="dialog" aria-modal="true" aria-labelledby="hl-transaction-detail-heading"
+        initial={{opacity:0,y:64}} animate={{opacity:1,y:0}}
+        transition={{duration:0.18,ease:"easeOut"}}
+        className="relative flex max-h-[min(82dvh,610px)] w-full max-w-[480px] flex-col overflow-hidden rounded-t-2xl border-t border-brand-border bg-brand-bg text-brand-text shadow-2xl md:max-h-[min(86dvh,610px)] md:rounded-xl md:border"
         id="hyperliquid-transaction-detail">
-        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-brand-border bg-brand-surface px-4 py-3">
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold tracking-wide text-brand-muted">HideDex · Hyperliquid</p>
-            <h3 id="hl-transaction-detail-heading" className="mt-0.5 text-base font-bold text-brand-text">{row.label}</h3>
+        <header className="shrink-0 border-b border-brand-border bg-brand-surface px-4 pb-3 pt-2.5">
+          <div aria-hidden="true" className="mx-auto mb-2 h-1 w-9 rounded-full bg-brand-border md:hidden"/>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] text-brand-muted">Hyperliquid</p>
+              <h3 id="hl-transaction-detail-heading" className="text-base font-bold text-brand-text">{row.label}</h3>
+            </div>
+            <button ref={closeRef} type="button" onClick={onClose} aria-label="Close transaction details"
+              className="rounded-lg border border-brand-border bg-brand-overlay-subtle p-2 text-brand-sub hover:text-brand-text">
+              <X size={17}/>
+            </button>
           </div>
-          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close transaction details"
-            className="rounded-lg border border-brand-border bg-brand-overlay-subtle p-2 text-brand-sub hover:text-brand-text">
-            <X size={17}/>
-          </button>
         </header>
-
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 sm:p-4">
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-brand-border bg-brand-surface px-3 py-3">
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">Amount</p>
-              <p className="mt-1 break-words text-xl font-bold tabular-nums text-brand-text">{amountText(row)}</p>
-            </div>
-            <span className="shrink-0 rounded-md border border-brand-border bg-brand-bg px-2 py-1 text-[10px] font-semibold text-brand-sub">
-              Recorded
-            </span>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3">
+          <div className="border-b border-brand-border pb-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-muted">Amount</p>
+            <p className={"mt-1 text-2xl font-bold tabular-nums "+amountColor}>{amountText(row)}</p>
           </div>
-
-          <div className="rounded-xl border border-brand-border bg-brand-surface px-3 py-3">
-            <div className="space-y-2">
-              <ReceiptParty side={flow.source} copied={copied} onCopy={v=>copyValue(v,setCopied)}/>
-              <div className="flex items-center gap-2 py-0.5 text-brand-primary">
-                <ArrowDown size={14}/>
-                <div className="h-px flex-1 bg-brand-border"/>
-              </div>
-              <ReceiptParty side={flow.destination} copied={copied} onCopy={v=>copyValue(v,setCopied)}/>
+          <div className="rounded-lg border border-brand-border bg-brand-surface px-3 py-2">
+            <ReceiptParty side={flow.source} copied={copied} onCopy={v=>copyValue(v,setCopied)}/>
+            <div className="flex items-center gap-2 py-0.5 text-brand-muted">
+              <ArrowDown size={13}/>
+              <div className="h-px flex-1 bg-brand-border"/>
             </div>
-            {(row.kind==="DEPOSIT"||row.kind==="WITHDRAWAL") &&
-              <p className="mt-2 border-t border-brand-border/60 pt-2 text-[10px] leading-relaxed text-brand-muted">
-                This ledger records your Hyperliquid balance movement. The external chain sender/recipient needs separate on-chain verification.
-              </p>}
+            <ReceiptParty side={flow.destination} copied={copied} onCopy={v=>copyValue(v,setCopied)}/>
           </div>
-
-          <div className="grid grid-cols-2 gap-3 rounded-xl border border-brand-border bg-brand-surface px-3 py-3">
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">Date and time</p>
-              <p className="mt-1 text-xs font-medium leading-relaxed text-brand-text">{dateText(row.timestampMs)}</p>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-border pb-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-muted">Date · Local time</p>
+              <p className="mt-1 text-xs font-medium text-brand-text">{date} <span className="text-brand-muted">·</span> {time}</p>
             </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">Asset</p>
-              <p className="mt-1 text-xs font-medium text-brand-text">{row.asset}</p>
-              {fee && <p className="mt-1 text-[10px] text-brand-muted">Fee: {fee}</p>}
-            </div>
+            {fee&&<div className="text-right">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-muted">Fee</p>
+              <p className="mt-1 text-xs font-medium text-brand-text">{fee}</p>
+            </div>}
           </div>
-
-          {row.hash&&<div className="rounded-xl border border-brand-border bg-brand-surface px-3 py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">Hyperliquid transaction ID</p>
-            <div className="mt-1 flex min-w-0 items-center gap-2">
-              <span className="min-w-0 flex-1 truncate font-mono text-xs text-brand-sub" title={row.hash}>{row.hash}</span>
-              <button type="button" aria-label="Copy Hyperliquid ledger hash"
-                onClick={()=>copyValue(row.hash!,setCopied)}
-                className="shrink-0 rounded-lg border border-brand-border bg-brand-bg p-2 text-brand-sub hover:text-brand-text">
-                {copied===row.hash?<Check size={15}/>:<Copy size={15}/>}
-              </button>
+          {row.hash&&<div className="flex min-w-0 items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-muted">Transaction ID</p>
+              <p className="mt-1 truncate font-mono text-xs text-brand-sub" title={row.hash}>{short(row.hash)}</p>
             </div>
+            <button type="button" aria-label="Copy Hyperliquid ledger hash"
+              onClick={()=>copyValue(row.hash!,setCopied)}
+              className="shrink-0 rounded-lg border border-brand-border bg-brand-surface p-2 text-brand-sub hover:text-brand-text">
+              {copied===row.hash?<Check size={15}/>:<Copy size={15}/>}
+            </button>
           </div>}
-
-          <details className="rounded-xl border border-brand-border bg-brand-bg text-brand-muted">
-            <summary className="cursor-pointer px-3 py-2.5 text-xs font-semibold text-brand-sub">Technical details</summary>
-            <div className="space-y-2 border-t border-brand-border px-3 py-3 text-[11px]">
-              <p>Event: <span className="font-mono text-brand-text">{row.sourceType}</span></p>
-              <p>UTC: <span className="break-all font-mono text-brand-text">{new Date(row.timestampMs).toISOString()}</span></p>
-              {row.market&&<p>Market: <span className="font-mono text-brand-text">{row.market}</span></p>}
-              {row.fundingRate!==null&&<p>Funding rate: <span className="font-mono text-brand-text">{(Number(row.fundingRate)*100).toFixed(6)}%</span></p>}
-              <p>A Hyperliquid ledger ID is not necessarily an Arbitrum/Ethereum transaction hash. No source-chain confirmation is claimed here.</p>
-            </div>
-          </details>
         </div>
-        <footer className="shrink-0 border-t border-brand-border bg-brand-surface px-3.5 py-3 sm:px-4">
+        <footer className="shrink-0 border-t border-brand-border bg-brand-surface px-4 py-3">
           <button type="button" onClick={onClose}
-            className="w-full rounded-xl border border-brand-border bg-brand-bg px-4 py-2.5 text-xs font-bold text-brand-text hover:bg-brand-overlay-normal">
+            className="w-full rounded-lg border border-brand-border bg-brand-bg px-4 py-2.5 text-xs font-bold text-brand-text hover:bg-brand-overlay-normal">
             Close
           </button>
         </footer>
-      </section>
+      </motion.section>
     </div>,document.body
   );
 }

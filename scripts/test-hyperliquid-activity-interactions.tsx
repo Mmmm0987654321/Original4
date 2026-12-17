@@ -33,8 +33,13 @@ await act(async()=>root.render(React.createElement(TransactionDetail,{row:fixtur
 const modal=document.querySelector('[role="dialog"][aria-modal="true"]') as HTMLElement|null;
 assert.ok(modal,"Transaction details must open as an accessible modal");
 assert.ok(modal.textContent?.includes("Internal transfer"));
-assert.ok(modal.textContent?.includes(wallet),"Full sender must appear, not only truncated ID");
-assert.ok(modal.textContent?.includes(recipient),"Full destination must appear");
+assert.ok(modal.textContent?.includes(wallet.slice(0,10)),"Sender prefix visible in compact view");
+assert.ok(modal.textContent?.includes(recipient.slice(0,10)),"Recipient prefix visible in compact view");
+assert.ok(modal.className.includes("rounded-t-2xl"),"Mobile drawer has a bottom-sheet shape");
+const sheetOverlay=modal.parentElement;
+assert.ok(sheetOverlay?.className.includes("items-end"),"Mobile popup must open from bottom");
+assert.ok(sheetOverlay?.className.includes("bottom-[calc(3rem+env(safe-area-inset-bottom,0px))]"),
+  "Mobile popup must not cover HideDex navigation");
 assert.ok(modal.textContent?.includes("42.5 USDC"),"Correct real amount displayed");
 assert.ok(modal.className.includes("bg-brand-bg"),"Theme tokens must be used for popup");
 assert.equal(document.querySelectorAll('a[href*="hyperliquid.xyz"]').length,0,
@@ -53,10 +58,16 @@ const deposit=normalizeHyperliquidActivity([{
 }],[],wallet)[0];
 await act(async()=>root.render(React.createElement(TransactionDetail,{row:deposit,onClose:()=>{closes++;}})));
 const depositText=document.querySelector('[role="dialog"]')?.textContent||"";
-assert.ok(depositText.includes(wallet),
-  "Deposit receipt must show the verified Hyperliquid credited account wallet.");
-assert.ok(depositText.includes("Source wallet is not included"),
+assert.ok(depositText.includes(wallet.slice(0,10)),
+  "Deposit receipt must show the credited Hyperliquid wallet address.");
+assert.ok(document.querySelector("#hyperliquid-transaction-detail .text-brand-profit"),
+  "Incoming deposit amounts use theme-aware profit color");
+assert.ok(depositText.includes("Not in Hyperliquid record"),
   "Never fake an Arbitrum sender from a HyperCore ledger record.");
+assert.ok(!depositText.includes("Technical details"),
+  "Remove unnecessary technical explanations from the main popup.");
+assert.ok(depositText.includes("Sep")&&depositText.includes("2026"),
+  "Date must be clearly readable on mobile.");
 assert.equal(document.querySelectorAll('a[href*="hyperliquid.xyz"]').length,0);
 const withdrawal=normalizeHyperliquidActivity([{
   time:Date.UTC(2026,7,10,12,29,30),hash,
@@ -64,8 +75,10 @@ const withdrawal=normalizeHyperliquidActivity([{
 }],[],wallet)[0];
 await act(async()=>root.render(React.createElement(TransactionDetail,{row:withdrawal,onClose:()=>{closes++;}})));
 const withdrawalText=document.querySelector('[role="dialog"]')?.textContent||"";
-assert.ok(withdrawalText.includes(wallet),"Withdrawal receipt must display debited Hyperliquid account.");
-assert.ok(withdrawalText.includes("Destination address is not included"),
+assert.ok(withdrawalText.includes(wallet.slice(0,10)),"Withdrawal receipt must display debited Hyperliquid account.");
+assert.ok(document.querySelector("#hyperliquid-transaction-detail .text-brand-loss"),
+  "Outgoing withdrawals use theme-aware loss color");
+assert.ok(withdrawalText.includes("Not in Hyperliquid record"),
   "Unverified external withdrawal destination must not be guessed.");
 assert.ok(withdrawalText.includes("Fee: 1 USDC"),"Preserve exchange-reported fee.");
 await act(async()=>document.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Escape",bubbles:true})));
@@ -74,4 +87,4 @@ await act(async()=>root.unmount());
 assert.equal(document.querySelector('[role="dialog"]'),null,"Modal unmount cleans portal");
 assert.equal(document.body.style.overflow,"","Scroll lock must be restored");
 dom.window.close();
-console.log("Hyperliquid compact receipt DOM PASS: transfer wallet copy, deposited-to and withdrawn-from account, no competitor link, keyboard close, theme.");
+console.log("Hyperliquid minimal bottom sheet DOM PASS: animated bottom drawer, compact receipt, theme colors, verified wallet copies, local time and no competitor links.");
