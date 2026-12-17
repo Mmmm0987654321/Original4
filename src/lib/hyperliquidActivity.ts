@@ -8,6 +8,8 @@ export type HyperliquidActivityKind =
 
 export interface HyperliquidActivityRow {
   id: string;
+  /** Queried Hyperliquid account wallet, not a proven bridge sender. */
+  accountWallet: string | null;
   kind: HyperliquidActivityKind;
   sourceType: string;
   label: string;
@@ -136,7 +138,7 @@ export function normalizeHyperliquidActivity(
     const hash = validHash(entry.hash);
     const fee = numeric(delta.fee);
     rows.push({
-      id: stableId(type, ms, hash, delta), kind, sourceType: type, label, direction,
+      id: stableId(type, ms, hash, delta), accountWallet: wallet || null, kind, sourceType: type, label, direction,
       timestampMs: ms, hash, asset, amount, from, to, fromAccount, toAccount,
       fee, feeAsset: fee ? token(delta.feeToken) : null,
       fundingRate: null, positionSize: null, market: null, status: "RECORDED",
@@ -153,7 +155,7 @@ export function normalizeHyperliquidActivity(
     if (amount === null || market === null) continue;
     const hash = validHash(entry.hash);
     rows.push({
-      id: stableId("funding", ms, hash, delta),
+      id: stableId("funding", ms, hash, delta), accountWallet: wallet || null,
       kind: "FUNDING", sourceType: "funding",
       label: Number(amount) >= 0 ? "Funding received" : "Funding paid",
       direction: Number(amount) >= 0 ? "IN" : "OUT",

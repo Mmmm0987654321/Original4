@@ -2,33 +2,30 @@ import React, {useEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {
   ArrowDownLeft,ArrowUpRight,ArrowLeftRight,CalendarDays,
-  Check,ChevronDown,Copy,Download,ExternalLink,History,
-  Loader2,RefreshCw,Search,ShieldCheck,X
+  Check,ChevronDown,Copy,Download,History,
+  Loader2,RefreshCw,Search,X,ArrowDown
 } from "lucide-react";
 import {
   type HyperliquidActivityRow,
   type HyperliquidActivityKind,
-  normalizeHyperliquidActivity,
-  hyperliquidExplorerUrl,fetchHyperliquidActivityWindow
+  normalizeHyperliquidActivity,fetchHyperliquidActivityWindow
 } from "../../lib/hyperliquidActivity";
-// The read-only exchange SDK is imported when history is actually requested.
+// Read-only exchange SDK is loaded only when history is requested.
 
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const BATCH_SIZE = 20;
-type Category = "ALL" | HyperliquidActivityKind;
+type Category = "ALL" | Exclude<HyperliquidActivityKind,"FUNDING">;
 type Props = {
   walletAddress:string;
   seedLedger?: readonly unknown[];
-  seedFunding?: readonly unknown[];
   refreshKey?:number;
   hidden?:boolean;
 };
-const categories:readonly {key:Category;label:string}[] = [
+const categories: readonly {key:Category;label:string}[] = [
   {key:"ALL",label:"All"},
   {key:"DEPOSIT",label:"Deposits"},
   {key:"WITHDRAWAL",label:"Withdrawals"},
-  {key:"TRANSFER",label:"Transfers"},
-  {key:"FUNDING",label:"Funding"},
+  {key:"TRANSFER",label:"Transfers"}
 ];
 
 function short(value:string):string {
@@ -37,7 +34,7 @@ function short(value:string):string {
 function dateText(ms:number):string {
   return new Date(ms).toLocaleString(undefined,{
     year:"numeric",month:"short",day:"numeric",
-    hour:"2-digit",minute:"2-digit",second:"2-digit",timeZoneName:"short"
+    hour:"2-digit",minute:"2-digit",timeZoneName:"short"
   });
 }
 function amountText(row:HyperliquidActivityRow):string {
@@ -55,24 +52,68 @@ function copyValue(value:string,setCopied:(v:string|null)=>void) {
     setCopied(value);
   }).catch(()=>setCopied(null));
 }
-function DetailField({label,value,copyable=false,onCopy,copied}:{
-  label:string;value:string|null;copyable?:boolean;
-  onCopy?:(v:string)=>void;copied?:boolean
+
+type FlowSide = {heading:string;location:string;address:string|null;description:string};
+export function hyperliquidReceiptFlow(row:HyperliquidActivityRow):{source:FlowSide;destination:FlowSide}{
+  const account=row.accountWallet;
+  const accountSide=(heading:string):FlowSide=>({
+    heading,location:"Your Hyperliquid account",address:account,
+    description:"Account tied to this ledger history"
+  });
+  if(row.kind==="DEPOSIT")return {
+    source:{heading:"From",location:"External funding wallet",address:row.from,
+      description:"Source wallet is not included in this Hyperliquid ledger entry"},
+    destination:accountSide("To")
+  };
+  if(row.kind==="WITHDRAWAL")return {
+    source:accountSide("From"),
+    destination:{heading:"To",location:"External withdrawal wallet",address:row.to,
+      description:"Destination address is not included in this ledger entry"}
+  };
+  if(row.kind==="TRANSFER"){
+    const location=(a:string|null,fallback:string)=>a||fallback;
+    return {
+      source:{
+        heading:"From",
+        location:location(row.fromAccount,"Hyperliquid account"),
+        address:row.from,
+        description:row.from?"Recorded sender":"Source balance, not an external wallet"
+      },
+      destination:{
+        heading:"To",
+        location:location(row.toAccount,"Hyperliquid account"),
+        address:row.to,
+        description:row.to?"Recorded recipient":"Destination balance, not an external wallet"
+      }
+    };
+  }
+  return {
+    source:{heading:"From",location:"Hyperliquid perpetual",address:null,
+      description:"Funding event"},
+    destination:{heading:"To",location:"Your Hyperliquid account",address:account,
+      description:"Funding ledger"}
+  };
+}
+
+function ReceiptParty({side,onCopy,copied}:{
+  side:FlowSide;onCopy:(v:string)=>void;copied:string|null
 }){
-  return <div className="min-w-0 border-b border-brand-border/50 py-2.5 last:border-0">
-    <p className="text-[10px] font-bold uppercase tracking-wider text-brand-muted">{label}</p>
-    <div className="mt-1 flex items-center justify-between gap-3">
-      <span className="min-w-0 break-all font-mono text-xs font-medium text-brand-text">
-        {value || "Not provided by Hyperliquid"}
-      </span>
-      {copyable && value && <button type="button" aria-label={"Copy "+label}
-        className="shrink-0 rounded-md border border-brand-border bg-brand-overlay-subtle p-2 text-brand-sub hover:text-brand-text"
-        onClick={()=>onCopy?.(value)}>
-        {copied?<Check size={14}/>:<Copy size={14}/>}
-      </button>}
-    </div>
+  return <div className="flex min-w-0 flex-col gap-1">
+    <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">{side.heading}</p>
+    <p className="text-xs font-bold leading-snug text-brand-text">{side.location}</p>
+    {side.address?
+      <div className="flex min-w-0 items-start gap-1.5">
+        <span className="min-w-0 flex-1 break-all font-mono text-[11px] leading-relaxed text-brand-sub">{side.address}</span>
+        <button type="button" aria-label={"Copy "+(side.heading==="From"?"Source":"Destination")+" wallet"}
+          title="Copy wallet address" onClick={()=>onCopy(side.address!)}
+          className="shrink-0 rounded-lg border border-brand-border bg-brand-bg p-1.5 text-brand-sub hover:text-brand-text">
+          {copied===side.address?<Check size={14}/>:<Copy size={14}/>}
+        </button>
+      </div>:
+      <p className="text-[11px] leading-snug text-brand-muted">{side.description}</p>}
   </div>;
 }
+
 export function TransactionDetail({row,onClose}:{
   row:HyperliquidActivityRow;onClose:()=>void
 }){
@@ -89,59 +130,89 @@ export function TransactionDetail({row,onClose}:{
       document.body.style.overflow=old;
     };
   },[onClose]);
-  const explorer=hyperliquidExplorerUrl(row.hash);
+  const flow=hyperliquidReceiptFlow(row);
+  const fee=row.fee!==null?row.fee+" "+(row.feeAsset||"USDC"):null;
   return createPortal(
-    <div className="fixed inset-0 z-[180] flex items-end justify-center bg-black/75 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+    <div className="fixed inset-0 z-[180] flex items-center justify-center bg-black/70 p-3 backdrop-blur-[2px] sm:p-5"
       onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
       <section role="dialog" aria-modal="true" aria-labelledby="hl-transaction-detail-heading"
-        className="flex max-h-[calc(100dvh-3rem)] w-full max-w-[510px] flex-col overflow-hidden rounded-t-2xl border border-brand-border bg-brand-bg text-brand-text shadow-2xl sm:rounded-2xl"
+        className="flex max-h-[min(84dvh,690px)] w-full max-w-[480px] flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-bg text-brand-text shadow-2xl"
         id="hyperliquid-transaction-detail">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-brand-border bg-brand-surface px-4 py-3">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-brand-muted">Hyperliquid · Transaction details</p>
-            <h3 id="hl-transaction-detail-heading" className="text-base font-black text-brand-text">{row.label}</h3>
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-brand-border bg-brand-surface px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold tracking-wide text-brand-muted">HideDex · Hyperliquid</p>
+            <h3 id="hl-transaction-detail-heading" className="mt-0.5 text-base font-bold text-brand-text">{row.label}</h3>
           </div>
           <button ref={closeRef} type="button" onClick={onClose} aria-label="Close transaction details"
             className="rounded-lg border border-brand-border bg-brand-overlay-subtle p-2 text-brand-sub hover:text-brand-text">
-            <X size={18}/>
+            <X size={17}/>
           </button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-          <div className="mb-3 rounded-xl border border-brand-border bg-brand-surface p-3">
-            <p className="text-[10px] uppercase tracking-wider text-brand-muted">Recorded amount</p>
-            <p className="mt-1 break-words font-mono text-xl font-bold text-brand-text">{amountText(row)}</p>
-            <p className="mt-2 flex items-center gap-1.5 text-[11px] text-brand-sub">
-              <ShieldCheck size={14} className="shrink-0 text-brand-primary"/>
-              Recorded in exchange ledger · external settlement is not independently confirmed
-            </p>
+
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 sm:p-4">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-brand-border bg-brand-surface px-3 py-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">Amount</p>
+              <p className="mt-1 break-words text-xl font-bold tabular-nums text-brand-text">{amountText(row)}</p>
+            </div>
+            <span className="shrink-0 rounded-md border border-brand-border bg-brand-bg px-2 py-1 text-[10px] font-semibold text-brand-sub">
+              Recorded
+            </span>
           </div>
-          <DetailField label="Activity type" value={row.label}/>
-          <DetailField label="Asset / ledger" value={row.asset+" · Hyperliquid"}/>
-          <DetailField label="Source wallet" value={row.from} copyable onCopy={v=>copyValue(v,setCopied)} copied={copied===row.from}/>
-          <DetailField label="Source account" value={row.fromAccount}/>
-          <DetailField label="Destination wallet" value={row.to} copyable onCopy={v=>copyValue(v,setCopied)} copied={copied===row.to}/>
-          <DetailField label="Destination account" value={row.toAccount}/>
-          <DetailField label="Date and time (device local)" value={dateText(row.timestampMs)}/>
-          <DetailField label="UTC timestamp" value={new Date(row.timestampMs).toISOString()}/>
-          <DetailField label="Reported exchange fee" value={row.fee===null?null:row.fee+" "+(row.feeAsset||"USDC")}/>
-          {row.market && <DetailField label="Perpetual market" value={row.market}/>}
-          {row.fundingRate !== null && <DetailField label="Funding rate" value={(Number(row.fundingRate)*100).toFixed(6)+"%"}/>}
-          {row.positionSize !== null && <DetailField label="Position size at funding" value={row.positionSize}/>}
-          <DetailField label="Hyperliquid ledger hash" value={row.hash} copyable
-            onCopy={v=>copyValue(v,setCopied)} copied={copied===row.hash}/>
-          <DetailField label="Ledger event type" value={row.sourceType}/>
-          <p className="mt-3 text-[11px] leading-relaxed text-brand-muted">
-            A Hyperliquid ledger hash is not necessarily an Arbitrum or Ethereum transaction hash.
-            Wallet addresses, exchange fees and confirmations are shown only when the source provides them.
-          </p>
+
+          <div className="rounded-xl border border-brand-border bg-brand-surface px-3 py-3">
+            <div className="space-y-2">
+              <ReceiptParty side={flow.source} copied={copied} onCopy={v=>copyValue(v,setCopied)}/>
+              <div className="flex items-center gap-2 py-0.5 text-brand-primary">
+                <ArrowDown size={14}/>
+                <div className="h-px flex-1 bg-brand-border"/>
+              </div>
+              <ReceiptParty side={flow.destination} copied={copied} onCopy={v=>copyValue(v,setCopied)}/>
+            </div>
+            {(row.kind==="DEPOSIT"||row.kind==="WITHDRAWAL") &&
+              <p className="mt-2 border-t border-brand-border/60 pt-2 text-[10px] leading-relaxed text-brand-muted">
+                This ledger records your Hyperliquid balance movement. The external chain sender/recipient needs separate on-chain verification.
+              </p>}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-brand-border bg-brand-surface px-3 py-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">Date and time</p>
+              <p className="mt-1 text-xs font-medium leading-relaxed text-brand-text">{dateText(row.timestampMs)}</p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">Asset</p>
+              <p className="mt-1 text-xs font-medium text-brand-text">{row.asset}</p>
+              {fee && <p className="mt-1 text-[10px] text-brand-muted">Fee: {fee}</p>}
+            </div>
+          </div>
+
+          {row.hash&&<div className="rounded-xl border border-brand-border bg-brand-surface px-3 py-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">Hyperliquid transaction ID</p>
+            <div className="mt-1 flex min-w-0 items-center gap-2">
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-brand-sub" title={row.hash}>{row.hash}</span>
+              <button type="button" aria-label="Copy Hyperliquid ledger hash"
+                onClick={()=>copyValue(row.hash!,setCopied)}
+                className="shrink-0 rounded-lg border border-brand-border bg-brand-bg p-2 text-brand-sub hover:text-brand-text">
+                {copied===row.hash?<Check size={15}/>:<Copy size={15}/>}
+              </button>
+            </div>
+          </div>}
+
+          <details className="rounded-xl border border-brand-border bg-brand-bg text-brand-muted">
+            <summary className="cursor-pointer px-3 py-2.5 text-xs font-semibold text-brand-sub">Technical details</summary>
+            <div className="space-y-2 border-t border-brand-border px-3 py-3 text-[11px]">
+              <p>Event: <span className="font-mono text-brand-text">{row.sourceType}</span></p>
+              <p>UTC: <span className="break-all font-mono text-brand-text">{new Date(row.timestampMs).toISOString()}</span></p>
+              {row.market&&<p>Market: <span className="font-mono text-brand-text">{row.market}</span></p>}
+              {row.fundingRate!==null&&<p>Funding rate: <span className="font-mono text-brand-text">{(Number(row.fundingRate)*100).toFixed(6)}%</span></p>}
+              <p>A Hyperliquid ledger ID is not necessarily an Arbitrum/Ethereum transaction hash. No source-chain confirmation is claimed here.</p>
+            </div>
+          </details>
         </div>
-        <footer className="flex shrink-0 flex-wrap gap-2 border-t border-brand-border bg-brand-surface px-4 py-3">
-          {explorer && <a href={explorer} target="_blank" rel="noopener noreferrer"
-            className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2.5 text-xs font-bold text-brand-bg hover:opacity-90">
-            Open Hyperliquid Explorer <ExternalLink size={14}/>
-          </a>}
+        <footer className="shrink-0 border-t border-brand-border bg-brand-surface px-3.5 py-3 sm:px-4">
           <button type="button" onClick={onClose}
-            className="rounded-lg border border-brand-border bg-brand-overlay-subtle px-4 py-2.5 text-xs font-bold text-brand-text hover:bg-brand-overlay-normal">
+            className="w-full rounded-xl border border-brand-border bg-brand-bg px-4 py-2.5 text-xs font-bold text-brand-text hover:bg-brand-overlay-normal">
             Close
           </button>
         </footer>
@@ -151,10 +222,9 @@ export function TransactionDetail({row,onClose}:{
 }
 
 export default function HideDexHyperliquidActivity({
-  walletAddress,seedLedger=[],seedFunding=[],refreshKey=0,hidden=false
+  walletAddress,seedLedger=[],refreshKey=0,hidden=false
 }:Props){
   const [ledger,setLedger]=useState<unknown[]>([]);
-  const [funding,setFunding]=useState<unknown[]>([]);
   const [loading,setLoading]=useState(false);
   const [nextOlderEnd,setNextOlderEnd]=useState<number|null>(null);
   const [partial,setPartial]=useState(false);
@@ -169,9 +239,9 @@ export default function HideDexHyperliquidActivity({
   // time window is loading. Merge by ledger event identity, never by array index.
   const data=useMemo(()=>normalizeHyperliquidActivity(
     [...(Array.isArray(seedLedger)?seedLedger:[]),...ledger],
-    [...(Array.isArray(seedFunding)?seedFunding:[]),...funding],
+    [],
     walletAddress
-  ),[seedLedger,seedFunding,ledger,funding,walletAddress]);
+  ),[seedLedger,ledger,walletAddress]);
   const filtered=useMemo(()=>{
     const q=search.trim().toLowerCase();
     return data.filter(item=>{
@@ -188,22 +258,20 @@ export default function HideDexHyperliquidActivity({
     try{
       // Keep the transaction detail drawer importable and the Funds bundle lean;
       // only load the Hyperliquid SDK when actual history reads are required.
-      const {getUserDepositWithdrawalHistory,getUserFunding}=await import("../../lib/hyperliquid");
+      const {getUserDepositWithdrawalHistory}=await import("../../lib/hyperliquid");
       if(serial.current!==requestId)return;
       const result=await fetchHyperliquidActivityWindow(
         (s,e)=>getUserDepositWithdrawalHistory(walletAddress as `0x${string}`,s,e),
-        (s,e)=>getUserFunding(walletAddress as `0x${string}`,{startTimeMs:s,endTimeMs:e}),
+        async()=>[], // Funding payments remain in the existing Trading > Funding History tab.
         start,end
       );
       if(serial.current!==requestId)return;
       setLedger(old=>reset?result.nonFunding:[...old,...result.nonFunding]);
-      setFunding(old=>reset?result.funding:[...old,...result.funding]);
       setPartial(v=>reset?result.truncated:v||result.truncated);
-      const issues=[result.ledgerError&&"Deposits/transfers: "+result.ledgerError,
-        result.fundingError&&"Funding: "+result.fundingError].filter(Boolean);
+      const issues=[result.ledgerError&&"Deposits/transfers: "+result.ledgerError].filter(Boolean);
       setError(issues.join(" · "));
       // Never advance into older ranges if both endpoints failed.
-      if(!result.ledgerError && !result.fundingError){
+      if(!result.ledgerError){
         setNextOlderEnd(start>0?start-1:null);
       }
     }catch(e){
@@ -216,7 +284,7 @@ export default function HideDexHyperliquidActivity({
     // A new connected wallet must invalidate prior asynchronous responses.
     serial.current++;
     const id=serial.current;
-    setLedger([]);setFunding([]);setNextOlderEnd(null);setPartial(false);setError("");
+    setLedger([]);setNextOlderEnd(null);setPartial(false);setError("");
     setSelected(null);setVisibleCount(BATCH_SIZE);
     if(walletValid&&!hidden){
       const end=Date.now();
@@ -263,7 +331,7 @@ export default function HideDexHyperliquidActivity({
         <History className="shrink-0 text-brand-primary" size={18}/>
         <div>
           <h2 className="text-xs font-black uppercase tracking-wider text-brand-text sm:text-sm">Transaction history</h2>
-          <p className="text-[10px] text-brand-muted">Hyperliquid · Deposits, withdrawals, transfers and funding</p>
+          <p className="text-[10px] text-brand-muted">Hyperliquid · Deposits, withdrawals and transfers</p>
         </div>
       </div>
       <div className="flex items-center gap-1.5">
@@ -303,7 +371,7 @@ export default function HideDexHyperliquidActivity({
         Some records are unavailable: {error}. Retry using Refresh.
       </div>}
       {partial && <p role="status" className="mx-3 mt-2 text-[11px] text-brand-muted sm:mx-4">
-        This period has more activity than the API read budget. Results may be partial; narrow the requested time range on Hyperliquid's explorer for an independent check.
+        This period has more activity than the API read budget. Some records may be missing; use smaller time windows or load older records.
       </p>}
       <p className="px-3 pt-3 text-[10px] text-brand-muted sm:px-4">
         {filtered.length} verified ledger {filtered.length===1?"record":"records"} loaded
@@ -354,7 +422,7 @@ export default function HideDexHyperliquidActivity({
         </button>}
       </footer>
       <p className="px-3 pb-3 text-[10px] leading-relaxed text-brand-muted sm:px-4">
-        Ledger records are read from Hyperliquid; funding payments are separate from deposits.
+        Ledger records are read from Hyperliquid. Funding payments remain in Trading → Funding History.
         Historical availability depends on exchange API coverage and rate limits.
         A recorded exchange entry does not prove completion of a separate bridge transfer.
       </p>

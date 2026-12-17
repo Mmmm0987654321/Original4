@@ -33,6 +33,10 @@ assert.equal(rows[1].label,"Funding paid");
 assert.equal(rows[1].fundingRate,"0.00005");
 assert.equal(rows.find(r=>r.kind==="DEPOSIT")?.from,null,"Never invent source-chain sender");
 assert.equal(rows.find(r=>r.kind==="DEPOSIT")?.to,null,"Never invent source-chain receiver");
+assert.equal(rows.find(r=>r.kind==="DEPOSIT")?.accountWallet,account,
+  "Credited Hyperliquid wallet must be the queried account, not the assumed source-chain sender");
+assert.equal(rows.find(r=>r.kind==="WITHDRAWAL")?.accountWallet,account,
+  "Debited Hyperliquid wallet must be the queried account");
 assert.equal(rows.find(r=>r.kind==="WITHDRAWAL")?.fee,"1","Show reported fee only");
 assert.equal(rows.find(r=>r.label==="Spot / Perp transfer")?.fromAccount,"Hyperliquid Spot");
 assert.equal(rows.find(r=>r.label==="Spot / Perp transfer")?.toAccount,"Hyperliquid Perpetual");
@@ -72,7 +76,8 @@ const shell=read("src/components/dashboard/HideDexHyperliquidActivity.tsx");
 const tabs=read("src/components/trading/TradingDashboardTabs.tsx");
 const trades=read("src/components/trading/HideDexTradeHistory.tsx");
 assert.ok(portfolio.includes("HideDexHyperliquidActivity"));
-assert.ok(portfolio.includes("seedLedger={hlLedger}")&&portfolio.includes("seedFunding={fundingHistory}"));
+assert.ok(portfolio.includes("seedLedger={hlLedger}"));
+assert.ok(!portfolio.includes("seedFunding={fundingHistory}"),"Funding data must not be duplicated in Funds.");
 assert.ok(app.includes("fundingHistory={userFundingData}")&&app.includes("return tx.hash;"));
 assert.ok(!portfolio.includes("fundsCutoffActive")&&!portfolio.includes("HIDEDEX_FUNDS_ACTIVITY_START_MS"),
   "Hyperliquid Funds must not reset historical performance at October 2026");
@@ -88,6 +93,11 @@ assert.ok(portfolio.includes("parseFloat(amount)<MIN_DEPOSIT_USDC"));
 assert.ok(portfolio.includes("confirmedArbitrumDeposit?.wallet === walletAddress.toLowerCase()"),
   "Receipt from one wallet must never appear to a different wallet");
 assert.ok(shell.includes('role="dialog"')&&shell.includes("Close transaction details"));
+assert.ok(!shell.includes("Open Hyperliquid Explorer"),"Never send HideDex users to the competitor exchange.");
+assert.ok(!shell.includes("app.hyperliquid.xyz"),"No external Hyperliquid app links in transaction drawer.");
+assert.ok(!shell.includes('key:"FUNDING"'),"Funding payments belong to the trading-tab funding ledger.");
+assert.ok(shell.includes('hyperliquidReceiptFlow(row)')&&shell.includes("Your Hyperliquid account"),
+  "Use account-wallet context in a compact From/To receipt.");
 assert.ok(shell.includes("Copy ")&&shell.includes("Search transaction history"));
 assert.ok(shell.includes("Load earlier 30 days")&&shell.includes("Export CSV"));
 assert.ok(shell.includes("Never allow wallet/provider data to execute spreadsheet formulae."));

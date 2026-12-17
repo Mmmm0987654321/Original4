@@ -989,7 +989,6 @@ export default function PortfolioPanel({
               key={walletAddress.toLowerCase()}
               walletAddress={walletAddress}
               seedLedger={hlLedger}
-              seedFunding={fundingHistory}
               refreshKey={activityRefreshKey}
               hidden={shouldHideBalances}
             />
