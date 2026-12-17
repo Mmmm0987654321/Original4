@@ -10,6 +10,7 @@ import {installNativePositionLabels,layoutDrawingLabels} from "../src/lib/native
 import {draftControlLayout,compactPositionMenu} from "../src/lib/compactChartControls";
 import {isValidChartTpSlPosition,resolveActiveChartTpSlPosition} from "../src/lib/chartTpSlPosition";
 import {buildChartLines} from "../src/lib/chartLines";
+import {followManualPriceRange} from "../src/lib/chartManualPriceFollow";
 import {validateChartTrigger,validPendingPrice} from "../src/lib/chartTradingSafety";
 import {chartTargetModeError,priceToTargetValue,targetValueToPrice} from "../src/lib/chartTriggerTargets";
 import type {Position,OpenOrder} from "../src/types";
@@ -461,3 +462,23 @@ assert.equal(resolveActiveChartTpSlPosition([{...legacy,symbol:"HYPE:PERP"}],leg
 const hip3={...position,id:"dex-position",sourceCoin:"xyz:HYPE",symbol:"HYPE-PERP"};
 assert.equal(resolveActiveChartTpSlPosition([{...hip3,sourceCoin:"abc:HYPE"}],hip3),null,"Never match a different HIP-3 market.");
 assert.equal(resolveActiveChartTpSlPosition([hip3],hip3),hip3);
+
+// User-reported regression: manual price-axis shrink must keep EXACT candle
+// height as time is scrolled, and Y can be panned independently on mobile.
+const initialManualRange={min:44000,max:46000};
+assert.equal(followManualPriceRange(initialManualRange,{min:44800,max:45200}),null);
+const higherCandles=followManualPriceRange(initialManualRange,{min:46000,max:46300});
+assert.ok(higherCandles&&higherCandles.max>=46300);
+assert.equal(higherCandles!.max-higherCandles!.min,2000,"Never resize user-selected manual candle height.");
+const lowerCandles=followManualPriceRange(initialManualRange,{min:43000,max:43300});
+assert.ok(lowerCandles&&lowerCandles.min<=43000);
+assert.equal(lowerCandles!.max-lowerCandles!.min,2000);
+const widerCandles=followManualPriceRange(initialManualRange,{min:42000,max:48000});
+assert.ok(widerCandles===null||widerCandles.max-widerCandles.min===2000,"Too-wide candles may be centered but never rescaled.");
+assert.equal(followManualPriceRange({min:0,max:0},{min:2,max:4}),null);
+assert.ok(advanced.includes('chart.subscribe("visibleRangeChanged",followVisibleManualCandles)'));
+assert.ok(advanced.includes('scale.scrollByPixels(dy)')&&advanced.includes('gesture.direction==="pending"'),
+  "Mobile vertical pan must not interfere with horizontal navigation.");
+assert.ok(advanced.includes('document.addEventListener("pointerdown",dismissToolbarOnOutside,true)'));
+assert.ok(vibeCss.includes('data-cursor-interacted="true"'),"Default cursor highlight must be neutral.");
+console.log("Advanced chart cursor deselection and manual Y-range follow regressions PASS.");
