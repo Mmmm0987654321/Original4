@@ -11,7 +11,7 @@ import {
   normalizeHyperliquidActivity,
   hyperliquidExplorerUrl,fetchHyperliquidActivityWindow
 } from "../../lib/hyperliquidActivity";
-import {getUserDepositWithdrawalHistory,getUserFunding} from "../../lib/hyperliquid";
+// The read-only exchange SDK is imported when history is actually requested.
 
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const BATCH_SIZE = 20;
@@ -186,6 +186,10 @@ export default function HideDexHyperliquidActivity({
   const readWindow=async(start:number,end:number,reset:boolean,requestId:number)=>{
     setLoading(true);setError("");
     try{
+      // Keep the transaction detail drawer importable and the Funds bundle lean;
+      // only load the Hyperliquid SDK when actual history reads are required.
+      const {getUserDepositWithdrawalHistory,getUserFunding}=await import("../../lib/hyperliquid");
+      if(serial.current!==requestId)return;
       const result=await fetchHyperliquidActivityWindow(
         (s,e)=>getUserDepositWithdrawalHistory(walletAddress as `0x${string}`,s,e),
         (s,e)=>getUserFunding(walletAddress as `0x${string}`,{startTimeMs:s,endTimeMs:e}),
