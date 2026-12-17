@@ -522,3 +522,15 @@ assert.ok(advanced.includes('node.classList.add("hidedex-vibe-tool-flyout")'));
 assert.ok(vibeCss.includes(".vc-tool-btn.hidedex-tool-group-open"));
 assert.ok(vibeCss.includes(".vc-legend-main .vc-legend-btn"));
 console.log("Advanced chart native toolbar/legend popup regression checks PASS.");
+
+// Interaction-only disclosure: OHLC/legend and native Zoom-/+/Reset must stay
+// hidden before a chart click, not rely on sticky mobile hover or nav-show.
+assert.ok(advanced.includes("installChartDisclosureControls(legendHost,el)"));
+assert.ok(vibeCss.includes('data-chart-controls-visible="true"] .vc-legend-main .vc-legend-buttons'));
+assert.ok(vibeCss.includes('data-chart-controls-visible="true"] .vc-nav-buttons'));
+assert.ok(vibeCss.includes(".vc-nav-buttons.vc-nav-show"));
+assert.ok(vibeCss.includes('.vc-nav-buttons:not([style*="display: none"])'),
+  "Respect native disable-navigation setting.");
+assert.ok(vibeCss.includes(".vc-nav-btn[hidden]"),
+  "Keep native realtime button hidden while already at latest candle.");
+console.log("Advanced chart native action disclosure CSS regression PASS.");

@@ -14,6 +14,7 @@ import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import {followManualPriceRange} from "../../lib/chartManualPriceFollow";
 import {keepDrawingToolActiveAfterPlacement} from "../../lib/chartDrawingToolMode";
 import {installReliableLegendTouchActions} from "../../lib/chartLegendTouchActions";
+import {installChartDisclosureControls} from "../../lib/chartDisclosureControls";
 import "./vibe-theme.css";
 
 const VIBE_HEIGHT_KEY="user_chart_height";
@@ -834,6 +835,9 @@ export function VibePane({
       // on narrow mobile charts by default. The native live values are never
       // duplicated or replaced; we only show/hide their existing DOM node.
       const legendHost=el.closest<HTMLElement>(".hidedex-vibe-host");
+      // On touch/desktop, reveal the actual native legend and zoom controls only
+      // after user interaction inside the chart. Outside tap/Escape hides them.
+      disposers.push(installChartDisclosureControls(legendHost,el));
       let ohlcExpanded=false;
       let volumeControlsOpen=false;
       const setOhlcExpanded=(open:boolean)=>{

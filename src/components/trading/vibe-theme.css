@@ -837,7 +837,7 @@
    No artificial overlay: keep their existing handlers and source identity. */
 @container (max-width:640px) {
   .hidedex-vibe-host .vc-legend-main .vc-legend-buttons {
-    display:inline-flex!important;
+    display:none!important;
     align-items:center;
     gap:2px;
     pointer-events:auto!important;
@@ -851,4 +851,29 @@
     touch-action:manipulation;
     pointer-events:auto!important;
   }
+}
+
+/* Chart action disclosure: no permanent action bar on top of the candles.
+   VibeChart's .vc-nav-show and sticky mobile :hover cannot override hidden.
+   Native handlers/DOM are kept; only visibility is controlled by chart taps. */
+.hidedex-vibe-host .vc-legend-main .vc-legend-buttons,
+.hidedex-vibe-host .vc-legend-main:hover .vc-legend-buttons {
+  display:none!important;
+}
+.hidedex-vibe-host[data-chart-controls-visible="true"] .vc-legend-main .vc-legend-buttons {
+  display:inline-flex!important;
+  align-items:center;
+  pointer-events:auto!important;
+}
+.hidedex-vibe-host .vc-nav-buttons,
+.hidedex-vibe-host .vc-chart-area:hover .vc-nav-buttons,
+.hidedex-vibe-host .vc-nav-buttons.vc-nav-show {
+  display:none!important;
+}
+.hidedex-vibe-host[data-chart-controls-visible="true"] .vc-nav-buttons:not([style*="display: none"]) {
+  display:flex!important;
+  pointer-events:auto!important;
+}
+.hidedex-vibe-host[data-chart-controls-visible="true"] .vc-nav-btn[hidden] {
+  display:none!important;
 }

@@ -5,6 +5,7 @@ import {JSDOM} from "jsdom";
 import ChartPositionHud,{type ChartLineAction} from "../src/components/trading/ChartPositionHud";
 import ChartRiskRewardOverlay from "../src/components/trading/ChartRiskRewardOverlay";
 import {installReliableLegendTouchActions} from "../src/lib/chartLegendTouchActions";
+import {installChartDisclosureControls} from "../src/lib/chartDisclosureControls";
 import type {Position} from "../src/types";
 
 const dom=new JSDOM("<!DOCTYPE html><html><body><div id='root'></div></body></html>",{
@@ -155,6 +156,35 @@ pointer("pointerup",legendMount,23,260,190);
 assert.equal(nativeCalls.length,2,"Scrolling away never opens Settings.");
 uninstallLegendTouch();
 legendMount.remove();
+// User interaction regression: no permanent Eye/Settings/More or zoom chrome.
+// A chart/OHLC tap reveals them, outside tap or Escape conceals them.
+const disclosureHost=document.createElement("div");
+disclosureHost.className="hidedex-vibe-host";
+disclosureHost.innerHTML='<div class="chart-mount"><div class="vc-chart-area"><div class="vc-pane"><button class="hidedex-ohlc-toggle">OHLC</button><div class="vc-nav-buttons"><button class="vc-nav-btn">Zoom in</button></div></div></div><div class="vc-top-toolbar">Outside chart canvas</div></div>';
+document.body.appendChild(disclosureHost);
+const disclosureMount=disclosureHost.querySelector<HTMLElement>(".chart-mount")!;
+const uninstallDisclosure=installChartDisclosureControls(disclosureHost,disclosureMount);
+const visible=()=>disclosureHost.getAttribute("data-chart-controls-visible");
+assert.equal(visible(),"false","No auto-open action bars on first render.");
+const dispatchDown=(target:Element)=>{
+  target.dispatchEvent(new dom.window.Event("pointerdown",{bubbles:true,cancelable:true}));
+};
+dispatchDown(disclosureHost.querySelector(".vc-pane")!);
+assert.equal(visible(),"true","Plot tap reveals native legend and navigation actions.");
+dispatchDown(disclosureHost.querySelector(".vc-nav-btn")!);
+assert.equal(visible(),"true","Using zoom controls keeps the chart actions visible.");
+dispatchDown(disclosureHost.querySelector(".vc-top-toolbar")!);
+assert.equal(visible(),"false","Tapping outside the plot conceals both action groups.");
+dispatchDown(disclosureHost.querySelector(".hidedex-ohlc-toggle")!);
+assert.equal(visible(),"true","OHLC tap reveals the action controls.");
+document.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+assert.equal(visible(),"false","Escape hides transient action bars.");
+dispatchDown(disclosureHost.querySelector(".vc-pane")!);
+dispatchDown(document.body);
+assert.equal(visible(),"false","Tap outside chart hides the action buttons.");
+uninstallDisclosure();
+assert.equal(disclosureHost.hasAttribute("data-chart-controls-visible"),false);
+disclosureHost.remove();
 await act(async()=>root.unmount());
 dom.window.close();
 console.log("DOM click regression PASS: both chart menu buttons and long press render the real shared TP/SL modal; it verifies prices and never saves without trading authorization.");
