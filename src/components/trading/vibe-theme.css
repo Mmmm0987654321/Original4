@@ -952,3 +952,12 @@
 .hidedex-vibe-host .vc-price-axis-right .hidedex-last-price-edge[data-direction="below"]{
   background:#254e68;
 }
+/* A real open position adds buttons above the drawing canvas with its own
+   pointer capture (entry long-press, Close, TP, SL). If a native drawing tool
+   is selected, every child of these price-line overlays must PASS THROUGH
+   touch/mouse events to the VibeChart plot beneath it. Without a selected
+   tool the position controls remain fully interactive and unchanged. */
+.hidedex-vibe-host[data-chart-tool-active="true"] [data-chart-position-mark],
+.hidedex-vibe-host[data-chart-tool-active="true"] [data-chart-position-mark] * {
+  pointer-events:none!important;
+}

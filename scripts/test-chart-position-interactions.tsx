@@ -6,6 +6,7 @@ import ChartPositionHud,{type ChartLineAction} from "../src/components/trading/C
 import ChartRiskRewardOverlay from "../src/components/trading/ChartRiskRewardOverlay";
 import {installReliableLegendTouchActions} from "../src/lib/chartLegendTouchActions";
 import {installChartDisclosureControls} from "../src/lib/chartDisclosureControls";
+import {installPositionDrawingInteractionGuard} from "../src/lib/chartPositionDrawingGuard";
 import type {Position} from "../src/types";
 
 const dom=new JSDOM("<!DOCTYPE html><html><body><div id='root'></div></body></html>",{
@@ -185,6 +186,42 @@ assert.equal(visible(),"false","Tap outside chart hides the action buttons.");
 uninstallDisclosure();
 assert.equal(disclosureHost.hasAttribute("data-chart-controls-visible"),false);
 disclosureHost.remove();
+// Position + drawing integration: a live position has an interactive badge
+// above the plot. Entering any drawing tool must switch its hit testing off;
+// completing a one-shot tool must restore the real position controls.
+const positionedHost=document.createElement("div");
+positionedHost.className="hidedex-vibe-host";
+positionedHost.innerHTML='<div class="vc-pane">HYPE chart</div><div data-chart-position-mark="true"><button data-testid="chart-entry-price-control">↑0.13 P/L</button></div>';
+document.body.appendChild(positionedHost);
+let tool:string|null=null;
+const toolListeners=new Set<()=>void>();
+let navigationReturns=0;
+const chartWithPosition={
+  get activeTool(){return tool},
+  drawings:{creating:null as unknown},
+  subscribe:(event:string,fn:()=>void)=>{
+    assert.equal(event,"toolChanged");
+    toolListeners.add(fn);
+    return()=>{toolListeners.delete(fn)};
+  },
+};
+const endPositionGuard=installPositionDrawingInteractionGuard(positionedHost,chartWithPosition,()=>navigationReturns++);
+const syncTool=()=>{for(const fn of toolListeners)fn()};
+assert.equal(positionedHost.dataset.chartToolActive,"false",
+  "With an open position and no tool, management badges must stay enabled.");
+tool="long_position";syncTool();
+assert.equal(positionedHost.dataset.chartToolActive,"true",
+  "Selecting Long/Short must send touches past the live position badge.");
+tool=null;syncTool(); // Native VibeChart's single-use drawing completion
+assert.equal(positionedHost.dataset.chartToolActive,"false");
+assert.equal(navigationReturns,1,"When drawing is complete, restore the real position controls.");
+tool="short_position";syncTool();
+tool=null;syncTool(); // Outside tap cancels without opening an exchange action
+assert.equal(navigationReturns,2);
+endPositionGuard();
+assert.equal(positionedHost.hasAttribute("data-chart-tool-active"),false);
+assert.equal(toolListeners.size,0,"No stale touch / chart subscriptions after teardown.");
+positionedHost.remove();
 await act(async()=>root.unmount());
 dom.window.close();
 console.log("DOM click regression PASS: both chart menu buttons and long press render the real shared TP/SL modal; it verifies prices and never saves without trading authorization.");

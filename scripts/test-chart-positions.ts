@@ -14,6 +14,7 @@ import {buildChartLines} from "../src/lib/chartLines";
 import {followManualPriceRange} from "../src/lib/chartManualPriceFollow";
 import {ensureSingleUseDrawingMode} from "../src/lib/chartDrawingToolMode";
 import {lastPriceEdgePlacement} from "../src/lib/chartLastPriceEdge";
+import {installPositionDrawingInteractionGuard} from "../src/lib/chartPositionDrawingGuard";
 import {validateChartTrigger,validPendingPrice} from "../src/lib/chartTradingSafety";
 import {chartTargetModeError,priceToTargetValue,targetValueToPrice} from "../src/lib/chartTriggerTargets";
 import type {Position,OpenOrder} from "../src/types";
@@ -599,3 +600,15 @@ assert.ok(vibeCss.includes('left:152px!important;')&&
 assert.ok(vibeCss.includes('.hidedex-last-price-edge[hidden]'),
   "Inside-range native label must never be duplicated.");
 console.log("History last-price edge and stable legend layout regressions PASS.");
+
+// Open-position-only regression: an interactive HYPE position badge sits above
+// the pane, but must not intercept a one-shot Long/Short native drawing.
+// Snapshot/position repaint must also pause while that gesture is active.
+assert.ok(advanced.includes('installPositionDrawingInteractionGuard(chartHost,chart,()=>'));
+assert.ok(advanced.includes('if(chart.activeTool||chart.drawings.creating)return;'));
+assert.ok(advanced.includes('data-chart-position-mark="true"'));
+assert.ok(vibeCss.includes('[data-chart-tool-active="true"] [data-chart-position-mark] *'));
+assert.ok(advanced.includes('chart?.activeTool||chart?.drawings.creating)return'));
+assert.ok(advanced.includes('ensureSingleUseDrawingMode(chart.drawings)'),
+  "Finish or cancel must leave drawing tool inactive on real-position markets.");
+console.log("Open-position badges never block native Long/Short tool regression PASS.");

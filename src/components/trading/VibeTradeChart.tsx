@@ -15,6 +15,7 @@ import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import {followManualPriceRange} from "../../lib/chartManualPriceFollow";
 import {ensureSingleUseDrawingMode} from "../../lib/chartDrawingToolMode";
 import {lastPriceEdgePlacement} from "../../lib/chartLastPriceEdge";
+import {installPositionDrawingInteractionGuard} from "../../lib/chartPositionDrawingGuard";
 import {installReliableLegendTouchActions} from "../../lib/chartLegendTouchActions";
 import {installChartDisclosureControls} from "../../lib/chartDisclosureControls";
 import "./vibe-theme.css";
@@ -342,6 +343,10 @@ export function VibePane({
     const chart=chartRef.current;
     const host=mountRef.current;
     if(!chart||!host)return;
+    // Real positions repaint their interactive React badges every price tick.
+    // While the native canvas is placing a drawing, defer those overlay DOM
+    // updates so touch capture and the drawing points cannot be interrupted.
+    if(chart.activeTool||chart.drawings.creating)return;
     // No active order/position lines: skip costly DOM geometry reads on
     // price ticks, pointer interactions and multi-pane grid updates.
     if(positionsRef.current.length===0){
@@ -716,6 +721,13 @@ export function VibePane({
       disposers.push(chart.subscribe("toolChanged",()=>{
         showGroupPreview(null);
         if(chart)ensureSingleUseDrawingMode(chart.drawings);
+      }));
+      // Position badges capture pointers for real TP/SL/Close actions. A
+      // drawing tool must instead own the plot, even on markets with a LIVE
+      // position. Immediately pass gestures through the badges while drawing;
+      // restore normal position controls as soon as the tool finishes/cancels.
+      disposers.push(installPositionDrawingInteractionGuard(chartHost,chart,()=>{
+        requestAnimationFrame(paint);
       }));
       // The chart library rebuilds its live legend during price updates.
       // A mobile tap can lose its native click when the button is replaced
@@ -1197,7 +1209,8 @@ export function VibePane({
       // Empty panes never need this React overlay paint at all.
       let paintFrame=0;
       const repaint=()=>{
-        if(cancelled||paintFrame||positionsRef.current.length===0)return;
+        if(cancelled||paintFrame||positionsRef.current.length===0||
+          chart?.activeTool||chart?.drawings.creating)return;
         paintFrame=requestAnimationFrame(()=>{
           paintFrame=0;
           if(!cancelled)paint();
@@ -1274,6 +1287,7 @@ export function VibePane({
     <div className="absolute inset-0 z-[25] pointer-events-none">
       {marks.filter(mark=>mark.kind!=="liq").map(mark=><div
         key={mark.key} data-position-edge={mark.offscreen??"inside"}
+        data-chart-position-mark="true"
         data-testid={mark.kind==="entry"?"chart-entry-price-line":"chart-order-price-line"}
         className="absolute"
         style={{top:mark.y,left:mark.left,right:mark.right,borderTopWidth:mark.offscreen?0:1,
