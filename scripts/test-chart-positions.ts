@@ -612,3 +612,8 @@ assert.ok(advanced.includes('chart?.activeTool||chart?.drawings.creating)return'
 assert.ok(advanced.includes('ensureSingleUseDrawingMode(chart.drawings)'),
   "Finish or cancel must leave drawing tool inactive on real-position markets.");
 console.log("Open-position badges never block native Long/Short tool regression PASS.");
+
+// Saved HYPE Risk/Reward body hit steals chart touch-panning while SOL may
+// have no drawing in its saved state. The touch-only guard is deployed.
+assert.ok(advanced.includes('enableTouchPanAcrossPositionDrawings(el,chart)'));
+console.log("Saved HYPE Risk/Reward chart-pan collision regression PASS.");

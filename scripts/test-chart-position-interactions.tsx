@@ -7,6 +7,7 @@ import ChartRiskRewardOverlay from "../src/components/trading/ChartRiskRewardOve
 import {installReliableLegendTouchActions} from "../src/lib/chartLegendTouchActions";
 import {installChartDisclosureControls} from "../src/lib/chartDisclosureControls";
 import {installPositionDrawingInteractionGuard} from "../src/lib/chartPositionDrawingGuard";
+import {enableTouchPanAcrossPositionDrawings} from "../src/lib/chartRiskRewardTouchPan";
 import type {Position} from "../src/types";
 
 const dom=new JSDOM("<!DOCTYPE html><html><body><div id='root'></div></body></html>",{
@@ -222,6 +223,52 @@ endPositionGuard();
 assert.equal(positionedHost.hasAttribute("data-chart-tool-active"),false);
 assert.equal(toolListeners.size,0,"No stale touch / chart subscriptions after teardown.");
 positionedHost.remove();
+// A previously saved HYPE long_position can cover the plot. It must not
+// absorb the user's next horizontal swipe, unlike a genuine handle drag.
+const plot=document.createElement("div");
+plot.innerHTML='<div class="vc-pane" data-pane="main" style="width:320px;height:260px"></div>';
+document.body.appendChild(plot);
+const pane=plot.querySelector<HTMLElement>(".vc-pane")!;
+pane.getBoundingClientRect=()=>({left:10,top:20,width:320,height:260,right:330,bottom:280,x:10,y:20,toJSON:()=>({})});
+let activeTool:string|null=null,dragTouches=0,selectedDrawing:any=null;
+const savedHypePlan={type:"long_position",id:"saved-hype",points:[{time:1,price:65}]};
+const touchManager:any={
+  creating:null,
+  hitTest:(x:number,y:number)=>({drawing:savedHypePlan,target:{type:"body"}}),
+  onPointerDown:()=>{dragTouches++;return true;},
+  select:(shape:unknown)=>{selectedDrawing=shape},
+};
+const chartAdapter:any={drawings:touchManager,get activeTool(){return activeTool}};
+const originalDown=touchManager.onPointerDown;
+const offTouchPan=enableTouchPanAcrossPositionDrawings(plot,chartAdapter);
+const touchEvent=(name:string,x:number,y:number)=>{
+  const event=new dom.window.Event(name,{bubbles:true,cancelable:true});
+  const contact={identifier:19,clientX:x,clientY:y};
+  Object.defineProperty(event,"touches",{value:name==="touchend"?[]:[contact]});
+  Object.defineProperty(event,"changedTouches",{value:[contact]});
+  pane.dispatchEvent(event);
+};
+touchEvent("touchstart",80,105);
+assert.equal(touchManager.onPointerDown({x:70,y:85,paneId:"main"}),false,
+  "HYPE saved Risk/Reward body must not steal the native chart pan.");
+touchEvent("touchmove",135,112);
+touchEvent("touchend",135,112);
+assert.equal(selectedDrawing,null,"A swipe must not select or move a saved HYPE drawing.");
+assert.equal(dragTouches,0,"Body hit is bypassed only for touch panning.");
+touchEvent("touchstart",80,105);
+assert.equal(touchManager.onPointerDown({x:70,y:85,paneId:"main"}),false);
+touchEvent("touchend",80,105);
+assert.equal(selectedDrawing,savedHypePlan,"A stationary tap still selects the saved drawing.");
+selectedDrawing=null;
+activeTool="short_position";
+touchEvent("touchstart",80,105);
+assert.equal(touchManager.onPointerDown({x:70,y:85,paneId:"main"}),true,
+  "A NEW Short drawing must receive its native tool touch.");
+assert.equal(dragTouches,1);
+activeTool=null;
+offTouchPan();
+assert.equal(touchManager.onPointerDown,originalDown,"Restore native pointer handling when pane closes.");
+plot.remove();
 await act(async()=>root.unmount());
 dom.window.close();
 console.log("DOM click regression PASS: both chart menu buttons and long press render the real shared TP/SL modal; it verifies prices and never saves without trading authorization.");

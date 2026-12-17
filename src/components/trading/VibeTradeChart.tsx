@@ -16,6 +16,7 @@ import {followManualPriceRange} from "../../lib/chartManualPriceFollow";
 import {ensureSingleUseDrawingMode} from "../../lib/chartDrawingToolMode";
 import {lastPriceEdgePlacement} from "../../lib/chartLastPriceEdge";
 import {installPositionDrawingInteractionGuard} from "../../lib/chartPositionDrawingGuard";
+import {enableTouchPanAcrossPositionDrawings} from "../../lib/chartRiskRewardTouchPan";
 import {installReliableLegendTouchActions} from "../../lib/chartLegendTouchActions";
 import {installChartDisclosureControls} from "../../lib/chartDisclosureControls";
 import "./vibe-theme.css";
@@ -729,6 +730,11 @@ export function VibePane({
       disposers.push(installPositionDrawingInteractionGuard(chartHost,chart,()=>{
         requestAnimationFrame(paint);
       }));
+      // Important on HYPE (not just SOL): old saved Long/Short scenario
+      // rectangles can span most of the pane. Their body hit-test steals
+      // mobile panning even when NO drawing tool is active. Keep handle drags
+      // and single-tap edit, but let finger movement pan the candles.
+      disposers.push(enableTouchPanAcrossPositionDrawings(el,chart));
       // The chart library rebuilds its live legend during price updates.
       // A mobile tap can lose its native click when the button is replaced
       // between pointerdown and pointerup; delegate only Settings/More touch taps
