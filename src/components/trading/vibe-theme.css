@@ -886,3 +886,69 @@
   top:64px!important;
   max-width:calc(100% - 16px)!important;
 }
+
+/* Keep the main legend in the same place throughout pan, crosshair changes,
+   OHLC expansion and native button disclosure. Native legend HTML is rebuilt
+   on streaming ticks; reserve its row height and overlay the action buttons
+   so inserting/removing buttons cannot move BTC/interval/Volume text. */
+@container (max-width:640px){
+  .hidedex-vibe-host .vc-pane[data-pane="main"] > .vc-legend{
+    position:absolute!important;
+    top:5px!important;
+    left:6px!important;
+    right:auto!important;
+    transform:none!important;
+    gap:2px!important;
+  }
+  .hidedex-vibe-host .vc-pane[data-pane="main"] > .vc-legend > .vc-legend-main{
+    position:relative!important;
+    display:flex!important;
+    flex-wrap:nowrap!important;
+    align-items:center!important;
+    height:28px!important;
+    min-height:28px!important;
+    max-height:28px!important;
+    white-space:nowrap!important;
+    gap:5px!important;
+    padding:0 4px!important;
+  }
+  .hidedex-vibe-host .vc-legend-main > .vc-legend-buttons{
+    position:absolute!important;
+    left:152px!important;
+    top:0!important;
+    height:28px!important;
+    margin-left:0!important;
+    align-items:center!important;
+    white-space:nowrap!important;
+  }
+  .hidedex-vibe-host .vc-legend-row[data-source="volume"]{
+    min-height:22px!important;
+    height:22px!important;
+    line-height:22px!important;
+    flex-wrap:nowrap!important;
+  }
+}
+/* Only when the latest streamed candle close is outside the visible Y range.
+   The ordinary native last-price tag remains untouched when inside the range. */
+.hidedex-vibe-host .vc-price-axis-right .hidedex-last-price-edge{
+  position:absolute;
+  right:0;
+  z-index:8;
+  padding:2px 3px;
+  max-width:none;
+  white-space:nowrap;
+  transform:translateY(-50%);
+  border-radius:3px;
+  border:1px solid rgba(255,255,255,.25);
+  background:#176a5a;
+  color:#fff;
+  font:600 10px/14px system-ui,sans-serif;
+  box-shadow:0 1px 4px rgba(0,0,0,.2);
+  pointer-events:none;
+}
+.hidedex-vibe-host .vc-price-axis-right .hidedex-last-price-edge[hidden]{
+  display:none!important;
+}
+.hidedex-vibe-host .vc-price-axis-right .hidedex-last-price-edge[data-direction="below"]{
+  background:#254e68;
+}

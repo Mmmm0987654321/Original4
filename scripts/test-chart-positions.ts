@@ -12,7 +12,8 @@ import {draftControlLayout,compactPositionMenu} from "../src/lib/compactChartCon
 import {isValidChartTpSlPosition,resolveActiveChartTpSlPosition} from "../src/lib/chartTpSlPosition";
 import {buildChartLines} from "../src/lib/chartLines";
 import {followManualPriceRange} from "../src/lib/chartManualPriceFollow";
-import {keepDrawingToolActiveAfterPlacement} from "../src/lib/chartDrawingToolMode";
+import {ensureSingleUseDrawingMode} from "../src/lib/chartDrawingToolMode";
+import {lastPriceEdgePlacement} from "../src/lib/chartLastPriceEdge";
 import {validateChartTrigger,validPendingPrice} from "../src/lib/chartTradingSafety";
 import {chartTargetModeError,priceToTargetValue,targetValueToPrice} from "../src/lib/chartTriggerTargets";
 import type {Position,OpenOrder} from "../src/types";
@@ -487,31 +488,24 @@ assert.ok(advanced.includes('document.addEventListener("pointerdown",dismissTool
 assert.ok(vibeCss.includes('data-cursor-interacted="true"'),"Default cursor highlight must be neutral.");
 console.log("Advanced chart cursor deselection and manual Y-range follow regressions PASS.");
 
-// Drawing-tool selection persists after the first drawing, rather than
-// silently switching the left toolbar back to default Cross.
-const sticky={stayInDrawingMode:false};
-assert.equal(keepDrawingToolActiveAfterPlacement(sticky,null),false,
-  "Default Cross/Arrow/Dot/Eraser must not auto-select a drawing tool.");
-assert.equal(sticky.stayInDrawingMode,false);
-assert.equal(keepDrawingToolActiveAfterPlacement(sticky,"trend_line"),true,
-  "Selecting Trend Line enables the library's native repeat-drawing mode.");
-assert.equal(sticky.stayInDrawingMode,true);
-assert.equal(keepDrawingToolActiveAfterPlacement(sticky,"trend_line"),false,
-  "Already selected drawing mode stays enabled without redundant updates.");
-assert.equal(keepDrawingToolActiveAfterPlacement(sticky,null),false,
-  "Cursor choice or outside-click does not forcibly create another drawing.");
-sticky.stayInDrawingMode=false;
-assert.equal(keepDrawingToolActiveAfterPlacement(sticky,"fib_retracement"),true,
-  "Other native drawing groups also retain their selected tool.");
-assert.ok(advanced.includes('chart.subscribe("toolChanged",tool=>'),
-  "Actual chart instance listens for explicit tool selections.");
-assert.ok(advanced.includes("keepDrawingToolActiveAfterPlacement(chart.drawings,tool)"),
-  "Native drawing manager receives sticky-mode updates from tool selections.");
+// Regression: a One-click Long/Short must not keep hijacking later scrolls.
+const oneShot={stayInDrawingMode:true};
+assert.equal(ensureSingleUseDrawingMode(oneShot),true,"Migrate old saved sticky state.");
+assert.equal(oneShot.stayInDrawingMode,false);
+assert.equal(ensureSingleUseDrawingMode(oneShot),false,"Do not re-emit redundant changes.");
+oneShot.stayInDrawingMode=true;
+assert.equal(ensureSingleUseDrawingMode(oneShot),true,"Every tool selection remains single-use.");
+assert.equal(oneShot.stayInDrawingMode,false);
+assert.ok(advanced.includes('ensureSingleUseDrawingMode(chart.drawings)'),
+  "Native one-shot mode is enforced on startup and selection.");
+assert.ok(advanced.includes('chart.subscribe("toolChanged",() =>') ||
+          advanced.includes('chart.subscribe("toolChanged",()=>'),
+  "Tool change listener must enforce native single-use mode.");
 assert.ok(advanced.includes('if(chart?.activeTool)chart.setTool(null)'),
-  "Outside-click cancellation still deactivates an active drawing tool.");
+  "Outside-click cancellation still deactivates unfinished tool selection.");
 assert.ok(advanced.includes('const isFlyout=node.classList.contains("vc-tool-flyout")'),
   "Cross/Dot/Arrow/Eraser keep their native options flyout.");
-console.log("Advanced chart drawing selection persistence regression PASS.");
+console.log("Advanced chart one-shot drawing lifecycle regression PASS.");
 
 // Regression: native legend settings / more controls must be reachable on phones
 // while the live OHLC popup closes when clicking outside.
@@ -584,3 +578,24 @@ assert.ok(vibeCss.includes(".vc-floating-toolbar:not([hidden]):not(.hidedex-floa
 assert.ok(advanced.includes('bar.classList.add("hidedex-floating-user-drag")'),
   "Desktop grip may explicitly move the toolbar when desired.");
 console.log("Risk/reward plan sizing and fixed native editing toolbar regressions PASS.");
+
+// Historic chart navigation may move latest candle close outside the
+// visible Y axis. Never confuse that LAST quote with the crosshair's price.
+assert.deepEqual(lastPriceEdgePlacement(45670,-33,400),{edge:"above",top:15});
+assert.deepEqual(lastPriceEdgePlacement(42430,433,400),{edge:"below",top:385});
+assert.equal(lastPriceEdgePlacement(43100,200,400),null,
+  "Native axis last-price label handles in-range values; no duplicate.");
+assert.equal(lastPriceEdgePlacement(NaN,-1,400),null);
+assert.equal(lastPriceEdgePlacement(-1,-1,400),null);
+assert.equal(lastPriceEdgePlacement(40000,NaN,400),null);
+assert.equal(lastPriceEdgePlacement(40000,-20,25),null);
+assert.ok(advanced.includes('chart.model.mainSeries.lastBar()?.close'),
+  "Latest price must come from the newest candle, not the crosshair candle.");
+assert.ok(advanced.includes('chart.model.invalidated.subscribe(scheduleLastPriceEdge)'),
+  "Current-price indicator updates on pan, scale and live bar changes.");
+assert.ok(vibeCss.includes('left:152px!important;')&&
+  vibeCss.includes('.vc-legend-main > .vc-legend-buttons'),
+  "Native legend action icons must not reflow the symbol and OHLC row.");
+assert.ok(vibeCss.includes('.hidedex-last-price-edge[hidden]'),
+  "Inside-range native label must never be duplicated.");
+console.log("History last-price edge and stable legend layout regressions PASS.");

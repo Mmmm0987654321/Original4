@@ -1,13 +1,11 @@
 /**
- * VibeChart clears its active tool when a drawing completes unless its native
- * stay-in-drawing-mode option is set. Enable this only for an explicit drawing
- * tool selection, not on chart startup or when switching to Cursor modes.
+ * A drawing tool must be a ONE-SHOT selection. VibeChart's native
+ * _finishCreation() calls setTool(null) when stayInDrawingMode is false.
+ * In particular a selected one-point Long/Short tool otherwise intercepts
+ * every following touch/pan and makes the chart appear frozen.
  */
-export function keepDrawingToolActiveAfterPlacement(
-  drawings: {stayInDrawingMode:boolean},
-  selectedTool: string|null,
-):boolean{
-  if(!selectedTool||drawings.stayInDrawingMode)return false;
-  drawings.stayInDrawingMode=true;
+export function ensureSingleUseDrawingMode(drawings:{stayInDrawingMode:boolean}):boolean{
+  if(!drawings.stayInDrawingMode)return false;
+  drawings.stayInDrawingMode=false;
   return true;
 }

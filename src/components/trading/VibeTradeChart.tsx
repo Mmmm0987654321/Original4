@@ -13,7 +13,8 @@ import {installNativePositionLabels} from "../../lib/nativePositionLabels";
 import {installNativePositionSizingTracking} from "../../lib/nativePositionSizing";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import {followManualPriceRange} from "../../lib/chartManualPriceFollow";
-import {keepDrawingToolActiveAfterPlacement} from "../../lib/chartDrawingToolMode";
+import {ensureSingleUseDrawingMode} from "../../lib/chartDrawingToolMode";
+import {lastPriceEdgePlacement} from "../../lib/chartLastPriceEdge";
 import {installReliableLegendTouchActions} from "../../lib/chartLegendTouchActions";
 import {installChartDisclosureControls} from "../../lib/chartDisclosureControls";
 import "./vibe-theme.css";
@@ -708,14 +709,13 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
-      // VibeChart normally calls setTool(null) after each completed drawing.
-      // Preserve the user's explicit tool selection for repeated use, while
-      // keeping the native Cursor menu and outside-tap/Escape cancellation.
-      // Only turn on sticky mode AFTER a real drawing tool was selected.
-      // Starting the chart must not preselect any toolbar item.
-      disposers.push(chart.subscribe("toolChanged",tool=>{
+      // A selected drawing tool works ONCE. After the first completed drawing
+      // VibeChart's own _finishCreation() deactivates it so touch pans resume.
+      // Also correct saved local charts carrying the old sticky-mode setting.
+      ensureSingleUseDrawingMode(chart.drawings);
+      disposers.push(chart.subscribe("toolChanged",()=>{
         showGroupPreview(null);
-        if(chart)keepDrawingToolActiveAfterPlacement(chart.drawings,tool);
+        if(chart)ensureSingleUseDrawingMode(chart.drawings);
       }));
       // The chart library rebuilds its live legend during price updates.
       // A mobile tap can lose its native click when the button is replaced
@@ -1103,6 +1103,62 @@ export function VibePane({
         el.removeEventListener("touchend",plotTouchEnd,true);
         el.removeEventListener("touchcancel",plotTouchEnd,true);
       });
+      // The native last-close price label vanishes if manual/auto scaling for
+      // historical candles places it ABOVE or BELOW the visible axis.
+      // Pin an offscreen directional LAST tag to that same right price axis,
+      // without modifying the actual chart series or exchange price.
+      let lastPriceBadge:HTMLDivElement|null=null;
+      let lastPriceAxis:HTMLElement|null=null;
+      let lastPriceFrame=0;
+      const updateLastPriceEdge=()=>{
+        if(cancelled||!chart)return;
+        const axis=el.querySelector<HTMLElement>('.vc-pane-row[data-pane="main"] .vc-price-axis-right');
+        if(!axis||axis.clientHeight<36){
+          lastPriceBadge?.remove();
+          lastPriceBadge=null;lastPriceAxis=null;
+          return;
+        }
+        if(lastPriceAxis!==axis){
+          lastPriceBadge?.remove();
+          lastPriceAxis=axis;
+          lastPriceBadge=document.createElement("div");
+          lastPriceBadge.className="hidedex-last-price-edge";
+          lastPriceBadge.dataset.testid="chart-last-price-edge";
+          lastPriceBadge.setAttribute("aria-label","Latest candle close outside visible price range");
+          axis.appendChild(lastPriceBadge);
+        }
+        const latest=chart.model.mainSeries.lastBar()?.close;
+        const y=latest==null?NaN:chart.priceScale("main","right").priceToCoordinate(latest);
+        const at=lastPriceEdgePlacement(latest??NaN,y,axis.clientHeight);
+        const badge=lastPriceBadge;
+        if(!badge)return;
+        badge.hidden=!at;
+        if(!at)return;
+        badge.style.top=at.top+"px";
+        badge.dataset.direction=at.edge;
+        const value=Number(latest).toLocaleString("en-US",{
+          minimumFractionDigits:pricePrecision,maximumFractionDigits:pricePrecision,
+        });
+        const label=(at.edge==="above"?"↑ ":"↓ ")+"LAST "+value;
+        if(badge.textContent!==label)badge.textContent=label;
+        badge.title="Latest candle close "+value+"; not a position, mark price or selected historical candle";
+      };
+      const scheduleLastPriceEdge=()=>{
+        if(lastPriceFrame||cancelled)return;
+        lastPriceFrame=requestAnimationFrame(()=>{
+          lastPriceFrame=0;
+          updateLastPriceEdge();
+        });
+      };
+      disposers.push(chart.model.invalidated.subscribe(scheduleLastPriceEdge));
+      disposers.push(chart.subscribe("dataLoaded",scheduleLastPriceEdge));
+      disposers.push(chart.subscribe("visibleRangeChanged",scheduleLastPriceEdge));
+      disposers.push(()=>{
+        if(lastPriceFrame)cancelAnimationFrame(lastPriceFrame);
+        lastPriceBadge?.remove();
+        lastPriceBadge=null;lastPriceAxis=null;
+      });
+      scheduleLastPriceEdge();
       // Moving to older/newer candles must not silently undo the user's price
       // axis zoom. Shift only the manual Y-range, preserving its exact span.
       // When automatic price scaling is enabled, leave VibeChart unchanged.
