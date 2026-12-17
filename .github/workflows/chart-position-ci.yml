@@ -43,6 +43,10 @@ jobs:
         run: npm install --no-save --no-audit --no-fund jsdom@26.1.0
       - name: Test actual position popup button clicks and confirmations
         run: npx tsx scripts/test-chart-position-interactions.tsx
+      - name: Hyperliquid transaction detail interactive DOM regression
+        run: npx tsx scripts/test-hyperliquid-activity-interactions.tsx
+      - name: Full TypeScript check
+        run: npm run lint
       - name: Chart position and trading/security release build
         run: npm run build
       - name: Install isolated browser smoke runner

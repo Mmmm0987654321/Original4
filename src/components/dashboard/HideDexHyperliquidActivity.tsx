@@ -73,7 +73,7 @@ function DetailField({label,value,copyable=false,onCopy,copied}:{
     </div>
   </div>;
 }
-function TransactionDetail({row,onClose}:{
+export function TransactionDetail({row,onClose}:{
   row:HyperliquidActivityRow;onClose:()=>void
 }){
   const [copied,setCopied]=useState<string|null>(null);
