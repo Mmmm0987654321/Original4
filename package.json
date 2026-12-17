@@ -19,7 +19,7 @@
     "test:market-security": "tsx scripts/test-market-security.ts",
     "test:position-integrity": "tsx scripts/test-position-integrity.ts",
     "test:chart-positions": "tsx scripts/test-chart-positions.ts",
-    "test:market-mode-sync": "tsx scripts/test-market-mode-sync.ts",
+    "test:market-mode-sync": "tsx scripts/test-chart-market-sync.ts",
     "test:hyperliquid-activity": "tsx scripts/test-hyperliquid-activity.ts",
     "test:display-language": "tsx scripts/test-display-language.ts"
   },
