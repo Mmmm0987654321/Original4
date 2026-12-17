@@ -814,11 +814,3 @@
 .hidedex-vibe-host .vc-bottom-bar .vc-scale-btn[title^="Toggle auto scale"] {
   display:none!important;
 }
-
-/* Native crosshair is VibeChart's default cursor, not a user click.
-   Keep it neutral until the cursor menu is deliberately opened. */
-.hidedex-vibe-host:not([data-cursor-interacted="true"]) .vc-left-toolbar .vc-cursor-btn.vc-active,
-.hidedex-vibe-host:not([data-cursor-interacted="true"]) .vc-left-toolbar .vc-cursor-btn.vc-active:hover{
-  background:transparent!important;
-  color:var(--vc-text)!important;
-}

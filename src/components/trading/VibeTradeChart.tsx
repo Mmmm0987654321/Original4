@@ -11,7 +11,6 @@ import type {ChartLineAction} from "./ChartPositionHud";
 import ChartRiskRewardOverlay,{type RiskRewardDraft,type RiskRewardLayout} from "./ChartRiskRewardOverlay";
 import {installNativePositionLabels} from "../../lib/nativePositionLabels";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
-import {followManualPriceRange} from "../../lib/chartManualPriceFollow";
 import "./vibe-theme.css";
 
 const VIBE_HEIGHT_KEY="user_chart_height";
@@ -449,7 +448,6 @@ export function VibePane({
     const disposers:Array<()=>void>=[];
     // Only the toolbar's *actual* symbol control can open HideDex's
     // per-chart market chooser. The name inside the price plot is read-only.
-    const chartHost=el.closest<HTMLElement>(".hidedex-vibe-host");
     const chartTitleSelector=".vc-legend-main .vc-legend-title";
     const chartSymbolButton=".vc-symbol-btn";
     const handleSymbolClick=(event:MouseEvent)=>{
@@ -489,29 +487,10 @@ export function VibePane({
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      // Crosshair starts as the native default, not as an explicit selection.
-      if(toolButton.classList.contains("vc-cursor-btn"))chartHost?.setAttribute("data-cursor-interacted","true");
       arrow.dispatchEvent(new MouseEvent("mouseenter"));
     };
     el.addEventListener("click",openDrawingGroupOnClick,true);
     disposers.push(()=>el.removeEventListener("click",openDrawingGroupOnClick,true));
-    // Cancel an explicitly selected drawing tool when the user taps somewhere
-    // other than its toolbar group, the canvas, or its native options flyout.
-    // Do not intercept taps inside the canvas: those place the actual drawing.
-    const dismissToolbarOnOutside=(event:PointerEvent)=>{
-      const target=event.target;
-      if(!(target instanceof Element))return;
-      const localTool=el.contains(target)&&target.closest(".vc-pane,.vc-tool-group,.vc-tool-flyout,.vc-floating-toolbar");
-      const portalTool=target.closest(".hidedex-vibe-tool-flyout");
-      if(localTool||portalTool)return;
-      chartHost?.removeAttribute("data-cursor-interacted");
-      if(chart?.activeTool)chart.setTool(null);
-    };
-    document.addEventListener("pointerdown",dismissToolbarOnOutside,true);
-    disposers.push(()=>{
-      document.removeEventListener("pointerdown",dismissToolbarOnOutside,true);
-      chartHost?.removeAttribute("data-cursor-interacted");
-    });
     el.addEventListener("click",handleSymbolClick,true);
     el.addEventListener("keydown",handleSymbolKey,true);
     disposers.push(()=>{
@@ -934,90 +913,9 @@ export function VibePane({
         el.removeEventListener("pointerup",axisEnd,true);
         el.removeEventListener("pointercancel",axisEnd,true);
       });
-      // VibeChart's mobile touch pan handles only X; when the right-hand price
-      // scale is manually zoomed, permit a deliberate vertical drag in the plot.
-      // Native horizontal drag/pinch/drawings retain their own handlers.
-      let plotTouch:{
-        identifier:number;paneId:string;startX:number;startY:number;
-        lastY:number;direction:"pending"|"vertical"|"horizontal";
-      }|null=null;
-      const plotTouchStart=(event:TouchEvent)=>{
-        plotTouch=null;
-        if(!chart||event.touches.length!==1||chart.activeTool||
-          chart.drawings.creating||chart.drawings.selected)return;
-        const pane=event.target instanceof Element?event.target.closest<HTMLElement>(".vc-pane"):null;
-        if(!pane||!el.contains(pane))return;
-        const paneId=pane.dataset.pane||"main";
-        const scale=chart.priceScale(paneId,"right").raw;
-        if(scale.isAutoScale||!scale.priceRange())return;
-        const point=event.touches[0];
-        plotTouch={identifier:point.identifier,paneId,startX:point.clientX,
-          startY:point.clientY,lastY:point.clientY,direction:"pending"};
-      };
-      const plotTouchMove=(event:TouchEvent)=>{
-        const gesture=plotTouch;
-        if(!gesture||!chart||event.touches.length!==1)return;
-        const point=event.touches[0];
-        if(point.identifier!==gesture.identifier)return;
-        const dy=point.clientY-gesture.lastY;
-        gesture.lastY=point.clientY;
-        if(gesture.direction==="pending"){
-          const totalX=point.clientX-gesture.startX;
-          const totalY=point.clientY-gesture.startY;
-          if(Math.max(Math.abs(totalX),Math.abs(totalY))<7)return;
-          gesture.direction=Math.abs(totalY)>Math.abs(totalX)*1.15?"vertical":"horizontal";
-        }
-        if(gesture.direction!=="vertical")return;
-        event.preventDefault();
-        event.stopPropagation(); // Do not also scroll the TIME axis for a vertical drag.
-        if(dy===0)return;
-        try{
-          const scale=chart.priceScale(gesture.paneId,"right").raw;
-          if(!scale.isAutoScale){
-            scale.scrollByPixels(dy);
-            chart.requestRender("full");
-            requestAnimationFrame(paint);
-          }
-        }catch{/* A touch gesture cannot affect trading state. */}
-      };
-      const plotTouchEnd=(event:TouchEvent)=>{
-        if(!plotTouch)return;
-        if(Array.from(event.touches).some(point=>point.identifier===plotTouch?.identifier))return;
-        plotTouch=null;
-        schedule();
-      };
-      el.addEventListener("touchstart",plotTouchStart,{capture:true,passive:true});
-      el.addEventListener("touchmove",plotTouchMove,{capture:true,passive:false});
-      el.addEventListener("touchend",plotTouchEnd,true);
-      el.addEventListener("touchcancel",plotTouchEnd,true);
-      disposers.push(()=>{
-        el.removeEventListener("touchstart",plotTouchStart,true);
-        el.removeEventListener("touchmove",plotTouchMove,true);
-        el.removeEventListener("touchend",plotTouchEnd,true);
-        el.removeEventListener("touchcancel",plotTouchEnd,true);
-      });
-      // Moving to older/newer candles must not silently undo the user's price
-      // axis zoom. Shift only the manual Y-range, preserving its exact span.
-      // When automatic price scaling is enabled, leave VibeChart unchanged.
-      const followVisibleManualCandles=()=>{
-        if(!chart||cancelled||plotTouch?.direction==="vertical")return;
-        try{
-          const scale=chart.priceScale("main","right").raw;
-          if(scale.isAutoScale)return;
-          const manual=scale.internalRange();
-          const visible=chart.timeScale().getVisibleLogicalRange();
-          const series=scale.providers.find(provider=>provider.isMainSeries&&provider.visible!==false);
-          if(!manual||!visible||!series)return;
-          const candles=series.priceRange(Math.floor(visible.from),Math.ceil(visible.to));
-          if(!candles)return;
-          const lower=scale.toInternal(candles.min),upper=scale.toInternal(candles.max);
-          const next=followManualPriceRange(manual,{min:Math.min(lower,upper),max:Math.max(lower,upper)});
-          if(!next)return;
-          scale.setPriceRange({min:scale.fromInternal(next.min),max:scale.fromInternal(next.max)},true);
-          chart.requestRender("full");
-        }catch{/* Insufficient candle data must leave manual zoom untouched. */}
-      };
-      disposers.push(chart.subscribe("visibleRangeChanged",followVisibleManualCandles));
+      // Native auto mode fits the visible candles. A manually adjusted
+      // price scale must remain manual when browsing the time axis.
+      // Do not force auto-scale on pointer, wheel or visible-range events.
       // The app owns the palette. Repaint the canvas immediately when the global
       // appearance changes (including user-selected monochrome/light presets).
       const updateTheme=()=>{
