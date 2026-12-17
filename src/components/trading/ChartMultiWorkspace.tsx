@@ -3,6 +3,7 @@ import {useQuery} from "@tanstack/react-query";
 import {Maximize2,Minimize2,Search,ChevronDown,Check,X} from "lucide-react";
 import type {TokenMetadata,Position,OpenOrder,TradeHistoryItem} from "../../types";
 import {getSpotAssetData} from "../../lib/hyperliquid";
+import {syncGlobalMarketSlots,selectSingleChartMarket} from "../../lib/chartMarketSelection";
 import {buildChartLines,type ChartPriceLine} from "../../lib/chartLines";
 import {belongsToPerpMarket} from "../../lib/chartPositionMatching";
 import ChartPositionHud,{type ChartLineAction} from "./ChartPositionHud";
@@ -214,10 +215,10 @@ function MarketChartSlot({
 const MemoMarketChartSlot=React.memo(MarketChartSlot);
 
 export default function ChartMultiWorkspace({
-  tokens,selectedSymbol,initialMode="perp",positions,orders,tradeHistory,
+  tokens,selectedSymbol,initialMode="perp",globalSelectionRevision=0,positions,orders,tradeHistory,
   onClosePosition,onPrepareOrder,onSavePositionTpSl,onCancelOrder,onModifyOrder,onSelectMarket,tradingReady,onSetupRequired,onRequestPositionTpSl,
 }:{
-  tokens:TokenMetadata[];selectedSymbol:string;initialMode?:MarketMode;positions:Position[];orders:OpenOrder[];
+  tokens:TokenMetadata[];selectedSymbol:string;initialMode?:MarketMode;globalSelectionRevision?:number;positions:Position[];orders:OpenOrder[];
   tradeHistory:TradeHistoryItem[];
   onPrepareOrder:(side:"BUY"|"SELL",token:TokenMetadata,mode:MarketMode)=>void;
   onClosePosition:(position:Position)=>void;
@@ -290,18 +291,16 @@ export default function ChartMultiWorkspace({
   },[slots,count,visibleSlotIds]);
   // Global HideDex market selector synchronizes ALL visible charts. Each
   // chart's own search button below only edits its own stable slot ID.
-  const prevGlobal=useRef({symbol:selectedSymbol,mode:initialMode});
+  const prevGlobal=useRef({symbol:selectedSymbol,mode:initialMode,revision:globalSelectionRevision});
   useEffect(()=>{
     const prior=prevGlobal.current;
-    if(prior.symbol===selectedSymbol && prior.mode===initialMode)return;
-    prevGlobal.current={symbol:selectedSymbol,mode:initialMode};
+    if(prior.symbol===selectedSymbol && prior.mode===initialMode &&
+      prior.revision===globalSelectionRevision)return;
+    prevGlobal.current={symbol:selectedSymbol,mode:initialMode,revision:globalSelectionRevision};
     if(!selectedSymbol)return;
-    setSlots(current=>current.map(slot=>
-      slot.symbol===selectedSymbol && slot.mode===initialMode
-        ? slot : {...slot,symbol:selectedSymbol,mode:initialMode}
-    ));
+    setSlots(current=>syncGlobalMarketSlots(current,selectedSymbol,initialMode));
     setPicker(null);
-  },[selectedSymbol,initialMode]);
+  },[selectedSymbol,initialMode,globalSelectionRevision]);
   const patchSlot=(index:number,changes:Partial<Slot>)=>setSlots(prev=>prev.map((s,i)=>i===index?{...s,...changes}:s));
   const chooseCount=(nextCount:number)=>{
     const target=Math.max(1,Math.min(4,nextCount));
@@ -408,6 +407,6 @@ export default function ChartMultiWorkspace({
     {picker!==null&&<MarketSelector
       tokens={tokens} selectedSymbol={slots[picker].symbol} initialCategory={slots[picker].mode==="spot"?"spot":"perps"}
       onClose={()=>setPicker(null)}
-      onSelectToken={(symbol,mode)=>{const tok=tokens.find(t=>t.symbol===symbol);if(!tok)return;const nextMode=tok.isSpotOnly?"spot":mode;patchSlot(picker,{symbol,mode:nextMode});if(visibleSlotIds.length===1)onSelectMarket?.(symbol,nextMode);setPicker(null)}}/>}
+      onSelectToken={(symbol,mode)=>{const tok=tokens.find(t=>t.symbol===symbol);if(!tok)return;const nextMode=tok.isSpotOnly?"spot":mode;setSlots(current=>selectSingleChartMarket(current,picker,symbol,nextMode));if(visibleSlotIds.length===1)onSelectMarket?.(symbol,nextMode);setPicker(null)}}/>}
   </div>;
 }

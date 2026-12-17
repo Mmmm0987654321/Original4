@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import {hasVerifiedSpotIdentity} from "../../lib/chartMarketSelection";
 import {createPortal} from "react-dom";
 import { 
   ChevronDown, 
@@ -662,6 +663,9 @@ export default function RedesignedTerminal({
 
   // Dropdown visibility
   const [showTokenDropdown, setShowTokenDropdown] = useState(false);
+  // An explicit selection in the TOP selector synchronizes all 1–4 charts,
+  // even if the same global token is chosen after editing an individual pane.
+  const [globalMarketSelectionRevision,setGlobalMarketSelectionRevision]=useState(0);
   
   const [showOrderTypeDropdown, setShowOrderTypeDropdown] = useState(false);
   const [showMarginDropdown, setShowMarginDropdown] = useState(false);
@@ -2022,36 +2026,10 @@ export default function RedesignedTerminal({
 
   const [activeFlashingPrices, setActiveFlashingPrices] = useState<Record<string, "BUY" | "SELL">>({});
 
-  const canToggleSpot =
-    useMemo(() => {
-      if (isSpotOnly) {
-        return true;
-      }
-
-      const spotSymbol =
-        spotAssetData
-          ?.spotSymbol ||
-        currentToken
-          ?.spotSymbol ||
-        null;
-
-      return (
-        currentToken
-          ?.hasSpot ===
-          true &&
-        Boolean(
-          spotSymbol
-        )
-      );
-    }, [
-      isSpotOnly,
-      spotAssetData
-        ?.spotSymbol,
-      currentToken
-        ?.hasSpot,
-      currentToken
-        ?.spotSymbol,
-    ]);
+  const canToggleSpot = useMemo(()=>
+    isSpotOnly || hasVerifiedSpotIdentity(currentToken,spotAssetData?.spotSymbol),
+    [isSpotOnly,currentToken?.hasSpot,currentToken?.spotSymbol,spotAssetData?.spotSymbol]
+  );
 
   useEffect(() => {
     if (
@@ -2066,20 +2044,10 @@ export default function RedesignedTerminal({
     setIsPerp,
   ]);
 
-  useEffect(() => {
-    if (
-      !isPerp &&
-      !canToggleSpot &&
-      !isSpotOnly
-    ) {
-      setIsPerp(true);
-    }
-  }, [
-    canToggleSpot,
-    isSpotOnly,
-    isPerp,
-    setIsPerp,
-  ]);
+  // Do NOT force a user-selected Spot market back to Perpetual when the
+  // asynchronous catalog or spot quote temporarily lacks metadata. The Spot
+  // order path already requires a verified getSpotAssetData spotSymbol
+  // before sending any order. Keep the requested mode and show feedback.
 
   // Auto-scroll terminal orderbook asks container to bottom so spread is centered
   useEffect(() => {
@@ -4567,16 +4535,22 @@ export default function RedesignedTerminal({
         showChartToolbar={false}
       />
 
+      {!isPerp&&!isSpotOnly&&!canToggleSpot&&(
+        <p role="status" className="border-b border-brand-border bg-brand-surface px-3 py-2 text-xs text-brand-sub">
+          Spot market data unavailable. Spot mode is preserved; orders require a verified Spot instrument.
+        </p>
+      )}
+
       {/* SHARED TRADE MARKET SELECTOR — MOBILE + DESKTOP */}
       {showTokenDropdown && (
         <MarketSelector
           tokens={tokens}
           selectedSymbol={symbol}
           onSelectToken={(sym, mode) => {
+            // This is the GLOBAL header selector, unlike each chart's picker.
+            setGlobalMarketSelectionRevision(revision=>revision+1);
             onSelectToken(sym);
-            setIsPerp(
-              mode === "perp"
-            );
+            setIsPerp(mode==="perp");
           }}
           initialCategory={
             isPerp
@@ -4597,7 +4571,7 @@ export default function RedesignedTerminal({
           view={topViewMode}
           chart={<div className="relative w-full min-w-0" id="hidedex-chart-engine-container">
             <React.Suspense fallback={<div className="flex min-h-[280px] items-center justify-center text-xs text-brand-sub">Loading chart workspace…</div>}>
-              <ChartMultiWorkspace tokens={tokens} selectedSymbol={symbol} initialMode={chartMarketMode??(isPerp?"perp":"spot")} onSelectMarket={(nextSymbol,nextMode)=>{onSelectToken(nextSymbol);setIsPerp(nextMode==="perp")}}
+              <ChartMultiWorkspace tokens={tokens} selectedSymbol={symbol} initialMode={chartMarketMode??(isPerp?"perp":"spot")} globalSelectionRevision={globalMarketSelectionRevision} onSelectMarket={(nextSymbol,nextMode)=>{onSelectToken(nextSymbol);setIsPerp(nextMode==="perp")}}
                 positions={positions} orders={openOrders} tradeHistory={tradeHistory}
                 onPrepareOrder={prepareOrderFromChart} onClosePosition={setChartCloseCandidate} onRequestPositionTpSl={requestChartTpSl}
                 onSavePositionTpSl={onSavePositionTpSl} tradingReady={setupComplete} onSetupRequired={onSetupRequired} onCancelOrder={onCancelOrder}

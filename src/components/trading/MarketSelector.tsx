@@ -9,6 +9,7 @@ import { Search, Star, X, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { TokenMetadata, getPerpLeverageFormatted } from "../../types";
 import { usePricesRef } from "../../providers/WebSocketProvider";
 import { pickPrice } from "../../lib/priceKeys";
+import {hasVerifiedSpotIdentity} from "../../lib/chartMarketSelection";
 import { getOfficialTokenLogoCandidates } from "../../lib/tokenLogoData";
 import { useLanguage } from "../../lib/LanguageContext";
 
@@ -825,16 +826,7 @@ export default function MarketSelector({
         activeCategory ===
         "spot"
       ) {
-        const hasRealSpot =
-          (
-            tok.hasSpot ===
-              true ||
-            tok.isSpotOnly ===
-              true
-          ) &&
-          Boolean(
-            tok.spotSymbol
-          );
+        const hasRealSpot=hasVerifiedSpotIdentity(tok);
 
         if (!hasRealSpot) {
           return false;

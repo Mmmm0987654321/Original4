@@ -4249,7 +4249,7 @@ export default function App() {
             <RedesignedTerminal
               key="trading-terminal"
               symbol={selectedSymbol}
-              isPerp={activeTab === ActiveTab.Perp}
+              isPerp={activeTab === ActiveTab.Perp || (activeTab === ActiveTab.Markets && currentToken.isSpotOnly !== true)}
               // The Markets desktop canvas may contain a Perp instrument
               // even though it isn't inside the Perp navigation tab.
               chartMarketMode={activeTab === ActiveTab.Markets
