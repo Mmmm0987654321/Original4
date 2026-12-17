@@ -94,13 +94,13 @@ export function normalizeHyperliquidActivity(
       case "deposit":
         kind = "DEPOSIT"; label = "Deposit"; direction = "IN";
         amount = numeric(delta.usdc);
-        toAccount = "Hyperliquid account";
+        toAccount = "Trading account";
         break;
       case "withdraw":
       case "withdrawal":
         kind = "WITHDRAWAL"; label = "Withdrawal"; direction = "OUT";
         amount = numeric(delta.usdc);
-        fromAccount = "Hyperliquid account";
+        fromAccount = "Trading account";
         to = validAddress(delta.destination);
         break;
       case "internalTransfer":
@@ -114,15 +114,15 @@ export function normalizeHyperliquidActivity(
           addressEquals(to, wallet) && !addressEquals(from, wallet) ? "IN" : "INTERNAL";
         asset = type === "spotTransfer" || type === "send" ? token(delta.token) : "USDC";
         amount = numeric(type === "internalTransfer" ? delta.usdc : delta.amount);
-        if (typeof delta.sourceDex === "string" && delta.sourceDex) fromAccount = "Hyperliquid " + delta.sourceDex;
-        if (typeof delta.destinationDex === "string" && delta.destinationDex) toAccount = "Hyperliquid " + delta.destinationDex;
+        if (typeof delta.sourceDex === "string" && delta.sourceDex) fromAccount = "Perpetual · " + delta.sourceDex;
+        if (typeof delta.destinationDex === "string" && delta.destinationDex) toAccount = "Perpetual · " + delta.destinationDex;
         break;
       }
       case "accountClassTransfer":
         kind = "TRANSFER"; label = "Spot / Perp transfer";
         amount = numeric(delta.usdc);
-        fromAccount = delta.toPerp === true ? "Hyperliquid Spot" : "Hyperliquid Perpetual";
-        toAccount = delta.toPerp === true ? "Hyperliquid Perpetual" : "Hyperliquid Spot";
+        fromAccount = delta.toPerp === true ? "Spot account" : "Perpetual account";
+        toAccount = delta.toPerp === true ? "Perpetual account" : "Spot account";
         break;
       case "subAccountTransfer":
         kind = "TRANSFER"; label = "Sub-account transfer";
@@ -160,7 +160,7 @@ export function normalizeHyperliquidActivity(
       label: Number(amount) >= 0 ? "Funding received" : "Funding paid",
       direction: Number(amount) >= 0 ? "IN" : "OUT",
       timestampMs: ms, hash, asset: "USDC", amount, from: null, to: null,
-      fromAccount: "Hyperliquid funding", toAccount: market + " perpetual",
+      fromAccount: "Perpetual funding", toAccount: market + " perpetual",
       fee: null, feeAsset: null, fundingRate: numeric(delta.fundingRate),
       positionSize: numeric(delta.szi), market, status: "RECORDED",
     });

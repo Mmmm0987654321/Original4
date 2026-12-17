@@ -18,7 +18,7 @@ const money=(v:number)=>"$"+v.toLocaleString("en-US",{maximumFractionDigits:v<1?
 
 const utc=(ms:number)=>new Date(ms).toLocaleString("en-GB",{timeZone:"UTC",year:"numeric",month:"short",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false})+" UTC";
 
-type TimeMachineLanguage = "en"|"hi"|"hinglish";
+// English-only Time Machine; old saved language choices are ignored.
 const TM_LABELS = {
   en:{
     subtitle:"Check historical TP/SL outcomes. Read-only, no orders.",
@@ -39,44 +39,6 @@ const TM_LABELS = {
     assumptions:"Margin is position size ÷ leverage. Leverage changes estimated margin and return on margin, not TP/SL hit counts. Liquidation is not simulated.",
     method:"Candle high/low cannot tell which price was touched first inside one bar. Overlapping tests are not independent trades.",
     insufficient:"The selected market is temporarily unavailable. Please retry."
-  },
-  hi:{
-    subtitle:"पुराने कैंडल डेटा में TP/SL देखें। कोई ऑर्डर नहीं लगाया जाएगा।",
-    help:"जानकारी",market:"मार्केट",direction:"दिशा",coin:"कॉइन",choose:"कॉइन चुनें",
-    timeframe:"टाइमफ्रेम",range:"इतिहास",horizon:"ट्रेड अवधि",notional:"पोजीशन साइज (USD)",
-    leverage:"लीवरेज",margin:"अनुमानित मार्जिन",entry:"एंट्री कीमत",stop:"स्टॉप लॉस",target:"टेक प्रॉफिट",
-    advanced:"एडवांस सेटिंग्स",fee:"फीस / साइड (bps)",slip:"स्लिपेज / साइड (bps)",funding:"फंडिंग % / 8 घंटे",
-    analyze:"हिस्ट्री एनालाइज करें",analyzing:"कैंडल जांच जारी…",results:"बैकटेस्ट रिजल्ट",
-    empty:"कॉइन चुनें और Analyze दबाएं।",targetHit:"पहले TP",stopHit:"पहले SL",
-    neither:"कोई हिट नहीं",both:"एक कैंडल में दोनों",windows:"हिस्ट्री के सैंपल",
-    avg:"औसत P&L",marginRoi:"मार्जिन पर औसत रिटर्न",historyHeading:"पूरी हिस्ट्री",
-    historyCount:"एंट्री",csv:"सारे रिजल्ट CSV डाउनलोड करें",eventTime:"पहला हिट कैंडल अंत (UTC)",
-    entryTime:"एंट्री समय (UTC)",outcome:"रिजल्ट",entryValue:"एंट्री",exitValue:"एग्जिट",
-    duration:"घंटे",pnl:"नेट P&L",all:"सभी",prev:"पिछला",next:"अगला",
-    loading:"कॉइन लोड हो रहे हैं…",search:"कॉइन खोजें",missing:"कोई कॉइन नहीं मिला",
-    source:"Coinbase USD स्पॉट जोड़े",disclaimer:"सिर्फ ऐतिहासिक अनुमान · कोई ट्रेड नहीं",
-    assumptions:"मार्जिन = पोजीशन साइज ÷ लीवरेज। लीवरेज मार्जिन रिटर्न बदलता है, TP/SL हिट काउंट नहीं। लिक्विडेशन शामिल नहीं है।",
-    method:"एक ही कैंडल में पहले TP या SL किसने छुआ, यह पता नहीं चलता। अलग-अलग बैकटेस्ट ट्रेड स्वतंत्र नहीं हैं।",
-    insufficient:"मार्केट उपलब्ध नहीं है। दोबारा कोशिश करें।"
-  },
-  hinglish:{
-    subtitle:"Historical candles par TP/SL check karo. Koi real trade nahi.",
-    help:"Help",market:"Market",direction:"Side",coin:"Coin",choose:"Coin chuno",
-    timeframe:"Timeframe",range:"History",horizon:"Trade time",notional:"Position size (USD)",
-    leverage:"Leverage",margin:"Estimated margin",entry:"Entry price",stop:"Stop loss",target:"Take profit",
-    advanced:"Advanced settings",fee:"Fee / side (bps)",slip:"Slippage / side (bps)",funding:"Funding % / 8h",
-    analyze:"History analyze karo",analyzing:"Candles check ho rahe…",results:"Backtest result",
-    empty:"Coin choose karke Analyze dabao.",targetHit:"TP pehle",stopHit:"SL pehle",
-    neither:"Koi hit nahi",both:"Dono ek candle me",windows:"Historical samples",
-    avg:"Average P&L",marginRoi:"Margin par avg return",historyHeading:"Detailed history",
-    historyCount:"entries",csv:"Saare results CSV me download",eventTime:"First hit candle end (UTC)",
-    entryTime:"Entry time (UTC)",outcome:"Result",entryValue:"Entry",exitValue:"Exit",
-    duration:"Hours",pnl:"Net P&L",all:"All",prev:"Pichhla",next:"Agla",
-    loading:"Coins load ho rahe…",search:"Coin search karo",missing:"Coin nahi mila",
-    source:"Coinbase USD spot pairs",disclaimer:"Sirf historical estimate · Koi trade nahi",
-    assumptions:"Margin = position size ÷ leverage. Leverage sirf margin aur margin return change karta hai, TP/SL hit counts nahi. Liquidation simulate nahi hoti.",
-    method:"Same candle me TP/SL ka exact order unknown hai. Overlapping backtests independent trades nahi hain.",
-    insufficient:"Market abhi unavailable hai. Retry karo."
   }
 } as const;
 
@@ -129,18 +91,12 @@ function CoinLogo({asset,priority=false}:{asset:TimeMachineAsset;priority?:boole
   </span>;
 }
 
-type PickerKey = "market"|"side"|"interval"|"history"|"horizon"|"leverage"|"language";
+type PickerKey = "market"|"side"|"interval"|"history"|"horizon"|"leverage";
 const COINBASE_HISTORY_OPTIONS = [30,90,180,270,365] as const;
 const displayHistory=(days:number)=>({30:"1 month",90:"3 months",180:"6 months",270:"9 months",365:"12 months"} as Record<number,string>)[days]||days+" days";
 type PickerChoice={value:string;label:string};
 export default function TimeMachinePanel(){
-  const [uiLang,setUiLang]=useState<TimeMachineLanguage>(()=>{
-    try{
-      const saved=typeof window!=="undefined"?localStorage.getItem("hidedex_tm_language"):null;
-      return saved==="hi"||saved==="hinglish"?saved:"en";
-    }catch{return "en";}
-  });
-  const t=TM_LABELS[uiLang];
+  const t=TM_LABELS.en;
   const [leverage,setLeverage]=useState(5);
   const resultRef=useRef<HTMLDivElement|null>(null);
   const [market,setMarket]=useState<TimeMachineMarket>("perp");
@@ -300,11 +256,11 @@ export default function TimeMachinePanel(){
     market:market==="perp"?"Perpetual":"Spot / USDC",
     side:side==="long"?"Long / Buy":"Short",
     interval, history:displayHistory(lookbackDays),horizon:horizon<24?horizon+"h":horizon/24+"d",
-    leverage:leverage+"x",language:uiLang==="hi"?"हिंदी":uiLang==="hinglish"?"Hinglish":"English"
+    leverage:leverage+"x"
   };
   const pickerTitles:Record<PickerKey,string>={
     market:t.market,side:t.direction,interval:t.timeframe,history:t.range,horizon:t.horizon,
-    leverage:t.leverage,language:"Language"
+    leverage:t.leverage
   };
   const pickerChoices:PickerChoice[] = activePicker==="market"
     ?[{value:"perp",label:"Perpetual"},{value:"spot",label:"Spot / USDC"}]
@@ -318,9 +274,7 @@ export default function TimeMachinePanel(){
       ?TIME_MACHINE_HORIZONS.filter(h=>h*3_600_000>=TIME_MACHINE_INTERVAL_MS[interval]).map(h=>({value:String(h),label:h<24?h+" hours":h/24+" days"}))
     :activePicker==="leverage"
       ?leverageOptions.map(v=>({value:String(v),label:v+"x"}))
-    :activePicker==="language"
-      ?[{value:"en",label:"English"},{value:"hi",label:"हिंदी"},{value:"hinglish",label:"Hinglish"}]
-      :[];
+    :[];
   const selectPicker=(value:string)=>{
     switch(activePicker){
       case "market":setMarketMode(value as TimeMachineMarket);break;
@@ -335,10 +289,6 @@ export default function TimeMachinePanel(){
         resetOutput();break;
       }
       case "leverage":setLeverage(Number(value));resetOutput();break;
-      case "language":{
-        const next=value as TimeMachineLanguage;setUiLang(next);
-        try{localStorage.setItem("hidedex_tm_language",next);}catch{}break;
-      }
     }
     setActivePicker(null);
   };
@@ -356,8 +306,6 @@ export default function TimeMachinePanel(){
         <p className="mt-1 text-xs text-brand-sub max-w-lg">{t.subtitle}</p>
       </div>
       <div className="flex items-center gap-2 shrink-0">
-        <label className="sr-only" htmlFor="tm-language">Language</label>
-        <div className="min-w-[100px]">{pickerButton("tm-language",pickerValues.language,"language")}</div>
         <button type="button" onClick={()=>setHelpPopup(true)} aria-label={t.help}
           className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand-border px-2.5 text-xs font-semibold">
           <HelpCircle size={16}/>{t.help}
@@ -580,7 +528,7 @@ export default function TimeMachinePanel(){
         <div className="grid max-h-[min(55dvh,350px)] grid-cols-2 gap-2 overflow-y-auto overscroll-contain">
           {pickerChoices.map(ch=><button type="button" key={ch.value} onClick={()=>selectPicker(ch.value)}
             className={"min-h-[44px] rounded-xl border px-2 py-2 text-center text-xs font-semibold leading-tight "+
-              (pickerValues[activePicker]===ch.label||ch.value===(activePicker==="market"?market:activePicker==="side"?side:activePicker==="interval"?interval:activePicker==="history"?String(lookbackDays):activePicker==="horizon"?String(horizon):activePicker==="leverage"?String(leverage):uiLang)
+              (pickerValues[activePicker]===ch.label||ch.value===(activePicker==="market"?market:activePicker==="side"?side:activePicker==="interval"?interval:activePicker==="history"?String(lookbackDays):activePicker==="horizon"?String(horizon):String(leverage))
                 ?"border-accent bg-accent/10 text-accent":"border-brand-border text-brand-text hover:border-accent/50")}>
             {ch.label}
           </button>)}

@@ -81,14 +81,14 @@ export async function fetchCandles(
   try {
     data = await response.json();
   } catch {
-    throw new Error("Invalid candle data from Hyperliquid");
+    throw new Error("Invalid candle data from market feed");
   }
 
   if (!response.ok || !Array.isArray(data)) {
     if (data && typeof data === "object" && data.error) {
-      throw new Error(`Invalid candle data from Hyperliquid: ${data.error}`);
+      throw new Error(`Invalid candle data from market feed: ${data.error}`);
     }
-    throw new Error("Invalid candle data from Hyperliquid");
+    throw new Error("Invalid candle data from market feed");
   }
 
   const candles: Candle[] = data.map((candle: any) => ({

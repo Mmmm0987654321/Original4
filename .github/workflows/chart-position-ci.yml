@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - fix/english-white-label-20261217
       - fix/hl-simple-bottom-sheet-20261217
       - fix/hl-transaction-receipts-20261217
       - fix/hyperliquid-activity-20261217
@@ -13,6 +14,9 @@ on:
   pull_request:
     paths:
       - 'src/components/trading/**'
+      - 'src/components/dashboard/**'
+      - 'src/lib/timeMachine*.ts'
+      - 'public/hidedex-route-metadata.js'
       - 'src/lib/chartLines.ts'
       - 'src/lib/klineLines.ts'
       - 'scripts/test-chart-positions.ts'

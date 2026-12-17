@@ -46,7 +46,7 @@ function amountText(row:HyperliquidActivityRow):string {
   return prefix+Math.abs(n).toLocaleString(undefined,{maximumFractionDigits:8})+" "+row.asset;
 }
 function errorText(error:unknown):string {
-  return error instanceof Error ? error.message : "Could not load Hyperliquid history.";
+  return error instanceof Error ? error.message : "Could not load transaction history.";
 }
 function copyValue(value:string,setCopied:(v:string|null)=>void) {
   void navigator.clipboard.writeText(value).then(()=>{
@@ -58,40 +58,40 @@ type FlowSide = {heading:string;location:string;address:string|null;description:
 export function hyperliquidReceiptFlow(row:HyperliquidActivityRow):{source:FlowSide;destination:FlowSide}{
   const account=row.accountWallet;
   const accountSide=(heading:string):FlowSide=>({
-    heading,location:"Your Hyperliquid account",address:account,
+    heading,location:"Your trading account",address:account,
     description:"Account tied to this ledger history"
   });
   if(row.kind==="DEPOSIT")return {
     source:{heading:"From",location:"External wallet",address:row.from,
-      description:"Not in Hyperliquid record"},
+      description:"Address unavailable"},
     destination:accountSide("To")
   };
   if(row.kind==="WITHDRAWAL")return {
     source:accountSide("From"),
     destination:{heading:"To",location:"External wallet",address:row.to,
-      description:"Not in Hyperliquid record"}
+      description:"Address unavailable"}
   };
   if(row.kind==="TRANSFER"){
     const location=(a:string|null,fallback:string)=>a||fallback;
     return {
       source:{
         heading:"From",
-        location:location(row.fromAccount,"Hyperliquid account"),
+        location:location(row.fromAccount,"Trading account"),
         address:row.from,
-        description:row.from?"Recorded sender":"Not in Hyperliquid record"
+        description:row.from?"Recorded sender":"Address unavailable"
       },
       destination:{
         heading:"To",
-        location:location(row.toAccount,"Hyperliquid account"),
+        location:location(row.toAccount,"Trading account"),
         address:row.to,
-        description:row.to?"Recorded recipient":"Not in Hyperliquid record"
+        description:row.to?"Recorded recipient":"Address unavailable"
       }
     };
   }
   return {
-    source:{heading:"From",location:"Hyperliquid perpetual",address:null,
+    source:{heading:"From",location:"Perpetual account",address:null,
       description:"Funding event"},
-    destination:{heading:"To",location:"Your Hyperliquid account",address:account,
+    destination:{heading:"To",location:"Your trading account",address:account,
       description:"Funding ledger"}
   };
 }
@@ -154,7 +154,7 @@ export function TransactionDetail({row,onClose}:{
           <div aria-hidden="true" className="mx-auto mb-2 h-1 w-9 rounded-full bg-brand-border md:hidden"/>
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[11px] text-brand-muted">Hyperliquid</p>
+              <p className="text-[11px] text-brand-muted">HideDex</p>
               <h3 id="hl-transaction-detail-heading" className="text-base font-bold text-brand-text">{row.label}</h3>
             </div>
             <button ref={closeRef} type="button" onClick={onClose} aria-label="Close transaction details"
@@ -191,7 +191,7 @@ export function TransactionDetail({row,onClose}:{
               <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-muted">Transaction ID</p>
               <p className="mt-1 truncate font-mono text-xs text-brand-sub" title={row.hash}>{short(row.hash)}</p>
             </div>
-            <button type="button" aria-label="Copy Hyperliquid ledger hash"
+            <button type="button" aria-label="Copy transaction ID"
               onClick={()=>copyValue(row.hash!,setCopied)}
               className="shrink-0 rounded-lg border border-brand-border bg-brand-surface p-2 text-brand-sub hover:text-brand-text">
               {copied===row.hash?<Check size={15}/>:<Copy size={15}/>}
@@ -309,7 +309,7 @@ export default function HideDexHyperliquidActivity({
     ]);
     const csv=[header,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n");
     const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-    const a=document.createElement("a");a.href=url;a.download="hidedex-hyperliquid-history.csv";
+    const a=document.createElement("a");a.href=url;a.download="hidedex-transaction-history.csv";
     document.body.appendChild(a);a.click();a.remove();
     URL.revokeObjectURL(url);
   };
@@ -319,12 +319,12 @@ export default function HideDexHyperliquidActivity({
         <History className="shrink-0 text-brand-primary" size={18}/>
         <div>
           <h2 className="text-xs font-black uppercase tracking-wider text-brand-text sm:text-sm">Transaction history</h2>
-          <p className="text-[10px] text-brand-muted">Hyperliquid · Deposits, withdrawals and transfers</p>
+          <p className="text-[10px] text-brand-muted">Deposits, withdrawals and transfers</p>
         </div>
       </div>
       <div className="flex items-center gap-1.5">
         <button type="button" onClick={refresh} disabled={!walletValid||loading||hidden}
-          aria-label="Refresh Hyperliquid history" title="Refresh transactions"
+          aria-label="Refresh transaction history" title="Refresh transactions"
           className="rounded-lg border border-brand-border bg-brand-bg p-2 text-brand-sub hover:text-brand-text disabled:opacity-40">
           <RefreshCw size={15} className={loading?"animate-spin":""}/>
         </button>
@@ -368,7 +368,7 @@ export default function HideDexHyperliquidActivity({
       </p>
       {filtered.length===0 ? <div className="px-4 py-8 text-center">
         {loading && <Loader2 size={22} className="mx-auto mb-2 animate-spin text-brand-primary"/>}
-        <p className="text-xs text-brand-muted">{loading?"Loading Hyperliquid records…":
+        <p className="text-xs text-brand-muted">{loading?"Loading transactions…":
           error?"History could not be fully loaded.":"No matching transactions in the loaded period."}</p>
       </div> :
       <div className="divide-y divide-brand-border/60">
@@ -410,7 +410,7 @@ export default function HideDexHyperliquidActivity({
         </button>}
       </footer>
       <p className="px-3 pb-3 text-[10px] leading-relaxed text-brand-muted sm:px-4">
-        Ledger records are read from Hyperliquid. Funding payments remain in Trading → Funding History.
+        Funding payments are available under Trading → Funding History.
         Historical availability depends on exchange API coverage and rate limits.
         A recorded exchange entry does not prove completion of a separate bridge transfer.
       </p>

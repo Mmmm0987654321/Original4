@@ -922,32 +922,32 @@ export function isWalletTypedDataSigningError(err: unknown): boolean {
 
 export function getPerpOrderAcceptanceError(result: any): string | null {
   if (!result || typeof result !== 'object') {
-    return 'Order was not accepted by Hyperliquid.';
+    return 'Order was not accepted by the trading service.';
   }
 
   if (result.status === 'err') {
-    return String(result.response ?? result.error ?? 'Order was rejected by Hyperliquid.');
+    return String(result.response ?? result.error ?? 'Order was rejected by the trading service.');
   }
 
   const statuses = result?.response?.data?.statuses;
   if (!Array.isArray(statuses) || statuses.length === 0) {
-    return 'Hyperliquid did not return an accepted order status.';
+    return 'The trading service did not return an accepted order status.';
   }
 
   const first = statuses[0];
   if (!first || typeof first !== 'object') {
-    return 'Hyperliquid returned an invalid order status.';
+    return 'The trading service returned an invalid order status.';
   }
 
   if ('error' in first) {
-    return String((first as any).error || 'Order was rejected by Hyperliquid.');
+    return String((first as any).error || 'Order was rejected by the trading service.');
   }
 
   if ('filled' in first || 'resting' in first) {
     return null;
   }
 
-  return `Hyperliquid returned an unknown order status: ${JSON.stringify(first)}`;
+  return `Trading service returned an unknown order status: ${JSON.stringify(first)}`;
 }
 
 const META_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -1054,7 +1054,7 @@ async function getAssetIdAndMeta(symbol: string): Promise<{ assetId: number; szD
       assetIndex = universe.findIndex((u: any) => u?.name === coinName);
     }
     if (assetIndex === -1) {
-      throw new Error(`Unknown HIP-3 symbol for Hyperliquid: ${symbol}`);
+      throw new Error(`Unknown perpetual market symbol: ${symbol}`);
     }
     let dexes = await getPerpDexsCached();
     let dexIndex = Array.isArray(dexes)
@@ -1067,7 +1067,7 @@ async function getAssetIdAndMeta(symbol: string): Promise<{ assetId: number; szD
         : -1;
     }
     if (dexIndex < 0) {
-      throw new Error(`Unknown HIP-3 dex for Hyperliquid: ${dexName}`);
+      throw new Error(`Unknown perpetual market: ${dexName}`);
     }
     const entry = universe[assetIndex] ?? {};
     return {
@@ -1097,7 +1097,7 @@ async function getAssetIdAndMeta(symbol: string): Promise<{ assetId: number; szD
         return { assetId, szDecimals, maxLeverage, onlyIsolated };
       }
     }
-    throw new Error(`Unknown symbol for Hyperliquid: ${symbol}`);
+    throw new Error(`Unknown market symbol: ${symbol}`);
   }
 }
 
@@ -1324,7 +1324,7 @@ export async function ensurePerpDexFunded(args: {
           } catch {}
         }
         if (isHlRateLimitError(err)) {
-          throw new Error('Hyperliquid is rate limiting your account. Wait ~10 seconds and try again.');
+          throw new Error('The trading service is rate limiting requests. Try again shortly.');
         }
         throw new Error(
           err?.message?.includes('insufficient')
@@ -1409,7 +1409,7 @@ export async function getMainPerpMetaAndAssetCtxsCached(): Promise<any> {
     .then((response) => {
       if (!response.ok) {
         throw new Error(
-          `Hyperliquid info request failed: ${response.status}`,
+          `Market data request failed: ${response.status}`,
         );
       }
       return response.json();
@@ -1466,7 +1466,7 @@ export async function getSpotMetaAndAssetCtxsCached(): Promise<any> {
     .then((response) => {
       if (!response.ok) {
         throw new Error(
-          `Hyperliquid spot info request failed: ${response.status}`,
+          `Spot market data request failed: ${response.status}`,
         );
       }
       return response.json();
@@ -1772,7 +1772,7 @@ export async function placeOrder(input: PlaceOrderInput) {
   // mode is constrained by every cross position's margin reservation.
   const abstractionMode = input.accountAbstractionMode ?? null;
   if (abstractionMode === 'dexAbstraction') {
-    throw new Error('This legacy Hyperliquid account mode is being discontinued. Open Profile and upgrade to unified balances before placing orders.');
+    throw new Error('This legacy account mode is being discontinued. Open Profile and upgrade to unified balances before placing orders.');
   }
   const isPooledAbstraction = isPooledAccountMode(abstractionMode);
   const targetDex = isHip3OnEntry ? input.symbol.split(':')[0] : '';
@@ -1999,7 +1999,7 @@ export async function placeOrder(input: PlaceOrderInput) {
       // A failed exchange read must NOT fall back to a browser-supplied price.
     }
     if(officialReferencePx===null)
-      throw Error("Fresh Hyperliquid market price unavailable. No order sent.");
+      throw Error("Fresh market price unavailable. No order sent.");
     const display=Number.isFinite(input.referencePx)&&(input.referencePx as number)>0
       ? input.referencePx as number:input.oraclePx;
     return requireFreshMarketReference(display,officialReferencePx,isHip3Asset?500:300);
@@ -2213,7 +2213,7 @@ export async function placeSpotOrder(input: {
       if(Number.isFinite(px)&&px>0)officialPrice=px;
     }catch{/* Fail closed when no matching authenticated-exchange quote is available. */}
     if(officialPrice===null)
-      throw Error("Fresh Hyperliquid spot price unavailable. No order sent.");
+      throw Error("Fresh spot price unavailable. No order sent.");
     refPxRaw=requireFreshMarketReference(Number(input.referencePx),officialPrice,300);
   }
 
@@ -2358,7 +2358,7 @@ export async function marketCloseSpotPosition(args: {
   const truncatedSize = Math.floor(sizeUnitsRaw / minLot) * minLot;
   if (!Number.isFinite(truncatedSize) || truncatedSize < minLot) {
     throw new Error(
-      `Remaining ${args.symbol.toUpperCase()} is below the minimum spot lot (${minLot}). This residue can't be sold on Hyperliquid.`,
+      `Remaining ${args.symbol.toUpperCase()} is below the minimum spot lot (${minLot}). This remaining balance is below the minimum trade size.`,
     );
   }
   let s: string;
@@ -2366,13 +2366,13 @@ export async function marketCloseSpotPosition(args: {
     s = formatSize(truncatedSize, szDecimals);
   } catch {
     throw new Error(
-      `Remaining ${args.symbol.toUpperCase()} is below the minimum spot lot (${minLot}). This residue can't be sold on Hyperliquid.`,
+      `Remaining ${args.symbol.toUpperCase()} is below the minimum spot lot (${minLot}). This remaining balance is below the minimum trade size.`,
     );
   }
   const parsedS = parseFloat(s);
   if (!parsedS || !Number.isFinite(parsedS) || parsedS <= 0) {
     throw new Error(
-      `Remaining ${args.symbol.toUpperCase()} is below the minimum spot lot (${minLot}). This residue can't be sold on Hyperliquid.`,
+      `Remaining ${args.symbol.toUpperCase()} is below the minimum spot lot (${minLot}). This remaining balance is below the minimum trade size.`,
     );
   }
 
@@ -2831,7 +2831,7 @@ export async function getUserFunding(
 
       if (!response.ok) {
         throw new Error(
-          `Hyperliquid API error: ${response.status} ${response.statusText}`,
+          `Trading service API error: ${response.status} ${response.statusText}`,
         );
       }
 
@@ -2922,7 +2922,7 @@ export async function getOpenOrders(
 
       if (!response.ok) {
         throw new Error(
-          `Hyperliquid API error: ${response.status} ${response.statusText}`,
+          `Trading service API error: ${response.status} ${response.statusText}`,
         );
       }
 
@@ -3103,7 +3103,7 @@ export async function getSpotClearinghouseState(userAddress: Hex): Promise<any> 
     body: JSON.stringify({ type: 'spotClearinghouseState', user: userAddress }),
   });
   if (!response.ok) {
-    throw new Error(`Hyperliquid API error: ${response.status} ${response.statusText}`);
+    throw new Error(`Trading service API error: ${response.status} ${response.statusText}`);
   }
   return response.json();
 }
@@ -3139,7 +3139,7 @@ export async function getUserDepositWithdrawalHistory(
   });
   
   if (!response.ok) {
-    throw new Error(`Hyperliquid API error: ${response.status} ${response.statusText}`);
+    throw new Error(`Trading service API error: ${response.status} ${response.statusText}`);
   }
   
   return response.json();
@@ -3325,7 +3325,7 @@ export async function getActiveAssetData(userAddress: Hex, coin: string) {
     body: JSON.stringify(payload),
   });
   if (!response.ok) {
-    throw new Error(`Hyperliquid API error: ${response.status} ${response.statusText}`);
+    throw new Error(`Trading service API error: ${response.status} ${response.statusText}`);
   }
   return response.json();
 }
@@ -3791,7 +3791,7 @@ export async function getUserPortfolioSummary(userAddress: Hex): Promise<UserPor
 
     if (!response.ok) {
       const errorBody = await response.text().catch(() => '');
-      throw new Error(`Hyperliquid API error: ${response.status} ${response.statusText} ${errorBody}`);
+      throw new Error(`Trading service API error: ${response.status} ${response.statusText} ${errorBody}`);
     }
 
     data = await response.json();
@@ -3914,7 +3914,7 @@ export async function getHistoricalPnlTimeseries(userAddress: Hex): Promise<PnlT
 
     if (!response.ok) {
       const errorBody = await response.text().catch(() => '');
-      throw new Error(`Hyperliquid API error: ${response.status} ${response.statusText} ${errorBody}`);
+      throw new Error(`Trading service API error: ${response.status} ${response.statusText} ${errorBody}`);
     }
 
     data = await response.json();
@@ -4438,7 +4438,7 @@ export async function getHyperliquidTradingState(userAddress: Hex): Promise<Hype
         body: JSON.stringify({ type: 'clearinghouseState', user: userAddress }),
       });
       if (!response.ok) {
-        throw new Error(`Hyperliquid API error: ${response.status} ${response.statusText}`);
+        throw new Error(`Trading service API error: ${response.status} ${response.statusText}`);
       }
       return response.json();
     })(),
@@ -4467,7 +4467,7 @@ export async function getHyperliquidTradingState(userAddress: Hex): Promise<Hype
         body: JSON.stringify({ type: 'extraAgents', user: userAddress }),
       });
       if (!response.ok) {
-        throw new Error(`Hyperliquid API error: ${response.status} ${response.statusText}`);
+        throw new Error(`Trading service API error: ${response.status} ${response.statusText}`);
       }
       return response.json();
     })(),
@@ -5307,7 +5307,7 @@ export const CRYPTO_METADATA: Record<string, CryptoCatalogEntry> = {
   SOL: { name: 'Solana', symbol: 'SOL', category: 'crypto' },
   XRP: { name: 'XRP', symbol: 'XRP', category: 'crypto' },
   ZEC: { name: 'Zcash', symbol: 'ZEC', category: 'crypto' },
-  HYPE: { name: 'Hyperliquid', symbol: 'HYPE', category: 'crypto' },
+  HYPE: { name: 'HYPE', symbol: 'HYPE', category: 'crypto' },
   LIT: { name: 'Lighter', symbol: 'LIT', category: 'crypto' },
   BNB: { name: 'Binance', symbol: 'BNB', category: 'crypto' },
   LINK: { name: 'Chainlink', symbol: 'LINK', category: 'crypto' },

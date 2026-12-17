@@ -62,7 +62,7 @@ assert.ok(depositText.includes(wallet.slice(0,10)),
   "Deposit receipt must show the credited Hyperliquid wallet address.");
 assert.ok(document.querySelector("#hyperliquid-transaction-detail .text-brand-profit"),
   "Incoming deposit amounts use theme-aware profit color");
-assert.ok(depositText.includes("Not in Hyperliquid record"),
+assert.ok(depositText.includes("Address unavailable"),
   "Never fake an Arbitrum sender from a HyperCore ledger record.");
 assert.ok(!depositText.includes("Technical details"),
   "Remove unnecessary technical explanations from the main popup.");
@@ -78,7 +78,7 @@ const withdrawalText=document.querySelector('[role="dialog"]')?.textContent||"";
 assert.ok(withdrawalText.includes(wallet.slice(0,10)),"Withdrawal receipt must display debited Hyperliquid account.");
 assert.ok(document.querySelector("#hyperliquid-transaction-detail .text-brand-loss"),
   "Outgoing withdrawals use theme-aware loss color");
-assert.ok(withdrawalText.includes("Not in Hyperliquid record"),
+assert.ok(withdrawalText.includes("Address unavailable"),
   "Unverified external withdrawal destination must not be guessed.");
 assert.ok(withdrawalText.includes("Fee")&&withdrawalText.includes("1 USDC"),"Preserve exchange-reported fee in compact layout.");
 await act(async()=>document.dispatchEvent(new dom.window.KeyboardEvent("keydown",{key:"Escape",bubbles:true})));

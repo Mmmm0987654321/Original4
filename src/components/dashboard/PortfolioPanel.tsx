@@ -983,7 +983,7 @@ export default function PortfolioPanel({
 
             {withdrawalSubmittedWallet === walletAddress.toLowerCase() && <p role="status"
               className="mx-3 mt-3 rounded-lg border border-brand-border bg-brand-surface p-3 text-xs text-brand-sub sm:mx-4">
-              Withdrawal request submitted to Hyperliquid. Check the exchange ledger below for its recorded status.
+              Withdrawal request submitted. Check transaction history for the latest recorded status.
             </p>}
             <HideDexHyperliquidActivity
               key={walletAddress.toLowerCase()}
@@ -1152,7 +1152,7 @@ export default function PortfolioPanel({
                         {confirmedArbitrumDeposit?.wallet === walletAddress.toLowerCase() && <div role="status"
                           className="rounded-lg border border-brand-border bg-brand-surface p-3 text-xs text-brand-sub">
                           <p className="font-bold text-brand-text">Arbitrum deposit transaction confirmed.</p>
-                          <p className="mt-1">Hyperliquid credit appears separately when its ledger records the deposit.</p>
+                          <p className="mt-1">Your trading balance updates when the deposit is credited.</p>
                           <a href={"https://arbiscan.io/tx/"+confirmedArbitrumDeposit.hash}
                             target="_blank" rel="noopener noreferrer"
                             className="mt-2 block break-all font-mono text-brand-primary underline">

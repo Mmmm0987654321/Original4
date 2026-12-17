@@ -38,8 +38,8 @@ assert.equal(rows.find(r=>r.kind==="DEPOSIT")?.accountWallet,account,
 assert.equal(rows.find(r=>r.kind==="WITHDRAWAL")?.accountWallet,account,
   "Debited Hyperliquid wallet must be the queried account");
 assert.equal(rows.find(r=>r.kind==="WITHDRAWAL")?.fee,"1","Show reported fee only");
-assert.equal(rows.find(r=>r.label==="Spot / Perp transfer")?.fromAccount,"Hyperliquid Spot");
-assert.equal(rows.find(r=>r.label==="Spot / Perp transfer")?.toAccount,"Hyperliquid Perpetual");
+assert.equal(rows.find(r=>r.label==="Spot / Perp transfer")?.fromAccount,"Spot account");
+assert.equal(rows.find(r=>r.label==="Spot / Perp transfer")?.toAccount,"Perpetual account");
 assert.equal(rows.find(r=>r.label==="Spot transfer")?.asset,"USDC");
 assert.equal(rows.find(r=>r.label==="Spot transfer")?.direction,"OUT");
 assert.equal(rows.filter(r=>r.label==="Internal transfer"&&r.direction==="IN").length,1);
@@ -96,7 +96,7 @@ assert.ok(shell.includes('role="dialog"')&&shell.includes("Close transaction det
 assert.ok(!shell.includes("Open Hyperliquid Explorer"),"Never send HideDex users to the competitor exchange.");
 assert.ok(!shell.includes("app.hyperliquid.xyz"),"No external Hyperliquid app links in transaction drawer.");
 assert.ok(!shell.includes('key:"FUNDING"'),"Funding payments belong to the trading-tab funding ledger.");
-assert.ok(shell.includes('hyperliquidReceiptFlow(row)')&&shell.includes("Your Hyperliquid account"),
+assert.ok(shell.includes('hyperliquidReceiptFlow(row)')&&shell.includes("Your trading account"),
   "Use account-wallet context in a compact From/To receipt.");
 assert.ok(shell.includes("Copy ")&&shell.includes("Search transaction history"));
 assert.ok(shell.includes("Load earlier 30 days")&&shell.includes("Export CSV"));
