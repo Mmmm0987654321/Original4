@@ -235,7 +235,7 @@ assert.ok(advanced.includes("moveRiskHandle(kind,event.clientY)"),"Dragging Entr
 assert.ok(hudSource.includes("style={positionMenuStyle}")&&hudSource.includes("compactPositionMenu(plot"),"Small popup stays anchored to actual position inside the chart.");
 const vibeCss=readFileSync("src/components/trading/vibe-theme.css","utf8");
 assert.ok(advanced.includes("clearNativeDetailsOnOutside"),"Click outside chart hides drawing details.");
-assert.ok(advanced.includes("nativeTapDown")&&advanced.includes("nativeTapUp"),"Tapping a selected drawing body toggles off, while dragging remains intact.");
+assert.ok(advanced.includes("installSelectedPositionTapDismiss(el,chart)"),"Only the originally selected drawing may be dismissed by a body tap; new tools and drags must be preserved.");
 assert.ok(advanced.includes("compact:true,alwaysShowStats:false"),
   "Native canvas labels are replaced by bounded in-place drawing labels.");
 assert.ok(advanced.includes('typeof d.style.labelTextColor==="string"?d.style.labelTextColor:"#ffffff"'),
