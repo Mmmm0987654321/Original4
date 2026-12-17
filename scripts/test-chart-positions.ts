@@ -509,3 +509,16 @@ assert.ok(advanced.includes('if(chart?.activeTool)chart.setTool(null)'),
 assert.ok(advanced.includes('const isFlyout=node.classList.contains("vc-tool-flyout")'),
   "Cross/Dot/Arrow/Eraser keep their native options flyout.");
 console.log("Advanced chart drawing selection persistence regression PASS.");
+
+// Regression: native legend settings / more controls must be reachable on phones
+// while the live OHLC popup closes when clicking outside.
+assert.ok(advanced.includes('document.addEventListener("pointerdown",ohlcCloseOutside,true)'));
+assert.ok(advanced.includes('document.addEventListener("keydown",ohlcCloseEscape,true)'));
+assert.ok(advanced.includes('target.closest(".hidedex-ohlc-toggle,.vc-legend-main .vc-legend-values")'));
+assert.ok(advanced.includes("setOhlcExpanded(!ohlcExpanded)"));
+assert.ok(advanced.includes("installReliableLegendTouchActions(el)"));
+assert.ok(advanced.includes("showGroupPreview(toolButton)"));
+assert.ok(advanced.includes('node.classList.add("hidedex-vibe-tool-flyout")'));
+assert.ok(vibeCss.includes(".vc-tool-btn.hidedex-tool-group-open"));
+assert.ok(vibeCss.includes(".vc-legend-main .vc-legend-btn"));
+console.log("Advanced chart native toolbar/legend popup regression checks PASS.");

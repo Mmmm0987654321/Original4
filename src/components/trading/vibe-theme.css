@@ -822,3 +822,33 @@
   background:transparent!important;
   color:var(--vc-text)!important;
 }
+
+/* An opened drawing group is blue immediately, before a tool is selected.
+   The class is removed when its native flyout closes or the user taps away. */
+.hidedex-vibe-host .vc-left-toolbar .vc-tool-group > .vc-tool-btn.hidedex-tool-group-open {
+  color:var(--accent-primary)!important;
+  background:var(--bg-overlay-active)!important;
+}
+.hidedex-vibe-host .vc-left-toolbar .vc-tool-group > .vc-tool-btn.hidedex-tool-group-open .vc-icon,
+.hidedex-vibe-host .vc-left-toolbar .vc-tool-group > .vc-tool-btn.hidedex-tool-group-open svg {
+  color:var(--accent-primary)!important;
+}
+/* Native Settings/More buttons must be touchable even while candles update.
+   No artificial overlay: keep their existing handlers and source identity. */
+@container (max-width:640px) {
+  .hidedex-vibe-host .vc-legend-main .vc-legend-buttons {
+    display:inline-flex!important;
+    align-items:center;
+    gap:2px;
+    pointer-events:auto!important;
+    flex:0 0 auto;
+  }
+  .hidedex-vibe-host .vc-legend-main .vc-legend-btn {
+    width:30px!important;
+    min-width:30px!important;
+    height:30px!important;
+    min-height:30px!important;
+    touch-action:manipulation;
+    pointer-events:auto!important;
+  }
+}

@@ -13,6 +13,7 @@ import {installNativePositionLabels} from "../../lib/nativePositionLabels";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import {followManualPriceRange} from "../../lib/chartManualPriceFollow";
 import {keepDrawingToolActiveAfterPlacement} from "../../lib/chartDrawingToolMode";
+import {installReliableLegendTouchActions} from "../../lib/chartLegendTouchActions";
 import "./vibe-theme.css";
 
 const VIBE_HEIGHT_KEY="user_chart_height";
@@ -475,18 +476,42 @@ export function VibePane({
       event.stopImmediatePropagation();
       if(selector)chooseMarketRef.current?.();
     };
+    // Menu-open highlighting is UI feedback only. Native vc-active is reserved
+    // for a drawing tool the user has actually selected.
+    let openGroupButton:HTMLButtonElement|null=null;
+    let portaledToolFlyout:HTMLElement|null=null;
+    const showGroupPreview=(button:HTMLButtonElement|null)=>{
+      openGroupButton?.classList.remove("hidedex-tool-group-open");
+      openGroupButton=button;
+      openGroupButton?.classList.add("hidedex-tool-group-open");
+    };
+    const removeStaleGroupPreview=new MutationObserver(()=>{
+      if(portaledToolFlyout&&!portaledToolFlyout.isConnected){
+        portaledToolFlyout=null;
+        showGroupPreview(null);
+      }
+    });
+    removeStaleGroupPreview.observe(document.body,{childList:true});
+    disposers.push(()=>{
+      removeStaleGroupPreview.disconnect();
+      showGroupPreview(null);
+    });
     // VibeChart's main drawing button activates the last tool while its tiny
     // corner arrow opens the group. Make the entire main icon open the native
     // options flyout instead; keep all native selection/drawing callbacks.
     const openDrawingGroupOnClick=(event:MouseEvent)=>{
       const target=event.target;
       if(!(target instanceof Element))return;
-      const toolButton=target.closest<HTMLButtonElement>(".vc-left-toolbar .vc-tool-group > .vc-tool-btn");
+      const group=target.closest<HTMLElement>(".vc-left-toolbar .vc-tool-group");
+      const toolButton=group?.querySelector<HTMLButtonElement>(":scope > .vc-tool-btn");
       if(!toolButton||!el.contains(toolButton))return;
-      const arrow=toolButton.parentElement?.querySelector<HTMLElement>(":scope > .vc-tool-arrow-zone");
+      const arrow=group?.querySelector<HTMLElement>(":scope > .vc-tool-arrow-zone");
       // Only drawing groups and the cursor group have flyouts on mouseenter.
       // Leave magnet, favorites, zoom, erase, lock and other one-click actions alone.
       if(!arrow||(!arrow.hasAttribute("title")&&!toolButton.classList.contains("vc-cursor-btn")))return;
+      showGroupPreview(toolButton);
+      // Preserve the arrow's native toggle handler when it was tapped directly.
+      if(target.closest(".vc-tool-arrow-zone"))return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
@@ -504,7 +529,16 @@ export function VibePane({
       if(!(target instanceof Element))return;
       const localTool=el.contains(target)&&target.closest(".vc-pane,.vc-tool-group,.vc-tool-flyout,.vc-floating-toolbar");
       const portalTool=target.closest(".hidedex-vibe-tool-flyout");
-      if(localTool||portalTool)return;
+      if(portalTool){
+        // Selecting a menu item replaces the preview with VibeChart's real active state.
+        showGroupPreview(null);
+        return;
+      }
+      if(localTool){
+        if(target.closest(".vc-pane"))showGroupPreview(null);
+        return;
+      }
+      showGroupPreview(null);
       chartHost?.removeAttribute("data-cursor-interacted");
       if(chart?.activeTool)chart.setTool(null);
     };
@@ -513,6 +547,11 @@ export function VibePane({
       document.removeEventListener("pointerdown",dismissToolbarOnOutside,true);
       chartHost?.removeAttribute("data-cursor-interacted");
     });
+    const clearGroupPreviewOnEscape=(event:KeyboardEvent)=>{
+      if(event.key==="Escape")showGroupPreview(null);
+    };
+    document.addEventListener("keydown",clearGroupPreviewOnEscape,true);
+    disposers.push(()=>document.removeEventListener("keydown",clearGroupPreviewOnEscape,true));
     el.addEventListener("click",handleSymbolClick,true);
     el.addEventListener("keydown",handleSymbolKey,true);
     disposers.push(()=>{
@@ -551,6 +590,7 @@ export function VibePane({
         // The native flyout is normally clipped by the chart's overflow:hidden.
         // Portal only its presentation; native rows and handlers stay intact.
         node.classList.add("hidedex-vibe-tool-flyout");
+        portaledToolFlyout=node;
         const width=Math.min(Math.max(rect.width,220),innerWidth-16);
         const height=Math.min(rect.height,innerHeight*.72,520);
         node.style.left=Math.max(8,Math.min(rect.left,innerWidth-width-8))+"px";
@@ -672,8 +712,14 @@ export function VibePane({
       // Only turn on sticky mode AFTER a real drawing tool was selected.
       // Starting the chart must not preselect any toolbar item.
       disposers.push(chart.subscribe("toolChanged",tool=>{
+        showGroupPreview(null);
         if(chart)keepDrawingToolActiveAfterPlacement(chart.drawings,tool);
       }));
+      // The chart library rebuilds its live legend during price updates.
+      // A mobile tap can lose its native click when the button is replaced
+      // between pointerdown and pointerup; delegate only Settings/More touch taps
+      // to the CURRENT native button without inventing new chart actions.
+      disposers.push(installReliableLegendTouchActions(el));
       const concisePositionStyle={compact:true,alwaysShowStats:false,showPriceLabels:false,fontSize:10,
         labelTextColor:"#ffffff",labelBackgroundColor:"#19232d"};
       // VibeChart exposes per-tool defaults; use its native compact option.
@@ -790,6 +836,14 @@ export function VibePane({
       const legendHost=el.closest<HTMLElement>(".hidedex-vibe-host");
       let ohlcExpanded=false;
       let volumeControlsOpen=false;
+      const setOhlcExpanded=(open:boolean)=>{
+        if(ohlcExpanded===open)return;
+        ohlcExpanded=open;
+        legendHost?.setAttribute("data-ohlc-expanded",String(open));
+        const toggle=el.querySelector<HTMLButtonElement>(".hidedex-ohlc-toggle");
+        toggle?.setAttribute("aria-expanded",String(open));
+        toggle?.setAttribute("aria-label",(open?"Hide":"Show")+" candle Open, High, Low and Close prices");
+      };
       const setVolumeControlsOpen=(open:boolean)=>{
         volumeControlsOpen=open;
         legendHost?.setAttribute("data-volume-controls-open",String(open));
@@ -826,10 +880,7 @@ export function VibePane({
             toggle.addEventListener("click",event=>{
               event.preventDefault();
               event.stopPropagation();
-              ohlcExpanded=!ohlcExpanded;
-              legendHost?.setAttribute("data-ohlc-expanded",String(ohlcExpanded));
-              toggle.setAttribute("aria-expanded",String(ohlcExpanded));
-              toggle.setAttribute("aria-label",(ohlcExpanded?"Hide":"Show")+" candle Open, High, Low and Close prices");
+              setOhlcExpanded(!ohlcExpanded);
             });
             label.insertAdjacentElement("afterend",toggle);
           }
@@ -867,6 +918,17 @@ export function VibePane({
           setVolumeControlsOpen(!volumeControlsOpen);
         }
       };
+      const ohlcCloseOutside=(event:PointerEvent)=>{
+        if(!ohlcExpanded)return;
+        const target=event.target;
+        // Tapping the toggle must still toggle; tapping OHLC values may select text.
+        if(target instanceof Element&&legendHost?.contains(target)&&
+          target.closest(".hidedex-ohlc-toggle,.vc-legend-main .vc-legend-values"))return;
+        setOhlcExpanded(false);
+      };
+      const ohlcCloseEscape=(event:KeyboardEvent)=>{
+        if(event.key==="Escape")setOhlcExpanded(false);
+      };
       const volumeCloseOutside=(event:PointerEvent)=>{
         if(!volumeControlsOpen)return;
         const target=event.target;
@@ -878,6 +940,8 @@ export function VibePane({
       };
       el.addEventListener("click",volumeToggleClick);
       el.addEventListener("keydown",volumeToggleKey);
+      document.addEventListener("pointerdown",ohlcCloseOutside,true);
+      document.addEventListener("keydown",ohlcCloseEscape,true);
       document.addEventListener("pointerdown",volumeCloseOutside,true);
       document.addEventListener("keydown",volumeCloseEscape,true);
       const labelObserver=new MutationObserver(decorateLegend);
@@ -886,6 +950,8 @@ export function VibePane({
         labelObserver.disconnect();
         el.removeEventListener("click",volumeToggleClick);
         el.removeEventListener("keydown",volumeToggleKey);
+        document.removeEventListener("pointerdown",ohlcCloseOutside,true);
+        document.removeEventListener("keydown",ohlcCloseEscape,true);
         document.removeEventListener("pointerdown",volumeCloseOutside,true);
         document.removeEventListener("keydown",volumeCloseEscape,true);
         legendHost?.removeAttribute("data-ohlc-expanded");

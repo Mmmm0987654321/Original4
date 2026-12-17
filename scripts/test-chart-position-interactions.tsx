@@ -4,13 +4,14 @@ import {createRoot} from "react-dom/client";
 import {JSDOM} from "jsdom";
 import ChartPositionHud,{type ChartLineAction} from "../src/components/trading/ChartPositionHud";
 import ChartRiskRewardOverlay from "../src/components/trading/ChartRiskRewardOverlay";
+import {installReliableLegendTouchActions} from "../src/lib/chartLegendTouchActions";
 import type {Position} from "../src/types";
 
 const dom=new JSDOM("<!DOCTYPE html><html><body><div id='root'></div></body></html>",{
   url:"https://hidedex.test",pretendToBeVisual:true,
 });
 Object.assign(globalThis,{window:dom.window,document:dom.window.document,Node:dom.window.Node,
-  Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true});
+  Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,MouseEvent:dom.window.MouseEvent,IS_REACT_ACT_ENVIRONMENT:true});
 Object.defineProperty(globalThis,"navigator",{configurable:true,value:dom.window.navigator});
 Object.defineProperty(globalThis,"localStorage",{configurable:true,value:dom.window.localStorage});
 Object.defineProperty(globalThis,"sessionStorage",{configurable:true,value:dom.window.sessionStorage});
@@ -116,6 +117,44 @@ assert.equal(reviewed,1);
 assert.equal(discarded,1);
 await act(async()=>riskRoot.unmount());
 holder.remove();
+// Real DOM regression: mobile Settings and More remain tappable even if
+// streaming candle data replaces their button between down and up.
+const legendMount=document.createElement("div");
+document.body.appendChild(legendMount);
+const nativeCalls:Array<{action:string;x:number;y:number}>=[];
+const renderLegend=()=>{
+  legendMount.innerHTML='<div class="vc-legend-row vc-legend-main" data-source="main"><button class="vc-legend-btn" data-action="settings">Settings</button><button class="vc-legend-btn" data-action="moreMenu">More</button></div>';
+  for(const btn of legendMount.querySelectorAll<HTMLButtonElement>(".vc-legend-btn"))
+    btn.addEventListener("click",event=>{
+      nativeCalls.push({action:btn.dataset.action??"",x:event.clientX,y:event.clientY});
+    });
+};
+const pointer=(name:string,target:Element,pointerId:number,x:number,y:number)=>{
+  const e=new dom.window.Event(name,{bubbles:true,cancelable:true});
+  Object.assign(e,{pointerId,pointerType:"touch",clientX:x,clientY:y});
+  target.dispatchEvent(e);
+};
+renderLegend();
+const uninstallLegendTouch=installReliableLegendTouchActions(legendMount);
+pointer("pointerdown",legendMount.querySelector('[data-action="settings"]')!,21,180,110);
+renderLegend(); // Live update just before pointerup: original click listener is gone.
+pointer("pointerup",legendMount,21,180,110);
+assert.deepEqual(nativeCalls,[{action:"settings",x:180,y:110}],
+  "Native Settings action survives an OHLC live redraw.");
+// Native browser click after pointerup must not call the same action twice.
+legendMount.querySelector('[data-action="settings"]')!.dispatchEvent(
+  new dom.window.MouseEvent("click",{bubbles:true,clientX:180,clientY:110,detail:1}));
+assert.equal(nativeCalls.length,1,"One touch triggers exactly one Settings action.");
+pointer("pointerdown",legendMount.querySelector('[data-action="moreMenu"]')!,22,240,120);
+renderLegend();
+pointer("pointerup",legendMount,22,240,120);
+assert.deepEqual(nativeCalls[1],{action:"moreMenu",x:240,y:120},
+  "Native More menu receives real pointer coordinates after redraw.");
+pointer("pointerdown",legendMount.querySelector('[data-action="settings"]')!,23,180,110);
+pointer("pointerup",legendMount,23,260,190);
+assert.equal(nativeCalls.length,2,"Scrolling away never opens Settings.");
+uninstallLegendTouch();
+legendMount.remove();
 await act(async()=>root.unmount());
 dom.window.close();
 console.log("DOM click regression PASS: both chart menu buttons and long press render the real shared TP/SL modal; it verifies prices and never saves without trading authorization.");
