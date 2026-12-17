@@ -3911,6 +3911,8 @@ export default function App() {
         refetchHyperliquidTradingState(),
         refetchDepositWithdrawHistory(),
       ]);
+      // This is the verified Arbitrum source transaction, not Hyperliquid credit.
+      return tx.hash;
     };
 
   const handlePortfolioWithdraw = async (amountUsd: string) => {
@@ -4495,6 +4497,7 @@ export default function App() {
                 userFillsLoading={userFillsLoading}
                 userFillsError={userFillsError}
                 hlLedger={hlLedger}
+                fundingHistory={userFundingData}
               />
             ) : (
               <ConnectionRequired tabName="Portfolio" onConnect={() => setShowWalletModal(true)} />

@@ -144,30 +144,6 @@ export default function TradingDashboardTabs({
     }
   }, [trustShieldMode, activeBottomTab]);
 
-  useEffect(() => {
-    if (
-      activeBottomTab ===
-        "FUNDING_HISTORY"
-    ) {
-      const isSpot =
-        symbol.endsWith(
-          "-SPOT"
-        ) ||
-        currentToken?.category ===
-          "spot";
-
-      setActiveBottomTab(
-        isSpot
-          ? "BALANCES"
-          : "POSITIONS"
-      );
-    }
-  }, [
-    activeBottomTab,
-    symbol,
-    currentToken?.category,
-  ]);
-
   // Sorting and expanding state for Positions list
   const [sortBy, setSortBy] = useState<"DEFAULT" | "SYMBOL" | "SIZE" | "PNL" | "ROI" | "RISK">("DEFAULT");
   const [showSortDropdown, setShowSortDropdown] = useState(false);
@@ -431,7 +407,9 @@ export default function TradingDashboardTabs({
 
     return fundingHistory
       .map((f: any, index: number) => {
+        // Hyperliquid userFunding returns {time, hash, delta:{coin,usdc,fundingRate}}.
         const coin = String(
+          f?.delta?.coin ??
           f?.coin ??
           f?.symbol ??
           f?.asset ??
@@ -455,6 +433,7 @@ export default function TradingDashboardTabs({
 
         const payment =
           safeNum(
+            f?.delta?.usdc ??
             f?.funding ??
             f?.fundingUsd ??
             f?.amount ??
@@ -483,7 +462,7 @@ export default function TradingDashboardTabs({
             new Date(timeMs)
               .toLocaleString(),
           timestampMs: timeMs,
-          rate: null,
+          rate: Number.isFinite(safeNum(f?.delta?.fundingRate)) ? safeNum(f?.delta?.fundingRate) : null,
           total: null,
         };
       })
@@ -503,7 +482,7 @@ export default function TradingDashboardTabs({
       tabs={<>      <TradingAccountTabBar
         activeTab={activeBottomTab}
         onSelect={setActiveBottomTab}
-        showFundingHistory={false}
+        showFundingHistory={true}
         positionsCount={filteredPositions.length}
         ordersCount={filteredOrders.length}
         isFieldHidden={isFieldHidden}
@@ -791,6 +770,7 @@ export default function TradingDashboardTabs({
         {/* TAB 5: TRADE_HISTORY — original shared UI for both venues */}
         {activeBottomTab==="TRADE_HISTORY" && !isFieldHidden("tradeHistory") && (
           <HideDexTradeHistory
+            paginate
             items={walletConnected ? tradeHistory.map(hist=>({
               id:hist.id,symbol:hist.symbol,side:hist.side,isSpot:hist.isSpot===true,
               price:hist.price,size:hist.size,value:hist.value,
@@ -822,7 +802,7 @@ export default function TradingDashboardTabs({
                         <div>
                           <span className="text-brand-muted block text-[8px] font-bold uppercase tracking-wider">Funding Rate</span>
                           <span className="font-semibold text-brand-sub">
-                            --
+                            {f.rate === null ? "--" : (f.rate * 100).toFixed(6) + "%"}
                           </span>
                         </div>
                         <div>
@@ -845,8 +825,8 @@ export default function TradingDashboardTabs({
                       <th className="py-2.5">Symbol</th>
                       <th className="py-2.5">Hourly Rate</th>
                       <th className="py-2.5">Annualized Rate</th>
-                      <th className="py-2.5">Estimated Payment</th>
-                      <th className="py-2.5">Running Total</th>
+                      <th className="py-2.5">Actual Funding Payment</th>
+                      <th className="py-2.5">Running Total (not loaded)</th>
                       <th className="py-2.5 text-right">Time</th>
                     </tr>
                   </thead>
@@ -857,7 +837,7 @@ export default function TradingDashboardTabs({
                         <tr key={f.id} className="hover:bg-brand-overlay-subtle transition-colors">
                           <td className="py-2.5 font-bold text-brand-text">{f.symbol}-PERP</td>
                           <td className="py-2.5 font-semibold text-brand-sub">
-                            --
+                            {f.rate === null ? "--" : (f.rate * 100).toFixed(6) + "%"}
                           </td>
                           <td className="py-2.5 text-xs text-brand-sub">
                             --
