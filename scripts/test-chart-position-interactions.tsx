@@ -208,6 +208,7 @@ const isStudyOpen=(source:string)=>studyRow(source).hasAttribute("data-hidedex-i
 pointer("pointerdown",studyTitle("study_b"),30,100,80);
 renderStudies();
 pointer("pointerup",indicatorMount,30,100,80);
+indicatorMount.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,detail:1,clientX:100,clientY:80}));
 assert.ok(isStudyOpen("study_b")&&!isStudyOpen("study_a"),"Open the exact selected study, even with the same title.");
 for(const [index,action] of ["settings","hide","moreMenu","remove"].entries()){
   pointer("pointerdown",studyButton("study_b",action),31+index,200,110);
@@ -215,12 +216,15 @@ for(const [index,action] of ["settings","hide","moreMenu","remove"].entries()){
   pointer("pointerup",indicatorMount,31+index,200,110);
   await Promise.resolve(); // MutationObserver restores disclosure on the new row.
   assert.ok(isStudyOpen("study_b"));
-  studyButton("study_b",action).dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,detail:1,clientX:200,clientY:110}));
+  // The trailing click can land on body after the chart replaces a row or
+  // portals a dialog, so the document-level bridge must consume it once.
+  document.body.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,detail:1,clientX:200,clientY:110}));
   assert.equal(indicatorCalls.length,index+1,"One release triggers exactly one native action.");
   assert.deepEqual(indicatorCalls[index],{source:"study_b",action,x:200,y:110});
 }
 pointer("pointerdown",studyTitle("study_c"),40,100,80);
 pointer("pointerup",studyTitle("study_c"),40,100,80);
+await new Promise(resolve=>setTimeout(resolve,60)); // No native click after redraw: fallback.
 assert.ok(isStudyOpen("study_c")&&!isStudyOpen("study_b"),"Switch between pane studies.");
 pointer("pointerdown",studyButton("study_c","remove"),41,100,80);
 pointer("pointerup",document.body,41,160,80);

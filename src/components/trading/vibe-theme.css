@@ -976,6 +976,11 @@
   align-items:center;
   pointer-events:auto!important;
   gap:2px;
+  order:1;
+}
+/* Buttons must not shift horizontally with every change in streamed values. */
+.hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] > .vc-legend-values {
+  order:2;
 }
 .hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] .vc-legend-btn {
   pointer-events:auto!important;

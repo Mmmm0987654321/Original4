@@ -125,7 +125,8 @@ export function installIndicatorLegendControls(host:HTMLElement):()=>void {
   if(!win)return()=>{};
   let open:string|null=null;
   let pending:(Target&{pointerId:number;x:number;y:number})|null=null;
-  let skipNative:{x:number;y:number;at:number}|null=null;
+  let released:(Target&{x:number;y:number;at:number;handled:boolean})|null=null;
+  let fallback:number|undefined;
   const rows=()=>Array.from(host.querySelectorAll<HTMLElement>(indicatorRowSelector));
   const uniqueRow=(source:string)=>{
     const matches=rows().filter(row=>row.dataset.source===source);
@@ -176,7 +177,21 @@ export function installIndicatorLegendControls(host:HTMLElement):()=>void {
     button.dispatchEvent(new win.MouseEvent("click",{bubbles:true,cancelable:true,clientX:x,clientY:y}));
     return true;
   };
+  const clearRelease=()=>{
+    if(fallback!==undefined)win.clearTimeout(fallback);
+    fallback=undefined;
+    released=null;
+  };
+  const finishRelease=()=>{
+    if(!released||released.handled)return;
+    if(fallback!==undefined)win.clearTimeout(fallback);
+    fallback=undefined;
+    released.handled=true;
+    activate(released,released.x,released.y);
+  };
   const outside=(event:PointerEvent)=>{
+    // Never suppress an unrelated second interaction.
+    clearRelease();
     if(!open)return;
     const target=event.target;
     if(target instanceof win.Element&&target.closest(indicatorRowSelector)===uniqueRow(open))return;
@@ -184,7 +199,6 @@ export function installIndicatorLegendControls(host:HTMLElement):()=>void {
   };
   const down=(event:PointerEvent)=>{
     pending=null;
-    skipNative=null;
     if(event.button!==undefined&&event.button!==0)return;
     const target=targetOf(event.target);
     if(!target)return;
@@ -197,19 +211,24 @@ export function installIndicatorLegendControls(host:HTMLElement):()=>void {
     if(!press||event.pointerId!==press.pointerId)return;
     pending=null;
     if(Math.hypot(event.clientX-press.x,event.clientY-press.y)>16)return;
-    // Record before invoking the native button; it may synchronously redraw.
-    skipNative={x:event.clientX,y:event.clientY,at:Date.now()};
-    if(!activate(press,event.clientX,event.clientY))skipNative=null;
+    // Let the trusted browser click finish first. Opening a portaled modal
+    // during pointerup can make the same gesture hit the new backdrop.
+    // The fallback is for touches whose original DOM node vanished.
+    released={...press,x:event.clientX,y:event.clientY,at:Date.now(),handled:false};
+    fallback=win.setTimeout(finishRelease,40);
   };
   const cancel=(event:PointerEvent)=>{if(event.pointerId===pending?.pointerId)pending=null;};
+  const releaseClick=(event:MouseEvent)=>{
+    const previous=released;
+    if(!previous||event.detail===0||Date.now()-previous.at>700||
+      Math.hypot(event.clientX-previous.x,event.clientY-previous.y)>22)return;
+    // Capture on document: price redraw or a newly portaled menu may put the
+    // browser's trailing click outside the chart mount.
+    event.preventDefault();event.stopImmediatePropagation();
+    finishRelease();
+    clearRelease();
+  };
   const click=(event:MouseEvent)=>{
-    const previous=skipNative;
-    if(previous&&event.detail!==0&&Date.now()-previous.at<=700&&
-      Math.hypot(event.clientX-previous.x,event.clientY-previous.y)<=22){
-      skipNative=null;
-      event.preventDefault();event.stopImmediatePropagation();
-      return;
-    }
     const target=targetOf(event.target);
     if(target?.action==="title"){
       event.preventDefault();event.stopPropagation();
@@ -231,6 +250,7 @@ export function installIndicatorLegendControls(host:HTMLElement):()=>void {
   host.addEventListener("pointerdown",down,true);
   doc.addEventListener("pointerup",up,true);
   doc.addEventListener("pointercancel",cancel,true);
+  doc.addEventListener("click",releaseClick,true);
   host.addEventListener("click",click,true);
   doc.addEventListener("keydown",key,true);
   return()=>{
@@ -239,6 +259,7 @@ export function installIndicatorLegendControls(host:HTMLElement):()=>void {
     host.removeEventListener("pointerdown",down,true);
     doc.removeEventListener("pointerup",up,true);
     doc.removeEventListener("pointercancel",cancel,true);
+    doc.removeEventListener("click",releaseClick,true);
     host.removeEventListener("click",click,true);
     doc.removeEventListener("keydown",key,true);
     for(const row of rows()){
@@ -247,6 +268,6 @@ export function installIndicatorLegendControls(host:HTMLElement):()=>void {
       title?.removeAttribute("role");title?.removeAttribute("tabindex");
       title?.removeAttribute("aria-expanded");title?.removeAttribute("aria-label");
     }
-    pending=null;skipNative=null;open=null;
+    pending=null;clearRelease();open=null;
   };
 }
