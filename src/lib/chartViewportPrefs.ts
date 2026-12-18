@@ -1,8 +1,8 @@
 import type {Chart,SavedChart} from "vibechart";
 import {followManualPriceRange,type ManualPriceRange} from "./chartManualPriceFollow";
 
-export const FRESH_CHART_HEIGHT=325;
-export const FRESH_CANDLE_SPACING=8;
+export const FRESH_CHART_HEIGHT=350;
+export const FRESH_CANDLE_SPACING=7;
 export const FRESH_RIGHT_OFFSET=5;
 const LEGACY_CHART_HEIGHT=240;
 
