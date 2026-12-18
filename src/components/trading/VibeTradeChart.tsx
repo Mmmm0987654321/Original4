@@ -5,6 +5,7 @@
  */
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {Chart,type SavedChart} from "vibechart";
+import {installVolumeDenomination,trimPriceAxisZeros} from "../../lib/chartDisplayPrefs";
 import {FRESH_CANDLE_SPACING,FRESH_RIGHT_OFFSET,savedCandleSpacing,readManualViewport,saveChartViewport,restoreManualViewport,type ViewportSavedChart} from "../../lib/chartViewportPrefs";
 import type {ChartPriceLine} from "../../lib/chartLines";
 import type {Position} from "../../types";
@@ -507,9 +508,8 @@ export function VibePane({
       removeStaleGroupPreview.disconnect();
       showGroupPreview(null);
     });
-    // VibeChart's main drawing button activates the last tool while its tiny
-    // corner arrow opens the group. Make the entire main icon open the native
-    // options flyout instead; keep all native selection/drawing callbacks.
+    // One visible button for every native tool group. Keep the hidden
+    // arrow's native submenu handlers, including the magnet mode menu.
     const openDrawingGroupOnClick=(event:MouseEvent)=>{
       const target=event.target;
       if(!(target instanceof Element))return;
@@ -517,18 +517,21 @@ export function VibePane({
       const toolButton=group?.querySelector<HTMLButtonElement>(":scope > .vc-tool-btn");
       if(!toolButton||!el.contains(toolButton))return;
       const arrow=group?.querySelector<HTMLElement>(":scope > .vc-tool-arrow-zone");
-      // Only drawing groups and the cursor group have flyouts on mouseenter.
-      // Leave magnet, favorites, zoom, erase, lock and other one-click actions alone.
-      if(!arrow||(!arrow.hasAttribute("title")&&!toolButton.classList.contains("vc-cursor-btn")))return;
-      showGroupPreview(toolButton);
-      // Preserve the arrow's native toggle handler when it was tapped directly.
-      if(target.closest(".vc-tool-arrow-zone"))return;
+      // Standalone favorites, zoom, lock, etc. keep their normal clicks.
+      if(!arrow||target.closest(".vc-tool-arrow-zone"))return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      // Crosshair starts as the native default, not as an explicit selection.
-      if(toolButton.classList.contains("vc-cursor-btn"))chartHost?.setAttribute("data-cursor-interacted","true");
-      arrow.dispatchEvent(new MouseEvent("mouseenter"));
+      if(arrow.hasAttribute("title")||toolButton.classList.contains("vc-cursor-btn")){
+        showGroupPreview(toolButton);
+        // Crosshair starts as the native default, not as an explicit selection.
+        if(toolButton.classList.contains("vc-cursor-btn"))chartHost?.setAttribute("data-cursor-interacted","true");
+        arrow.dispatchEvent(new MouseEvent("mouseenter"));
+      }else{
+        // Magnet's native menu opens on click, not mouseenter; all three
+        // choices (weak, strong, off) remain accessible with one button.
+        arrow.click();
+      }
     };
     el.addEventListener("click",openDrawingGroupOnClick,true);
     disposers.push(()=>el.removeEventListener("click",openDrawingGroupOnClick,true));
@@ -570,6 +573,7 @@ export function VibePane({
       el.removeEventListener("keydown",handleSymbolKey,true);
     });
     const popupNodes=new Set<HTMLElement>();
+    let volumeDisplay:ReturnType<typeof installVolumeDenomination>|undefined;
     const portalVars=["--vc-bg","--vc-bg2","--vc-bg3","--vc-text","--vc-text2",
       "--vc-border","--vc-accent","--vc-hover","--vc-active","--vc-shadow"];
     const updatePopupColors=(node:HTMLElement)=>{
@@ -596,7 +600,10 @@ export function VibePane({
       }
       const rect=node.getBoundingClientRect();
       updatePopupColors(node);
-      if(isDialog)node.classList.add("hidedex-vibe-dialog-backdrop");
+      if(isDialog){
+        node.classList.add("hidedex-vibe-dialog-backdrop");
+        volumeDisplay?.attachSettings(node);
+      }
       else if(isFlyout){
         // The native flyout is normally clipped by the chart's overflow:hidden.
         // Portal only its presentation; native rows and handlers stay intact.
@@ -719,6 +726,8 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
+      volumeDisplay=installVolumeDenomination(chart,displayTicker);
+      disposers.push(volumeDisplay.dispose);
       // Keep each restored/new native indicator independently addressable.
       disposers.push(installUniqueIndicatorIds(chart));
       disposers.push(installIndicatorLegendControls(el));
@@ -816,6 +825,8 @@ export function VibePane({
         width:number;
         requiredWidth:()=>number;
         layer:{ctx:CanvasRenderingContext2D};
+        pane?:{id:string};
+        scale?:{mode:string};
       };
       const compactedAxes=new WeakSet<object>();
       const compactPriceAxes=()=>{
@@ -839,8 +850,12 @@ export function VibePane({
             ctx.font=/^normal\s/.test(sizedFont)?sizedFont.replace(/^normal\s/,"600 "):/^\s*(?:[1-9]00|bold)\s/.test(sizedFont)?sizedFont:"600 "+sizedFont;
             const available=window.innerWidth<=640?Math.max(30,axis.width-8):undefined;
             const limit=available===undefined?maxWidth:maxWidth===undefined?available:Math.min(available,maxWidth);
-            if(limit===undefined)drawText(text,x,y);
-            else drawText(text,x,y,limit);
+            // Only the actual main right-hand price axis: leave oscillators,
+            // percentage scales, countdowns, and precise candle data untouched.
+            const label=axis.pane?.id==="main"&&(axis.scale?.mode==="normal"||axis.scale?.mode==="logarithmic")
+              ?trimPriceAxisZeros(text):text;
+            if(limit===undefined)drawText(label,x,y);
+            else drawText(label,x,y,limit);
             ctx.font=previousFont;
           };
           compactedAxes.add(axis);
@@ -1130,9 +1145,9 @@ export function VibePane({
         if(!at)return;
         badge.style.top=at.top+"px";
         badge.dataset.direction=at.edge;
-        const value=Number(latest).toLocaleString("en-US",{
+        const value=trimPriceAxisZeros(Number(latest).toLocaleString("en-US",{
           minimumFractionDigits:pricePrecision,maximumFractionDigits:pricePrecision,
-        });
+        }));
         const label=(at.edge==="above"?"↑ ":"↓ ")+"LAST "+value;
         if(badge.textContent!==label)badge.textContent=label;
         badge.title="Latest candle close "+value+"; not a position, mark price or selected historical candle";

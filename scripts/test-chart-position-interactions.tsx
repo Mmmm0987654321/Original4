@@ -10,6 +10,7 @@ import {installPositionDrawingInteractionGuard} from "../src/lib/chartPositionDr
 import {enableTouchPanAcrossPositionDrawings} from "../src/lib/chartRiskRewardTouchPan";
 import {installSelectedPositionTapDismiss} from "../src/lib/chartSelectedPositionTapDismiss";
 import type {Position} from "../src/types";
+import {trimPriceAxisZeros,estimatedUsdVolume,readVolumeDenomination,displayVolume} from "../src/lib/chartDisplayPrefs";
 import {initialWorkspaceHeight,FRESH_CHART_HEIGHT,savedCandleSpacing,FRESH_CANDLE_SPACING,readManualViewport} from "../src/lib/chartViewportPrefs";
 
 const dom=new JSDOM("<!DOCTYPE html><html><body><div id='root'></div></body></html>",{
@@ -42,6 +43,19 @@ const viewportState={interval:"5",hidedexManualViewport:{interval:"5",mode:"norm
 assert.deepEqual(readManualViewport(viewportState),viewportState.hidedexManualViewport);
 assert.equal(readManualViewport({...viewportState,interval:"15"}),undefined);
 assert.equal(readManualViewport({...viewportState,hidedexManualViewport:{...viewportState.hidedexManualViewport!,min:NaN}}),undefined);
+// Price rendering never loses non-zero digits or changes non-price labels.
+for(const [input,expected] of [["46000.00","46000.0"],["45749.50","45749.5"],["0.00001230","0.0000123"],["0.00000001","0.00000001"],["-1.20","-1.2"],["1.00%","1.00%"],["00:03:36","00:03:36"]]){
+  assert.equal(trimPriceAxisZeros(input),expected);
+}
+const candle={time:1,open:100,high:110,low:90,close:104,volume:2};
+assert.equal(estimatedUsdVolume(candle),202);
+assert.equal(estimatedUsdVolume({...candle,volume:0}),0);
+assert.ok(Number.isNaN(estimatedUsdVolume({...candle,volume:undefined})));
+assert.ok(Number.isNaN(estimatedUsdVolume({...candle,volume:-1})));
+assert.equal(displayVolume(2020000,"usd","BTC"),"≈$2.02M");
+assert.equal(displayVolume(56.31,"token","BTC"),"56.31 BTC");
+assert.equal(readVolumeDenomination({getItem:()=>null}),"usd");
+assert.equal(readVolumeDenomination({getItem:()=>"token"}),"token");
 const position:Position={
   id:"demo-hype",symbol:"HYPE-PERP",type:"LONG",leverage:5,
   sourceCoin:"HYPE",size:0.13,entryPrice:78.629,markPrice:60.077,

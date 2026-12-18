@@ -158,10 +158,10 @@
   width:100%!important;
   height:100%!important;
 }
+/* Tool group menus now open from the full main button; retain the native
+   arrow element for its handlers, but remove the duplicate visual hit area. */
 .hidedex-vibe-host .vc-left-toolbar .vc-tool-arrow-zone{
-  min-height:18px;
-  min-width:14px;
-  touch-action:manipulation;
+  display:none!important;
 }
 .hidedex-vibe-host .vc-left-toolbar .vc-tool-btn:hover,
 .hidedex-vibe-host .vc-left-toolbar .vc-tool-btn.vc-active{
