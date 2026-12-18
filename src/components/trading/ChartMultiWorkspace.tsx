@@ -10,6 +10,7 @@ import ChartPositionHud,{type ChartLineAction} from "./ChartPositionHud";
 import MarketSelector from "./MarketSelector";
 import TVChart from "./TVChart";
 import ChartModeToggle from "./ChartModeToggle";
+import {initialWorkspaceHeight,FRESH_CHART_HEIGHT} from "../../lib/chartViewportPrefs";
 
 // The heavyweight Advanced chart is only loaded when an Advanced pane is visible.
 const AdvancedPane=React.lazy(()=>import("./VibeTradeChart").then(mod=>({default:mod.VibePane})));
@@ -267,14 +268,11 @@ export default function ChartMultiWorkspace({
   });
   const [focus,setFocus]=useState<number|null>(null);
   const [picker,setPicker]=useState<number|null>(null);
-  // Minimum chart height is the default for this workspace only. Adjustments
-  // are saved on this browser, independently of the legacy TVChart settings.
+  // Only a fresh workspace receives the taller default. Preserve all
+  // saved/manual heights, including the former minimum.
   const [height,setHeight]=useState(()=>{
-    try{
-      const saved=localStorage.getItem(HEIGHT_KEY);
-      const n=saved===null?NaN:Number(saved);
-      return Number.isFinite(n)&&n>=MIN_CHART_HEIGHT&&n<=800?n:MIN_CHART_HEIGHT;
-    }catch{return MIN_CHART_HEIGHT}
+    try{return initialWorkspaceHeight(localStorage,HEIGHT_KEY,SLOTS_KEY)}
+    catch{return FRESH_CHART_HEIGHT}
   });
   const drag=useRef<{y:number;h:number}|null>(null);
   const resizeFrame=useRef<number|null>(null);

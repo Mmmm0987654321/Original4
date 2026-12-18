@@ -10,6 +10,7 @@ import {installPositionDrawingInteractionGuard} from "../src/lib/chartPositionDr
 import {enableTouchPanAcrossPositionDrawings} from "../src/lib/chartRiskRewardTouchPan";
 import {installSelectedPositionTapDismiss} from "../src/lib/chartSelectedPositionTapDismiss";
 import type {Position} from "../src/types";
+import {initialWorkspaceHeight,FRESH_CHART_HEIGHT,savedCandleSpacing,FRESH_CANDLE_SPACING,readManualViewport} from "../src/lib/chartViewportPrefs";
 
 const dom=new JSDOM("<!DOCTYPE html><html><body><div id='root'></div></body></html>",{
   url:"https://hidedex.test",pretendToBeVisual:true,
@@ -19,6 +20,28 @@ Object.assign(globalThis,{window:dom.window,document:dom.window.document,Node:do
 Object.defineProperty(globalThis,"navigator",{configurable:true,value:dom.window.navigator});
 Object.defineProperty(globalThis,"localStorage",{configurable:true,value:dom.window.localStorage});
 Object.defineProperty(globalThis,"sessionStorage",{configurable:true,value:dom.window.sessionStorage});
+// Fresh height is persisted, even after the workspace records its slots.
+const heightKey="viewport-test-height",slotsKey="viewport-test-slots";
+assert.equal(initialWorkspaceHeight(localStorage,heightKey,slotsKey),FRESH_CHART_HEIGHT);
+localStorage.setItem(slotsKey,"[]");
+assert.equal(initialWorkspaceHeight(localStorage,heightKey,slotsKey),325);
+localStorage.setItem(heightKey,"240");
+assert.equal(initialWorkspaceHeight(localStorage,heightKey,slotsKey),240);
+localStorage.setItem(heightKey,"410");
+assert.equal(initialWorkspaceHeight(localStorage,heightKey,slotsKey),410);
+localStorage.removeItem(heightKey);
+assert.equal(initialWorkspaceHeight(localStorage,heightKey,slotsKey),240);
+localStorage.removeItem(heightKey);localStorage.removeItem(slotsKey);
+assert.equal(initialWorkspaceHeight(localStorage,heightKey,slotsKey),325);
+localStorage.removeItem(heightKey);
+assert.ok(FRESH_CANDLE_SPACING>6);
+for(const spacing of [.18,2,6,12.75,45,50])assert.equal(savedCandleSpacing(spacing),spacing);
+assert.equal(savedCandleSpacing(NaN),6);
+assert.equal(savedCandleSpacing(0),6);
+const viewportState={interval:"5",hidedexManualViewport:{interval:"5",mode:"normal",min:44000,max:46000}} as Parameters<typeof readManualViewport>[0];
+assert.deepEqual(readManualViewport(viewportState),viewportState.hidedexManualViewport);
+assert.equal(readManualViewport({...viewportState,interval:"15"}),undefined);
+assert.equal(readManualViewport({...viewportState,hidedexManualViewport:{...viewportState.hidedexManualViewport!,min:NaN}}),undefined);
 const position:Position={
   id:"demo-hype",symbol:"HYPE-PERP",type:"LONG",leverage:5,
   sourceCoin:"HYPE",size:0.13,entryPrice:78.629,markPrice:60.077,

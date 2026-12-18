@@ -5,6 +5,7 @@
  */
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {Chart,type SavedChart} from "vibechart";
+import {FRESH_CANDLE_SPACING,FRESH_RIGHT_OFFSET,savedCandleSpacing,readManualViewport,saveChartViewport,restoreManualViewport,type ViewportSavedChart} from "../../lib/chartViewportPrefs";
 import type {ChartPriceLine} from "../../lib/chartLines";
 import type {Position} from "../../types";
 import type {ChartLineAction} from "./ChartPositionHud";
@@ -449,7 +450,7 @@ export function VibePane({
       else if(action==="reset"){chart.resetView();}
       chart.requestRender("full");
       requestAnimationFrame(paint);
-      try{localStorage.setItem(storageKey,JSON.stringify(chart.save()))}catch{}
+      try{localStorage.setItem(storageKey,JSON.stringify(saveChartViewport(chart,riskScaleBefore.current)))}catch{}
     }catch{/* UI controls must never interfere with order state. */}
   },[paint,storageKey]);
   useEffect(()=>{
@@ -635,10 +636,11 @@ export function VibePane({
       for(const popup of popupNodes)popup.remove();
       popupNodes.clear();
     });
+    let pendingManualViewport:ReturnType<typeof readManualViewport>;
     const persist=()=>{
       if(!chart||cancelled)return;
       try{
-        const value=JSON.stringify(chart.save());
+        const value=JSON.stringify(saveChartViewport(chart,riskScaleBefore.current,pendingManualViewport));
         if(value.length<1_000_000)localStorage.setItem(storageKey,value);
       }catch{/* Some browsers block localStorage. */}
     };
@@ -647,10 +649,9 @@ export function VibePane({
       timer=setTimeout(persist,350);
     };
     try{
-      // Persisted manual price ranges are not serialized by VibeChart:
-      // restore the instrument, timeframe, drawings and indicators, but never
-      // restore a manual price axis without its matching range. That leaves
-      // candles offscreen after Original -> Advanced and volume still visible.
+      // VibeChart cannot serialize a manual price range itself. Keep its
+      // initial auto-scale safe, then restore a separately validated range
+      // once matching candles load. Never disable auto-scale without data.
       // Use savedData on construction to avoid two competing candle requests
       // (constructor initial load + chart.load immediately afterwards).
       // First visit after this update starts at 5m; later choices persist.
@@ -661,8 +662,9 @@ export function VibePane({
       try{
         const saved=localStorage.getItem(storageKey);
         if(saved&&saved.length<1_000_000){
-          const state=JSON.parse(saved) as SavedChart;
+          const state=JSON.parse(saved) as ViewportSavedChart;
           if(state.version===1&&(state.symbol===displayTicker||state.symbol===marketCoin)&&Array.isArray(state.drawings)&&state.drawings.length<1000){
+            pendingManualViewport=readManualViewport(state);
             restored={
               ...state,
               symbol:displayTicker,
@@ -693,7 +695,7 @@ export function VibePane({
               })),
               timeScale:state.timeScale?{
                 ...state.timeScale,
-                barSpacing:Math.max(4,Math.min(32,Number(state.timeScale.barSpacing)||6)),
+                barSpacing:savedCandleSpacing(state.timeScale.barSpacing),
               }:undefined,
             };
           }
@@ -709,7 +711,7 @@ export function VibePane({
         theme:siteTheme().mode,
         // Less axis text width -> more usable candle area without cropping prices.
         layout:{fontSize:11},
-        timeScale:{minBarSpacing:0.18},
+        timeScale:{minBarSpacing:0.18,...(!restored?{barSpacing:FRESH_CANDLE_SPACING,rightOffset:FRESH_RIGHT_OFFSET}:{})},
         symbolSettings:{precision:pricePrecision},
         ...(restored?{savedData:restored}:{}),
         toolbar:{symbolSearch:false,compare:false},
@@ -1205,7 +1207,22 @@ export function VibePane({
           if(event!=="visibleRangeChanged")schedule();
         }));
       }
-      disposers.push(chart.subscribe("dataLoaded",repaint));
+      let firstViewportLoad=true;
+      disposers.push(chart.subscribe("dataLoaded",({bars})=>{
+        if(firstViewportLoad&&bars>0&&chart){
+          firstViewportLoad=false;
+          const pending=pendingManualViewport;
+          pendingManualViewport=undefined;
+          if(pending)restoreManualViewport(chart,pending);
+          schedule();
+        }
+        repaint();
+      }));
+      // If the user acts before the first data request completes, never
+      // overwrite that interaction with a delayed saved-range restore.
+      const cancelPendingViewport=()=>{pendingManualViewport=undefined};
+      for(const event of ["pointerdown","wheel","keydown"])el.addEventListener(event,cancelPendingViewport,true);
+      disposers.push(()=>{for(const event of ["pointerdown","wheel","keydown"])el.removeEventListener(event,cancelPendingViewport,true)});
       const finishInteraction=()=>{repaint();schedule()};
       for(const event of ["pointerup","touchend","wheel"])el.addEventListener(event,finishInteraction,{passive:true});
       disposers.push(()=>{for(const event of ["pointerup","touchend","wheel"])el.removeEventListener(event,finishInteraction)});
