@@ -18,7 +18,7 @@ import {lastPriceEdgePlacement} from "../../lib/chartLastPriceEdge";
 import {installPositionDrawingInteractionGuard} from "../../lib/chartPositionDrawingGuard";
 import {enableTouchPanAcrossPositionDrawings} from "../../lib/chartRiskRewardTouchPan";
 import {installSelectedPositionTapDismiss} from "../../lib/chartSelectedPositionTapDismiss";
-import {installReliableLegendTouchActions} from "../../lib/chartLegendTouchActions";
+import {installReliableLegendTouchActions,installIndicatorLegendControls,repairSavedIndicatorIds,installUniqueIndicatorIds} from "../../lib/chartLegendTouchActions";
 import {installChartDisclosureControls} from "../../lib/chartDisclosureControls";
 import "./vibe-theme.css";
 
@@ -666,6 +666,7 @@ export function VibePane({
             restored={
               ...state,
               symbol:displayTicker,
+              indicators:repairSavedIndicatorIds(state.indicators),
               // Simplify old native Long/Short drawings without changing
               // their saved price/time points, P/L math, or editable handles.
               drawings:state.drawings.map(d=>
@@ -716,6 +717,9 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
+      // Keep each restored/new native indicator independently addressable.
+      disposers.push(installUniqueIndicatorIds(chart));
+      disposers.push(installIndicatorLegendControls(el));
       // A selected drawing tool works ONCE. After the first completed drawing
       // VibeChart's own _finishCreation() deactivates it so touch pans resume.
       // Also correct saved local charts carrying the old sticky-mode setting.

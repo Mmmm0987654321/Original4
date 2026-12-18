@@ -961,3 +961,68 @@
 .hidedex-vibe-host[data-chart-tool-active="true"] [data-chart-position-mark] * {
   pointer-events:none!important;
 }
+
+
+/* Advanced indicator legend only. Use the original action buttons, without
+   permanently occupying chart space or changing the main/volume controls. */
+.hidedex-vibe-host .vc-legend-row[data-source]:not([data-source="main"]):not([data-source="volume"]) .vc-legend-title {
+  cursor:pointer!important;
+  touch-action:manipulation;
+  pointer-events:auto;
+}
+.hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] > .vc-legend-buttons {
+  display:inline-flex!important;
+  flex:0 0 auto;
+  align-items:center;
+  pointer-events:auto!important;
+  gap:2px;
+}
+.hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] .vc-legend-btn {
+  pointer-events:auto!important;
+  touch-action:manipulation;
+}
+@media (hover:none),(pointer:coarse) {
+  .hidedex-vibe-host .vc-legend-row[data-source]:not([data-source="main"]):not([data-source="volume"]):not([data-hidedex-indicator-open]):hover > .vc-legend-buttons {
+    display:none!important;
+  }
+}
+@container (max-width:640px) {
+  .hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] {
+    width:100%;
+    max-width:100%;
+    min-width:0;
+    box-sizing:border-box;
+    gap:3px;
+  }
+  .hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] > .vc-legend-title {
+    flex:1 1 auto;
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  /* Keep actions within the plot even for a very long EMA/VWAP legend.
+     Hide only that row's values while editing; they return on outside tap. */
+  .hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] > .vc-legend-values {
+    display:none!important;
+  }
+  .hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] .vc-legend-btn {
+    width:28px!important;
+    min-width:28px!important;
+    height:28px!important;
+    min-height:28px!important;
+    flex:0 0 28px;
+  }
+}
+@container (max-width:220px) {
+  .hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] {
+    flex-wrap:wrap;
+  }
+  .hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] > .vc-legend-title {
+    flex:1 1 100%;
+  }
+  .hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] > .vc-legend-buttons {
+    flex-wrap:wrap;
+    max-width:100%;
+  }
+}

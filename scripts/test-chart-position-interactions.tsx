@@ -4,7 +4,7 @@ import {createRoot} from "react-dom/client";
 import {JSDOM} from "jsdom";
 import ChartPositionHud,{type ChartLineAction} from "../src/components/trading/ChartPositionHud";
 import ChartRiskRewardOverlay from "../src/components/trading/ChartRiskRewardOverlay";
-import {installReliableLegendTouchActions} from "../src/lib/chartLegendTouchActions";
+import {installReliableLegendTouchActions,installIndicatorLegendControls,repairSavedIndicatorIds,installUniqueIndicatorIds} from "../src/lib/chartLegendTouchActions";
 import {installChartDisclosureControls} from "../src/lib/chartDisclosureControls";
 import {installPositionDrawingInteractionGuard} from "../src/lib/chartPositionDrawingGuard";
 import {enableTouchPanAcrossPositionDrawings} from "../src/lib/chartRiskRewardTouchPan";
@@ -159,6 +159,79 @@ pointer("pointerup",legendMount,23,260,190);
 assert.equal(nativeCalls.length,2,"Scrolling away never opens Settings.");
 uninstallLegendTouch();
 legendMount.remove();
+
+// Each native study must retain its own actions even after saved-state
+// restore and the chart library's frequent live legend replacement.
+const savedStudies=[
+  {id:"src_1",priceScaleId:"right",inputs:{length:9},styles:{line:"blue"}},
+  {id:"src_1",priceScaleId:"right",inputs:{length:26},styles:{line:"green"}},
+  {id:"hidedex_indicator_1",priceScaleId:"right",inputs:{length:14},styles:{line:"red"}},
+];
+const repaired=repairSavedIndicatorIds(savedStudies);
+assert.equal(new Set(repaired.map(s=>s.id)).size,3);
+assert.equal(repaired[0],savedStudies[0],"Keep an already unique native source.");
+assert.equal(savedStudies[1].id,"src_1","Never mutate stored chart objects.");
+assert.deepEqual({...repaired[1],id:"src_1"},savedStudies[1],"Repair identity only; keep styles and inputs.");
+assert.deepEqual(repairSavedIndicatorIds(repaired),repaired,"Identity migration is idempotent.");
+const fakeStudies=repaired.map(s=>({id:s.id,priceScaleId:s.priceScaleId}));
+const fakeChart={
+  getIndicators:()=>fakeStudies,
+  addIndicator:(_def:unknown,_inputs?:unknown,opts?:{id?:string})=>{
+    const item={id:opts?.id??"src_1",priceScaleId:"right"};
+    fakeStudies.push(item);return item;
+  },
+} as unknown as Parameters<typeof installUniqueIndicatorIds>[0];
+const restoreAdd=installUniqueIndicatorIds(fakeChart);
+fakeChart.addIndicator("EMA");fakeChart.addIndicator("EMA Cross");
+assert.equal(new Set(fakeStudies.map(s=>s.id)).size,5,"New native IDs cannot collide with restored sources.");
+restoreAdd();
+
+const indicatorMount=document.createElement("div");
+document.body.appendChild(indicatorMount);
+const indicatorCalls:Array<{source:string;action:string;x:number;y:number}>=[];
+const indicatorRows=["study_a","study_b","study_c"];
+const renderStudies=()=>{
+  indicatorMount.innerHTML=indicatorRows.map((source,i)=>
+    '<div class="vc-legend-row" data-source="'+source+'"><span class="vc-legend-title">'+(i===2?"RSI":"EMA")+'</span>'+
+    '<span class="vc-legend-values">123.45</span><span class="vc-legend-buttons">'+
+    ["hide","settings","remove","moreMenu"].map(action=>'<button class="vc-legend-btn" data-action="'+action+'">'+action+'</button>').join("")+
+    '</span></div>').join("");
+  for(const btn of indicatorMount.querySelectorAll<HTMLButtonElement>(".vc-legend-btn"))
+    btn.addEventListener("click",event=>indicatorCalls.push({source:btn.closest<HTMLElement>("[data-source]")!.dataset.source!,action:btn.dataset.action!,x:event.clientX,y:event.clientY}));
+};
+renderStudies();
+const uninstallIndicatorControls=installIndicatorLegendControls(indicatorMount);
+const studyRow=(source:string)=>indicatorMount.querySelector<HTMLElement>('[data-source="'+source+'"]')!;
+const studyTitle=(source:string)=>studyRow(source).querySelector(".vc-legend-title")!;
+const studyButton=(source:string,action:string)=>studyRow(source).querySelector('[data-action="'+action+'"]')!;
+const isStudyOpen=(source:string)=>studyRow(source).hasAttribute("data-hidedex-indicator-open");
+pointer("pointerdown",studyTitle("study_b"),30,100,80);
+renderStudies();
+pointer("pointerup",indicatorMount,30,100,80);
+assert.ok(isStudyOpen("study_b")&&!isStudyOpen("study_a"),"Open the exact selected study, even with the same title.");
+for(const [index,action] of ["settings","hide","moreMenu","remove"].entries()){
+  pointer("pointerdown",studyButton("study_b",action),31+index,200,110);
+  renderStudies();
+  pointer("pointerup",indicatorMount,31+index,200,110);
+  await Promise.resolve(); // MutationObserver restores disclosure on the new row.
+  assert.ok(isStudyOpen("study_b"));
+  studyButton("study_b",action).dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,detail:1,clientX:200,clientY:110}));
+  assert.equal(indicatorCalls.length,index+1,"One release triggers exactly one native action.");
+  assert.deepEqual(indicatorCalls[index],{source:"study_b",action,x:200,y:110});
+}
+pointer("pointerdown",studyTitle("study_c"),40,100,80);
+pointer("pointerup",studyTitle("study_c"),40,100,80);
+assert.ok(isStudyOpen("study_c")&&!isStudyOpen("study_b"),"Switch between pane studies.");
+pointer("pointerdown",studyButton("study_c","remove"),41,100,80);
+pointer("pointerup",document.body,41,160,80);
+assert.equal(indicatorCalls.length,4,"Scrolling must not trigger a destructive action.");
+document.body.dispatchEvent(new dom.window.Event("pointerdown",{bubbles:true}));
+assert.ok(!isStudyOpen("study_c"),"Outside tap closes indicator controls.");
+studyTitle("study_a").dispatchEvent(new dom.window.KeyboardEvent("keydown",{bubbles:true,key:"Enter"}));
+assert.ok(isStudyOpen("study_a"),"Keyboard activation opens the native controls.");
+document.dispatchEvent(new dom.window.KeyboardEvent("keydown",{bubbles:true,key:"Escape"}));
+assert.ok(!isStudyOpen("study_a"),"Escape closes the controls.");
+uninstallIndicatorControls();indicatorMount.remove();
 // User interaction regression: no permanent Eye/Settings/More or zoom chrome.
 // A chart/OHLC tap reveals them, outside tap or Escape conceals them.
 const disclosureHost=document.createElement("div");
