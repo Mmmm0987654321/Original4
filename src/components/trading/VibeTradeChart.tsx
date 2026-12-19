@@ -12,6 +12,7 @@ import type {Position} from "../../types";
 import type {ChartLineAction} from "./ChartPositionHud";
 import ChartRiskRewardOverlay,{type RiskRewardDraft,type RiskRewardLayout} from "./ChartRiskRewardOverlay";
 import {installNativePositionLabels} from "../../lib/nativePositionLabels";
+import {priceToTargetValue} from "../../lib/chartTriggerTargets";
 import {installNativePositionSizingTracking} from "../../lib/nativePositionSizing";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import {ensureSingleUseDrawingMode} from "../../lib/chartDrawingToolMode";
@@ -64,7 +65,10 @@ function syncChartTheme(chart:Chart,precision:number){
     rightPriceScale:{textColor:axisText,borderColor:theme.border},
     timeScale:{textColor:theme.muted,borderColor:theme.border},
     watermark:{visible:false},
-    symbol:{precision},
+    // Keep the native price-axis last-value badge green/red. Make ONLY the
+    // in-pane current-price guide neutral/dotted so it cannot be mistaken for
+    // a green Take Profit trigger.
+    symbol:{precision,priceLine:{visible:true,width:1,style:1,color:theme.mode==="light"?"#94a3b8":"#667586"}},
     volume:{upColor:"rgba(8,153,129,0.34)",downColor:"rgba(242,54,69,0.34)",overlay:true,scaleMargins:{top:0.83,bottom:0}},
   });
 }
@@ -1346,6 +1350,12 @@ export function VibePane({
   },[marketCoin,slot,storageKey,paint,onUnavailable,onReady,displayTicker,pricePrecision]);
   const entryPnl=position?.metricAvailability?.pnl===false||!Number.isFinite(position?.unrealizedPnl)
     ?null:Number(position?.unrealizedPnl);
+  // Same gross-price P/L equation and availability rules as the protected
+  // TP/SL editor. It is an estimate, not a guaranteed realized profit.
+  const previewPnl=dragPreview&&position&&position.status!=="CLOSED"
+    ?priceToTargetValue(position,"pnl",dragPreview.price):null;
+  const previewPnlText=previewPnl===null?"P/L —":
+    "est. "+(previewPnl>=0?"+":"")+previewPnl.toFixed(2)+" USDC";
   return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
     <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
     {showScaleButton&&<button type="button" aria-label="Price and time scale controls" aria-expanded={scaleOpen}
@@ -1411,7 +1421,7 @@ export function VibePane({
               onClick={event=>tapQuickProtection(event,kind,mark)}>
               {kind.toUpperCase()}
             </button>)}
-          <div className="ml-[3px] flex h-6 min-w-0 shrink items-center">
+          <div className="ml-[3px] flex h-6 w-[min(188px,calc(100%-5px))] min-w-0 shrink items-center">
           <button type="button" title={"Manage position · "+mark.label+" · "+fmt(mark.price)}
             aria-label={"Manage "+symbol+" position; tap to set TP/SL or close"}
             onPointerDown={event=>entryPointerDown(event,mark)}
@@ -1430,7 +1440,7 @@ export function VibePane({
               if(suppressEntryClickRef.current){suppressEntryClickRef.current=false;return}
               onLineAction("entry",mark.key,mark.price);
             }}
-            className="hidedex-position-entry-badge flex h-6 min-w-0 max-w-[185px] items-center overflow-hidden rounded-l border border-r-0 text-[10px] font-bold tabular-nums hover:brightness-110 sm:max-w-[240px]"
+            className="hidedex-position-entry-badge flex h-6 min-w-0 flex-1 items-center justify-between overflow-hidden rounded-l border border-r-0 text-[10px] font-bold tabular-nums hover:brightness-110"
             data-side={position?.type==="SHORT"?"short":"long"}
             style={{touchAction:"none",userSelect:"none"}}>
             <span className="hidedex-position-entry-qty shrink-0 whitespace-nowrap px-1">
@@ -1492,18 +1502,26 @@ export function VibePane({
           onReview={reviewRiskReward} onCancel={cancelRiskReward}/>}
       {dragPreview&&<div data-testid="chart-tpsl-drag-preview" className="pointer-events-none absolute inset-0"
         aria-label={dragPreview.kind==="tp"?"Take Profit price preview":"Stop Loss price preview"}>
-        {marks.filter(mark=>mark.kind==="entry"&&!mark.offscreen).slice(0,1).map(mark=>
-          <div key={mark.key} className="absolute pointer-events-none"
+        {/* Five currently-scaled candle widths, never a full-chart color band.
+            The colored area is transient: dragPreview clears on release/cancel. */}
+        {marks.filter(mark=>mark.kind==="entry"&&!mark.offscreen).slice(0,1).map(mark=>{
+          const timeSpacing=chartRef.current?.model.timeScale.barSpacing??10;
+          const fiveCandles=Math.max(12,Math.min(115,timeSpacing*5));
+          return <div key={mark.key} className="absolute pointer-events-none"
             style={{top:Math.min(mark.y,dragPreview.y),height:Math.max(1,Math.abs(mark.y-dragPreview.y)),
-              left:mark.left,right:mark.right,
-              backgroundColor:dragPreview.kind==="tp"?"rgba(16,185,129,.19)":"rgba(244,63,94,.19)"}}/>)}
-        <div className="absolute border-t border-dashed" style={{top:dragPreview.y,left:marks.find(mark=>mark.kind==="entry")?.left??50,
+              right:mark.right,width:fiveCandles,
+              backgroundColor:dragPreview.kind==="tp"?"rgba(16,185,129,.19)":"rgba(244,63,94,.19)"}}/>;
+        })}
+        <div className="absolute border-t border-dashed" style={{top:dragPreview.y,
+          left:marks.find(mark=>mark.kind==="entry")?.left??50,
           right:marks.find(mark=>mark.kind==="entry")?.right??60,
           borderTopColor:dragPreview.kind==="tp"?"#34d399":"#fb7185"}}>
-          <span className="absolute right-0 -top-[11px] rounded border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white shadow-sm"
+          <span title="Estimated gross P/L excludes fees, funding and slippage"
+            className="absolute right-0 -top-[13px] flex h-7 w-[min(173px,55vw)] items-center justify-between gap-1 overflow-hidden rounded border px-1.5 text-[10px] font-semibold tabular-nums text-white shadow-sm"
             style={{backgroundColor:dragPreview.kind==="tp"?"#0c5543":"#732533",
               borderColor:dragPreview.kind==="tp"?"#34d399":"#fb7185"}}>
-            {fmt(dragPreview.price)}
+            <span className="shrink-0">{fmt(dragPreview.price)}</span>
+            <span className="min-w-0 truncate text-right">{previewPnlText}</span>
           </span>
         </div>
       </div>}

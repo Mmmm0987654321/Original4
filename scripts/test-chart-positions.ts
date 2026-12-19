@@ -181,8 +181,16 @@ assert.ok(hudSource.includes('requestedLineAction.kind==="cancel-protection"')&&
   hudSource.includes('showOrder(order,"cancel")'),"Cancel X must open verified order confirmation.");
 assert.ok(advanced.includes('data-testid="chart-tpsl-drag-preview"')&&
   !advanced.includes('preview {fmt(dragPreview.price)} · Confirm to save')&&
-  advanced.includes('Math.min(mark.y,dragPreview.y)'),
-  "TP/SL dragging shows stable numeric-only price and temporary shaded zone.");
+  advanced.includes('Math.min(mark.y,dragPreview.y)')&&
+  advanced.includes('timeSpacing*5')&&advanced.includes('width:fiveCandles'),
+  "TP/SL drag zone stays within five candle widths.");
+assert.ok(advanced.includes('priceToTargetValue(position,"pnl",dragPreview.price)')&&
+  advanced.includes('previewPnlText')&&
+  advanced.includes('P/L —'),
+  "Display gross P/L only with verified entry/size; otherwise label unavailable.");
+assert.ok(advanced.includes('priceLine:{visible:true,width:1,style:1,color:theme.mode==="light"')&&
+  advanced.includes('hidedex-position-entry-badge flex h-6 min-w-0 flex-1'),
+  "Current-market guide is neutral while the price-axis badge stays directional; entry/TP/SL align.");
 assert.ok(advanced.includes('w-[min(188px,calc(100%-5px))]')&&
   advanced.includes('onLineAction("cancel-protection",mark.key,mark.price)'),
   "TP and SL confirmed badges match entry height/alignment and expose protected cancel.");
