@@ -54,25 +54,29 @@ export function installNativePositionLabels(drawing:Drawing){
     const last=rc.mainSeries.bars[rc.mainSeries.bars.length-1]?.close;
     const plan=calculateDrawingPlan(metrics,last,drawing.style);
     const solid=(v:unknown,fallback:string)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
-    const distance=(value:number)=>format(Math.abs(value-metrics.entry),precision);
-    const targetTitle="Target: "+distance(metrics.target)+" ("+format(Math.abs(metrics.targetPct))+"%) · "+format(metrics.targetTicks,0);
-    const stopTitle="Stop: "+distance(metrics.stop)+" ("+format(Math.abs(metrics.stopPct))+"%) · "+format(metrics.stopTicks,0);
-    const targetOutcome="Profit: +"+money(plan.targetProfit)+" · Amount: "+format(plan.targetAmount,2);
-    const stopOutcome="Loss: −"+money(plan.stopLoss)+" · Amount: "+format(plan.stopAmount,2);
-    const pnlText=(plan.isExample?"Plan P&L: ":"P&L: ")+
-      (plan.pnl===null?"—":signed(plan.pnl)+" "+quoteCurrency)+
-      " · Qty: "+format(plan.qty,6);
-    const ratioText="Risk/Reward Ratio: "+format(metrics.ratio);
+    // Compact reference-style values: only one actual level price, percent,
+    // P&L and quantity; no repeated distance/tick labels or "Plan" prefix.
+    const targetHeading="TARGET · "+signed(Math.abs(metrics.targetPct))+"%";
+    const stopHeading="STOP LOSS · "+signed(-Math.abs(metrics.stopPct))+"%";
+    const targetPrice="Price: "+format(metrics.target,precision);
+    const stopPrice="Price: "+format(metrics.stop,precision);
+    const targetProfit="Profit: +"+money(plan.targetProfit);
+    const stopLoss="Loss: −"+money(plan.stopLoss);
+    const targetAmount="Amount: "+money(plan.targetAmount);
+    const stopAmount="Amount: "+money(plan.stopAmount);
+    const pnlText="P&L: "+(plan.pnl===null?"—":signed(plan.pnl)+" "+quoteCurrency);
+    const qtyText="Qty: "+format(plan.qty,6);
+    const ratioText="Risk/Reward: "+format(metrics.ratio);
     const centerColor=plan.pnl!==null&&plan.pnl<0?"#93334a":"#087f70";
     const labels:Label[]=[
       {kind:"target",y:target.y,outside:target.y<entry.y?-1:1,
         color:solid(drawing.style.profitBackground,"#087f70"),
-        lines:[targetTitle,"Target Price: "+format(metrics.target,precision),targetOutcome]},
+        lines:[targetHeading,targetPrice,targetProfit,targetAmount]},
       {kind:"entry",y:entry.y,outside:0,color:centerColor,
-        lines:["Entry: "+format(metrics.entry,precision),pnlText,ratioText]},
+        lines:["ENTRY · "+format(metrics.entry,precision),pnlText,qtyText,ratioText]},
       {kind:"stop",y:stop.y,outside:stop.y<entry.y?-1:1,
         color:solid(drawing.style.stopBackground,"#c32c43"),
-        lines:[stopTitle,"Stop Price: "+format(metrics.stop,precision),stopOutcome]}
+        lines:[stopHeading,stopPrice,stopLoss,stopAmount]}
     ];
     const ctx=rc.ctx;
     ctx.save();
@@ -85,7 +89,7 @@ export function installNativePositionLabels(drawing:Drawing){
       ctx.font="500 "+font+"px "+rc.fontFamily;
       ctx.textAlign="center";ctx.textBaseline="middle";
       const pad=7;
-      const maxWidth=Math.max(42,Math.min(290,rc.width-8));
+      const maxWidth=Math.max(42,Math.min(210,rc.width-8));
       const maxTextWidth=Math.max(28,maxWidth-pad*2);
       const wrapLine=(line:string):string[]=>{
         const parts=line.split(" · ");
