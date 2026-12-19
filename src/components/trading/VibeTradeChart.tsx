@@ -1407,7 +1407,8 @@ export function VibePane({
               Hide each once its confirmed line exists; tap edits in the
               existing modal, dragging previews a price before review. */}
           {position&&position.status!=="CLOSED"&&Number(position.size)>0&&
-            (["tp","sl"] as const).filter(kind=>!marks.some(item=>item.kind===kind)).map(kind=>
+            (["tp","sl"] as const).filter(kind=>!lines.some(item=>item.kind===kind)&&
+              !(Number(kind==="tp"?position.tpPrice:position.slPrice)>0)).map(kind=>
             <button key={kind} type="button"
               data-testid={"chart-position-quick-"+kind}
               aria-label={"Set "+(kind==="tp"?"Take Profit":"Stop Loss")+" for "+symbol+"; tap or drag to choose price"}
@@ -1461,39 +1462,46 @@ export function VibePane({
           </div>
         </div>
         :onLineAction&&(mark.kind==="tp"||mark.kind==="sl"||mark.kind==="buy"||mark.kind==="sell")
-        ?<button type="button" title={"Manage "+mark.label+" — confirm exchange changes"}
-          onPointerDown={event=>beginLineDrag(event,mark)}
-          onPointerMove={moveLineDrag}
-          onPointerUp={endLineDrag}
-          onPointerCancel={cancelLineDrag}
-          onClick={event=>{
-            event.stopPropagation();
-            if(suppressLineClick.current){suppressLineClick.current=false;return}
-            onLineAction(mark.kind,mark.key,mark.price);
-          }}
-          className={"pointer-events-auto absolute right-0 -top-[12px] flex h-6 w-[min(188px,calc(100%-5px))] min-w-0 items-center overflow-hidden rounded border text-[10px] font-bold tabular-nums shadow-sm "+((mark.kind==="tp"||mark.kind==="sl")?"hidedex-protection-level hidedex-protection-"+mark.kind:"bg-brand-surface")}
-          style={{borderColor:mark.color,color:mark.kind==="tp"||mark.kind==="sl"?"#ffffff":mark.color,
-            touchAction:mark.kind==="tp"||mark.kind==="sl"?"none":"manipulation",
-            cursor:mark.offscreen?"pointer":mark.kind==="tp"||mark.kind==="sl"?"ns-resize":"pointer"}}>
-          <span className="shrink-0 border-r border-white/25 px-1.5">
-            {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.kind==="tp"?"Take Profit":mark.kind==="sl"?"Stop Loss":mark.kind==="buy"?"BUY":"SELL"}
-          </span>
-          {(mark.kind==="tp"||mark.kind==="sl")&&position&&Number.isFinite(position.entryPrice)&&position.entryPrice>0&&Number(position.size)>0
-            ?<span className="min-w-0 flex-1 truncate px-1 text-right">
-                {fmt(Number(position.size))} · {((position.type==="LONG"?1:-1)*(mark.price-position.entryPrice)*Number(position.size))>=0?"+":""}
-                {((position.type==="LONG"?1:-1)*(mark.price-position.entryPrice)*Number(position.size)).toFixed(2)} USD
-              </span>
-            :<span className="min-w-0 flex-1 truncate px-1" style={{borderColor:mark.color}}>{fmt(mark.price)}</span>}
+        ?<div className={"pointer-events-auto absolute right-0 -top-[12px] flex h-6 w-[min(188px,calc(100%-5px))] min-w-0 items-stretch overflow-hidden rounded border text-[10px] font-bold tabular-nums shadow-sm "+((mark.kind==="tp"||mark.kind==="sl")?"hidedex-protection-level hidedex-protection-"+mark.kind:"bg-brand-surface")}
+          style={{borderColor:mark.color,
+            opacity:dragPreview?.id===mark.key?.9:1}}>
+          <button type="button" title={"Manage "+mark.label+" — confirm exchange changes"}
+            aria-label={"Edit "+(mark.kind==="tp"?"TP":mark.kind==="sl"?"SL":mark.label)+" at "+fmt(mark.price)}
+            onPointerDown={event=>beginLineDrag(event,mark)}
+            onPointerMove={moveLineDrag}
+            onPointerUp={endLineDrag}
+            onPointerCancel={cancelLineDrag}
+            onClick={event=>{
+              event.stopPropagation();
+              if(suppressLineClick.current){suppressLineClick.current=false;return}
+              onLineAction(mark.kind,mark.key,mark.price);
+            }}
+            className="flex h-full min-w-0 flex-1 items-center overflow-hidden text-left"
+            style={{touchAction:mark.kind==="tp"||mark.kind==="sl"?"none":"manipulation",
+              cursor:mark.offscreen?"pointer":mark.kind==="tp"||mark.kind==="sl"?"ns-resize":"pointer",
+              color:mark.kind==="tp"||mark.kind==="sl"?"#ffffff":mark.color}}>
+            <span className="shrink-0 border-r border-white/25 px-1.5">
+              {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.kind==="tp"?"TP":mark.kind==="sl"?"SL":mark.kind==="buy"?"BUY":"SELL"}
+            </span>
+            {(mark.kind==="tp"||mark.kind==="sl")&&position&&Number.isFinite(position.entryPrice)&&position.entryPrice>0&&Number(position.size)>0
+              ?<>
+                <span className="shrink-0 px-1">{fmt(Number(position.size))}</span>
+                <span className="min-w-0 flex-1 truncate px-1 text-right"
+                  title="Estimated gross P/L, excluding fees and funding">
+                  {((position.type==="LONG"?1:-1)*(mark.price-position.entryPrice)*Number(position.size))>=0?"+":""}
+                  {((position.type==="LONG"?1:-1)*(mark.price-position.entryPrice)*Number(position.size)).toFixed(2)} USD
+                </span>
+              </>
+              :<span className="min-w-0 flex-1 truncate px-1">{fmt(mark.price)}</span>}
+          </button>
           {(mark.kind==="tp"||mark.kind==="sl")&&
-            <span role="button" tabIndex={0}
-              aria-label={"Review cancel "+(mark.kind==="tp"?"Take Profit":"Stop Loss")+" order"}
+            <button type="button"
+              aria-label={"Review cancel "+(mark.kind==="tp"?"TP":"SL")+" order"}
               title="Review cancellation of this protection only"
               onPointerDown={event=>event.stopPropagation()}
-              onPointerUp={event=>event.stopPropagation()}
               onClick={event=>{event.preventDefault();event.stopPropagation();onLineAction("cancel-protection",mark.key,mark.price);}}
-              onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();event.stopPropagation();onLineAction("cancel-protection",mark.key,mark.price);}}}
-              className="flex h-full w-6 shrink-0 items-center justify-center border-l border-white/25 bg-black/15 text-[15px] text-white">×</span>}
-        </button>
+              className="flex h-full w-5 shrink-0 items-center justify-center border-l border-white/25 bg-black/15 text-[14px] text-white">×</button>}
+        </div>
         :null}
       </div>)}
       {riskDraft&&riskLayout&&riskDraft.positionId===position?.id&&
@@ -1502,22 +1510,19 @@ export function VibePane({
           onReview={reviewRiskReward} onCancel={cancelRiskReward}/>}
       {dragPreview&&<div data-testid="chart-tpsl-drag-preview" className="pointer-events-none absolute inset-0"
         aria-label={dragPreview.kind==="tp"?"Take Profit price preview":"Stop Loss price preview"}>
-        {/* Five currently-scaled candle widths, never a full-chart color band.
-            The colored area is transient: dragPreview clears on release/cancel. */}
-        {marks.filter(mark=>mark.kind==="entry"&&!mark.offscreen).slice(0,1).map(mark=>{
-          const timeSpacing=chartRef.current?.model.timeScale.barSpacing??10;
-          const fiveCandles=Math.max(12,Math.min(115,timeSpacing*5));
-          return <div key={mark.key} className="absolute pointer-events-none"
+        {/* Preview zone shares exactly the compact position-badge footprint,
+            and extends vertically only between real Entry and dragged price. */}
+        {marks.filter(mark=>mark.kind==="entry"&&!mark.offscreen).slice(0,1).map(mark=>
+          <div key={mark.key} className="absolute pointer-events-none"
             style={{top:Math.min(mark.y,dragPreview.y),height:Math.max(1,Math.abs(mark.y-dragPreview.y)),
-              right:mark.right,width:fiveCandles,
-              backgroundColor:dragPreview.kind==="tp"?"rgba(16,185,129,.19)":"rgba(244,63,94,.19)"}}/>;
-        })}
+              right:mark.right,width:"min(188px,calc(100% - 5px))",
+              backgroundColor:dragPreview.kind==="tp"?"rgba(16,185,129,.19)":"rgba(244,63,94,.19)"}}/>)}
         <div className="absolute border-t border-dashed" style={{top:dragPreview.y,
-          left:marks.find(mark=>mark.kind==="entry")?.left??50,
           right:marks.find(mark=>mark.kind==="entry")?.right??60,
+          width:"min(188px,calc(100% - 5px))",
           borderTopColor:dragPreview.kind==="tp"?"#34d399":"#fb7185"}}>
           <span title="Estimated gross P/L excludes fees, funding and slippage"
-            className="absolute right-0 -top-[13px] flex h-7 w-[min(173px,55vw)] items-center justify-between gap-1 overflow-hidden rounded border px-1.5 text-[10px] font-semibold tabular-nums text-white shadow-sm"
+            className="absolute right-0 -top-[12px] flex h-6 w-full items-center justify-between gap-1 overflow-hidden rounded border px-1.5 text-[10px] font-semibold tabular-nums text-white shadow-sm"
             style={{backgroundColor:dragPreview.kind==="tp"?"#0c5543":"#732533",
               borderColor:dragPreview.kind==="tp"?"#34d399":"#fb7185"}}>
             <span className="shrink-0">{fmt(dragPreview.price)}</span>

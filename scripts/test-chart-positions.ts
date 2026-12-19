@@ -182,8 +182,18 @@ assert.ok(hudSource.includes('requestedLineAction.kind==="cancel-protection"')&&
 assert.ok(advanced.includes('data-testid="chart-tpsl-drag-preview"')&&
   !advanced.includes('preview {fmt(dragPreview.price)} · Confirm to save')&&
   advanced.includes('Math.min(mark.y,dragPreview.y)')&&
-  advanced.includes('timeSpacing*5')&&advanced.includes('width:fiveCandles'),
-  "TP/SL drag zone stays within five candle widths.");
+  advanced.includes('width:"min(188px,calc(100% - 5px))"')&&
+  !advanced.includes('timeSpacing*5'),
+  "Temporary TP/SL drag zone matches the compact Entry/TP/SL badge width.");
+assert.ok(advanced.includes('mark.kind==="tp"?"TP":mark.kind==="sl"?"SL"')&&
+  !advanced.includes('mark.kind==="tp"?"Take Profit":mark.kind==="sl"?"Stop Loss"'),
+  "Confirmed protection badges must say TP/SL only, not full words.");
+assert.ok(advanced.includes('lines.some(item=>item.kind===kind)')&&
+  advanced.includes('Number(kind==="tp"?position.tpPrice:position.slPrice)>0'),
+  "Quick-create TP/SL buttons disappear when real confirmed protection exists.");
+assert.ok(advanced.includes('aria-label={"Review cancel "+(mark.kind==="tp"?"TP":"SL")')&&
+  advanced.includes('onLineAction("close",mark.key,mark.price)'),
+  "All three badges preserve their distinct cancel/close controls.");
 assert.ok(advanced.includes('priceToTargetValue(position,"pnl",dragPreview.price)')&&
   advanced.includes('previewPnlText')&&
   advanced.includes('P/L —'),
