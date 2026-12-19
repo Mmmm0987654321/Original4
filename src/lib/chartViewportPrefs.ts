@@ -1,5 +1,5 @@
 import type {Chart,SavedChart} from "vibechart";
-import {followManualPriceRange,type ManualPriceRange} from "./chartManualPriceFollow";
+import type {ManualPriceRange} from "./chartManualPriceFollow";
 
 export const FRESH_CHART_HEIGHT=350;
 export const FRESH_CANDLE_SPACING=7;
@@ -63,19 +63,10 @@ export function restoreManualViewport(chart:Chart,range:ManualViewport):boolean{
   try{
     const raw=chart.priceScale("main","right").raw;
     if(chart.interval!==range.interval||raw.mode!==range.mode||!raw.isAutoScale)return false;
-    const visible=chart.timeScale().getVisibleLogicalRange();
-    const series=raw.providers.find(provider=>provider.isMainSeries&&provider.visible!==false);
-    const latest=chart.model.bars.at(-1);
-    if(!latest)return false;
-    const candles=series?.priceRange(Math.floor(visible.from),Math.ceil(visible.to))??{min:latest.low,max:latest.high};
-    const manual={min:raw.toInternal(range.min),max:raw.toInternal(range.max)};
-    const low=raw.toInternal(candles.min),high=raw.toInternal(candles.max);
-    if(!validRange(manual)||!Number.isFinite(low)||!Number.isFinite(high))return false;
-    // A chart reopens at the latest data, which may have moved while closed.
-    // Move only the center when necessary; never change the chosen zoom span.
-    const next=followManualPriceRange(manual,{min:Math.min(low,high),max:Math.max(low,high)})??manual;
-    const prices={min:raw.fromInternal(next.min),max:raw.fromInternal(next.max)};
-    if(!validRange(prices))return false;
+    // Restore EXACTLY the user's saved Y position and zoom. The old code
+    // recentered it against recent candles, undoing deliberate vertical pans.
+    if(!chart.model.bars.at(-1)||!validRange(range))return false;
+    const prices={min:range.min,max:range.max};
     raw.setPriceRange(prices,true);
     chart.requestRender("full");
     return true;

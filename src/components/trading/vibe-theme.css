@@ -887,6 +887,28 @@
   max-width:calc(100% - 16px)!important;
 }
 
+/* Only the selected drawing's floating edit menu is reduced. The left
+   drawing rail, chart trading controls and native edit actions are unchanged. */
+.hidedex-vibe-host .vc-floating-toolbar:not([hidden]){
+  gap:1px!important;
+  padding:1px 3px!important;
+  border-radius:7px!important;
+}
+.hidedex-vibe-host .vc-floating-toolbar .vc-btn{
+  width:26px!important;
+  min-width:26px!important;
+  height:26px!important;
+  padding:3px!important;
+}
+@container (max-width:640px){
+  .hidedex-vibe-host .vc-floating-toolbar .vc-btn{
+    width:24px!important;
+    min-width:24px!important;
+    height:24px!important;
+    padding:2px!important;
+  }
+}
+
 /* Keep the main legend in the same place throughout pan, crosshair changes,
    OHLC expansion and native button disclosure. Native legend HTML is rebuilt
    on streaming ticks; reserve its row height and overlay the action buttons

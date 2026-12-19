@@ -14,7 +14,6 @@ import ChartRiskRewardOverlay,{type RiskRewardDraft,type RiskRewardLayout} from 
 import {installNativePositionLabels} from "../../lib/nativePositionLabels";
 import {installNativePositionSizingTracking} from "../../lib/nativePositionSizing";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
-import {followManualPriceRange} from "../../lib/chartManualPriceFollow";
 import {ensureSingleUseDrawingMode} from "../../lib/chartDrawingToolMode";
 import {lastPriceEdgePlacement} from "../../lib/chartLastPriceEdge";
 import {installPositionDrawingInteractionGuard} from "../../lib/chartPositionDrawingGuard";
@@ -177,7 +176,8 @@ export function VibePane({
       if(!chart)return;
       const raw=chart.priceScale("main","right").raw;
       raw.setPriceRange({min:previous.min,max:previous.max},true);
-      raw.setAutoScale(true);
+      // A TP/SL preview must not erase a deliberately manual candle scale.
+      if(previous.auto)raw.setAutoScale(true);
       
       chart.requestRender("full");
     }catch{/* Restoring an optional visual planning tool must not change trades. */}
@@ -1060,13 +1060,23 @@ export function VibePane({
       const plotTouchStart=(event:TouchEvent)=>{
         plotTouch=null;
         if(!chart||event.touches.length!==1||chart.activeTool||
-          chart.drawings.creating||chart.drawings.selected)return;
+          chart.drawings.creating)return;
         const pane=event.target instanceof Element?event.target.closest<HTMLElement>(".vc-pane"):null;
         if(!pane||!el.contains(pane))return;
         const paneId=pane.dataset.pane||"main";
         const scale=chart.priceScale(paneId,"right").raw;
         if(scale.isAutoScale||!scale.priceRange())return;
         const point=event.touches[0];
+        // Blank plot space can pan vertically even while a drawing remains
+        // selected. A touch ON that selected drawing instead belongs to its
+        // native body/handle drag, never the price-scale pan.
+        if(chart.drawings.selected){
+          const bounds=pane.getBoundingClientRect();
+          try{
+            const hit=chart.drawings.hitTest(point.clientX-bounds.left,point.clientY-bounds.top,paneId);
+            if(hit?.drawing===chart.drawings.selected)return;
+          }catch{return}
+        }
         plotTouch={identifier:point.identifier,paneId,startX:point.clientX,
           startY:point.clientY,lastY:point.clientY,direction:"pending"};
       };
@@ -1168,28 +1178,9 @@ export function VibePane({
         lastPriceBadge=null;lastPriceAxis=null;
       });
       scheduleLastPriceEdge();
-      // Moving to older/newer candles must not silently undo the user's price
-      // axis zoom. Shift only the manual Y-range, preserving its exact span.
-      // When automatic price scaling is enabled, leave VibeChart unchanged.
-      const followVisibleManualCandles=()=>{
-        if(!chart||cancelled||plotTouch?.direction==="vertical")return;
-        try{
-          const scale=chart.priceScale("main","right").raw;
-          if(scale.isAutoScale)return;
-          const manual=scale.internalRange();
-          const visible=chart.timeScale().getVisibleLogicalRange();
-          const series=scale.providers.find(provider=>provider.isMainSeries&&provider.visible!==false);
-          if(!manual||!visible||!series)return;
-          const candles=series.priceRange(Math.floor(visible.from),Math.ceil(visible.to));
-          if(!candles)return;
-          const lower=scale.toInternal(candles.min),upper=scale.toInternal(candles.max);
-          const next=followManualPriceRange(manual,{min:Math.min(lower,upper),max:Math.max(lower,upper)});
-          if(!next)return;
-          scale.setPriceRange({min:scale.fromInternal(next.min),max:scale.fromInternal(next.max)},true);
-          chart.requestRender("full");
-        }catch{/* Insufficient candle data must leave manual zoom untouched. */}
-      };
-      disposers.push(chart.subscribe("visibleRangeChanged",followVisibleManualCandles));
+      // The user's manually positioned Y viewport stays fixed while browsing
+      // historical candles. Only explicit axis/plot drags change its center;
+      // changing the X range never silently recenters the price scale.
       // The app owns the palette. Repaint the canvas immediately when the global
       // appearance changes (including user-selected monochrome/light presets).
       const updateTheme=()=>{

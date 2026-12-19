@@ -483,8 +483,12 @@ assert.equal(lowerCandles!.max-lowerCandles!.min,2000);
 const widerCandles=followManualPriceRange(initialManualRange,{min:42000,max:48000});
 assert.ok(widerCandles===null||widerCandles.max-widerCandles.min===2000,"Too-wide candles may be centered but never rescaled.");
 assert.equal(followManualPriceRange({min:0,max:0},{min:2,max:4}),null);
-assert.ok(advanced.includes('chart.subscribe("visibleRangeChanged",followVisibleManualCandles)'));
-assert.ok(advanced.includes('scale.scrollByPixels(dy)')&&advanced.includes('gesture.direction==="pending"'),
+assert.ok(!advanced.includes("followVisibleManualCandles"),
+  "Horizontal candle browsing must never recenter a manually positioned Y viewport.");
+assert.ok(advanced.includes("if(previous.auto)raw.setAutoScale(true)"),
+  "Closing a TP/SL draft must preserve a previously manual price scale.");
+assert.ok(advanced.includes('scale.scrollByPixels(dy)')&&advanced.includes('gesture.direction==="pending"')&&
+  advanced.includes('if(hit?.drawing===chart.drawings.selected)return;'),
   "Mobile vertical pan must not interfere with horizontal navigation.");
 assert.ok(advanced.includes('document.addEventListener("pointerdown",dismissToolbarOnOutside,true)'));
 assert.ok(vibeCss.includes('data-cursor-interacted="true"'),"Default cursor highlight must be neutral.");
@@ -626,3 +630,10 @@ assert.ok(advanced.includes("installSelectedPositionTapDismiss(el,chart)"));
 assert.ok(!advanced.includes("pendingHideTap"),
   "Do not leave the old race-prone pointerup dismissal handler installed.");
 console.log("HYPE selected planning drawing vs. new tool pointerup regression PASS.");
+assert.ok(vibeCss.includes("width:24px!important;")&&
+  vibeCss.includes(".vc-floating-toolbar .vc-btn"),
+  "Only the selected native drawing edit menu is compact on a phone.");
+assert.ok(readFileSync("src/lib/chartRiskRewardTouchPan.ts","utf8").includes("manager.selected===hit.drawing"),
+  "An explicitly selected Long/Short plan must keep its native full-body drag.");
+assert.ok(readFileSync("src/lib/chartViewportPrefs.ts","utf8").includes("const prices={min:range.min,max:range.max}"),
+  "Saved manual Y position must restore exactly, without automatic recentering.");

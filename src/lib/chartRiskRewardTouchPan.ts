@@ -15,9 +15,9 @@ type TouchBodyCandidate={
  * Mobile-only fix for HYPE/SOL saved Risk-Reward drawings.
  * VibeChart hits the full shaded Long/Short rectangle as an editable body,
  * which ordinarily captures every touch drag and prevents chart scrolling.
- * A finger drag over the body should PAN the chart; a deliberate stationary
- * tap should still SELECT the planning drawing for edits. Individual handles
- * continue to use VibeChart's native drag behavior. Active new drawing tools
+ * An UNSELECTED plan yields a swipe to chart navigation; a tap selects it.
+ * Once selected, every shaded-body area is draggable via VibeChart's native
+ * drag state, as are its handles. Do not intercept an already selected plan. Active new drawing tools
  * continue to receive their native points (do not bypass placement).
  */
 export function enableTouchPanAcrossPositionDrawings(
@@ -41,6 +41,10 @@ export function enableTouchPanAcrossPositionDrawings(
       const hit=manager.hitTest(point.clientX-bounds.left,point.clientY-bounds.top,paneId);
       if(hit?.target?.type!=="body"||
         (hit.drawing.type!=="long_position"&&hit.drawing.type!=="short_position"))return;
+      // An explicitly selected plan belongs to the native drawing manager:
+      // moving ANY shaded-body area must drag the entire editable plan.
+      // Only an UNSELECTED plan yields its body to chart navigation.
+      if(manager.selected===hit.drawing)return;
       candidate={identifier:point.identifier,startX:point.clientX,startY:point.clientY,
         paneId,drawing:hit.drawing,moved:false};
     }catch{/* Bad historical drawings must not prevent native chart navigation. */}

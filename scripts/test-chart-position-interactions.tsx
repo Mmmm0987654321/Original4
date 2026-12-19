@@ -381,6 +381,17 @@ assert.equal(touchManager.onPointerDown({x:70,y:85,paneId:"main"}),true,
   "A NEW Short drawing must receive its native tool touch.");
 assert.equal(dragTouches,1);
 activeTool=null;
+// Once the same plan has been explicitly selected, native body drag wins over
+// chart panning even when the finger starts away from a corner handle.
+touchManager.selected=savedHypePlan;
+selectedDrawing=savedHypePlan;
+touchEvent("touchstart",80,105);
+assert.equal(touchManager.onPointerDown({x:70,y:85,paneId:"main"}),true,
+  "Selected Long/Short must be draggable from any shaded-body area.");
+assert.equal(dragTouches,2,"Use the native body drag once selected.");
+touchEvent("touchmove",135,112);
+touchEvent("touchend",135,112);
+assert.equal(selectedDrawing,savedHypePlan,"Body dragging must not deselect the plan.");
 offTouchPan();
 assert.equal(touchManager.onPointerDown,originalDown,"Restore native pointer handling when pane closes.");
 plot.remove();

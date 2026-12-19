@@ -54,18 +54,21 @@ export function installNativePositionLabels(drawing:Drawing){
     const estimatedPnl=metrics.sizingConfirmed&&Number.isFinite(last)?
       (last-metrics.entry)*(metrics.side==="LONG"?1:-1)*metrics.qty*pointValue*lotSize:null;
     const solid=(v:unknown,fallback:string)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
+    // Compact presentation: do not repeat a blank-money line in BOTH zones.
+    // Geometric levels and R:R remain readable before sizing; dollar
+    // scenarios appear only after the user explicitly entered the inputs.
     const labels:Label[]=[
       {kind:"target",y:target.y,outside:target.y<entry.y?-1:1,color:solid(drawing.style.profitBackground,"#087f70"),lines:[
-        "Target: "+format(Math.abs(metrics.target-metrics.entry),precision)+" ("+format(Math.abs(metrics.targetPct))+"%)",
-        format(metrics.targetTicks,0)+" ticks"+(metrics.sizingConfirmed?" · +"+money(metrics.reward):" · amount not set")]},
+        "Target: "+signed(metrics.targetPct)+"% · "+format(metrics.targetTicks,0)+" ticks",
+        ...(metrics.sizingConfirmed?["Scenario +"+money(metrics.reward)]:[])]},
       {kind:"entry",y:entry.y,outside:0,color:"#28504d",lines:[
         "R:R "+format(metrics.ratio)+" · PLAN ONLY",
-        ...(metrics.sizingConfirmed?[
-          "Qty "+format(metrics.qty,6)+(estimatedPnl===null?"":" · Scenario P/L "+signed(estimatedPnl)+" "+metrics.currency)
-        ]:["Not an open position · set size in Settings"]) ]},
+        metrics.sizingConfirmed
+          ?"Qty "+format(metrics.qty,6)+(estimatedPnl===null?"":" · Scenario P/L "+signed(estimatedPnl)+" "+metrics.currency)
+          :"Not an open position · amount not set"]},
       {kind:"stop",y:stop.y,outside:stop.y<entry.y?-1:1,color:solid(drawing.style.stopBackground,"#c32c43"),lines:[
-        "Stop: "+format(Math.abs(metrics.stop-metrics.entry),precision)+" ("+format(Math.abs(metrics.stopPct))+"%)",
-        format(metrics.stopTicks,0)+" ticks"+(metrics.sizingConfirmed?" · −"+money(metrics.riskAmount):" · amount not set")]}
+        "Stop: "+signed(metrics.stopPct)+"% · "+format(metrics.stopTicks,0)+" ticks",
+        ...(metrics.sizingConfirmed?["Scenario −"+money(metrics.riskAmount)]:[])]}
     ];
     const ctx=rc.ctx;
     ctx.save();
