@@ -300,7 +300,7 @@ const nativeCtx={ctx:fakeCanvas,selected:true,creating:false,hovered:false,width
 nativeMock.render(nativeCtx);
 assert.equal(originalCalls,1);
 assert.ok(emitted.some(t=>t.startsWith("Target:"))&&emitted.some(t=>t.startsWith("Stop:"))&&
-  emitted.some(t=>t.includes("ticks"))&&emitted.some(t=>t.includes("R:R"))&&emitted.some(t=>t.includes("Scenario P/L")),
+  emitted.some(t=>t.includes("ticks"))&&emitted.some(t=>t.includes("R:R"))&&emitted.some(t=>t.includes("Qty "))&&emitted.some(t=>t.includes("Est. P/L")),
   "Actual canvas render includes Target, Stop, P/L, quantity, ticks and ratio.");
 assert.equal(rects.length,3);
 for(const r of rects)assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=220&&r.y+r.h<=300);
