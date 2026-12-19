@@ -607,7 +607,7 @@ assert.ok(emitted.some(t=>t.includes("Target: 10 (10%) · 20"))&&
   emitted.some(t=>t.includes("Qty: —"))&&
   emitted.some(t=>t.includes("Risk/Reward Ratio: 2")),
   "Unsized LONG shows price geometry, P&L/Qty placeholders and risk/reward without a wallet.");
-assert.ok(!emitted.some(t=>/PLAN ONLY|Profit:|Loss:|Amount:|USDC|Open P&L/.test(t)),
+assert.ok(!emitted.some(t=>/PLAN ONLY|Profit:|Loss:|USDC|Open P&L|Amount: (?!—)/.test(t)),
   "Without explicitly configured sizing, no fictitious dollar P/L or amounts.");
 const unsizedShortMock={
   ...unsizedMock,type:"short_position",
@@ -623,7 +623,7 @@ assert.ok(emitted.some(t=>t.includes("Target: 10 (10%) · 20"))&&
   emitted.filter(t=>t.includes("Stop Price: 105")).length===1&&
   emitted.some(t=>t.includes("Risk/Reward Ratio: 2")),
   "Unsized SHORT shows reference details independently of wallet state.");
-assert.ok(!emitted.some(t=>/PLAN ONLY|Profit:|Loss:|Amount:|USDC|Open P&L/.test(t)),
+assert.ok(!emitted.some(t=>/PLAN ONLY|Profit:|Loss:|USDC|Open P&L|Amount: (?!—)/.test(t)),
   "Unsized SHORT does not fabricate USDC figures.");
 // Read-only automatic quantities need exact same-market/side and nearby entry.
 const autoDraw={type:"long_position",points:drawnLong.points,style:{accountSize:0,risk:0}};
