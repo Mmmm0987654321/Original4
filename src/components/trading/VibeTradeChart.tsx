@@ -612,35 +612,25 @@ export function VibePane({
       }
       const opener=target.closest(".vc-left-toolbar .vc-tool-btn,.vc-top-toolbar .vc-btn,.vc-legend-btn");
       if(opener&&el.contains(opener)){lastPopupTrigger=opener;lastPopupTriggerAt=Date.now();}
-      const row=target.closest(".hidedex-vibe-dialog-backdrop .vc-ind-row");
-      if(!row||target.closest(".vc-ind-star")||!ownedActivePopups().some(p=>p.contains(row)))return;
-      const before=chart?.model.indicators.length??0;
-      queueMicrotask(()=>{
-        if(!cancelled&&chart&&chart.model.indicators.length>before){
-          const dialog=row.closest<HTMLElement>(".hidedex-vibe-dialog-backdrop");
-          if(dialog)nativeDialogClose(dialog);
-        }
-      });
     };
-    const popupEnterCapture=(event:KeyboardEvent)=>{
-      if(event.key!=="Enter"||!(event.target instanceof Element))return;
-      const input=event.target.closest(".hidedex-vibe-dialog-backdrop .vc-search-input");
-      if(!input||!ownedActivePopups().some(p=>p.contains(input)))return;
-      const before=chart?.model.indicators.length??0;
-      queueMicrotask(()=>{
-        if(!cancelled&&chart&&chart.model.indicators.length>before){
-          const dialog=input.closest<HTMLElement>(".hidedex-vibe-dialog-backdrop");
-          if(dialog)nativeDialogClose(dialog);
+    // Close the native indicator picker only after VibeChart fires
+    // indicatorAdded. The previous DOM/microtask count often fired before
+    // the actual native add, leaving the dialog stuck on Android.
+    const closeIndicatorPickerAfterAdd=()=>{
+      requestAnimationFrame(()=>{
+        if(cancelled)return;
+        for(const popup of ownedActivePopups()){
+          if(popup.classList.contains("vc-dialog-backdrop")&&popup.querySelector(".vc-ind-dialog")){
+            nativeDialogClose(popup);
+          }
         }
       });
     };
     document.addEventListener("pointerdown",popupOutsidePointerDown,true);
     document.addEventListener("click",popupClickCapture,true);
-    document.addEventListener("keydown",popupEnterCapture,true);
     disposers.push(()=>{
       document.removeEventListener("pointerdown",popupOutsidePointerDown,true);
       document.removeEventListener("click",popupClickCapture,true);
-      document.removeEventListener("keydown",popupEnterCapture,true);
     });
     let volumeDisplay:ReturnType<typeof installVolumeDenomination>|undefined;
     const portalVars=["--vc-bg","--vc-bg2","--vc-bg3","--vc-text","--vc-text2",
@@ -949,6 +939,7 @@ export function VibePane({
       };
       compactPriceAxes();
       disposers.push(chart.subscribe("indicatorAdded",()=>requestAnimationFrame(compactPriceAxes)));
+      disposers.push(chart.subscribe("indicatorAdded",closeIndicatorPickerAfterAdd));
       disposers.push(chart.subscribe("indicatorRemoved",()=>requestAnimationFrame(compactPriceAxes)));
       // Restore VibeChart's native bottom range presets and their candle mapping.
       // No custom popup or per-click interception.

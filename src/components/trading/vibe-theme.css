@@ -1215,3 +1215,22 @@
   color:var(--accent-primary)!important;
   background:var(--bg-overlay-active)!important;
 }
+
+/* Advanced dialog primary/secondary buttons must have contrasting text
+   regardless of theme; these dialogs are portaled outside the chart root. */
+.hidedex-vibe-dialog-backdrop .vc-dialog-footer button.vc-primary {
+  background:var(--vc-text,#ffffff)!important;
+  color:var(--vc-bg,#101114)!important;
+  -webkit-text-fill-color:var(--vc-bg,#101114)!important;
+  border:1px solid var(--vc-text,#ffffff)!important;
+}
+.hidedex-vibe-dialog-backdrop .vc-dialog-footer button.vc-secondary {
+  background:var(--vc-bg2,#1b1d21)!important;
+  color:var(--vc-text,#ffffff)!important;
+  -webkit-text-fill-color:var(--vc-text,#ffffff)!important;
+  border:1px solid var(--vc-border,#444)!important;
+}
+.hidedex-vibe-dialog-backdrop .vc-dialog-footer button:disabled {
+  opacity:.45!important;
+  cursor:not-allowed;
+}
