@@ -5,7 +5,7 @@ type Context=Parameters<Drawing["render"]>[0];
 type Label={kind:"target"|"entry"|"stop";lines:string[];y:number;outside:number;color:string};
 export function layoutDrawingLabels(labels:ReadonlyArray<Label>,width:number,height:number,lineHeight:number){
   const margin=4,gap=3;
-  const ordered=labels.filter(l=>Number.isFinite(l.y)&&l.y>=0&&l.y<=height).map(l=>({...l,h:l.lines.length*lineHeight+4}));
+  const ordered=labels.filter(l=>Number.isFinite(l.y)&&l.y>=0&&l.y<=height).map(l=>({...l,h:l.lines.length*lineHeight+6}));
   const total=ordered.reduce((n,l)=>n+l.h,0)+Math.max(0,ordered.length-1)*gap;
   if(width<50||height<total+margin*2)return [];
   const result=ordered.map(l=>({...l,top:Math.max(margin,Math.min(height-margin-l.h,l.outside<0?l.y-l.h-4:l.outside>0?l.y+4:l.y-l.h/2))})).sort((a,b)=>a.y-b.y);
@@ -58,28 +58,27 @@ export function installNativePositionLabels(drawing:Drawing){
       (last-metrics.entry)*(metrics.side==="LONG"?1:-1)*metrics.qty*pointValue*lotSize:null;
     const solid=(v:unknown,fallback:string)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
 
-    // Compact two-line reference labels. Never confuse a drawing estimate
-    // with actual exchange P/L, account balance or a submitted order.
+    // Position tool estimates are not exchange orders or live position P/L.
+    // The reference uses absolute percentages and numeric tick counts.
     const distance=(value:number)=>format(Math.abs(value-metrics.entry),precision);
-    const ticks=(value:number)=>format(value,0)+" ticks";
-    const targetTitle="Target: "+distance(metrics.target)+" ("+signed(metrics.targetPct)+"%) · "+ticks(metrics.targetTicks);
-    const stopTitle="Stop: "+distance(metrics.stop)+" ("+signed(metrics.stopPct)+"%) · "+ticks(metrics.stopTicks);
+    const targetTitle="Target: "+distance(metrics.target)+" ("+format(Math.abs(metrics.targetPct))+"%) · "+format(metrics.targetTicks,0);
+    const stopTitle="Stop: "+distance(metrics.stop)+" ("+format(Math.abs(metrics.stopPct))+"%) · "+format(metrics.stopTicks,0);
     const targetOutcome=metrics.sizingConfirmed
-      ?"Profit +"+format(metrics.reward,2)+" · Amount "+money(metrics.accountAtTarget)
-      :"Price "+format(metrics.target,precision);
+      ?"Profit: +"+money(metrics.reward)+" · Amount: "+format(metrics.accountAtTarget)
+      :"Price: "+format(metrics.target,precision);
     const stopOutcome=metrics.sizingConfirmed
-      ?"Loss −"+format(metrics.riskAmount,2)+" · Amount "+money(metrics.accountAtStop)
-      :"Price "+format(metrics.stop,precision);
+      ?"Loss: −"+money(metrics.riskAmount)+" · Amount: "+format(metrics.accountAtStop)
+      :"Price: "+format(metrics.stop,precision);
     const ratioText="Risk/Reward Ratio: "+format(metrics.ratio);
-    const pnlText=estimatedPnl===null
-      ?(metrics.sizingConfirmed?"Est. P/L — · Qty "+format(metrics.qty,6):
-        "Entry "+format(metrics.entry,precision)+" · P/L —")
-      :"Est. P/L "+signed(estimatedPnl)+" "+quoteCurrency+" · Qty "+format(metrics.qty,6);
+    const pnlText=metrics.sizingConfirmed
+      ?"P&L: "+(estimatedPnl===null?"—":signed(estimatedPnl)+" "+quoteCurrency)+" · Qty: "+format(metrics.qty,6)
+      :"P&L: — · Qty: —";
+    const centerColor=estimatedPnl!==null&&estimatedPnl<0?"#93334a":"#087f70";
     const labels:Label[]=[
       {kind:"target",y:target.y,outside:target.y<entry.y?-1:1,
         color:solid(drawing.style.profitBackground,"#087f70"),
         lines:[targetTitle,targetOutcome]},
-      {kind:"entry",y:entry.y,outside:0,color:"#087f70",
+      {kind:"entry",y:entry.y,outside:0,color:centerColor,
         lines:[pnlText,ratioText]},
       {kind:"stop",y:stop.y,outside:stop.y<entry.y?-1:1,
         color:solid(drawing.style.stopBackground,"#c32c43"),
@@ -90,28 +89,39 @@ export function installNativePositionLabels(drawing:Drawing){
     try{
       ctx.setLineDash([]);ctx.globalAlpha=1;
 
-      const visible=labels.filter(l=>l.y>=0&&l.y<=rc.height);
-      const lineCount=visible.reduce((n,l)=>n+l.lines.length,0);
-      const fitFont=lineCount
-        ?Math.floor((rc.height-8-visible.length*4-Math.max(0,visible.length-1)*3)/lineCount)-2:11;
-      // A much smaller, stable label footprint than the prior 13-16px boxes.
-      // The last fit constraint prevents three labels colliding vertically.
-      const font=Math.max(9,Math.min(11,fitFont,rc.width<200?10:11));
+      // Wrap on the separator instead of squeezing digits horizontally.
+      const font=rc.width<200?10:11;
       const lineHeight=font+2;
       ctx.font="500 "+font+"px "+rc.fontFamily;
       ctx.textAlign="center";ctx.textBaseline="middle";
+      const pad=7;
+      const maxWidth=Math.max(42,Math.min(290,rc.width-8));
+      const maxTextWidth=Math.max(28,maxWidth-pad*2);
+      const wrapLine=(line:string):string[]=>{
+        const parts=line.split(" · ");
+        const wrapped:string[]=[];
+        let current="";
+        for(const part of parts){
+          const candidate=current?current+" · "+part:part;
+          if(current&&ctx.measureText(candidate).width>maxTextWidth){
+            wrapped.push(current);
+            current=part;
+          }else current=candidate;
+        }
+        if(current)wrapped.push(current);
+        return wrapped;
+      };
+      const wrapped=labels.map(l=>({...l,lines:l.lines.flatMap(wrapLine)}));
       const center=(entry.x+target.x)/2;
-      for(const l of layoutDrawingLabels(labels,rc.width,rc.height,lineHeight)){
-        const maxWidth=Math.max(40,Math.min(280,rc.width-8));
-        const pad=6;
-        const w=Math.min(maxWidth,Math.max(58,...l.lines.map(t=>ctx.measureText(t).width))+pad*2);
+      for(const l of layoutDrawingLabels(wrapped,rc.width,rc.height,lineHeight)){
+        const w=Math.min(maxWidth,Math.ceil(Math.max(40,...l.lines.map(t=>ctx.measureText(t).width))+pad*2));
         const x=Math.max(4,Math.min(rc.width-w-4,center-w/2));
-        ctx.globalAlpha=.94;ctx.fillStyle=l.color;
+        ctx.globalAlpha=.95;ctx.fillStyle=l.color;
         ctx.fillRect(x,l.top,w,l.h);
-        ctx.strokeStyle="rgba(255,255,255,.26)";ctx.lineWidth=1;
+        ctx.strokeStyle="rgba(255,255,255,.28)";ctx.lineWidth=1;
         ctx.strokeRect(x+.5,l.top+.5,w-1,l.h-1);
         ctx.globalAlpha=1;ctx.fillStyle="#ffffff";
-        l.lines.forEach((t,i)=>ctx.fillText(t,x+w/2,l.top+2+lineHeight*(i+.5),w-pad*2));
+        l.lines.forEach((t,i)=>ctx.fillText(t,x+w/2,l.top+3+lineHeight*(i+.5),w-pad*2));
       }
     }finally{ctx.restore()}
   };
