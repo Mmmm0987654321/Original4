@@ -10,7 +10,9 @@ export function installReliableLegendTouchActions(host:HTMLElement):()=>void {
   type LegendAction="settings"|"moreMenu";
   let pending:{pointerId:number;source:string;action:LegendAction;x:number;y:number}|null=null;
   let skipNative:{x:number;y:number;at:number}|null=null;
-  const selector='.vc-legend-row:is([data-source="main"],[data-source="volume"]) .vc-legend-btn:is([data-action="settings"],[data-action="moreMenu"])';
+  // Volume buttons have their own robust, redraw-safe release handler.
+  // Keep the existing main candle OHLC handlers entirely unchanged.
+  const selector='.vc-legend-row[data-source="main"] .vc-legend-btn:is([data-action="settings"],[data-action="moreMenu"])';
   const down=(event:PointerEvent)=>{
     pending=null;
     if(event.pointerType!=="touch"&&event.pointerType!=="pen")return;

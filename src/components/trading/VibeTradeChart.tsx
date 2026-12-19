@@ -21,6 +21,7 @@ import {enableTouchPanAcrossPositionDrawings} from "../../lib/chartRiskRewardTou
 import {installSelectedPositionTapDismiss} from "../../lib/chartSelectedPositionTapDismiss";
 import {installReliableLegendTouchActions,installIndicatorLegendControls,repairSavedIndicatorIds,installUniqueIndicatorIds} from "../../lib/chartLegendTouchActions";
 import {installChartDisclosureControls} from "../../lib/chartDisclosureControls";
+import {installVolumeLegendControls} from "../../lib/chartVolumeLegendControls";
 import "./vibe-theme.css";
 
 const VIBE_HEIGHT_KEY="user_chart_height";
@@ -876,7 +877,6 @@ export function VibePane({
       // after user interaction inside the chart. Outside tap/Escape hides them.
       disposers.push(installChartDisclosureControls(legendHost,el));
       let ohlcExpanded=false;
-      let volumeControlsOpen=false;
       const setOhlcExpanded=(open:boolean)=>{
         if(ohlcExpanded===open)return;
         ohlcExpanded=open;
@@ -884,12 +884,6 @@ export function VibePane({
         const toggle=el.querySelector<HTMLButtonElement>(".hidedex-ohlc-toggle");
         toggle?.setAttribute("aria-expanded",String(open));
         toggle?.setAttribute("aria-label",(open?"Hide":"Show")+" candle Open, High, Low and Close prices");
-      };
-      const setVolumeControlsOpen=(open:boolean)=>{
-        volumeControlsOpen=open;
-        legendHost?.setAttribute("data-volume-controls-open",String(open));
-        el.querySelector<HTMLElement>('.vc-legend-row[data-source="volume"] .vc-legend-title')
-          ?.setAttribute("aria-expanded",String(open));
       };
       // The VibeChart histogram intentionally uses semi-transparent bars.
       // Its legend reuses the bar color; make only the live text opaque.
@@ -932,33 +926,10 @@ export function VibePane({
             brightenVolumeText(item.querySelector<HTMLElement>(".vc-legend-value"));
           }
         }
-        const volumeLabel=el.querySelector<HTMLElement>('.vc-legend-row[data-source="volume"] .vc-legend-title');
-        if(volumeLabel){
-          volumeLabel.setAttribute("role","button");
-          volumeLabel.setAttribute("tabindex","0");
-          volumeLabel.setAttribute("aria-label","Volume controls: Hide, Settings and More");
-          volumeLabel.setAttribute("aria-expanded",String(volumeControlsOpen));
-          volumeLabel.setAttribute("title","Tap to show volume controls");
-        }
       };
-      // Keep VibeChart's original Settings / Hide / More actions and callbacks.
-      // Only reveal its already-existing buttons when Volume is tapped.
-      const volumeLabelSelector='.vc-legend-row[data-source="volume"] .vc-legend-title';
-      const volumeToggleClick=(event:MouseEvent)=>{
-        const target=event.target;
-        if(!(target instanceof Element)||!target.closest(volumeLabelSelector))return;
-        event.preventDefault();
-        event.stopPropagation();
-        setVolumeControlsOpen(!volumeControlsOpen);
-      };
-      const volumeToggleKey=(event:KeyboardEvent)=>{
-        const target=event.target;
-        if(!(target instanceof Element)||!target.closest(volumeLabelSelector))return;
-        if(event.key==="Enter"||event.key===" "){
-          event.preventDefault();
-          setVolumeControlsOpen(!volumeControlsOpen);
-        }
-      };
+      // Capture one reliable tap before native redraws or stopPropagation.
+      // The helper only reveals real Volume actions and restores hidden volume.
+      if(legendHost)disposers.push(installVolumeLegendControls(legendHost,el,chart));
       const ohlcCloseOutside=(event:PointerEvent)=>{
         if(!ohlcExpanded)return;
         const target=event.target;
@@ -970,36 +941,17 @@ export function VibePane({
       const ohlcCloseEscape=(event:KeyboardEvent)=>{
         if(event.key==="Escape")setOhlcExpanded(false);
       };
-      const volumeCloseOutside=(event:PointerEvent)=>{
-        if(!volumeControlsOpen)return;
-        const target=event.target;
-        if(target instanceof Element&&legendHost?.contains(target)&&target.closest('.vc-legend-row[data-source="volume"]'))return;
-        setVolumeControlsOpen(false);
-      };
-      const volumeCloseEscape=(event:KeyboardEvent)=>{
-        if(event.key==="Escape"&&volumeControlsOpen)setVolumeControlsOpen(false);
-      };
-      el.addEventListener("click",volumeToggleClick);
-      el.addEventListener("keydown",volumeToggleKey);
       document.addEventListener("pointerdown",ohlcCloseOutside,true);
       document.addEventListener("keydown",ohlcCloseEscape,true);
-      document.addEventListener("pointerdown",volumeCloseOutside,true);
-      document.addEventListener("keydown",volumeCloseEscape,true);
       const labelObserver=new MutationObserver(decorateLegend);
       labelObserver.observe(el,{childList:true,subtree:true});
       disposers.push(()=>{
         labelObserver.disconnect();
-        el.removeEventListener("click",volumeToggleClick);
-        el.removeEventListener("keydown",volumeToggleKey);
         document.removeEventListener("pointerdown",ohlcCloseOutside,true);
         document.removeEventListener("keydown",ohlcCloseEscape,true);
-        document.removeEventListener("pointerdown",volumeCloseOutside,true);
-        document.removeEventListener("keydown",volumeCloseEscape,true);
         legendHost?.removeAttribute("data-ohlc-expanded");
-        legendHost?.removeAttribute("data-volume-controls-open");
       });
       legendHost?.setAttribute("data-ohlc-expanded","false");
-      setVolumeControlsOpen(false);
       decorateLegend();
       // Native chart supports price-scale dragging with MOUSE only. On mobile
       // the axis receives PointerEvents but the library has no touch-axis

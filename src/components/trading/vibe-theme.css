@@ -1053,3 +1053,92 @@
     max-width:100%;
   }
 }
+
+
+/* Selected native Volume legend, in the same location and style as the
+   reference's blue-outlined indicator action bar. Its real Hide, Settings,
+   Remove and More handlers are retained; no second toolbar is created. */
+.hidedex-vibe-host[data-volume-controls-open="true"] .vc-legend-row[data-source="volume"]{
+  display:flex!important;
+  align-items:center!important;
+  flex-wrap:nowrap!important;
+  gap:5px!important;
+  width:max-content;
+  max-width:calc(100cqw - 76px);
+  min-height:34px!important;
+  height:auto!important;
+  padding:2px 5px!important;
+  box-sizing:border-box;
+  background:var(--bg-secondary)!important;
+  border:1.5px solid #3b82f6!important;
+  border-radius:6px!important;
+  box-shadow:0 1px 6px rgba(59,130,246,.16)!important;
+  white-space:nowrap!important;
+  position:relative;
+  z-index:15;
+}
+.hidedex-vibe-host[data-volume-controls-open="true"] .vc-legend-row[data-source="volume"] .vc-legend-title{
+  color:var(--text-primary)!important;
+  font-weight:650!important;
+  flex:0 0 auto;
+  cursor:pointer!important;
+}
+.hidedex-vibe-host[data-volume-controls-open="true"] .vc-legend-row[data-source="volume"] .vc-legend-values{
+  display:none!important;
+}
+.hidedex-vibe-host[data-volume-controls-open="true"] .vc-legend-row[data-source="volume"] > .vc-legend-buttons{
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:3px!important;
+  margin-left:auto!important;
+  flex:0 0 auto;
+  pointer-events:auto!important;
+}
+.hidedex-vibe-host[data-volume-controls-open="true"] .vc-legend-row[data-source="volume"] .vc-legend-btn{
+  display:inline-flex!important;
+  align-items:center;
+  justify-content:center;
+  min-width:28px!important;
+  width:28px!important;
+  min-height:28px!important;
+  height:28px!important;
+  border-radius:5px;
+  color:var(--text-primary)!important;
+  cursor:pointer;
+  pointer-events:auto!important;
+  touch-action:manipulation;
+}
+.hidedex-vibe-host[data-volume-controls-open="true"] .vc-legend-row[data-source="volume"] .vc-legend-btn:hover,
+.hidedex-vibe-host[data-volume-controls-open="true"] .vc-legend-row[data-source="volume"] .vc-legend-btn:focus-visible{
+  background:var(--bg-overlay-active)!important;
+}
+.hidedex-vibe-host .hidedex-volume-restore{
+  border:1px solid var(--border-brand);
+  border-radius:5px;
+  color:var(--text-muted);
+  background:var(--bg-secondary);
+  padding:4px 7px;
+  font-size:11px;
+  cursor:pointer;
+  pointer-events:auto;
+  touch-action:manipulation;
+  white-space:nowrap;
+}
+.hidedex-vibe-host .hidedex-volume-restore:focus-visible{
+  outline:2px solid #3b82f6;
+}
+@container (max-width:640px){
+  .hidedex-vibe-host[data-volume-controls-open="true"] .vc-legend-row[data-source="volume"]{
+    max-width:calc(100cqw - 67px)!important;
+    min-height:34px!important;
+    height:auto!important;
+    flex-wrap:nowrap!important;
+    white-space:nowrap!important;
+  }
+  .hidedex-vibe-host[data-volume-controls-open="true"] .vc-legend-row[data-source="volume"] .vc-legend-btn{
+    min-width:28px!important;
+    width:28px!important;
+    min-height:28px!important;
+    height:28px!important;
+  }
+}

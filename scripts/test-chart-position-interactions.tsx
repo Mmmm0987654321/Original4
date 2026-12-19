@@ -6,6 +6,7 @@ import ChartPositionHud,{type ChartLineAction} from "../src/components/trading/C
 import ChartRiskRewardOverlay from "../src/components/trading/ChartRiskRewardOverlay";
 import {installReliableLegendTouchActions,installIndicatorLegendControls,repairSavedIndicatorIds,installUniqueIndicatorIds} from "../src/lib/chartLegendTouchActions";
 import {installChartDisclosureControls} from "../src/lib/chartDisclosureControls";
+import {installVolumeLegendControls} from "../src/lib/chartVolumeLegendControls";
 import {installPositionDrawingInteractionGuard} from "../src/lib/chartPositionDrawingGuard";
 import {enableTouchPanAcrossPositionDrawings} from "../src/lib/chartRiskRewardTouchPan";
 import {installSelectedPositionTapDismiss} from "../src/lib/chartSelectedPositionTapDismiss";
@@ -273,6 +274,92 @@ assert.ok(isStudyOpen("study_a"),"Keyboard activation opens the native controls.
 document.dispatchEvent(new dom.window.KeyboardEvent("keydown",{bubbles:true,key:"Escape"}));
 assert.ok(!isStudyOpen("study_a"),"Escape closes the controls.");
 uninstallIndicatorControls();indicatorMount.remove();
+
+// Volume native legend regression: touch works after live row replacement,
+// one gesture cannot double-toggle, and every button keeps its native handler.
+const volumeHost=document.createElement("div");
+volumeHost.className="hidedex-vibe-host";
+volumeHost.innerHTML='<div class="chart"><div class="vc-pane" data-pane="main"><div class="vc-legend"></div></div></div>';
+document.body.append(volumeHost);
+const volumeMount=volumeHost.querySelector<HTMLElement>(".chart")!;
+let volumeVisible=true;
+let volumeRefreshes=0;
+const volumeNativeCalls:string[]=[];
+const renderVolume=()=>{
+  const legend=volumeMount.querySelector<HTMLElement>(".vc-legend")!;
+  legend.innerHTML='<div class="vc-legend-row vc-legend-main" data-source="main"></div>'+
+    (volumeVisible?'<div class="vc-legend-row" data-source="volume">'+
+    '<span class="vc-legend-title">Volume</span><span class="vc-legend-values">≈$120K</span>'+
+    '<span class="vc-legend-buttons">'+
+    ["hide","settings","remove","moreMenu"].map(action=>
+      '<button class="vc-legend-btn" data-action="'+action+'">'+action+'</button>').join("")+
+    '</span></div>':"");
+  for(const btn of legend.querySelectorAll<HTMLButtonElement>(".vc-legend-btn")){
+    btn.addEventListener("click",event=>{
+      event.stopPropagation();
+      volumeNativeCalls.push(btn.dataset.action!);
+      if(btn.dataset.action==="hide"||btn.dataset.action==="remove"){
+        volumeVisible=false;renderVolume();
+      }
+    });
+  }
+};
+const volumeFakeChart={
+  model:{options:{volume:{get visible(){return volumeVisible}}}},
+  applyOptions:(options:{volume?:{visible?:boolean}})=>{
+    if(options.volume?.visible){volumeVisible=true;volumeRefreshes++;renderVolume()}
+  },
+} as unknown as Parameters<typeof installVolumeLegendControls>[2];
+renderVolume();
+const uninstallVolume=installVolumeLegendControls(volumeHost,volumeMount,volumeFakeChart);
+const volumeTitle=()=>volumeMount.querySelector<HTMLElement>('[data-source="volume"] .vc-legend-title')!;
+const volumeAction=(name:string)=>volumeMount.querySelector<HTMLButtonElement>('[data-source="volume"] [data-action="'+name+'"]')!;
+const volumeOpen=()=>volumeHost.dataset.volumeControlsOpen==="true";
+pointer("pointerdown",volumeTitle(),61,75,92);
+renderVolume(); // A live candle redraw removes the original pressed DOM node.
+pointer("pointerup",document.body,61,75,92);
+assert.ok(volumeOpen(),"A single finger tap must open the Volume action bar after redraw.");
+document.body.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,cancelable:true,detail:1,clientX:75,clientY:92}));
+assert.ok(volumeOpen(),"The trailing native click must not close the menu twice.");
+// Desktop native click also retains the real chart's own handlers.
+for(const action of ["settings","moreMenu"]){
+  volumeAction(action).dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,detail:1,clientX:180,clientY:100}));
+}
+assert.deepEqual(volumeNativeCalls,["settings","moreMenu"],"Use actual chart settings and More callbacks.");
+// Touch-native action survives a replaced DOM and a click landing on a
+// portal backdrop, with EXACTLY one Settings invocation.
+pointer("pointerdown",volumeAction("settings"),66,210,117);
+renderVolume();
+pointer("pointerup",document.body,66,210,117);
+document.body.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,cancelable:true,detail:1,clientX:210,clientY:117}));
+assert.deepEqual(volumeNativeCalls,["settings","moreMenu","settings"],
+  "Touch Settings must invoke its native callback once after redraw.");
+pointer("pointerdown",volumeAction("moreMenu"),67,245,120);
+renderVolume();
+pointer("pointerup",document.body,67,245,120);
+await new Promise(resolve=>setTimeout(resolve,55));
+document.body.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,cancelable:true,detail:1,clientX:245,clientY:120}));
+assert.deepEqual(volumeNativeCalls,["settings","moreMenu","settings","moreMenu"],
+  "Touch More must survive a missing click without duplicate activation.");
+pointer("pointerdown",volumeAction("settings"),62,190,110);
+assert.ok(volumeOpen(),"Native action buttons do not dismiss the Volume row on pointerdown.");
+document.body.dispatchEvent(new dom.window.Event("pointerdown",{bubbles:true}));
+assert.ok(!volumeOpen(),"Outside tap closes selected Volume actions.");
+volumeTitle().dispatchEvent(new dom.window.KeyboardEvent("keydown",{bubbles:true,key:"Enter"}));
+assert.ok(volumeOpen(),"Keyboard Enter opens the same native Volume controls.");
+document.dispatchEvent(new dom.window.KeyboardEvent("keydown",{bubbles:true,key:"Escape"}));
+assert.ok(!volumeOpen(),"Escape closes selected Volume controls.");
+volumeTitle().dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,detail:1,clientX:100,clientY:80}));
+assert.ok(volumeOpen(),"Mouse click also opens Volume despite native bubbling.");
+volumeAction("hide").dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,detail:1,clientX:220,clientY:95}));
+await Promise.resolve();
+const restore=volumeMount.querySelector<HTMLButtonElement>(".hidedex-volume-restore");
+assert.ok(restore,"After native Hide/Remove the user must have a way to Show Volume.");
+restore!.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,detail:1,clientX:220,clientY:95}));
+await Promise.resolve();
+assert.equal(volumeRefreshes,1);
+assert.ok(volumeTitle().isConnected,"Restore uses the chart's original Volume source.");
+uninstallVolume();volumeHost.remove();
 // User interaction regression: no permanent Eye/Settings/More or zoom chrome.
 // A chart/OHLC tap reveals them, outside tap or Escape conceals them.
 const disclosureHost=document.createElement("div");
