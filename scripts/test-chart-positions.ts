@@ -290,6 +290,7 @@ const labelFonts:string[]=[];
 const fakeCanvas={
   set font(value:string){labelFonts.push(value)},get font(){return ""},
   save:()=>{},restore:()=>{},setLineDash:()=>{},measureText:(t:string)=>({width:t.length*6}),
+  beginPath:()=>{},moveTo:(_x:number,_y:number)=>{},lineTo:(_x:number,_y:number)=>{},stroke:()=>{},
   fillRect:(x:number,y:number,w:number,h:number)=>rects.push({x,y,w,h}),
   strokeRect:()=>{},fillText:(t:string)=>emitted.push(t),
 };
