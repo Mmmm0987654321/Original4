@@ -704,8 +704,8 @@ assert.ok(drawingLabelSource.includes('"Target: "+distance(metrics.target)')&&
   drawingLabelSource.includes('"Entry "+format(metrics.entry,precision)')&&
   drawingLabelSource.includes('"Profit +"+format(metrics.reward,2)')&&
   drawingLabelSource.includes('"Loss −"+format(metrics.riskAmount,2)')&&
-  drawingLabelSource.includes('"Amount "+money(metrics.accountAtTarget)')&&
-  drawingLabelSource.includes('"Amount "+money(metrics.accountAtStop)')&&
+  drawingLabelSource.includes('" · Amount "+money(metrics.accountAtTarget)')&&
+  drawingLabelSource.includes('" · Amount "+money(metrics.accountAtStop)')&&
   drawingLabelSource.includes('metrics.currency==="USD"?"USDC":metrics.currency'),
   "Target, Center, Stop preserve all reference metrics in compact USDC drawing-only labels.");
 assert.ok(!drawingLabelSource.includes("PLAN ONLY"),
