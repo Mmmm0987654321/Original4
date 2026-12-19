@@ -31,7 +31,6 @@ import {
   Moon,
   Zap,
   User,
-  Trophy,
   ShieldCheck
 } from "lucide-react";
 import { ActiveTab, TokenMetadata, UserSettings } from "../../types";
@@ -446,21 +445,6 @@ export default function Navbar({
                             </button>
                           </div>
                         )}
-
-                        <div className="py-1">
-                          <button type="button"
-                            onClick={() => { onRequestPoints(); setWalletDropdownOpen(false); }}
-                            className="flex w-full items-center justify-between px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs text-gray-300 hover:text-brand-text hover:bg-brand-overlay-normal font-semibold cursor-pointer"
-                          >
-                            <div className="flex items-center gap-2">
-                              <Trophy className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
-                              <span>Airdrop Points</span>
-                            </div>
-                            <span className="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-brand-primary/10 text-brand-primary border border-brand-primary/25">
-                              Open
-                            </span>
-                          </button>
-                        </div>
 
                         <div className="border-t border-brand-border pt-1">
                           <button

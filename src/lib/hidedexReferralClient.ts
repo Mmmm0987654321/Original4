@@ -20,6 +20,17 @@ export type HideDexReferralOverview = {
  claimed_points:number;
  claimable_points:number;
  invitees:HideDexReferralInvite[];
+ commission_rate_percent:number;
+ total_commission_usdc:number;
+ pending_commission_usdc:number;
+ paid_commission_usdc:number;
+ trading_commission_usdc:number;
+ other_commission_usdc:number;
+ commission_event_count:number;
+ commission_history:Array<{
+  occurred_at:string;revenue_type:"trade_fee"|"subscription";
+  commission_usdc:number;settlement_status:"paid"|"pending";wallet_masked:string;
+ }>;
  attribution_requires_signed_enrollment?:boolean;
 };
 export const HIDEDEX_REFERRAL_API="https://nqlzjregtvjspescfqcn.supabase.co/functions/v1/hidedex-referrals";
@@ -48,6 +59,8 @@ export function hidedexReferralOverview(wallet:string,force=false):Promise<HideD
    .then((data:HideDexReferralOverview)=>{
      if(typeof data?.referral_code!=="string"||!HIDEDEX_INVITE_CODE.test(data.referral_code))
        throw new Error("Could not load referral code.");
+     if(data.commission_rate_percent!==20||!Array.isArray(data.commission_history))
+       throw new Error("Verified commission information unavailable.");
      memo.set(address,{until:Date.now()+30000,data});return data;
    }).finally(()=>active.delete(address));
  active.set(address,request);

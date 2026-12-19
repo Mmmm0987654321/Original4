@@ -21,7 +21,6 @@ import {
   User,
   Info,
   Star,
-  Trophy,
   Sparkles
 } from "lucide-react";
 import { ActiveTab } from "../../types";
@@ -73,7 +72,6 @@ export default function LeftSidebar({
     { id: ActiveTab.TimeMachine, label: "Time Machine", icon: History, desc: "Historical trade simulation" },
     { id: ActiveTab.Profile, label: "Account", icon: User, desc: "Manage profile & alerts" },
     { id: ActiveTab.Portfolio, label: "Fund", icon: Briefcase, desc: "Wallet & portfolio balance" },
-    { id: ActiveTab.Points, label: "Airdrop Points", icon: Trophy, desc: "Trading & referral rewards" },
     { id: ActiveTab.Referral, label: "Referrals", icon: UserPlus, desc: "Invite friends and apply a code" },
     { id: ActiveTab.Markets, label: "Market", icon: Compass, desc: "Global asset screener" },    { id: ActiveTab.Perp, label: "Trade", icon: Activity, desc: "Leverage trading desk" },
   ].filter(item => !(item.id === ActiveTab.Profile && trustShieldMode === "ANONYMOUS"));
