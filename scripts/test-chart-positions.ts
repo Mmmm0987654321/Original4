@@ -301,15 +301,15 @@ const nativeCtx={ctx:fakeCanvas,selected:true,creating:false,hovered:false,width
   toPixel:(p:{time:number;price:number})=>({x:60+p.time*50,y:150-(p.price-100)*4})};
 nativeMock.render(nativeCtx);
 assert.equal(originalCalls,1);
-assert.ok(emitted.some(t=>t.startsWith("Target:")&&t.includes("(+10%)"))&&
-  emitted.some(t=>t.startsWith("Stop:")&&t.includes("(−5%)"))&&
-  emitted.some(t=>t.includes("20 ticks")&&t.includes("Amount: 1,500 USD"))&&
-  emitted.some(t=>t.includes("10 ticks")&&t.includes("Amount: 750 USD"))&&
+assert.ok(emitted.some(t=>t.startsWith("Target:")&&t.includes("(+10%)")&&t.includes("20 ticks"))&&
+  emitted.some(t=>t.startsWith("Stop:")&&t.includes("(−5%)")&&t.includes("10 ticks"))&&
+  emitted.some(t=>t.includes("Profit +500")&&t.includes("Amount 1,500 USDC"))&&
+  emitted.some(t=>t.includes("Loss −250")&&t.includes("Amount 750 USDC"))&&
   emitted.some(t=>t.includes("Risk/Reward Ratio: 2"))&&
-  emitted.some(t=>t.includes("Qty: 50"))&&
-  emitted.some(t=>t.includes("Est. P/L: +50 USD")),
-  "Long drawing includes complete actual price distances, percentages, ticks, risk/reward and sized estimates.");
-assert.ok(labelFonts.some(f=>f.startsWith("600 13px")),"Phone-size chart must have readable semibold Target, Center and Stop labels.");
+  emitted.some(t=>t.includes("Qty 50")&&t.includes("Est. P/L +50 USDC")),
+  "LONG labels show reference-style compact USDC profit, loss, account levels, estimated P/L and R:R.");
+assert.ok(labelFonts.some(f=>f.startsWith("500 11px")),
+  "Compact labels use medium 11px font, not the oversized 13-16px version.");
 assert.equal(rects.length,3);
 for(const r of rects)assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=220&&r.y+r.h<=300);
 for(let i=1;i<rects.length;i++)assert.ok(rects[i].y>=rects[i-1].y+rects[i-1].h);
@@ -325,14 +325,13 @@ const shortMock={
 installNativePositionLabels(shortMock as any);
 emitted.length=0;
 shortMock.render(nativeCtx as any);
-assert.ok(emitted.some(t=>t.startsWith("Target:")&&t.includes("(+10%)"))&&
-  emitted.some(t=>t.startsWith("Stop:")&&t.includes("(−5%)"))&&
-  emitted.some(t=>t.includes("20 ticks")&&t.includes("Amount: 1,500 USD"))&&
-  emitted.some(t=>t.includes("10 ticks")&&t.includes("Amount: 750 USD"))&&
+assert.ok(emitted.some(t=>t.startsWith("Target:")&&t.includes("(+10%)")&&t.includes("20 ticks"))&&
+  emitted.some(t=>t.startsWith("Stop:")&&t.includes("(−5%)")&&t.includes("10 ticks"))&&
+  emitted.some(t=>t.includes("Profit +500")&&t.includes("Amount 1,500 USDC"))&&
+  emitted.some(t=>t.includes("Loss −250")&&t.includes("Amount 750 USDC"))&&
   emitted.some(t=>t.includes("Risk/Reward Ratio: 2"))&&
-  emitted.some(t=>t.includes("Qty: 50"))&&
-  emitted.some(t=>t.includes("Est. P/L: −50 USD")),
-  "Short drawing has the same complete labels with correct gain/loss directions.");
+  emitted.some(t=>t.includes("Qty 50")&&t.includes("Est. P/L −50 USDC")),
+  "SHORT labels show correct inverse P/L with compact USDC profit/loss and R:R.");
 rects.length=0;emitted.length=0;
 shortMock.render({...nativeCtx,width:180} as any);
 assert.equal(rects.length,3,"Narrow mobile Short tool still renders three non-overlapping labels.");
@@ -590,13 +589,15 @@ const unsizedMock={...defaultPosition,style:{...defaultPosition.style,alwaysShow
 installNativePositionLabels(unsizedMock as any);
 emitted.length=0;
 unsizedMock.render(nativeCtx as any);
-assert.ok(emitted.some(t=>t.includes("Risk/Reward Ratio: 2"))&&
-  emitted.some(t=>t.includes("Entry: 100"))&&
-  emitted.some(t=>t.includes("20 ticks · Price: 110"))&&
-  emitted.some(t=>t.includes("10 ticks · Price: 95")),
-  "Unsized Long drawing still shows full target, stop, entry and geometric ratio without wallet connection.");
-assert.ok(!emitted.some(t=>/PLAN ONLY|P\/L|Amount:|Qty:|USD|\$|Open|Est\. [−+]/.test(t)),
-  "Unconfigured drawing cannot invent a live position, dollar amounts or profit/loss.");
+assert.ok(emitted.some(t=>t.startsWith("Target:")&&t.includes("20 ticks"))&&
+  emitted.some(t=>t.includes("Price 110"))&&
+  emitted.some(t=>t.startsWith("Stop:")&&t.includes("10 ticks"))&&
+  emitted.some(t=>t.includes("Price 95"))&&
+  emitted.some(t=>t.includes("Entry 100 · P/L —"))&&
+  emitted.some(t=>t.includes("Risk/Reward Ratio: 2")),
+  "Unsized LONG displays entry and ratio but does not invent USDC profit.");
+assert.ok(!emitted.some(t=>/PLAN ONLY|Profit \+|Loss −|Amount |Qty |USDC|Open P&L/.test(t)),
+  "Unsized LONG must not invent quantities, account totals or profit/loss.");
 const unsizedShortMock={
   ...unsizedMock,type:"short_position",
   points:[{time:0,price:100},{time:1,price:90},{time:1,price:105}],
@@ -604,12 +605,14 @@ const unsizedShortMock={
 };
 installNativePositionLabels(unsizedShortMock as any);
 emitted.length=0;unsizedShortMock.render(nativeCtx as any);
-assert.ok(emitted.some(t=>t.includes("Risk/Reward Ratio: 2"))&&
-  emitted.some(t=>t.includes("20 ticks · Price: 90"))&&
-  emitted.some(t=>t.includes("10 ticks · Price: 105")),
-  "Disconnected unsized Short plan still shows actual target/stop prices and R:R.");
-assert.ok(!emitted.some(t=>/PLAN ONLY|P\/L|Amount:|Qty:|USD|\$|Open|Est\. [−+]/.test(t)),
-  "Unsized Short drawing never invents dollar outcomes.");
+assert.ok(emitted.some(t=>t.startsWith("Target:")&&t.includes("20 ticks"))&&
+  emitted.some(t=>t.includes("Price 90"))&&
+  emitted.some(t=>t.startsWith("Stop:")&&t.includes("10 ticks"))&&
+  emitted.some(t=>t.includes("Price 105"))&&
+  emitted.some(t=>t.includes("Risk/Reward Ratio: 2")),
+  "Unsized SHORT shows true price geometry and risk/reward without fake amounts.");
+assert.ok(!emitted.some(t=>/PLAN ONLY|Profit \+|Loss −|Amount |Qty |USDC|Open P&L/.test(t)),
+  "Unsized SHORT must not show fictitious account amounts or P/L.");
 // Confirm account and risk separately through the REAL native edit API.
 const changedObservers=new Set<()=>void>();
 const mockDrawing:any={type:"long_position",style:{accountSize:0,risk:0},onChanged:()=>{}};
@@ -698,10 +701,13 @@ const drawingLabelSource=readFileSync("src/lib/nativePositionLabels.ts","utf8");
 assert.ok(drawingLabelSource.includes('"Target: "+distance(metrics.target)')&&
   drawingLabelSource.includes('"Stop: "+distance(metrics.stop)')&&
   drawingLabelSource.includes('"Risk/Reward Ratio: "+format(metrics.ratio)')&&
-  drawingLabelSource.includes('"Entry: "+format(metrics.entry,precision)')&&
-  drawingLabelSource.includes('"Amount: "+money(metrics.accountAtTarget)')&&
-  drawingLabelSource.includes('"Amount: "+money(metrics.accountAtStop)'),
-  "Both Long and Short draw full actual price/percentage/tick details, plus R:R, without duplicate PLAN ONLY text.");
+  drawingLabelSource.includes('"Entry "+format(metrics.entry,precision)')&&
+  drawingLabelSource.includes('"Profit +"+format(metrics.reward,2)')&&
+  drawingLabelSource.includes('"Loss −"+format(metrics.riskAmount,2)')&&
+  drawingLabelSource.includes('"Amount "+money(metrics.accountAtTarget)')&&
+  drawingLabelSource.includes('"Amount "+money(metrics.accountAtStop)')&&
+  drawingLabelSource.includes('metrics.currency==="USD"?"USDC":metrics.currency'),
+  "Target, Center, Stop preserve all reference metrics in compact USDC drawing-only labels.");
 assert.ok(!drawingLabelSource.includes("PLAN ONLY"),
   "Do not replace real R:R and quantity details with a redundant plan warning.");
 assert.ok(!drawingLabelSource.includes("Not an open position · amount not set"),

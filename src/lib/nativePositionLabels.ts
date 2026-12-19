@@ -5,7 +5,7 @@ type Context=Parameters<Drawing["render"]>[0];
 type Label={kind:"target"|"entry"|"stop";lines:string[];y:number;outside:number;color:string};
 export function layoutDrawingLabels(labels:ReadonlyArray<Label>,width:number,height:number,lineHeight:number){
   const margin=4,gap=3;
-  const ordered=labels.filter(l=>Number.isFinite(l.y)&&l.y>=0&&l.y<=height).map(l=>({...l,h:l.lines.length*lineHeight+8}));
+  const ordered=labels.filter(l=>Number.isFinite(l.y)&&l.y>=0&&l.y<=height).map(l=>({...l,h:l.lines.length*lineHeight+4}));
   const total=ordered.reduce((n,l)=>n+l.h,0)+Math.max(0,ordered.length-1)*gap;
   if(width<50||height<total+margin*2)return [];
   const result=ordered.map(l=>({...l,top:Math.max(margin,Math.min(height-margin-l.h,l.outside<0?l.y-l.h-4:l.outside>0?l.y+4:l.y-l.h/2))})).sort((a,b)=>a.y-b.y);
@@ -45,7 +45,10 @@ export function installNativePositionLabels(drawing:Drawing){
     const [entry,target,stop]=drawing.points.map(p=>rc.toPixel(p));
     if(![entry.x,target.x,stop.x,entry.y,target.y,stop.y].every(Number.isFinite))return;
     if(Math.max(entry.x,target.x,stop.x)<0||Math.min(entry.x,target.x,stop.x)>rc.width)return;
-    const money=(n:number)=>format(n,2)+" "+metrics.currency;
+    // Linear USD-quoted drawing previews use USDC as their display unit.
+    // Other explicitly selected drawing currencies stay unchanged.
+    const quoteCurrency=metrics.currency==="USD"?"USDC":metrics.currency;
+    const money=(n:number)=>format(n,2)+" "+quoteCurrency;
     const last=rc.mainSeries.bars[rc.mainSeries.bars.length-1]?.close;
     const pointValue=Number(drawing.style.pointValue)>0?Number(drawing.style.pointValue):1;
     const lotSize=Number(drawing.style.lotSize)>0?Number(drawing.style.lotSize):1;
@@ -55,38 +58,32 @@ export function installNativePositionLabels(drawing:Drawing){
       (last-metrics.entry)*(metrics.side==="LONG"?1:-1)*metrics.qty*pointValue*lotSize:null;
     const solid=(v:unknown,fallback:string)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
 
-    // Drawing-only Target, Center and Stop labels. Never use live account data.
-    // Amount is the estimated account value at a level, only when sizing is set.
+    // Compact two-line reference labels. Never confuse a drawing estimate
+    // with actual exchange P/L, account balance or a submitted order.
     const distance=(value:number)=>format(Math.abs(value-metrics.entry),precision);
     const ticks=(value:number)=>format(value,0)+" ticks";
-    const narrow=rc.width<210&&rc.height>=180;
-    const splitCenter=rc.width<340&&rc.height>=140;
-    const targetTitle="Target: "+distance(metrics.target)+" ("+signed(metrics.targetPct)+"%)";
-    const stopTitle="Stop: "+distance(metrics.stop)+" ("+signed(metrics.stopPct)+"%)";
+    const targetTitle="Target: "+distance(metrics.target)+" ("+signed(metrics.targetPct)+"%) · "+ticks(metrics.targetTicks);
+    const stopTitle="Stop: "+distance(metrics.stop)+" ("+signed(metrics.stopPct)+"%) · "+ticks(metrics.stopTicks);
     const targetOutcome=metrics.sizingConfirmed
-      ?"Amount: "+money(metrics.accountAtTarget)
-      :"Price: "+format(metrics.target,precision);
+      ?"Profit +"+format(metrics.reward,2)+" · Amount "+money(metrics.accountAtTarget)
+      :"Price "+format(metrics.target,precision);
     const stopOutcome=metrics.sizingConfirmed
-      ?"Amount: "+money(metrics.accountAtStop)
-      :"Price: "+format(metrics.stop,precision);
+      ?"Loss −"+format(metrics.riskAmount,2)+" · Amount "+money(metrics.accountAtStop)
+      :"Price "+format(metrics.stop,precision);
     const ratioText="Risk/Reward Ratio: "+format(metrics.ratio);
     const pnlText=estimatedPnl===null
-      ?"Entry: "+format(metrics.entry,precision)
-      :"Est. P/L: "+signed(estimatedPnl)+" "+metrics.currency;
-    const qtyText="Qty: "+format(metrics.qty,6);
-    const centerLines=metrics.sizingConfirmed
-      ?splitCenter?[pnlText,qtyText,ratioText]:[pnlText+" · "+qtyText,ratioText]
-      :["Entry: "+format(metrics.entry,precision),ratioText];
+      ?(metrics.sizingConfirmed?"Est. P/L — · Qty "+format(metrics.qty,6):
+        "Entry "+format(metrics.entry,precision)+" · P/L —")
+      :"Est. P/L "+signed(estimatedPnl)+" "+quoteCurrency+" · Qty "+format(metrics.qty,6);
     const labels:Label[]=[
       {kind:"target",y:target.y,outside:target.y<entry.y?-1:1,
         color:solid(drawing.style.profitBackground,"#087f70"),
-        lines:narrow?[targetTitle,ticks(metrics.targetTicks),targetOutcome]:
-          [targetTitle,ticks(metrics.targetTicks)+" · "+targetOutcome]},
-      {kind:"entry",y:entry.y,outside:0,color:"#087f70",lines:centerLines},
+        lines:[targetTitle,targetOutcome]},
+      {kind:"entry",y:entry.y,outside:0,color:"#087f70",
+        lines:[pnlText,ratioText]},
       {kind:"stop",y:stop.y,outside:stop.y<entry.y?-1:1,
         color:solid(drawing.style.stopBackground,"#c32c43"),
-        lines:narrow?[stopTitle,ticks(metrics.stopTicks),stopOutcome]:
-          [stopTitle,ticks(metrics.stopTicks)+" · "+stopOutcome]}
+        lines:[stopTitle,stopOutcome]}
     ];
     const ctx=rc.ctx;
     ctx.save();
@@ -96,28 +93,25 @@ export function installNativePositionLabels(drawing:Drawing){
       const visible=labels.filter(l=>l.y>=0&&l.y<=rc.height);
       const lineCount=visible.reduce((n,l)=>n+l.lines.length,0);
       const fitFont=lineCount
-        ?Math.floor((rc.height-8-visible.length*8-Math.max(0,visible.length-1)*3)/lineCount)-3:13;
-      const configuredFont=Number(drawing.style.fontSize);
-      const preferredFont=Number.isFinite(configuredFont)&&configuredFont>=12
-        ?Math.min(16,configuredFont):13;
-      const font=Math.max(9,Math.min(preferredFont,fitFont,rc.width<210?12:rc.width<340?13:14));
-      const lineHeight=font+3;
-      ctx.font="600 "+font+"px "+rc.fontFamily;
+        ?Math.floor((rc.height-8-visible.length*4-Math.max(0,visible.length-1)*3)/lineCount)-2:11;
+      // A much smaller, stable label footprint than the prior 13-16px boxes.
+      // The last fit constraint prevents three labels colliding vertically.
+      const font=Math.max(9,Math.min(11,fitFont,rc.width<200?10:11));
+      const lineHeight=font+2;
+      ctx.font="500 "+font+"px "+rc.fontFamily;
       ctx.textAlign="center";ctx.textBaseline="middle";
       const center=(entry.x+target.x)/2;
       for(const l of layoutDrawingLabels(labels,rc.width,rc.height,lineHeight)){
-        const words=l.lines.map(t=>rc.width<150
-          ?t.replace("Risk/Reward Ratio:","R:R"):t);
-        const horizontalPadding=10;
-        const w=Math.min(rc.width-8,
-          Math.max(84,Math.max(...words.map(t=>ctx.measureText(t).width))+horizontalPadding*2));
+        const maxWidth=Math.max(40,Math.min(280,rc.width-8));
+        const pad=6;
+        const w=Math.min(maxWidth,Math.max(58,...l.lines.map(t=>ctx.measureText(t).width))+pad*2);
         const x=Math.max(4,Math.min(rc.width-w-4,center-w/2));
-        ctx.globalAlpha=.96;ctx.fillStyle=l.color;
+        ctx.globalAlpha=.94;ctx.fillStyle=l.color;
         ctx.fillRect(x,l.top,w,l.h);
-        ctx.strokeStyle="rgba(255,255,255,.36)";ctx.lineWidth=1;
+        ctx.strokeStyle="rgba(255,255,255,.26)";ctx.lineWidth=1;
         ctx.strokeRect(x+.5,l.top+.5,w-1,l.h-1);
         ctx.globalAlpha=1;ctx.fillStyle="#ffffff";
-        words.forEach((t,i)=>ctx.fillText(t,x+w/2,l.top+4+lineHeight*(i+.5),w-horizontalPadding*2));
+        l.lines.forEach((t,i)=>ctx.fillText(t,x+w/2,l.top+2+lineHeight*(i+.5),w-pad*2));
       }
     }finally{ctx.restore()}
   };
