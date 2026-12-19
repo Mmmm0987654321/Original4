@@ -599,9 +599,10 @@ installNativePositionLabels(unsizedMock as any);
 emitted.length=0;
 unsizedMock.render(nativeCtx as any);
 assert.ok(emitted.some(t=>t.includes("Target: 10 (10%) · 20"))&&
-  emitted.some(t=>t.includes("Price: 110"))&&
+  emitted.filter(t=>t.includes("Target Price: 110")).length===1&&
   emitted.some(t=>t.includes("Stop: 5 (5%) · 10"))&&
-  emitted.some(t=>t.includes("Price: 95"))&&
+  emitted.filter(t=>t.includes("Stop Price: 95")).length===1&&
+  emitted.filter(t=>t.includes("Amount: —")).length===2&&
   emitted.some(t=>t.includes("P&L: —"))&&
   emitted.some(t=>t.includes("Qty: —"))&&
   emitted.some(t=>t.includes("Risk/Reward Ratio: 2")),
@@ -616,9 +617,10 @@ const unsizedShortMock={
 installNativePositionLabels(unsizedShortMock as any);
 emitted.length=0;unsizedShortMock.render(nativeCtx as any);
 assert.ok(emitted.some(t=>t.includes("Target: 10 (10%) · 20"))&&
-  emitted.some(t=>t.includes("Price: 90"))&&
+  emitted.filter(t=>t.includes("Target Price: 90")).length===1&&
   emitted.some(t=>t.includes("Stop: 5 (5%) · 10"))&&
-  emitted.some(t=>t.includes("Price: 105"))&&
+  emitted.filter(t=>t.includes("Amount: —")).length===2&&
+  emitted.filter(t=>t.includes("Stop Price: 105")).length===1&&
   emitted.some(t=>t.includes("Risk/Reward Ratio: 2")),
   "Unsized SHORT shows reference details independently of wallet state.");
 assert.ok(!emitted.some(t=>/PLAN ONLY|Profit:|Loss:|Amount:|USDC|Open P&L/.test(t)),
@@ -664,7 +666,9 @@ assert.ok(emitted.some(t=>t.includes("Qty: 2"))&&
   "Nearby same-instrument open position auto-fills read-only P&L and sizing.");
 installNativePositionLabels(autoMock as any,()=>({...autoContext,position:{...autoPosition,entryPrice:150}}));
 emitted.length=0;autoMock.render(nativeCtx as any);
-assert.ok(emitted.some(t=>t.includes("Qty: —"))&&!emitted.some(t=>t.includes("Amount: 220")),
+assert.ok(emitted.some(t=>t.includes("Qty: —"))&&
+  emitted.filter(t=>t.includes("Amount: —")).length===2&&
+  !emitted.some(t=>t.includes("Amount: 220")),
   "Moved-away position must clear a stale auto match.");
 assert.ok(advanced.includes("getDrawingPositionContext")&&advanced.includes("position={position}"),
   "Both chart paths pass live position state without editing trading logic.");

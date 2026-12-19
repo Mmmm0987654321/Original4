@@ -74,11 +74,11 @@ export function installNativePositionLabels(drawing:Drawing,getContext?:()=>Nati
     const targetOutcome=metrics.sizingConfirmed
       ?"Profit: +"+money(metrics.reward)+" · Amount: "+format(metrics.accountAtTarget)
       :liveMatch?"Profit: +"+money(liveMatch.targetProfit)+" · Amount: "+format(liveMatch.targetAmount,2)
-      :"Price: "+format(metrics.target,precision);
+      :"Amount: —";
     const stopOutcome=metrics.sizingConfirmed
       ?"Loss: −"+money(metrics.riskAmount)+" · Amount: "+format(metrics.accountAtStop)
       :liveMatch?"Loss: −"+money(liveMatch.stopLoss)+" · Amount: "+format(liveMatch.stopAmount,2)
-      :"Price: "+format(metrics.stop,precision);
+      :"Amount: —";
     const ratioText="Risk/Reward Ratio: "+format(metrics.ratio);
     const pnlText=metrics.sizingConfirmed
       ?"P&L: "+(estimatedPnl===null?"—":signed(estimatedPnl)+" "+quoteCurrency)+" · Qty: "+format(metrics.qty,6)
