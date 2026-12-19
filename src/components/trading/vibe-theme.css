@@ -1234,3 +1234,41 @@
   opacity:.45!important;
   cursor:not-allowed;
 }
+
+/* Real position entry stays blue for both LONG/SHORT. Protection controls are
+   green TP / red SL and always LEFT of the position badge (no second action bar). */
+.hidedex-vibe-host .hidedex-position-entry-badge[data-side="long"],
+.hidedex-vibe-host .hidedex-position-entry-badge[data-side="short"]{
+  background:#1c4479;
+  border-color:#508df6;
+  color:#ffffff;
+}
+.hidedex-vibe-host .hidedex-position-quick{
+  box-shadow:0 1px 4px rgba(0,0,0,.16);
+  transition:filter .12s ease;
+}
+.hidedex-vibe-host .hidedex-position-quick:active{filter:brightness(1.22)}
+.hidedex-vibe-host .hidedex-position-quick-tp{
+  background:#0c5543;
+  border-color:#36bb8e;
+  color:#ddfff1;
+}
+.hidedex-vibe-host .hidedex-position-quick-sl{
+  background:#732533;
+  border-color:#eb6878;
+  color:#fff0f1;
+}
+.hidedex-vibe-host .hidedex-protection-tp{
+  background:#0c5543;
+  border-color:#36bb8e!important;
+}
+.hidedex-vibe-host .hidedex-protection-sl{
+  background:#843248;
+  border-color:#eb6878!important;
+}
+.light .hidedex-vibe-host .hidedex-position-entry-badge[data-side="long"],
+.light .hidedex-vibe-host .hidedex-position-entry-badge[data-side="short"]{
+  background:#e4f0ff;
+  border-color:#508df6;
+  color:#17447c;
+}

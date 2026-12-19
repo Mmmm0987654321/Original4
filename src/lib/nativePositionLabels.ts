@@ -38,6 +38,27 @@ export function installNativePositionLabels(drawing:Drawing){
       drawing.style.alwaysShowStats=prior;
       drawing.style.showPriceLabels=priceLabels;
     }
+    // Draw only the outer target/stop borders in their zone colors.
+    // The native entry line, zone fills, handle hit testing and geometry
+    // remain unchanged. This is a canvas-only cosmetic overlay.
+    if(drawing.points.length>=3){
+      const [a,b,c]=drawing.points.map(p=>rc.toPixel(p));
+      if([a.x,b.x,a.y,b.y,c.y].every(Number.isFinite)){
+        const end=Math.max(b.x,a.x+1);
+        rc.ctx.save();
+        try{
+          rc.ctx.setLineDash([]);
+          rc.ctx.lineWidth=Math.max(1,Number(drawing.style.linesWidth)||1);
+          for(const [y,color] of [[b.y,"rgba(8,153,129,.85)"],[c.y,"rgba(242,54,69,.85)"]] as const){
+            rc.ctx.strokeStyle=color;
+            rc.ctx.beginPath();
+            rc.ctx.moveTo(a.x,y);
+            rc.ctx.lineTo(end,y);
+            rc.ctx.stroke();
+          }
+        }finally{rc.ctx.restore()}
+      }
+    }
     if(!rc.selected&&!rc.creating)return;
     const precision=Math.max(0,Math.min(8,rc.priceFormat.precision??2));
     const move=Number(rc.mainSeries.minMove);

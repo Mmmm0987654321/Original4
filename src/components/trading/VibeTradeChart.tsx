@@ -336,6 +336,73 @@ export function VibePane({
     dragCurrentRef.current=null;
     setDragPreview(null);
   };
+  // Position-line TP/SL: left-side compact handles, not a floating action bar.
+  // The gesture is a draft only. Releasing it opens the pre-existing protected
+  // price editor; it never sends a live order from a pointer event.
+  const quickDragRef=useRef<{id:string;kind:"tp"|"sl";pointerId:number;startY:number;moved:boolean}|null>(null);
+  const quickValueRef=useRef<{kind:"tp"|"sl";id:string;price:number}|null>(null);
+  const suppressQuickClickRef=useRef(false);
+  const beginQuickProtection=(event:React.PointerEvent<HTMLButtonElement>,kind:"tp"|"sl",line:DrawLine)=>{
+    event.stopPropagation();
+    if(event.pointerType==="mouse"&&event.button!==0)return;
+    suppressQuickClickRef.current=false;
+    quickValueRef.current=null;
+    quickDragRef.current={id:line.key,kind,pointerId:event.pointerId,startY:event.clientY,moved:false};
+    try{event.currentTarget.setPointerCapture(event.pointerId)}catch{}
+  };
+  const moveQuickProtection=(event:React.PointerEvent<HTMLButtonElement>)=>{
+    const start=quickDragRef.current;
+    if(!start||start.pointerId!==event.pointerId)return;
+    event.stopPropagation();
+    if(!start.moved&&Math.abs(event.clientY-start.startY)<5)return;
+    start.moved=true;
+    const chart=chartRef.current,host=mountRef.current,p=positionRef.current;
+    const pane=host?.querySelector<HTMLElement>(".vc-pane");
+    if(!chart||!host||!pane||!p)return;
+    const entry=Number(p.entryPrice),live=Number(p.markPrice);
+    if(!Number.isFinite(entry)||entry<=0||p.metricAvailability?.entry===false)return;
+    const mark=Number.isFinite(live)&&live>0?live:entry;
+    const r=pane.getBoundingClientRect();
+    if(r.height<=40)return;
+    const y=Math.max(6,Math.min(r.height-6,event.clientY-r.top));
+    try{
+      const price=chart.priceScale("main","right").raw.yToPrice(y);
+      const direction=p.type==="SHORT"?-1:1;
+      const isValid=Number.isFinite(price)&&price>0&&
+        (start.kind==="tp"?direction*(price-entry)>0&&direction*(price-mark)>0:
+          direction*(price-entry)<0&&direction*(price-mark)<0);
+      if(!isValid){
+        quickValueRef.current=null;setDragPreview(null);return;
+      }
+      const adjusted=Number(price.toPrecision(9));
+      quickValueRef.current={id:start.id,kind:start.kind,price:adjusted};
+      setDragPreview({kind:start.kind,id:start.id,price:adjusted,
+        y:r.top-host.getBoundingClientRect().top+y});
+    }catch{/* Invalid viewport or price never changes order state. */}
+  };
+  const endQuickProtection=(event:React.PointerEvent<HTMLButtonElement>)=>{
+    const start=quickDragRef.current;
+    if(!start||start.pointerId!==event.pointerId)return;
+    event.stopPropagation();
+    quickDragRef.current=null;
+    try{if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId)}catch{}
+    const value=quickValueRef.current;
+    quickValueRef.current=null;
+    setDragPreview(null);
+    if(start.moved){
+      suppressQuickClickRef.current=true;
+      if(value)onLineAction?.(value.kind,value.id,value.price,true);
+    }
+  };
+  const cancelQuickProtection=(event:React.PointerEvent<HTMLButtonElement>)=>{
+    event.stopPropagation();quickDragRef.current=null;quickValueRef.current=null;setDragPreview(null);
+  };
+  const tapQuickProtection=(event:React.MouseEvent<HTMLButtonElement>,kind:"tp"|"sl",line:DrawLine)=>{
+    event.stopPropagation();
+    if(suppressQuickClickRef.current){suppressQuickClickRef.current=false;return;}
+    // No drag: the same verified editor lets the user type an exact TP/SL price.
+    onLineAction?.(kind,line.key,line.price);
+  };
   const [error,setError]=useState<string|null>(null);
   const [ready,setReady]=useState(false);
   const [scaleOpen,setScaleOpen]=useState(false);
@@ -1320,12 +1387,31 @@ export function VibePane({
         data-testid={mark.kind==="entry"?"chart-entry-price-line":"chart-order-price-line"}
         className="absolute"
         style={{top:mark.y,left:mark.left,right:mark.right,borderTopWidth:mark.offscreen?0:1,
-          borderTopColor:mark.color,borderTopStyle:mark.dashed?"dashed":"solid",
+          borderTopColor:mark.kind==="entry"?"#4B92FF":mark.color,borderTopStyle:mark.dashed?"dashed":"solid",
           opacity:mark.offscreen?0.68:0.96}}
         >
         {mark.kind==="entry"&&onLineAction
-        ?riskDraft?null:<div className="pointer-events-auto absolute right-0 -top-[12px] flex h-6 max-w-full items-center shadow-sm"
+        ?riskDraft?null:<div className="pointer-events-auto absolute right-0 -top-[12px] flex h-6 max-w-[calc(100%-4px)] items-center gap-[4px] shadow-sm"
           data-testid="chart-entry-price-control">
+          {/* Two small controls sit to the LEFT of the real entry badge.
+              Hide each once its confirmed line exists; tap edits in the
+              existing modal, dragging previews a price before review. */}
+          {position&&position.status!=="CLOSED"&&Number(position.size)>0&&
+            (["tp","sl"] as const).filter(kind=>!marks.some(item=>item.kind===kind)).map(kind=>
+            <button key={kind} type="button"
+              data-testid={"chart-position-quick-"+kind}
+              aria-label={"Set "+(kind==="tp"?"Take Profit":"Stop Loss")+" for "+symbol+"; tap or drag to choose price"}
+              title={(kind==="tp"?"Take Profit":"Stop Loss")+" · Tap to enter or drag to price (confirmation required)"}
+              className={"hidedex-position-quick hidedex-position-quick-"+kind+" flex h-6 w-[27px] shrink-0 items-center justify-center rounded border text-[10px] font-bold"}
+              style={{touchAction:"none",userSelect:"none"}}
+              onPointerDown={event=>beginQuickProtection(event,kind,mark)}
+              onPointerMove={moveQuickProtection}
+              onPointerUp={endQuickProtection}
+              onPointerCancel={cancelQuickProtection}
+              onClick={event=>tapQuickProtection(event,kind,mark)}>
+              {kind.toUpperCase()}
+            </button>)}
+          <div className="ml-[3px] flex h-6 min-w-0 shrink items-center">
           <button type="button" title={"Manage position · "+mark.label+" · "+fmt(mark.price)}
             aria-label={"Manage "+symbol+" position; tap to set TP/SL or close"}
             onPointerDown={event=>entryPointerDown(event,mark)}
@@ -1362,7 +1448,7 @@ export function VibePane({
             className="hidedex-position-entry-close flex h-6 w-5 shrink-0 items-center justify-center border text-sm font-bold">
             ×
           </button>
-
+          </div>
         </div>
         :onLineAction&&(mark.kind==="tp"||mark.kind==="sl"||mark.kind==="buy"||mark.kind==="sell")
         ?<button type="button" title={"Manage "+mark.label+" — confirm exchange changes"}
@@ -1375,14 +1461,19 @@ export function VibePane({
             if(suppressLineClick.current){suppressLineClick.current=false;return}
             onLineAction(mark.kind,mark.key,mark.price);
           }}
-          className="pointer-events-auto absolute right-0 -top-[11px] flex h-[22px] max-w-[135px] items-center overflow-hidden rounded border bg-brand-surface text-[10px] font-bold tabular-nums shadow-sm"
-          style={{borderColor:mark.color,color:mark.color,
+          className={"pointer-events-auto absolute "+((mark.kind==="tp"||mark.kind==="sl")?"left-[4px]":"right-0")+" -top-[11px] flex h-[22px] max-w-[185px] items-center overflow-hidden rounded border text-[10px] font-bold tabular-nums shadow-sm "+((mark.kind==="tp"||mark.kind==="sl")?"hidedex-protection-level hidedex-protection-"+mark.kind:"bg-brand-surface")}
+          style={{borderColor:mark.color,color:mark.kind==="tp"||mark.kind==="sl"?"#ffffff":mark.color,
             touchAction:mark.kind==="tp"||mark.kind==="sl"?"none":"manipulation",
             cursor:mark.offscreen?"pointer":mark.kind==="tp"||mark.kind==="sl"?"ns-resize":"pointer"}}>
-          <span className="min-w-0 truncate px-1">
+          <span className="shrink-0 px-1">
             {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.kind==="tp"?"TP":mark.kind==="sl"?"SL":mark.kind==="buy"?"BUY":"SELL"}
           </span>
-          <span className="shrink-0 border-l px-1" style={{borderColor:mark.color}}>{fmt(mark.price)}</span>
+          {(mark.kind==="tp"||mark.kind==="sl")&&position&&Number.isFinite(position.entryPrice)&&position.entryPrice>0&&Number(position.size)>0
+            ?<span className="min-w-0 truncate border-l border-white/25 px-1">
+                {fmt(Number(position.size))} · est. {(position.type==="LONG"?1:-1)*(mark.price-position.entryPrice)*Number(position.size)>=0?"+":""}
+                {((position.type==="LONG"?1:-1)*(mark.price-position.entryPrice)*Number(position.size)).toFixed(2)} USD
+              </span>
+            :<span className="shrink-0 border-l px-1" style={{borderColor:mark.color}}>{fmt(mark.price)}</span>}
         </button>
         :null}
       </div>)}
