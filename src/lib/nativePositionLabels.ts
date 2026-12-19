@@ -1,6 +1,6 @@
 import type {Chart} from "vibechart";
 import {nativePositionMetrics} from "./nativePositionMetrics";
-import {matchNativePosition,type NativePositionMatchContext} from "./nativePositionAutoMatch";
+import {calculateDrawingPlan} from "./nativeDrawingPlan";
 type Drawing=NonNullable<Chart["drawings"]["selected"]>;
 type Context=Parameters<Drawing["render"]>[0];
 type Label={kind:"target"|"entry"|"stop";lines:string[];y:number;outside:number;color:string};
@@ -21,11 +21,9 @@ export function layoutDrawingLabels(labels:ReadonlyArray<Label>,width:number,hei
 const format=(n:number,precision=2)=>n.toLocaleString("en-US",{maximumFractionDigits:precision});
 const signed=(n:number,p=2)=>(n<0?"−":"+")+format(Math.abs(n),p);
 const installed=new WeakSet<Drawing>();
-const liveContextProvider=new WeakMap<Drawing,()=>NativePositionMatchContext>();
 /** Keep the native geometry, hit testing, handles, settings and undo. Replace
  * only selected Long/Short canvas statistics with plot-bounded level labels. */
-export function installNativePositionLabels(drawing:Drawing,getContext?:()=>NativePositionMatchContext){
-  if(getContext)liveContextProvider.set(drawing,getContext);
+export function installNativePositionLabels(drawing:Drawing){
   if((drawing.type!=="long_position"&&drawing.type!=="short_position")||installed.has(drawing))return;
   installed.add(drawing);
   const original=drawing.render.bind(drawing);
@@ -46,10 +44,6 @@ export function installNativePositionLabels(drawing:Drawing,getContext?:()=>Nati
     const tick=Number.isFinite(move)&&move>0?move:10**(-precision);
     const metrics=nativePositionMetrics(drawing,tick);
     if(!metrics)return;
-    let liveMatch:ReturnType<typeof matchNativePosition>=null;
-    try{
-      if(!metrics.sizingConfirmed)liveMatch=matchNativePosition(drawing,liveContextProvider.get(drawing)?.(),tick);
-    }catch{/* Unavailable wallet data must not break drawings. */}
     const [entry,target,stop]=drawing.points.map(p=>rc.toPixel(p));
     if(![entry.x,target.x,stop.x,entry.y,target.y,stop.y].every(Number.isFinite))return;
     if(Math.max(entry.x,target.x,stop.x)<0||Math.min(entry.x,target.x,stop.x)>rc.width)return;
@@ -58,40 +52,24 @@ export function installNativePositionLabels(drawing:Drawing,getContext?:()=>Nati
     const quoteCurrency=metrics.currency==="USD"?"USDC":metrics.currency;
     const money=(n:number)=>format(n,2)+" "+quoteCurrency;
     const last=rc.mainSeries.bars[rc.mainSeries.bars.length-1]?.close;
-    const pointValue=Number(drawing.style.pointValue)>0?Number(drawing.style.pointValue):1;
-    const lotSize=Number(drawing.style.lotSize)>0?Number(drawing.style.lotSize):1;
-    // A drawing is NOT a live exchange position. Never call market-price
-    // difference "Open P&L"; reveal a scenario only after both inputs are set.
-    const estimatedPnl=metrics.sizingConfirmed&&Number.isFinite(last)?
-      (last-metrics.entry)*(metrics.side==="LONG"?1:-1)*metrics.qty*pointValue*lotSize:null;
+    const plan=calculateDrawingPlan(metrics,last,drawing.style);
     const solid=(v:unknown,fallback:string)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
-
-    // Position tool estimates are not exchange orders or live position P/L.
-    // The reference uses absolute percentages and numeric tick counts.
     const distance=(value:number)=>format(Math.abs(value-metrics.entry),precision);
     const targetTitle="Target: "+distance(metrics.target)+" ("+format(Math.abs(metrics.targetPct))+"%) · "+format(metrics.targetTicks,0);
     const stopTitle="Stop: "+distance(metrics.stop)+" ("+format(Math.abs(metrics.stopPct))+"%) · "+format(metrics.stopTicks,0);
-    const targetOutcome=metrics.sizingConfirmed
-      ?"Profit: +"+money(metrics.reward)+" · Amount: "+format(metrics.accountAtTarget)
-      :liveMatch?"Profit: +"+money(liveMatch.targetProfit)+" · Amount: "+format(liveMatch.targetAmount,2)
-      :"Amount: —";
-    const stopOutcome=metrics.sizingConfirmed
-      ?"Loss: −"+money(metrics.riskAmount)+" · Amount: "+format(metrics.accountAtStop)
-      :liveMatch?"Loss: −"+money(liveMatch.stopLoss)+" · Amount: "+format(liveMatch.stopAmount,2)
-      :"Amount: —";
+    const targetOutcome="Profit: +"+money(plan.targetProfit)+" · Amount: "+format(plan.targetAmount,2);
+    const stopOutcome="Loss: −"+money(plan.stopLoss)+" · Amount: "+format(plan.stopAmount,2);
+    const pnlText=(plan.isExample?"Plan P&L: ":"P&L: ")+
+      (plan.pnl===null?"—":signed(plan.pnl)+" "+quoteCurrency)+
+      " · Qty: "+format(plan.qty,6);
     const ratioText="Risk/Reward Ratio: "+format(metrics.ratio);
-    const pnlText=metrics.sizingConfirmed
-      ?"P&L: "+(estimatedPnl===null?"—":signed(estimatedPnl)+" "+quoteCurrency)+" · Qty: "+format(metrics.qty,6)
-      :liveMatch?"P&L: "+(liveMatch.pnl===null?"—":signed(liveMatch.pnl)+" "+quoteCurrency)+" · Qty: "+format(liveMatch.quantity,6)
-      :"P&L: — · Qty: —";
-    const displayPnl=liveMatch?liveMatch.pnl:estimatedPnl;
-    const centerColor=displayPnl!==null&&displayPnl<0?"#93334a":"#087f70";
+    const centerColor=plan.pnl!==null&&plan.pnl<0?"#93334a":"#087f70";
     const labels:Label[]=[
       {kind:"target",y:target.y,outside:target.y<entry.y?-1:1,
         color:solid(drawing.style.profitBackground,"#087f70"),
         lines:[targetTitle,"Target Price: "+format(metrics.target,precision),targetOutcome]},
       {kind:"entry",y:entry.y,outside:0,color:centerColor,
-        lines:["Entry Price: "+format(metrics.entry,precision),pnlText,ratioText]},
+        lines:["Entry: "+format(metrics.entry,precision),pnlText,ratioText]},
       {kind:"stop",y:stop.y,outside:stop.y<entry.y?-1:1,
         color:solid(drawing.style.stopBackground,"#c32c43"),
         lines:[stopTitle,"Stop Price: "+format(metrics.stop,precision),stopOutcome]}

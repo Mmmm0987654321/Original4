@@ -6,7 +6,7 @@ import ChartPositionHud from "../src/components/trading/ChartPositionHud";
 import {belongsToPerpMarket,plainPerpTicker} from "../src/lib/chartPositionMatching";
 import {positionRiskPreview} from "../src/lib/positionRiskPreview";
 import {nativePositionMetrics} from "../src/lib/nativePositionMetrics";
-import {matchNativePosition} from "../src/lib/nativePositionAutoMatch";
+import {calculateDrawingPlan} from "../src/lib/nativeDrawingPlan";
 import {installNativePositionSizingTracking} from "../src/lib/nativePositionSizing";
 import {installNativePositionLabels,layoutDrawingLabels} from "../src/lib/nativePositionLabels";
 import {draftControlLayout,compactPositionMenu} from "../src/lib/compactChartControls";
@@ -283,7 +283,7 @@ assert.equal(leveraged?.qty,20);
 assert.equal(leveraged?.reward,200);
 assert.equal(nativePositionMetrics({...drawnLong,points:[{time:0,price:0},...drawnLong.points.slice(1)]},0.5),null);
 assert.equal(nativePositionMetrics({...drawnLong,type:"hline"},0.5),null);
-assert.ok(advanced.includes("installNativePositionLabels(drawing,getDrawingPositionContext)"),"New drawings get in-place labels with read-only current-position matching.");
+assert.ok(advanced.includes("installNativePositionLabels(drawing)"),"New drawings always compute their own risk/reward plan.");
 const emitted:string[]=[];
 const rects:{x:number;y:number;w:number;h:number}[]=[];
 const labelFonts:string[]=[];
@@ -598,17 +598,17 @@ const unsizedMock={...defaultPosition,style:{...defaultPosition.style,alwaysShow
 installNativePositionLabels(unsizedMock as any);
 emitted.length=0;
 unsizedMock.render(nativeCtx as any);
-assert.ok(emitted.some(t=>t.includes("Target: 10 (10%) · 20"))&&
-  emitted.filter(t=>t.includes("Target Price: 110")).length===1&&
-  emitted.some(t=>t.includes("Stop: 5 (5%) · 10"))&&
-  emitted.filter(t=>t.includes("Stop Price: 95")).length===1&&
-  emitted.filter(t=>t.includes("Amount: —")).length===2&&
-  emitted.some(t=>t.includes("P&L: —"))&&
-  emitted.some(t=>t.includes("Qty: —"))&&
+assert.ok(emitted.some(t=>t.includes("Target Price: 110"))&&
+  emitted.some(t=>t.includes("Stop Price: 95"))&&
+  emitted.some(t=>t.includes("Profit: +10 USDC"))&&
+  emitted.some(t=>t.includes("Loss: −5 USDC"))&&
+  emitted.some(t=>t.includes("Amount: 110"))&&
+  emitted.some(t=>t.includes("Amount: 95"))&&
+  emitted.some(t=>t.includes("Plan P&L: +1 USDC"))&&
+  emitted.some(t=>t.includes("Qty: 1"))&&
+  emitted.some(t=>t.includes("Entry: 100"))&&
   emitted.some(t=>t.includes("Risk/Reward Ratio: 2")),
-  "Unsized LONG shows price geometry, P&L/Qty placeholders and risk/reward without a wallet.");
-assert.ok(!emitted.some(t=>/PLAN ONLY|Profit:|Loss:|USDC|Open P&L|Amount: (?!—)/.test(t)),
-  "Without explicitly configured sizing, no fictitious dollar P/L or amounts.");
+  "Standalone Long drawing computes all reference information without an open position.");
 const unsizedShortMock={
   ...unsizedMock,type:"short_position",
   points:[{time:0,price:100},{time:1,price:90},{time:1,price:105}],
@@ -616,62 +616,33 @@ const unsizedShortMock={
 };
 installNativePositionLabels(unsizedShortMock as any);
 emitted.length=0;unsizedShortMock.render(nativeCtx as any);
-assert.ok(emitted.some(t=>t.includes("Target: 10 (10%) · 20"))&&
-  emitted.filter(t=>t.includes("Target Price: 90")).length===1&&
-  emitted.some(t=>t.includes("Stop: 5 (5%) · 10"))&&
-  emitted.filter(t=>t.includes("Amount: —")).length===2&&
-  emitted.filter(t=>t.includes("Stop Price: 105")).length===1&&
+assert.ok(emitted.some(t=>t.includes("Target Price: 90"))&&
+  emitted.some(t=>t.includes("Stop Price: 105"))&&
+  emitted.some(t=>t.includes("Profit: +10 USDC"))&&
+  emitted.some(t=>t.includes("Loss: −5 USDC"))&&
+  emitted.some(t=>t.includes("Amount: 90"))&&
+  emitted.some(t=>t.includes("Amount: 105"))&&
+  emitted.some(t=>t.includes("Plan P&L: −1 USDC"))&&
+  emitted.some(t=>t.includes("Qty: 1"))&&
   emitted.some(t=>t.includes("Risk/Reward Ratio: 2")),
-  "Unsized SHORT shows reference details independently of wallet state.");
-assert.ok(!emitted.some(t=>/PLAN ONLY|Profit:|Loss:|USDC|Open P&L|Amount: (?!—)/.test(t)),
-  "Unsized SHORT does not fabricate USDC figures.");
-// Read-only automatic quantities need exact same-market/side and nearby entry.
-const autoDraw={type:"long_position",points:drawnLong.points,style:{accountSize:0,risk:0}};
-const autoPosition:Position={
-  ...position,id:"auto-btc",symbol:"BTC-PERP",sourceCoin:"BTC",type:"LONG",size:2,
-  entryPrice:100,markPrice:102,unrealizedPnl:4,margin:50,status:"OPEN",
-  isSpot:false,metricAvailability:undefined,
-};
-const autoContext={position:autoPosition,marketCoin:"BTC",displaySymbol:"BTC-PERP"};
-const autoMatch=matchNativePosition(autoDraw,autoContext,.5);
-assert.ok(autoMatch);
-assert.equal(autoMatch!.quantity,2);
-assert.equal(autoMatch!.targetProfit,20);
-assert.equal(autoMatch!.stopLoss,10);
-assert.equal(autoMatch!.targetAmount,220);
-assert.equal(autoMatch!.stopAmount,190);
-assert.equal(autoMatch!.pnl,4);
-assert.equal(matchNativePosition(
-  {...autoDraw,points:[{time:0,price:100.5},...drawnLong.points.slice(1)]},autoContext,.5),null,
-  "Far-entry drawing must not copy live quantity.");
-assert.equal(matchNativePosition(autoDraw,{...autoContext,position:{...autoPosition,type:"SHORT"}},.5),null,
-  "Opposite side cannot auto-fill a drawing.");
-assert.equal(matchNativePosition(autoDraw,{...autoContext,position:{...autoPosition,sourceCoin:"ETH"}},.5),null,
-  "Another token cannot auto-fill a drawing.");
-assert.equal(matchNativePosition(autoDraw,{...autoContext,position:{...autoPosition,status:"CLOSED"}},.5),null,
-  "Closed positions cannot auto-fill a drawing.");
-assert.equal(matchNativePosition(autoDraw,{...autoContext,position:{...autoPosition,isSpot:true}},.5),null,
-  "Spot position cannot match a perpetual drawing.");
-assert.equal(matchNativePosition(autoDraw,{...autoContext,marketCoin:"dex:BTC",position:{...autoPosition,sourceCoin:undefined}},.5),null,
-  "Never conflate HIP-3 instruments with a generic ticker.");
-const autoMock={...autoDraw,render:(_rc:unknown)=>{}};
-installNativePositionLabels(autoMock as any,()=>autoContext);
-emitted.length=0;autoMock.render(nativeCtx as any);
-assert.ok(emitted.some(t=>t.includes("Qty: 2"))&&
-  emitted.some(t=>t.includes("Profit: +20 USDC"))&&
-  emitted.some(t=>t.includes("Loss: −10 USDC"))&&
-  emitted.some(t=>t.includes("Amount: 220"))&&
-  emitted.some(t=>t.includes("P&L: +4 USDC"))&&
-  emitted.some(t=>t.includes("Entry Price: 100")),
-  "Nearby same-instrument open position auto-fills read-only P&L and sizing.");
-installNativePositionLabels(autoMock as any,()=>({...autoContext,position:{...autoPosition,entryPrice:150}}));
-emitted.length=0;autoMock.render(nativeCtx as any);
-assert.ok(emitted.some(t=>t.includes("Qty: —"))&&
-  emitted.filter(t=>t.includes("Amount: —")).length===2&&
-  !emitted.some(t=>t.includes("Amount: 220")),
-  "Moved-away position must clear a stale auto match.");
-assert.ok(advanced.includes("getDrawingPositionContext")&&advanced.includes("position={position}"),
-  "Both chart paths pass live position state without editing trading logic.");
+  "Standalone Short calculates independently of wallet or position.");
+// Standalone scenarios always use their drawing points, never a real position.
+const defaultPlan=calculateDrawingPlan(defaultMetrics!,101,defaultPosition.style);
+assert.equal(defaultPlan.qty,1);
+assert.equal(defaultPlan.isExample,true);
+assert.equal(defaultPlan.targetProfit,10);
+assert.equal(defaultPlan.stopLoss,5);
+assert.equal(defaultPlan.targetAmount,110);
+assert.equal(defaultPlan.stopAmount,95);
+assert.equal(defaultPlan.pnl,1);
+assert.equal(calculateDrawingPlan(defaultMetrics!,101,{...defaultPosition.style,hidedexPlanQty:2}).qty,2);
+assert.equal(calculateDrawingPlan(defaultMetrics!,101,{...defaultPosition.style,hidedexPlanQty:2}).targetAmount,220);
+assert.equal(calculateDrawingPlan(nativeLong!,101,drawnLong.style).isExample,false);
+assert.equal(calculateDrawingPlan(nativeLong!,101,drawnLong.style).qty,50);
+assert.equal(calculateDrawingPlan(nativeLong!,101,drawnLong.style).targetAmount,1500);
+assert.equal(calculateDrawingPlan({...defaultMetrics!,side:"SHORT",entry:100,target:90,stop:105},101,{}).pnl,-1);
+assert.ok(!advanced.includes("getDrawingPositionContext")&&advanced.includes("installNativePositionLabels(drawing)"),
+  "Advanced chart drawings never copy live position quantity.");
 // Confirm account and risk separately through the REAL native edit API.
 const changedObservers=new Set<()=>void>();
 const mockDrawing:any={type:"long_position",style:{accountSize:0,risk:0},onChanged:()=>{}};
@@ -760,14 +731,14 @@ const drawingLabelSource=readFileSync("src/lib/nativePositionLabels.ts","utf8");
 assert.ok(drawingLabelSource.includes('"Target: "+distance(metrics.target)')&&
   drawingLabelSource.includes('"Stop: "+distance(metrics.stop)')&&
   drawingLabelSource.includes('"Risk/Reward Ratio: "+format(metrics.ratio)')&&
-  drawingLabelSource.includes('"Profit: +"+money(metrics.reward)')&&
-  drawingLabelSource.includes('"Loss: −"+money(metrics.riskAmount)')&&
-  drawingLabelSource.includes('" · Amount: "+format(metrics.accountAtTarget)')&&
-  drawingLabelSource.includes('" · Amount: "+format(metrics.accountAtStop)')&&
-  drawingLabelSource.includes('"P&L: "+(estimatedPnl===null')&&
+  drawingLabelSource.includes('"Profit: +"+money(plan.targetProfit)')&&
+  drawingLabelSource.includes('"Loss: −"+money(plan.stopLoss)')&&
+  drawingLabelSource.includes('" · Amount: "+format(plan.targetAmount,2)')&&
+  drawingLabelSource.includes('" · Amount: "+format(plan.stopAmount,2)')&&
+  drawingLabelSource.includes('calculateDrawingPlan(metrics,last,drawing.style)')&&
   drawingLabelSource.includes('metrics.currency==="USD"?"USDC":metrics.currency')&&
   drawingLabelSource.includes('line.split(" · ")'),
-  "Compact reference-format Target, Center and Stop keep accurate P&L, Qty, R:R, amount and numeric tick counts.");
+  "Freehand Target, Entry and Stop include prices, Qty, P&L, R:R and projected Amount.");
 assert.ok(!drawingLabelSource.includes("PLAN ONLY"),
   "Do not replace real R:R and quantity details with a redundant plan warning.");
 assert.ok(!drawingLabelSource.includes("Not an open position · amount not set"),

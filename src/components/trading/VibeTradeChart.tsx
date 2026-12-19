@@ -410,11 +410,6 @@ export function VibePane({
     });
   },[]);
   useEffect(()=>{paint()},[lines,paint,riskDraft]);
-  // Read-only drawing labels must reflect the current wallet position snapshot.
-  useEffect(()=>{chartRef.current?.requestRender("full")},[
-    position?.id,position?.type,position?.status,position?.size,position?.entryPrice,
-    position?.unrealizedPnl,position?.metricAvailability?.entry,position?.metricAvailability?.pnl
-  ]);
   useEffect(()=>{cancelRiskReward()},[marketCoin,position?.id]);
   // A real horizontal Entry price line only exists when the true entry
   // price is in the visible price range. On explicit user request,
@@ -794,10 +789,9 @@ export function VibePane({
         const bar=el.querySelector<HTMLElement>(".vc-floating-toolbar");
         bar?.classList.remove("hidedex-floating-user-drag");
       }));
-      const getDrawingPositionContext=()=>({position:positionRef.current,marketCoin,displaySymbol:marketCoin});
-      const refreshNativeLabels=()=>{if(chart)for(const d of chart.drawings.drawings)installNativePositionLabels(d,getDrawingPositionContext)};
+      const refreshNativeLabels=()=>{if(chart)for(const d of chart.drawings.drawings)installNativePositionLabels(d)};
       refreshNativeLabels();
-      disposers.push(chart.subscribe("drawingCreated",drawing=>installNativePositionLabels(drawing,getDrawingPositionContext)));
+      disposers.push(chart.subscribe("drawingCreated",drawing=>installNativePositionLabels(drawing)));
       disposers.push(chart.drawings.changed.subscribe(refreshNativeLabels));
       const clearNativeDetailsOnOutside=(event:PointerEvent)=>{
         const selectedDrawing=chart?.drawings.selected;
