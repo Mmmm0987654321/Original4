@@ -576,13 +576,14 @@ assert.ok(vibeCss.includes(".vc-legend-main .vc-legend-btn"));
 
 assert.ok(advanced.includes('document.addEventListener("pointerdown",popupOutsidePointerDown,true)'));
 assert.ok(advanced.includes('document.addEventListener("click",popupClickCapture,true)'));
-assert.ok(advanced.includes('document.addEventListener("keydown",popupEnterCapture,true)'));
+assert.ok(advanced.includes('chart.subscribe("indicatorAdded",closeIndicatorPickerAfterAdd)'));
 assert.ok(advanced.includes('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))'));
 assert.ok(advanced.includes("suppressReopen=opener")&&advanced.includes("event.stopImmediatePropagation()"),
  "Tapping the already-open menu's button closes instead of reopening it.");
-assert.ok(advanced.includes('chart.model.indicators.length>before')&&
- advanced.includes('!row||target.closest(".vc-ind-star")'),
- "Indicator picker closes only after accepted indicator addition, not star changes.");
+assert.ok(advanced.includes('popup.querySelector(".vc-ind-dialog")')&&
+ advanced.includes('nativeDialogClose(popup)')&&
+ advanced.includes('requestAnimationFrame(()=>'),
+ "Picker closes only when VibeChart confirms addition through indicatorAdded.");
 assert.ok(advanced.includes('nativeDialogClose(node)')&&advanced.includes('".vc-dialog-close")?.click()'),
  "Dialog dismissal uses its native close button rather than orphaned DOM.");
 assert.ok(advanced.includes('ensureSingleUseDrawingMode(chart.drawings)')&&
