@@ -1,5 +1,6 @@
 import type {Chart} from "vibechart";
 import {nativePositionMetrics} from "./nativePositionMetrics";
+import {matchNativePosition,type NativePositionMatchContext} from "./nativePositionAutoMatch";
 type Drawing=NonNullable<Chart["drawings"]["selected"]>;
 type Context=Parameters<Drawing["render"]>[0];
 type Label={kind:"target"|"entry"|"stop";lines:string[];y:number;outside:number;color:string};
@@ -20,9 +21,11 @@ export function layoutDrawingLabels(labels:ReadonlyArray<Label>,width:number,hei
 const format=(n:number,precision=2)=>n.toLocaleString("en-US",{maximumFractionDigits:precision});
 const signed=(n:number,p=2)=>(n<0?"−":"+")+format(Math.abs(n),p);
 const installed=new WeakSet<Drawing>();
+const liveContextProvider=new WeakMap<Drawing,()=>NativePositionMatchContext>();
 /** Keep the native geometry, hit testing, handles, settings and undo. Replace
  * only selected Long/Short canvas statistics with plot-bounded level labels. */
-export function installNativePositionLabels(drawing:Drawing){
+export function installNativePositionLabels(drawing:Drawing,getContext?:()=>NativePositionMatchContext){
+  if(getContext)liveContextProvider.set(drawing,getContext);
   if((drawing.type!=="long_position"&&drawing.type!=="short_position")||installed.has(drawing))return;
   installed.add(drawing);
   const original=drawing.render.bind(drawing);
@@ -40,8 +43,13 @@ export function installNativePositionLabels(drawing:Drawing){
     if(!rc.selected&&!rc.creating)return;
     const precision=Math.max(0,Math.min(8,rc.priceFormat.precision??2));
     const move=Number(rc.mainSeries.minMove);
-    const metrics=nativePositionMetrics(drawing,Number.isFinite(move)&&move>0?move:10**(-precision));
+    const tick=Number.isFinite(move)&&move>0?move:10**(-precision);
+    const metrics=nativePositionMetrics(drawing,tick);
     if(!metrics)return;
+    let liveMatch:ReturnType<typeof matchNativePosition>=null;
+    try{
+      if(!metrics.sizingConfirmed)liveMatch=matchNativePosition(drawing,liveContextProvider.get(drawing)?.(),tick);
+    }catch{/* Unavailable wallet data must not break drawings. */}
     const [entry,target,stop]=drawing.points.map(p=>rc.toPixel(p));
     if(![entry.x,target.x,stop.x,entry.y,target.y,stop.y].every(Number.isFinite))return;
     if(Math.max(entry.x,target.x,stop.x)<0||Math.min(entry.x,target.x,stop.x)>rc.width)return;
@@ -65,24 +73,28 @@ export function installNativePositionLabels(drawing:Drawing){
     const stopTitle="Stop: "+distance(metrics.stop)+" ("+format(Math.abs(metrics.stopPct))+"%) · "+format(metrics.stopTicks,0);
     const targetOutcome=metrics.sizingConfirmed
       ?"Profit: +"+money(metrics.reward)+" · Amount: "+format(metrics.accountAtTarget)
+      :liveMatch?"Profit: +"+money(liveMatch.targetProfit)+" · Amount: "+format(liveMatch.targetAmount,2)
       :"Price: "+format(metrics.target,precision);
     const stopOutcome=metrics.sizingConfirmed
       ?"Loss: −"+money(metrics.riskAmount)+" · Amount: "+format(metrics.accountAtStop)
+      :liveMatch?"Loss: −"+money(liveMatch.stopLoss)+" · Amount: "+format(liveMatch.stopAmount,2)
       :"Price: "+format(metrics.stop,precision);
     const ratioText="Risk/Reward Ratio: "+format(metrics.ratio);
     const pnlText=metrics.sizingConfirmed
       ?"P&L: "+(estimatedPnl===null?"—":signed(estimatedPnl)+" "+quoteCurrency)+" · Qty: "+format(metrics.qty,6)
+      :liveMatch?"P&L: "+(liveMatch.pnl===null?"—":signed(liveMatch.pnl)+" "+quoteCurrency)+" · Qty: "+format(liveMatch.quantity,6)
       :"P&L: — · Qty: —";
-    const centerColor=estimatedPnl!==null&&estimatedPnl<0?"#93334a":"#087f70";
+    const displayPnl=liveMatch?liveMatch.pnl:estimatedPnl;
+    const centerColor=displayPnl!==null&&displayPnl<0?"#93334a":"#087f70";
     const labels:Label[]=[
       {kind:"target",y:target.y,outside:target.y<entry.y?-1:1,
         color:solid(drawing.style.profitBackground,"#087f70"),
-        lines:[targetTitle,targetOutcome]},
+        lines:[targetTitle,"Target Price: "+format(metrics.target,precision),targetOutcome]},
       {kind:"entry",y:entry.y,outside:0,color:centerColor,
-        lines:[pnlText,ratioText]},
+        lines:["Entry Price: "+format(metrics.entry,precision),pnlText,ratioText]},
       {kind:"stop",y:stop.y,outside:stop.y<entry.y?-1:1,
         color:solid(drawing.style.stopBackground,"#c32c43"),
-        lines:[stopTitle,stopOutcome]}
+        lines:[stopTitle,"Stop Price: "+format(metrics.stop,precision),stopOutcome]}
     ];
     const ctx=rc.ctx;
     ctx.save();

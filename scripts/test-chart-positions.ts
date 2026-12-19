@@ -6,6 +6,7 @@ import ChartPositionHud from "../src/components/trading/ChartPositionHud";
 import {belongsToPerpMarket,plainPerpTicker} from "../src/lib/chartPositionMatching";
 import {positionRiskPreview} from "../src/lib/positionRiskPreview";
 import {nativePositionMetrics} from "../src/lib/nativePositionMetrics";
+import {matchNativePosition} from "../src/lib/nativePositionAutoMatch";
 import {installNativePositionSizingTracking} from "../src/lib/nativePositionSizing";
 import {installNativePositionLabels,layoutDrawingLabels} from "../src/lib/nativePositionLabels";
 import {draftControlLayout,compactPositionMenu} from "../src/lib/compactChartControls";
@@ -622,6 +623,51 @@ assert.ok(emitted.some(t=>t.includes("Target: 10 (10%) · 20"))&&
   "Unsized SHORT shows reference details independently of wallet state.");
 assert.ok(!emitted.some(t=>/PLAN ONLY|Profit:|Loss:|Amount:|USDC|Open P&L/.test(t)),
   "Unsized SHORT does not fabricate USDC figures.");
+// Read-only automatic quantities need exact same-market/side and nearby entry.
+const autoDraw={type:"long_position",points:drawnLong.points,style:{accountSize:0,risk:0}};
+const autoPosition:Position={
+  ...position,id:"auto-btc",symbol:"BTC-PERP",sourceCoin:"BTC",type:"LONG",size:2,
+  entryPrice:100,markPrice:102,unrealizedPnl:4,margin:50,status:"OPEN",
+  isSpot:false,metricAvailability:undefined,
+};
+const autoContext={position:autoPosition,marketCoin:"BTC",displaySymbol:"BTC-PERP"};
+const autoMatch=matchNativePosition(autoDraw,autoContext,.5);
+assert.ok(autoMatch);
+assert.equal(autoMatch!.quantity,2);
+assert.equal(autoMatch!.targetProfit,20);
+assert.equal(autoMatch!.stopLoss,10);
+assert.equal(autoMatch!.targetAmount,220);
+assert.equal(autoMatch!.stopAmount,190);
+assert.equal(autoMatch!.pnl,4);
+assert.equal(matchNativePosition(
+  {...autoDraw,points:[{time:0,price:100.5},...drawnLong.points.slice(1)]},autoContext,.5),null,
+  "Far-entry drawing must not copy live quantity.");
+assert.equal(matchNativePosition(autoDraw,{...autoContext,position:{...autoPosition,type:"SHORT"}},.5),null,
+  "Opposite side cannot auto-fill a drawing.");
+assert.equal(matchNativePosition(autoDraw,{...autoContext,position:{...autoPosition,sourceCoin:"ETH"}},.5),null,
+  "Another token cannot auto-fill a drawing.");
+assert.equal(matchNativePosition(autoDraw,{...autoContext,position:{...autoPosition,status:"CLOSED"}},.5),null,
+  "Closed positions cannot auto-fill a drawing.");
+assert.equal(matchNativePosition(autoDraw,{...autoContext,position:{...autoPosition,isSpot:true}},.5),null,
+  "Spot position cannot match a perpetual drawing.");
+assert.equal(matchNativePosition(autoDraw,{...autoContext,marketCoin:"dex:BTC",position:{...autoPosition,sourceCoin:undefined}},.5),null,
+  "Never conflate HIP-3 instruments with a generic ticker.");
+const autoMock={...autoDraw,render:(_rc:unknown)=>{}};
+installNativePositionLabels(autoMock as any,()=>autoContext);
+emitted.length=0;autoMock.render(nativeCtx as any);
+assert.ok(emitted.some(t=>t.includes("Qty: 2"))&&
+  emitted.some(t=>t.includes("Profit: +20 USDC"))&&
+  emitted.some(t=>t.includes("Loss: −10 USDC"))&&
+  emitted.some(t=>t.includes("Amount: 220"))&&
+  emitted.some(t=>t.includes("P&L: +4 USDC"))&&
+  emitted.some(t=>t.includes("Entry Price: 100")),
+  "Nearby same-instrument open position auto-fills read-only P&L and sizing.");
+installNativePositionLabels(autoMock as any,()=>({...autoContext,position:{...autoPosition,entryPrice:150}}));
+emitted.length=0;autoMock.render(nativeCtx as any);
+assert.ok(emitted.some(t=>t.includes("Qty: —"))&&!emitted.some(t=>t.includes("Amount: 220")),
+  "Moved-away position must clear a stale auto match.");
+assert.ok(advanced.includes("getDrawingPositionContext")&&advanced.includes("position={position}"),
+  "Both chart paths pass live position state without editing trading logic.");
 // Confirm account and risk separately through the REAL native edit API.
 const changedObservers=new Set<()=>void>();
 const mockDrawing:any={type:"long_position",style:{accountSize:0,risk:0},onChanged:()=>{}};
