@@ -630,9 +630,24 @@ assert.ok(advanced.includes("installSelectedPositionTapDismiss(el,chart)"));
 assert.ok(!advanced.includes("pendingHideTap"),
   "Do not leave the old race-prone pointerup dismissal handler installed.");
 console.log("HYPE selected planning drawing vs. new tool pointerup regression PASS.");
-assert.ok(vibeCss.includes("width:24px!important;")&&
-  vibeCss.includes(".vc-floating-toolbar .vc-btn"),
-  "Only the selected native drawing edit menu is compact on a phone.");
+assert.ok(vibeCss.includes("width:28px!important;")&&
+  vibeCss.includes(".vc-floating-toolbar .vc-btn")&&
+  vibeCss.includes(".vc-btn:nth-last-child(5)")&&
+  vibeCss.includes(".vc-btn:nth-last-child(3)"),
+  "Native drawing controls keep their 28px size; duplicate shortcuts move to existing More.");
+assert.ok(advanced.includes('className="hidedex-position-entry-badge')&&
+  advanced.includes('className="hidedex-position-entry-pnl')&&
+  advanced.includes('className="hidedex-position-entry-close')&&
+  vibeCss.includes(".light .hidedex-vibe-host .hidedex-position-entry-close")&&
+  vibeCss.includes('[data-pnl-state="loss"]'),
+  "Real open-position P/L, side and close badge respond to light theme.");
+const drawingLabelSource=readFileSync("src/lib/nativePositionLabels.ts","utf8");
+assert.ok(drawingLabelSource.includes('"Target: "+distance(metrics.target)')&&
+  drawingLabelSource.includes('"Stop: "+distance(metrics.stop)')&&
+  drawingLabelSource.includes('"PLAN · Qty —"'),
+  "Only real plan distance, percentage, ticks and explicitly entered sizing may be shown.");
+assert.ok(!drawingLabelSource.includes("Not an open position · amount not set"),
+  "Long/Short planning annotation stays compact without repetitive blocks.");
 assert.ok(readFileSync("src/lib/chartRiskRewardTouchPan.ts","utf8").includes("manager.selected===hit.drawing"),
   "An explicitly selected Long/Short plan must keep its native full-body drag.");
 assert.ok(readFileSync("src/lib/chartViewportPrefs.ts","utf8").includes("const prices={min:range.min,max:range.max}"),

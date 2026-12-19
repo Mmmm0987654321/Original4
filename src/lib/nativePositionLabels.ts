@@ -57,18 +57,20 @@ export function installNativePositionLabels(drawing:Drawing){
     // Compact presentation: do not repeat a blank-money line in BOTH zones.
     // Geometric levels and R:R remain readable before sizing; dollar
     // scenarios appear only after the user explicitly entered the inputs.
+    // Price distance + percentage + ticks use the drawing's actual prices.
+    // Never invent wallet size, open P/L or order quantity for a plan.
+    const distance=(value:number)=>format(Math.abs(value-metrics.entry),precision);
     const labels:Label[]=[
       {kind:"target",y:target.y,outside:target.y<entry.y?-1:1,color:solid(drawing.style.profitBackground,"#087f70"),lines:[
-        "Target: "+signed(metrics.targetPct)+"% · "+format(metrics.targetTicks,0)+" ticks",
-        ...(metrics.sizingConfirmed?["Scenario +"+money(metrics.reward)]:[])]},
+        "Target: "+distance(metrics.target)+" ("+signed(metrics.targetPct)+"%) · "+format(metrics.targetTicks,0)+" ticks",
+        ...(metrics.sizingConfirmed?["Est. reward +"+money(metrics.reward)]:[])]},
       {kind:"entry",y:entry.y,outside:0,color:"#28504d",lines:[
-        "R:R "+format(metrics.ratio)+" · PLAN ONLY",
-        metrics.sizingConfirmed
-          ?"Qty "+format(metrics.qty,6)+(estimatedPnl===null?"":" · Scenario P/L "+signed(estimatedPnl)+" "+metrics.currency)
-          :"Not an open position · amount not set"]},
+        "R:R "+format(metrics.ratio)+" · "+(metrics.sizingConfirmed?"Qty "+format(metrics.qty,6):"PLAN · Qty —"),
+        ...(metrics.sizingConfirmed&&estimatedPnl!==null?
+          ["Est. P/L "+signed(estimatedPnl)+" "+metrics.currency]:[])]},
       {kind:"stop",y:stop.y,outside:stop.y<entry.y?-1:1,color:solid(drawing.style.stopBackground,"#c32c43"),lines:[
-        "Stop: "+signed(metrics.stopPct)+"% · "+format(metrics.stopTicks,0)+" ticks",
-        ...(metrics.sizingConfirmed?["Scenario −"+money(metrics.riskAmount)]:[])]}
+        "Stop: "+distance(metrics.stop)+" ("+signed(metrics.stopPct)+"%) · "+format(metrics.stopTicks,0)+" ticks",
+        ...(metrics.sizingConfirmed?["Est. risk −"+money(metrics.riskAmount)]:[])]}
     ];
     const ctx=rc.ctx;
     ctx.save();
@@ -83,14 +85,23 @@ export function installNativePositionLabels(drawing:Drawing){
       ctx.textAlign="center";ctx.textBaseline="middle";
       const center=(entry.x+target.x)/2;
       for(const l of layoutDrawingLabels(labels,rc.width,rc.height,lineHeight)){
-        const w=Math.min(rc.width-8,Math.max(...l.lines.map(t=>ctx.measureText(t).width))+12);
+        // Keep important percentages visible instead of shrinking every
+        // label to microscopic text if one instrument has large tick counts.
+        const words=l.lines.map(t=>{
+          const maxWidth=Math.max(38,rc.width-24);
+          if(ctx.measureText(t).width<=maxWidth)return t;
+          const compact=t.replace(/ · [\d,]+ ticks$/,"");
+          return ctx.measureText(compact).width<=maxWidth?compact:
+            (l.kind==="entry"?"R:R "+format(metrics.ratio)+" · PLAN":t.slice(0,27)+"…");
+        });
+        const w=Math.min(rc.width-8,Math.max(...words.map(t=>ctx.measureText(t).width))+12);
         const x=Math.max(4,Math.min(rc.width-w-4,center-w/2));
         ctx.globalAlpha=.92;ctx.fillStyle=l.color;
         ctx.fillRect(x,l.top,w,l.h);
         ctx.strokeStyle="rgba(255,255,255,.22)";ctx.lineWidth=1;
         ctx.strokeRect(x+.5,l.top+.5,w-1,l.h-1);
         ctx.globalAlpha=1;ctx.fillStyle=typeof drawing.style.labelTextColor==="string"?drawing.style.labelTextColor:"#fff";
-        l.lines.forEach((t,i)=>ctx.fillText(t,x+w/2,l.top+2+lineHeight*(i+.5),w-10));
+        words.forEach((t,i)=>ctx.fillText(t,x+w/2,l.top+2+lineHeight*(i+.5),w-10));
       }
     }finally{ctx.restore()}
   };

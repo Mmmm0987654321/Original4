@@ -1270,12 +1270,14 @@ export function VibePane({
               if(suppressEntryClickRef.current){suppressEntryClickRef.current=false;return}
               onLineAction("entry",mark.key,mark.price);
             }}
-            className="flex h-6 min-w-0 max-w-[185px] items-center overflow-hidden rounded-l border border-r-0 text-[10px] font-bold tabular-nums hover:brightness-110 sm:max-w-[240px]"
-            style={{borderColor:mark.color,backgroundColor:position?.type==="SHORT"?"#3b1721":"#10392d",touchAction:"none",userSelect:"none"}}>
-            <span className="shrink-0 whitespace-nowrap px-1 text-white">
+            className="hidedex-position-entry-badge flex h-6 min-w-0 max-w-[185px] items-center overflow-hidden rounded-l border border-r-0 text-[10px] font-bold tabular-nums hover:brightness-110 sm:max-w-[240px]"
+            data-side={position?.type==="SHORT"?"short":"long"}
+            style={{touchAction:"none",userSelect:"none"}}>
+            <span className="hidedex-position-entry-qty shrink-0 whitespace-nowrap px-1">
               {position?.type==="SHORT"?"↓":"↑"} {fmt(Number(position?.size))}
             </span>
-            <span className="min-w-0 whitespace-nowrap border-l border-white/25 px-1" style={{color:entryPnl===null?"#e2e8f0":entryPnl>=0?"#6ee7b7":"#fda4af"}}>
+            <span className="hidedex-position-entry-pnl min-w-0 whitespace-nowrap border-l px-1"
+              data-pnl-state={entryPnl===null?"unknown":entryPnl>=0?"profit":"loss"}>
               {entryPnl===null?"P/L —":(entryPnl>=0?"+":"")+entryPnl.toFixed(2)+" USD"}
             </span>
           </button>
@@ -1283,7 +1285,7 @@ export function VibePane({
             title="Close selected position only — confirmation required"
             onPointerDown={event=>event.stopPropagation()}
             onClick={event=>{event.stopPropagation();onLineAction("close",mark.key,mark.price)}}
-            className="flex h-6 w-5 shrink-0 items-center justify-center border border-white/30 bg-[#171c22] text-sm font-bold text-white hover:bg-rose-900/80">
+            className="hidedex-position-entry-close flex h-6 w-5 shrink-0 items-center justify-center border text-sm font-bold">
             ×
           </button>
 
