@@ -5,7 +5,7 @@ type Context=Parameters<Drawing["render"]>[0];
 type Label={kind:"target"|"entry"|"stop";lines:string[];y:number;outside:number;color:string};
 export function layoutDrawingLabels(labels:ReadonlyArray<Label>,width:number,height:number,lineHeight:number){
   const margin=4,gap=3;
-  const ordered=labels.filter(l=>Number.isFinite(l.y)&&l.y>=0&&l.y<=height).map(l=>({...l,h:l.lines.length*lineHeight+4}));
+  const ordered=labels.filter(l=>Number.isFinite(l.y)&&l.y>=0&&l.y<=height).map(l=>({...l,h:l.lines.length*lineHeight+8}));
   const total=ordered.reduce((n,l)=>n+l.h,0)+Math.max(0,ordered.length-1)*gap;
   if(width<50||height<total+margin*2)return [];
   const result=ordered.map(l=>({...l,top:Math.max(margin,Math.min(height-margin-l.h,l.outside<0?l.y-l.h-4:l.outside>0?l.y+4:l.y-l.h/2))})).sort((a,b)=>a.y-b.y);
@@ -54,59 +54,70 @@ export function installNativePositionLabels(drawing:Drawing){
     const estimatedPnl=metrics.sizingConfirmed&&Number.isFinite(last)?
       (last-metrics.entry)*(metrics.side==="LONG"?1:-1)*metrics.qty*pointValue*lotSize:null;
     const solid=(v:unknown,fallback:string)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
-    // All drawing labels use actual entry/target/stop prices, independently
-    // of wallet connection or an OPEN position. The two-line layout makes
-    // distance, percent, ticks and R:R readable on a narrow phone.
-    // Monetary estimates and Qty appear only after BOTH native sizing inputs
-    // are explicitly confirmed; never fabricate an exchange position amount.
+
+    // Drawing-only Target, Center and Stop labels. Never use live account data.
+    // Amount is the estimated account value at a level, only when sizing is set.
     const distance=(value:number)=>format(Math.abs(value-metrics.entry),precision);
-    const targetDetail=metrics.sizingConfirmed
-      ?format(metrics.targetTicks,0)+" ticks · Est. +"+money(metrics.reward)
-      :format(metrics.targetTicks,0)+" ticks · Price "+format(metrics.target,precision);
-    const stopDetail=metrics.sizingConfirmed
-      ?format(metrics.stopTicks,0)+" ticks · Est. −"+money(metrics.riskAmount)
-      :format(metrics.stopTicks,0)+" ticks · Price "+format(metrics.stop,precision);
-    const entryDetail=metrics.sizingConfirmed
-      ?"Qty "+format(metrics.qty,6)+(estimatedPnl===null?"":" · Est. P/L "+signed(estimatedPnl)+" "+metrics.currency)
-      :"Entry "+format(metrics.entry,precision)+" · Qty —";
+    const ticks=(value:number)=>format(value,0)+" ticks";
+    const narrow=rc.width<210&&rc.height>=180;
+    const splitCenter=rc.width<340&&rc.height>=140;
+    const targetTitle="Target: "+distance(metrics.target)+" ("+signed(metrics.targetPct)+"%)";
+    const stopTitle="Stop: "+distance(metrics.stop)+" ("+signed(metrics.stopPct)+"%)";
+    const targetOutcome=metrics.sizingConfirmed
+      ?"Amount: "+money(metrics.accountAtTarget)
+      :"Price: "+format(metrics.target,precision);
+    const stopOutcome=metrics.sizingConfirmed
+      ?"Amount: "+money(metrics.accountAtStop)
+      :"Price: "+format(metrics.stop,precision);
+    const ratioText="Risk/Reward Ratio: "+format(metrics.ratio);
+    const pnlText=estimatedPnl===null
+      ?"Entry: "+format(metrics.entry,precision)
+      :"Est. P/L: "+signed(estimatedPnl)+" "+metrics.currency;
+    const qtyText="Qty: "+format(metrics.qty,6);
+    const centerLines=metrics.sizingConfirmed
+      ?splitCenter?[pnlText,qtyText,ratioText]:[pnlText+" · "+qtyText,ratioText]
+      :["Entry: "+format(metrics.entry,precision),ratioText];
     const labels:Label[]=[
-      {kind:"target",y:target.y,outside:target.y<entry.y?-1:1,color:solid(drawing.style.profitBackground,"#087f70"),lines:[
-        "Target: "+distance(metrics.target)+" ("+signed(metrics.targetPct)+"%)",
-        targetDetail]},
-      {kind:"entry",y:entry.y,outside:0,color:"#28504d",lines:[
-        "Risk/Reward Ratio: "+format(metrics.ratio),
-        entryDetail]},
-      {kind:"stop",y:stop.y,outside:stop.y<entry.y?-1:1,color:solid(drawing.style.stopBackground,"#c32c43"),lines:[
-        "Stop: "+distance(metrics.stop)+" ("+signed(metrics.stopPct)+"%)",
-        stopDetail]}
+      {kind:"target",y:target.y,outside:target.y<entry.y?-1:1,
+        color:solid(drawing.style.profitBackground,"#087f70"),
+        lines:narrow?[targetTitle,ticks(metrics.targetTicks),targetOutcome]:
+          [targetTitle,ticks(metrics.targetTicks)+" · "+targetOutcome]},
+      {kind:"entry",y:entry.y,outside:0,color:"#087f70",lines:centerLines},
+      {kind:"stop",y:stop.y,outside:stop.y<entry.y?-1:1,
+        color:solid(drawing.style.stopBackground,"#c32c43"),
+        lines:narrow?[stopTitle,ticks(metrics.stopTicks),stopOutcome]:
+          [stopTitle,ticks(metrics.stopTicks)+" · "+stopOutcome]}
     ];
     const ctx=rc.ctx;
     ctx.save();
     try{
       ctx.setLineDash([]);ctx.globalAlpha=1;
+
       const visible=labels.filter(l=>l.y>=0&&l.y<=rc.height);
-      const lines=visible.reduce((n,l)=>n+l.lines.length,0);
-      const fitFont=lines?Math.floor((rc.height-8-visible.length*6-Math.max(0,visible.length-1)*3)/lines)-3:11;
-      const font=Math.max(8,Math.min(10,Number(drawing.style.fontSize)||10,fitFont,rc.width<260?9:10));
-      const lineHeight=font+2;
-      ctx.font="400 "+font+"px "+rc.fontFamily;
+      const lineCount=visible.reduce((n,l)=>n+l.lines.length,0);
+      const fitFont=lineCount
+        ?Math.floor((rc.height-8-visible.length*8-Math.max(0,visible.length-1)*3)/lineCount)-3:13;
+      const configuredFont=Number(drawing.style.fontSize);
+      const preferredFont=Number.isFinite(configuredFont)&&configuredFont>=12
+        ?Math.min(16,configuredFont):13;
+      const font=Math.max(9,Math.min(preferredFont,fitFont,rc.width<210?12:rc.width<340?13:14));
+      const lineHeight=font+3;
+      ctx.font="600 "+font+"px "+rc.fontFamily;
       ctx.textAlign="center";ctx.textBaseline="middle";
       const center=(entry.x+target.x)/2;
       for(const l of layoutDrawingLabels(labels,rc.width,rc.height,lineHeight)){
-        // Never truncate Target/Stop percentages or replace R:R with a
-        // misleading stub. The canvas maxWidth scales only an overlong line
-        // to the box width, leaving all digits available to the user.
-        const words=l.lines.map(t=>rc.width<210
-          ?t.replace("Risk/Reward Ratio:","R:R")
-          :t);
-        const w=Math.min(rc.width-8,Math.max(...words.map(t=>ctx.measureText(t).width))+12);
+        const words=l.lines.map(t=>rc.width<150
+          ?t.replace("Risk/Reward Ratio:","R:R"):t);
+        const horizontalPadding=10;
+        const w=Math.min(rc.width-8,
+          Math.max(84,Math.max(...words.map(t=>ctx.measureText(t).width))+horizontalPadding*2));
         const x=Math.max(4,Math.min(rc.width-w-4,center-w/2));
-        ctx.globalAlpha=.92;ctx.fillStyle=l.color;
+        ctx.globalAlpha=.96;ctx.fillStyle=l.color;
         ctx.fillRect(x,l.top,w,l.h);
-        ctx.strokeStyle="rgba(255,255,255,.22)";ctx.lineWidth=1;
+        ctx.strokeStyle="rgba(255,255,255,.36)";ctx.lineWidth=1;
         ctx.strokeRect(x+.5,l.top+.5,w-1,l.h-1);
-        ctx.globalAlpha=1;ctx.fillStyle=typeof drawing.style.labelTextColor==="string"?drawing.style.labelTextColor:"#fff";
-        words.forEach((t,i)=>ctx.fillText(t,x+w/2,l.top+2+lineHeight*(i+.5),w-10));
+        ctx.globalAlpha=1;ctx.fillStyle="#ffffff";
+        words.forEach((t,i)=>ctx.fillText(t,x+w/2,l.top+4+lineHeight*(i+.5),w-horizontalPadding*2));
       }
     }finally{ctx.restore()}
   };
