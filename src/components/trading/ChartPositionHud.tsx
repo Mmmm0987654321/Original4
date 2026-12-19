@@ -16,7 +16,7 @@ type ChartAction=
   |{type:"trigger";kind:TriggerKind;positionId:string}
   |{type:"bracket";positionId:string}
   |{type:"order";op:"cancel"|"edit";orderId:string};
-export type ChartLineAction={kind:"entry"|"close"|"bracket"|"fit"|"liq"|"tp"|"sl"|"buy"|"sell";lineId:string;price:number;nonce:number;isDrag?:boolean;tp?:number;sl?:number};
+export type ChartLineAction={kind:"entry"|"close"|"bracket"|"fit"|"liq"|"tp"|"sl"|"buy"|"sell"|"cancel-protection";lineId:string;price:number;nonce:number;isDrag?:boolean;tp?:number;sl?:number};
 
 export default function ChartPositionHud({
   position,positionSymbol,viewportRef,orders=[],onReviewClose,onSavePositionTpSl,onCancelOrder,onModifyOrder,onFitPosition,tradingReady=true,onSetupRequired,onRequestPositionTpSl,
@@ -142,6 +142,20 @@ export default function ChartPositionHud({
     if(requestedLineAction.kind==="close"&&current){
       setPositionMenuOpen(false);
       onReviewClose(current);
+      return;
+    }
+    if(requestedLineAction.kind==="cancel-protection"&&current){
+      setPositionMenuOpen(false);
+      const order=pending.find(o=>
+        (o.tpsl==="tp"||o.tpsl==="sl")&&
+        "o"+String(o.oid??o.id)===requestedLineAction.lineId);
+      if(order&&onCancelOrder&&order.sourceCoin&&typeof order.oid==="number"){
+        showOrder(order,"cancel"); // Existing confirmation, no immediate cancellation.
+      }else if(requestedLineAction.lineId==="position-tp"||requestedLineAction.lineId==="position-sl"){
+        // Position-level protection may have no separate order ID; only its
+        // original editor can safely change it. Never fake a cancel success.
+        openPositionEditor();
+      }
       return;
     }
     if((requestedLineAction.kind==="tp"||requestedLineAction.kind==="sl")&&current){

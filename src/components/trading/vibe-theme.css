@@ -1272,3 +1272,14 @@
   border-color:#508df6;
   color:#17447c;
 }
+
+/* Confirmed protection tags align with the blue Entry tag at the same right
+   edge and 24px height. The last cell only requests a protected cancellation. */
+.hidedex-vibe-host .hidedex-protection-level{
+  min-width:0;
+  box-sizing:border-box;
+  padding:0!important;
+}
+.hidedex-vibe-host .hidedex-protection-level [role="button"]{
+  touch-action:manipulation;
+}

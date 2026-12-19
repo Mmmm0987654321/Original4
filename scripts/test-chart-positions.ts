@@ -177,6 +177,15 @@ assert.ok(advanced.includes("onLineAction(draft.kind,draft.id,draft.price,true)"
 assert.ok(advanced.includes("onPointerCancel={cancelLineDrag}"));
 const hudSource=readFileSync("src/components/trading/ChartPositionHud.tsx","utf8");
 assert.ok(hudSource.includes("requestedLineAction.isDrag?requestedLineAction.price:undefined"));
+assert.ok(hudSource.includes('requestedLineAction.kind==="cancel-protection"')&&
+  hudSource.includes('showOrder(order,"cancel")'),"Cancel X must open verified order confirmation.");
+assert.ok(advanced.includes('data-testid="chart-tpsl-drag-preview"')&&
+  !advanced.includes('preview {fmt(dragPreview.price)} · Confirm to save')&&
+  advanced.includes('Math.min(mark.y,dragPreview.y)'),
+  "TP/SL dragging shows stable numeric-only price and temporary shaded zone.");
+assert.ok(advanced.includes('w-[min(188px,calc(100%-5px))]')&&
+  advanced.includes('onLineAction("cancel-protection",mark.key,mark.price)'),
+  "TP and SL confirmed badges match entry height/alignment and expose protected cancel.");
 assert.ok(hudSource.includes('setPositionEditor({'),"Chart click opens the shared editor in its own component.");
 assert.ok(hudSource.includes('<TpSlModal'),"Both position menu actions mount the real Positions TP/SL editor.");
 assert.ok(hudSource.includes('createPortal(')&&hudSource.includes('document.body'),"Editor overlays chart outside clipped chart layers.");
