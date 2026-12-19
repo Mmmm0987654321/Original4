@@ -54,23 +54,31 @@ export function installNativePositionLabels(drawing:Drawing){
     const estimatedPnl=metrics.sizingConfirmed&&Number.isFinite(last)?
       (last-metrics.entry)*(metrics.side==="LONG"?1:-1)*metrics.qty*pointValue*lotSize:null;
     const solid=(v:unknown,fallback:string)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
-    // Compact presentation: do not repeat a blank-money line in BOTH zones.
-    // Geometric levels and R:R remain readable before sizing; dollar
-    // scenarios appear only after the user explicitly entered the inputs.
-    // Price distance + percentage + ticks use the drawing's actual prices.
-    // Never invent wallet size, open P/L or order quantity for a plan.
+    // All drawing labels use actual entry/target/stop prices, independently
+    // of wallet connection or an OPEN position. The two-line layout makes
+    // distance, percent, ticks and R:R readable on a narrow phone.
+    // Monetary estimates and Qty appear only after BOTH native sizing inputs
+    // are explicitly confirmed; never fabricate an exchange position amount.
     const distance=(value:number)=>format(Math.abs(value-metrics.entry),precision);
+    const targetDetail=metrics.sizingConfirmed
+      ?format(metrics.targetTicks,0)+" ticks · Est. +"+money(metrics.reward)
+      :format(metrics.targetTicks,0)+" ticks · Price "+format(metrics.target,precision);
+    const stopDetail=metrics.sizingConfirmed
+      ?format(metrics.stopTicks,0)+" ticks · Est. −"+money(metrics.riskAmount)
+      :format(metrics.stopTicks,0)+" ticks · Price "+format(metrics.stop,precision);
+    const entryDetail=metrics.sizingConfirmed
+      ?"Qty "+format(metrics.qty,6)+(estimatedPnl===null?"":" · Est. P/L "+signed(estimatedPnl)+" "+metrics.currency)
+      :"Entry "+format(metrics.entry,precision)+" · Qty —";
     const labels:Label[]=[
       {kind:"target",y:target.y,outside:target.y<entry.y?-1:1,color:solid(drawing.style.profitBackground,"#087f70"),lines:[
-        "Target: "+distance(metrics.target)+" ("+signed(metrics.targetPct)+"%) · "+format(metrics.targetTicks,0)+" ticks",
-        ...(metrics.sizingConfirmed?["Est. reward +"+money(metrics.reward)]:[])]},
+        "Target: "+distance(metrics.target)+" ("+signed(metrics.targetPct)+"%)",
+        targetDetail]},
       {kind:"entry",y:entry.y,outside:0,color:"#28504d",lines:[
-        "R:R "+format(metrics.ratio)+(metrics.sizingConfirmed?" · Qty "+format(metrics.qty,6):" · PLAN ONLY"),
-        ...(metrics.sizingConfirmed&&estimatedPnl!==null?
-          ["Est. P/L "+signed(estimatedPnl)+" "+metrics.currency]:[])]},
+        "Risk/Reward Ratio: "+format(metrics.ratio),
+        entryDetail]},
       {kind:"stop",y:stop.y,outside:stop.y<entry.y?-1:1,color:solid(drawing.style.stopBackground,"#c32c43"),lines:[
-        "Stop: "+distance(metrics.stop)+" ("+signed(metrics.stopPct)+"%) · "+format(metrics.stopTicks,0)+" ticks",
-        ...(metrics.sizingConfirmed?["Est. risk −"+money(metrics.riskAmount)]:[])]}
+        "Stop: "+distance(metrics.stop)+" ("+signed(metrics.stopPct)+"%)",
+        stopDetail]}
     ];
     const ctx=rc.ctx;
     ctx.save();
@@ -85,15 +93,12 @@ export function installNativePositionLabels(drawing:Drawing){
       ctx.textAlign="center";ctx.textBaseline="middle";
       const center=(entry.x+target.x)/2;
       for(const l of layoutDrawingLabels(labels,rc.width,rc.height,lineHeight)){
-        // Keep important percentages visible instead of shrinking every
-        // label to microscopic text if one instrument has large tick counts.
-        const words=l.lines.map(t=>{
-          const maxWidth=Math.max(38,rc.width-24);
-          if(ctx.measureText(t).width<=maxWidth)return t;
-          const compact=t.replace(/ · [\d,]+ ticks$/,"");
-          return ctx.measureText(compact).width<=maxWidth?compact:
-            (l.kind==="entry"?"R:R "+format(metrics.ratio)+" · PLAN":t.slice(0,27)+"…");
-        });
+        // Never truncate Target/Stop percentages or replace R:R with a
+        // misleading stub. The canvas maxWidth scales only an overlong line
+        // to the box width, leaving all digits available to the user.
+        const words=l.lines.map(t=>rc.width<210
+          ?t.replace("Risk/Reward Ratio:","R:R")
+          :t);
         const w=Math.min(rc.width-8,Math.max(...words.map(t=>ctx.measureText(t).width))+12);
         const x=Math.max(4,Math.min(rc.width-w-4,center-w/2));
         ctx.globalAlpha=.92;ctx.fillStyle=l.color;
