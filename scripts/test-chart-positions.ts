@@ -213,10 +213,12 @@ const terminalClose=readFileSync("src/components/trading/RedesignedTerminal.tsx"
 assert.ok(terminalClose.includes("position.sourceCoin!==chartCloseCandidate.sourceCoin"));
 assert.ok(terminalClose.includes("return onClosePosition(position,percent);"));
 assert.ok(!terminalClose.includes("return onCloseAllPositions(position,percent);"));
-// Mobile position badge must be smaller than the desktop one. The 2s hold
-// opens the combined TP/SL price editor, never a direct live order.
-assert.ok(advanced.includes('max-w-[185px]'),"Mobile position badge should be slim.");
-assert.ok(advanced.includes('sm:max-w-[240px]'),"Desktop badge should not overlap the price axis.");
+// Entry, Take Profit and Stop Loss share the same compact right-side width
+// and 24px height. The long press still opens only a visual planning draft.
+assert.ok(advanced.includes('w-[min(188px,calc(100%-5px))]'),
+  "Entry, TP and SL boxes align without extending into the price axis.");
+assert.ok(advanced.includes('hidedex-position-entry-badge flex h-6 min-w-0 flex-1'),
+  "Mobile entry badge fits inside the same compact protection-box footprint.");
 assert.ok(!advanced.includes("autoFittedEntry"),"Do not flatten candles to fit distant Entry.");
 assert.ok(advanced.includes('setTimeout(()=>'));
 assert.ok(advanced.includes('},700)'),"Mobile long-press activates quickly.");
