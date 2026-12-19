@@ -283,7 +283,7 @@ assert.equal(leveraged?.qty,20);
 assert.equal(leveraged?.reward,200);
 assert.equal(nativePositionMetrics({...drawnLong,points:[{time:0,price:0},...drawnLong.points.slice(1)]},0.5),null);
 assert.equal(nativePositionMetrics({...drawnLong,type:"hline"},0.5),null);
-assert.ok(advanced.includes("installNativePositionLabels(drawing)"),"New drawings get in-place labels.");
+assert.ok(advanced.includes("installNativePositionLabels(drawing,getDrawingPositionContext)"),"New drawings get in-place labels with read-only current-position matching.");
 const emitted:string[]=[];
 const rects:{x:number;y:number;w:number;h:number}[]=[];
 const labelFonts:string[]=[];
