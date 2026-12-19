@@ -65,7 +65,7 @@ export function installNativePositionLabels(drawing:Drawing){
         "Target: "+distance(metrics.target)+" ("+signed(metrics.targetPct)+"%) · "+format(metrics.targetTicks,0)+" ticks",
         ...(metrics.sizingConfirmed?["Est. reward +"+money(metrics.reward)]:[])]},
       {kind:"entry",y:entry.y,outside:0,color:"#28504d",lines:[
-        "R:R "+format(metrics.ratio)+" · "+(metrics.sizingConfirmed?"Qty "+format(metrics.qty,6):"PLAN · Qty —"),
+        "R:R "+format(metrics.ratio)+(metrics.sizingConfirmed?" · Qty "+format(metrics.qty,6):" · PLAN ONLY"),
         ...(metrics.sizingConfirmed&&estimatedPnl!==null?
           ["Est. P/L "+signed(estimatedPnl)+" "+metrics.currency]:[])]},
       {kind:"stop",y:stop.y,outside:stop.y<entry.y?-1:1,color:solid(drawing.style.stopBackground,"#c32c43"),lines:[

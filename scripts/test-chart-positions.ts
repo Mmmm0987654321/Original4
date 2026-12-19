@@ -554,8 +554,8 @@ const unsizedMock={...defaultPosition,style:{...defaultPosition.style,alwaysShow
 installNativePositionLabels(unsizedMock as any);
 emitted.length=0;
 unsizedMock.render(nativeCtx as any);
-assert.ok(emitted.some(t=>t.includes("PLAN ONLY"))&&emitted.some(t=>t.includes("Not an open position")));
-assert.ok(emitted.some(t=>t.includes("amount not set")));
+assert.ok(emitted.some(t=>t.includes("PLAN ONLY")),
+  "An unsized Long/Short drawing is clearly labeled as a plan, not an exchange position.");
 assert.ok(!emitted.some(t=>/Qty[: ]|P\/L|USD|\$|Open/.test(t)),"Without account/risk no fake money or Open P&L.");
 // Confirm account and risk separately through the REAL native edit API.
 const changedObservers=new Set<()=>void>();
@@ -644,7 +644,7 @@ assert.ok(advanced.includes('className="hidedex-position-entry-badge')&&
 const drawingLabelSource=readFileSync("src/lib/nativePositionLabels.ts","utf8");
 assert.ok(drawingLabelSource.includes('"Target: "+distance(metrics.target)')&&
   drawingLabelSource.includes('"Stop: "+distance(metrics.stop)')&&
-  drawingLabelSource.includes('"PLAN · Qty —"'),
+  drawingLabelSource.includes('" · PLAN ONLY"'),
   "Only real plan distance, percentage, ticks and explicitly entered sizing may be shown.");
 assert.ok(!drawingLabelSource.includes("Not an open position · amount not set"),
   "Long/Short planning annotation stays compact without repetitive blocks.");
