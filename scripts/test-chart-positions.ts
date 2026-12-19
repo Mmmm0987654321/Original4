@@ -555,7 +555,7 @@ assert.ok(advanced.includes('ensureSingleUseDrawingMode(chart.drawings)'),
   "Native one-shot mode is enforced on startup and selection.");
 assert.ok(advanced.includes('chart.subscribe("toolChanged",() =>') ||
           advanced.includes('chart.subscribe("toolChanged",()=>'),
-  "Tool change listener must enforce native single-use mode.");
+  "Tool changes update group state while respecting explicit Pencil mode.");
 assert.ok(advanced.includes('if(chart?.activeTool)chart.setTool(null)'),
   "Outside-click cancellation still deactivates unfinished tool selection.");
 assert.ok(advanced.includes('const isFlyout=node.classList.contains("vc-tool-flyout")'),
@@ -573,6 +573,29 @@ assert.ok(advanced.includes("showGroupPreview(toolButton)"));
 assert.ok(advanced.includes('node.classList.add("hidedex-vibe-tool-flyout")'));
 assert.ok(vibeCss.includes(".vc-tool-btn.hidedex-tool-group-open"));
 assert.ok(vibeCss.includes(".vc-legend-main .vc-legend-btn"));
+
+assert.ok(advanced.includes('document.addEventListener("pointerdown",popupOutsidePointerDown,true)'));
+assert.ok(advanced.includes('document.addEventListener("click",popupClickCapture,true)'));
+assert.ok(advanced.includes('document.addEventListener("keydown",popupEnterCapture,true)'));
+assert.ok(advanced.includes('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))'));
+assert.ok(advanced.includes("suppressReopen=opener")&&advanced.includes("event.stopImmediatePropagation()"),
+ "Tapping the already-open menu's button closes instead of reopening it.");
+assert.ok(advanced.includes('chart.model.indicators.length>before')&&
+ advanced.includes('!row||target.closest(".vc-ind-star")'),
+ "Indicator picker closes only after accepted indicator addition, not star changes.");
+assert.ok(advanced.includes('nativeDialogClose(node)')&&advanced.includes('".vc-dialog-close")?.click()'),
+ "Dialog dismissal uses its native close button rather than orphaned DOM.");
+assert.ok(advanced.includes('ensureSingleUseDrawingMode(chart.drawings)')&&
+ !advanced.includes('if(chart)ensureSingleUseDrawingMode(chart.drawings)'),
+ "Drawing starts one-shot; Pencil can explicitly turn on repeat mode.");
+assert.ok(advanced.includes('button.setAttribute("aria-pressed",String(pressed))')&&
+ advanced.includes('chart.drawings.lockAll')&&advanced.includes('chart.drawings.hideAll'),
+ "Pencil, Lock and Eye reflect real current manager state.");
+assert.ok(vibeCss.includes('.vc-nav-buttons > .vc-nav-btn:nth-child(1)')&&
+ vibeCss.includes('.vc-nav-buttons > .vc-nav-btn:nth-child(2)')&&
+ !vibeCss.includes('.vc-nav-buttons > .vc-nav-btn:nth-child(3)'),
+ "Floating Zoom +/- hidden, Reset remains.");
+console.log("Advanced popup, indicator selection and tool states PASS.");
 console.log("Advanced chart native toolbar/legend popup regression checks PASS.");
 
 // Interaction-only disclosure: OHLC/legend and native Zoom-/+/Reset must stay

@@ -574,6 +574,74 @@ export function VibePane({
       el.removeEventListener("keydown",handleSymbolKey,true);
     });
     const popupNodes=new Set<HTMLElement>();
+    const popupOwners=new WeakMap<HTMLElement,Element|null>();
+    let lastPopupTrigger:Element|null=null;
+    let lastPopupTriggerAt=0;
+    let suppressReopen:Element|null=null;
+    let suppressReopenAt=0;
+    const ownedActivePopups=()=>Array.from(popupNodes).filter(n=>n.isConnected);
+    const closeNativeMenus=()=>{
+      // Upstream menu/flyout owners listen for Escape on document. A raw
+      // .remove() leaves native open-menu state stale and breaks later opens.
+      document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+    };
+    const nativeDialogClose=(node:HTMLElement)=>{
+      node.querySelector<HTMLButtonElement>(".vc-dialog-close")?.click();
+    };
+    const popupOutsidePointerDown=(event:PointerEvent)=>{
+      const target=event.target;
+      if(!(target instanceof Element))return;
+      const popups=ownedActivePopups();
+      if(!popups.length)return;
+      if(popups.some(n=>n.classList.contains("vc-dialog-backdrop")?
+        !!n.querySelector(".vc-dialog")?.contains(target):n.contains(target)))return;
+      const opener=target.closest(".vc-left-toolbar .vc-tool-btn,.vc-top-toolbar .vc-btn");
+      if(opener&&popups.some(n=>popupOwners.get(n)===opener)){
+        suppressReopen=opener;suppressReopenAt=Date.now();
+      }
+      if(popups.some(n=>n.matches(".vc-menu,.vc-tool-flyout")))closeNativeMenus();
+      for(const node of popups)if(node.classList.contains("vc-dialog-backdrop"))nativeDialogClose(node);
+    };
+    const popupClickCapture=(event:MouseEvent)=>{
+      const target=event.target;
+      if(!(target instanceof Element))return;
+      if(suppressReopen){
+        const same=suppressReopen.contains(target)&&Date.now()-suppressReopenAt<900;
+        suppressReopen=null;
+        if(same){event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();return;}
+      }
+      const opener=target.closest(".vc-left-toolbar .vc-tool-btn,.vc-top-toolbar .vc-btn,.vc-legend-btn");
+      if(opener&&el.contains(opener)){lastPopupTrigger=opener;lastPopupTriggerAt=Date.now();}
+      const row=target.closest(".hidedex-vibe-dialog-backdrop .vc-ind-row");
+      if(!row||target.closest(".vc-ind-star")||!ownedActivePopups().some(p=>p.contains(row)))return;
+      const before=chart?.model.indicators.length??0;
+      queueMicrotask(()=>{
+        if(!cancelled&&chart&&chart.model.indicators.length>before){
+          const dialog=row.closest<HTMLElement>(".hidedex-vibe-dialog-backdrop");
+          if(dialog)nativeDialogClose(dialog);
+        }
+      });
+    };
+    const popupEnterCapture=(event:KeyboardEvent)=>{
+      if(event.key!=="Enter"||!(event.target instanceof Element))return;
+      const input=event.target.closest(".hidedex-vibe-dialog-backdrop .vc-search-input");
+      if(!input||!ownedActivePopups().some(p=>p.contains(input)))return;
+      const before=chart?.model.indicators.length??0;
+      queueMicrotask(()=>{
+        if(!cancelled&&chart&&chart.model.indicators.length>before){
+          const dialog=input.closest<HTMLElement>(".hidedex-vibe-dialog-backdrop");
+          if(dialog)nativeDialogClose(dialog);
+        }
+      });
+    };
+    document.addEventListener("pointerdown",popupOutsidePointerDown,true);
+    document.addEventListener("click",popupClickCapture,true);
+    document.addEventListener("keydown",popupEnterCapture,true);
+    disposers.push(()=>{
+      document.removeEventListener("pointerdown",popupOutsidePointerDown,true);
+      document.removeEventListener("click",popupClickCapture,true);
+      document.removeEventListener("keydown",popupEnterCapture,true);
+    });
     let volumeDisplay:ReturnType<typeof installVolumeDenomination>|undefined;
     const portalVars=["--vc-bg","--vc-bg2","--vc-bg3","--vc-text","--vc-text2",
       "--vc-border","--vc-accent","--vc-hover","--vc-active","--vc-shadow"];
@@ -627,6 +695,7 @@ export function VibePane({
       }
       // This keeps native buttons, callbacks and chart state intact. Only
       // the presentation layer is moved outside the short chart viewport.
+      popupOwners.set(node,Date.now()-lastPopupTriggerAt<1000?lastPopupTrigger:null);
       popupNodes.add(node);
       document.body.appendChild(node);
     };
@@ -732,14 +801,28 @@ export function VibePane({
       // Keep each restored/new native indicator independently addressable.
       disposers.push(installUniqueIndicatorIds(chart));
       disposers.push(installIndicatorLegendControls(el));
-      // A selected drawing tool works ONCE. After the first completed drawing
-      // VibeChart's own _finishCreation() deactivates it so touch pans resume.
-      // Also correct saved local charts carrying the old sticky-mode setting.
+      // Start one-shot, but an explicit tap on the native Pencil button may
+      // enable repeat mode. Never immediately undo the user's choice.
       ensureSingleUseDrawingMode(chart.drawings);
-      disposers.push(chart.subscribe("toolChanged",()=>{
-        showGroupPreview(null);
-        if(chart)ensureSingleUseDrawingMode(chart.drawings);
-      }));
+      disposers.push(chart.subscribe("toolChanged",()=>showGroupPreview(null)));
+      const updateDrawingUtilityState=()=>{
+        const buttons=el.querySelectorAll<HTMLButtonElement>(".vc-left-toolbar-inner > .vc-tool-btn");
+        if(!chart||buttons.length<8)return;
+        for(const [button,pressed,label] of [
+          [buttons[buttons.length-5],chart.drawings.stayInDrawingMode,"Stay in drawing mode"],
+          [buttons[buttons.length-4],chart.drawings.lockAll,"Lock all drawings"],
+          [buttons[buttons.length-3],chart.drawings.hideAll,"Hide all drawings"],
+        ] as const){
+          button.setAttribute("aria-pressed",String(pressed));
+          button.setAttribute("aria-label",label+(pressed?" (on)":" (off)"));
+          button.title=label+(pressed?" (on)":" (off)");
+        }
+      };
+      const scheduleDrawingUtilityState=()=>{requestAnimationFrame(updateDrawingUtilityState);};
+      el.addEventListener("click",scheduleDrawingUtilityState,true);
+      disposers.push(()=>el.removeEventListener("click",scheduleDrawingUtilityState,true));
+      disposers.push(chart.drawings.changed.subscribe(scheduleDrawingUtilityState));
+      scheduleDrawingUtilityState();
       // Position badges capture pointers for real TP/SL/Close actions. A
       // drawing tool must instead own the plot, even on markets with a LIVE
       // position. Immediately pass gestures through the badges while drawing;

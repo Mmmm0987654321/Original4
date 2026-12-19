@@ -1204,3 +1204,14 @@
   background:#fee2e2;
   color:#b91c1c;
 }
+
+/* Floating Minus/Plus only; retain native Reset and Realtime actions. */
+.hidedex-vibe-host .vc-nav-buttons > .vc-nav-btn:nth-child(1),
+.hidedex-vibe-host .vc-nav-buttons > .vc-nav-btn:nth-child(2){
+  display:none!important;
+}
+/* Native Pencil/Lock/Eye remain the only controls and expose pressed state. */
+.hidedex-vibe-host .vc-left-toolbar .vc-tool-btn[aria-pressed="true"]{
+  color:var(--accent-primary)!important;
+  background:var(--bg-overlay-active)!important;
+}
