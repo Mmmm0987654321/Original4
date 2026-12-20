@@ -72,6 +72,8 @@ function syncChartTheme(chart:Chart,precision:number){
     symbol:{precision,priceLine:{visible:true,width:1,style:1,color:theme.mode==="light"?"#94a3b8":"#667586"}},
     volume:{upColor:"rgba(8,153,129,0.34)",downColor:"rgba(242,54,69,0.34)",overlay:true,scaleMargins:{top:0.83,bottom:0}},
   });
+  // Force the native canvas to repaint after a browser/theme palette change.
+  chart.requestRender("layout");
 }
 function matchedPosition(positions:Position[],marketCoin:string):Position|null {
   return positions.find(pos=>(
@@ -1320,7 +1322,15 @@ export function VibePane({
       const observer=new MutationObserver(updateTheme);
       observer.observe(document.documentElement,{attributes:true,attributeFilter:["class","style"]});
       observer.observe(document.body,{attributes:true,attributeFilter:["class","style"]});
-      disposers.push(()=>observer.disconnect());
+      const onPageShow=()=>updateTheme();
+      const onVisibility=()=>{if(!document.hidden)updateTheme()};
+      window.addEventListener("pageshow",onPageShow);
+      document.addEventListener("visibilitychange",onVisibility);
+      disposers.push(()=>{
+        observer.disconnect();
+        window.removeEventListener("pageshow",onPageShow);
+        document.removeEventListener("visibilitychange",onVisibility);
+      });
       // Coalesce updates to at most one position-label calculation/frame.
       // Empty panes never need this React overlay paint at all.
       let paintFrame=0;

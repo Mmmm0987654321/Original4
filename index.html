@@ -8,6 +8,9 @@
 
     <script src="/hidedex-runtime-shims.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Prevent Android auto-dark from changing canvas and controls separately.
+         The app explicitly selects dark color-scheme for a saved dark theme. -->
+    <meta name="color-scheme" content="only light" />
     <meta name="theme-color" content="#FFFFFF" />
     <!-- Canonical is inserted once for the current SPA pathname below.
          An unconditional homepage canonical here would conflict with /docs and other public URLs. -->
