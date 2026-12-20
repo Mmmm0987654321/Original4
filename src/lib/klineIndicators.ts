@@ -51,6 +51,13 @@ function calcAverage(kind: 'sma' | 'ema', dataList: KLineData[], indicator: { ca
   });
 }
 
+/** The chart library exposes optional timestamps as unknown. Normalize
+ * them consistently in ATR and Supertrend so the lookup keys agree. */
+function candleTime(data:KLineData,index:number):number{
+  const raw=data.timestamp??data.time;
+  const value=typeof raw==="number"||typeof raw==="string"?Number(raw):NaN;
+  return Number.isFinite(value)?value:index;
+}
 function computeATR(data: KLineData[], period: number) {
   const out: Array<{ time: number; value: number }> = [];
   let sum = 0;
@@ -86,7 +93,7 @@ function computeATR(data: KLineData[], period: number) {
     }
 
     if (i >= period) {
-      const t = data[i].timestamp ?? data[i].time ?? i;
+      const t = candleTime(data[i],i);
       out.push({
         time: t,
         value: sum / period,
@@ -109,7 +116,7 @@ function calcSupertrend(dataList: KLineData[], indicator: { calcParams: unknown[
   let prevTrend = 1;
 
   return dataList.map((candle, i) => {
-    const t = candle.timestamp ?? candle.time ?? i;
+    const t = candleTime(candle,i);
     const a = atrMap.get(t);
     if (a === undefined || a === null) {
       return {};
