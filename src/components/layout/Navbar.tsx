@@ -99,7 +99,7 @@ export default function Navbar({
   const [networkDropdownOpen, setNetworkDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
-  const currentTheme = userSettings?.theme || "dark";
+  const currentTheme = userSettings?.theme || "light";
   const searchRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const { t } = useLanguage();

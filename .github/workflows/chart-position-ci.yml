@@ -86,6 +86,13 @@ jobs:
           }
           console.log("TypeScript baseline errors:",baseline.length,
             "current errors:",current.length,"new errors:",fresh.length);
+          // Emit precise file/message diagnostics while fixing the inherited
+          // TypeScript errors. Once clean, normal CI can enforce zero errors.
+          if (current.length) {
+            console.log("TYPESCRIPT_DIAGNOSTICS_START");
+            console.log(current.join("\n"));
+            console.log("TYPESCRIPT_DIAGNOSTICS_END");
+          }
           if(fresh.length){
             console.error("New errors:\n"+fresh.join("\n"));
             process.exit(1);

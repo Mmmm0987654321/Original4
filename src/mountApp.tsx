@@ -23,26 +23,19 @@ const queryClient = new QueryClient({
 // still synchronize later changes; they must never be responsible for the
 // first visible paint (which previously flashed the legacy green palette).
 if (typeof window !== 'undefined') {
-  let themeId = 'mono-dark';
+  let themeId = 'light';
   let fontSize = 100;
   let headersFont = 'Inter';
   let numbersFont = 'JetBrains Mono';
   try {
     const saved = localStorage.getItem('pref_theme_id');
-    // Migrate the old first-run Cosmic Slate default ONCE to Mono Black.
-    // Do not overwrite any other saved theme chosen by a returning user.
-    const migrationKey = 'hidedex_legacy_green_theme_migrated_v1';
-    const needsMigration = localStorage.getItem(migrationKey) !== '1';
-    if (needsMigration && saved === 'cosmic-slate') {
-      themeId = 'mono-dark';
-      localStorage.setItem('pref_theme_id', themeId);
-    } else if (saved && THEME_PROFILES.some(profile => profile.id === saved)) {
+    // Light (white/blue) is the default for new visitors only.
+    // Preserve every valid saved theme, including an explicitly chosen dark theme.
+    if (saved && THEME_PROFILES.some(profile => profile.id === saved)) {
       themeId = saved;
     } else {
-      // Unknown legacy IDs must not fall back to the old green default.
       localStorage.setItem('pref_theme_id', themeId);
     }
-    localStorage.setItem(migrationKey, '1');
     localStorage.setItem('anon_theme',
       themeId === 'light' || themeId === 'mono-light' ? 'light' : 'dark');
 
@@ -56,7 +49,7 @@ if (typeof window !== 'undefined') {
     headersFont = localStorage.getItem('pref_headers_font') || headersFont;
     numbersFont = localStorage.getItem('pref_numbers_font') || numbersFont;
   } catch {
-    // Storage may be unavailable in restricted browsers; default to Mono Black.
+    // Storage may be unavailable in restricted browsers; default to white/blue Light.
   }
   applyPreferencesToDOM(themeId, fontSize, headersFont, numbersFont);
 }
@@ -68,7 +61,7 @@ createRoot(document.getElementById('root')!).render(
           <WebSocketProvider>
             <LanguageProvider>
               <TrustShieldProvider>
-                <Suspense fallback={<div role="status" style={{minHeight:'100vh',background:'#080b10',color:'#e4e9ef',padding:'32px',fontFamily:'Arial,sans-serif'}}>Loading HideDex…</div>}>
+                <Suspense fallback={<div role="status" style={{minHeight:'100vh',background:'var(--bg-main, #ffffff)',color:'var(--text-primary, #111827)',padding:'32px',fontFamily:'Arial,sans-serif'}}>Loading HideDex…</div>}>
                   <App />
                 </Suspense>
               </TrustShieldProvider>

@@ -22,6 +22,20 @@ assert.equal(isAgentAuthorizedForWallet(address,[],now),false);
 const read=(path:string)=>readFileSync(path,"utf8");
 const engine=read("src/lib/hyperliquid.ts");
 const app=read("src/App.tsx");
+const bootstrap=read("src/mountApp.tsx");
+const preferences=read("src/components/trading/TradingPreferencesModal.tsx");
+assert.ok(bootstrap.includes("let themeId = 'light';")&&
+  bootstrap.includes("themeId = saved;")&&
+  !bootstrap.includes("saved === 'cosmic-slate'"),
+ "Default new visitors to white-blue Light without overwriting saved user themes.");
+assert.ok(app.includes('let savedTheme: "dark" | "light" = "light"')&&
+  app.includes('localStorage.getItem("pref_theme_id") || "light"')&&
+  preferences.includes('setSelectedThemeId("light")'),
+ "All first-run theme defaults must agree on Light.");
+assert.ok(app.includes('const RedesignedTerminal = React.lazy')&&
+  app.includes('const MarketsPanel = React.lazy')&&
+  app.includes('const PositionTable = React.lazy'),
+ "Defer heavy trading UI code until users open those screens.");
 const terminal=read("src/components/trading/RedesignedTerminal.tsx");
 const candles=read("api/candles/[coin].ts");
 const vercel=JSON.parse(read("vercel.json"));

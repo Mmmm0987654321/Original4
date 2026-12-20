@@ -29,13 +29,14 @@ import LeftSidebar from "./components/layout/LeftSidebar";
 
 import BuilderFeePopup from "./components/trading/BuilderFeePopup";
 import OrderBook from "./components/trading/OrderBook";
-import RedesignedTerminal from "./components/trading/RedesignedTerminal";
+// Keep heavy trading terminal code out of the initial public-page download.
+const RedesignedTerminal = React.lazy(() => import("./components/trading/RedesignedTerminal"));
 
 
 import RecentTrades from "./components/trading/RecentTrades";
-import PositionTable from "./components/trading/PositionTable";
+const PositionTable = React.lazy(() => import("./components/trading/PositionTable"));
 
-import MarketsPanel from "./components/dashboard/MarketsPanel";
+const MarketsPanel = React.lazy(() => import("./components/dashboard/MarketsPanel"));
 
 
 
@@ -1322,7 +1323,7 @@ export default function App() {
   });
 
   const [userSettings, setUserSettings] = useState<UserSettings>(() => {
-    let savedTheme: "dark" | "light" = "dark";
+    let savedTheme: "dark" | "light" = "light";
     if (typeof window !== "undefined") {
       // The full theme ID is authoritative; a monochrome profile must not
       // be collapsed back into Classic Light by stale anon_theme state.
@@ -2592,7 +2593,7 @@ export default function App() {
 
   // Load saved visual preferences on startup
   useEffect(() => {
-    const savedTheme = localStorage.getItem("pref_theme_id") || "mono-dark";
+    const savedTheme = localStorage.getItem("pref_theme_id") || "light";
     const savedSizeStr = localStorage.getItem("pref_font_size_percent");
     let savedSizeNum = 100;
     if (savedSizeStr) {
@@ -2621,7 +2622,7 @@ export default function App() {
   // Sync theme changes with the DOM and localStorage
   useEffect(() => {
     const isLight = userSettings.theme === "light";
-    const existingThemeId = localStorage.getItem("pref_theme_id") || "mono-dark";
+    const existingThemeId = localStorage.getItem("pref_theme_id") || "light";
     const existingIsLight = existingThemeId === "light" || existingThemeId === "mono-light";
     // Preserve the chosen exact profile when it belongs to the requested mode.
     // Only the navbar's explicit light/dark toggle changes the theme family.
@@ -2655,7 +2656,7 @@ export default function App() {
   // Keep the navbar light/dark state in sync without overwriting mono themes.
   useEffect(() => {
     const syncProfile = () => {
-      const themeId = localStorage.getItem("pref_theme_id") || "mono-dark";
+      const themeId = localStorage.getItem("pref_theme_id") || "light";
       const next = (themeId === "light" || themeId === "mono-light") ? "light" : "dark";
       setUserSettings(prev => prev.theme === next ? prev : { ...prev, theme: next });
     };

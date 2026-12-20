@@ -598,7 +598,7 @@ export default function TradingPreferencesModal({
 
   // 3. Theme selection state
   const [selectedThemeId, setSelectedThemeId] = useState<string>(() => {
-    return localStorage.getItem("pref_theme_id") || "mono-dark";
+    return localStorage.getItem("pref_theme_id") || "light";
   });
 
   const handleSelectTheme = (themeId: string) => {
@@ -860,9 +860,9 @@ export default function TradingPreferencesModal({
       feedbackStr = "Shield Reset! ✓";
       descriptionStr = "Trust Shield privacy mode reset to Standard.";
     } else if (activeTab === "THEME") {
-      setSelectedThemeId("mono-dark");
+      setSelectedThemeId("light");
       feedbackStr = "Theme Reset! ✓";
-      descriptionStr = "Color scheme reverted to Mono Black default theme.";
+      descriptionStr = "Color scheme reverted to white-blue Light default theme.";
     } else if (activeTab === "TEXT_STYLE") {
       setFontSizePercent(100);
       setHeadersFont("Inter");
