@@ -6,9 +6,10 @@ import type {Position} from "../types";
 
 export type TriggerKind="tp"|"sl";
 /** Shared, fail-closed validation for all TP/SL previews and confirmations.
- * A profitable TP must stay on the profit side of BOTH entry and live mark;
- * an SL stays on the loss side of BOTH. These constraints are checked again
- * by the existing confirmation modal before any live exchange request.
+ * TP stays beyond both entry and live mark. SL stays on the protective side
+ * of the CURRENT mark only. When a position is in profit, an SL may cross
+ * entry to lock in profit (manual movement, not auto-trailing).
+ * Confirmation rechecks the current mark before a live order is submitted.
  */
 export function validateChartTrigger(
   position:Pick<Position,"type"|"size"|"entryPrice"|"markPrice"|"sourceCoin"|"status"|"metricAvailability">,
@@ -28,8 +29,10 @@ export function validateChartTrigger(
     if(long?(proposed<=entry||proposed<=mark):(proposed>=entry||proposed>=mark))
       return long?"Long Take Profit must be above entry and current mark.":"Short Take Profit must be below entry and current mark.";
   }else{
-    if(long?(proposed>=entry||proposed>=mark):(proposed<=entry||proposed<=mark))
-      return long?"Long Stop Loss must be below entry and current mark.":"Short Stop Loss must be above entry and current mark.";
+    // Manual profit lock is permitted beyond entry, but an SL must always
+    // stay on the protective side of the current mark to avoid instant firing.
+    if(long?proposed>=mark:proposed<=mark)
+      return long?"Long Stop Loss must be below the current mark.":"Short Stop Loss must be above the current mark.";
   }
   return null;
 }

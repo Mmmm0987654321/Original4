@@ -127,8 +127,9 @@ assert.ok(validateChartTrigger(position,"tp",50));
 assert.ok(validateChartTrigger(position,"sl",61));
 assert.ok(validateChartTrigger({...position,sourceCoin:undefined},"tp",80));
 assert.ok(validateChartTrigger({...position,status:"CLOSED"},"tp",80));
-// Confirmed and newly created TP/SL have identical direction rules.
-// Prices that cross ENTRY are invalid even if MARK is on the other side.
+// Confirmed and newly created TP/SL share identical direction checks.
+// SL may cross ENTRY to lock profit, but cannot cross the current MARK.
+// TP remains on the profitable side of both ENTRY and MARK.
 const longBelowMark:Position={...position,type:"LONG",entryPrice:1560,markPrice:1540,size:0.0126};
 assert.equal(validateChartTrigger(longBelowMark,"tp",1580),null);
 assert.equal(validateChartTrigger(longBelowMark,"sl",1520),null);
@@ -142,6 +143,27 @@ assert.equal(validateChartTrigger(shortAboveMark,"sl",1590),null);
 assert.ok(validateChartTrigger(shortAboveMark,"sl",1550),"SHORT SL cannot be below entry.");
 assert.ok(validateChartTrigger(shortAboveMark,"tp",1594),"SHORT TP cannot be above entry.");
 assert.ok(validateChartTrigger(shortAboveMark,"tp",1570),"SHORT TP must be below current mark.");
+// Winning LONG: manual SL above entry, but strictly below mark.
+const winningLong:Position={...position,type:"LONG",entryPrice:1000,markPrice:1100,size:1};
+assert.equal(validateChartTrigger(winningLong,"sl",1080),null,"LONG can lock profit above entry.");
+assert.equal(validateChartTrigger(winningLong,"sl",1000),null,"LONG can move SL to break even.");
+assert.equal(validateChartTrigger(winningLong,"sl",950),null,"LONG can use conventional loss-side stop.");
+assert.ok(validateChartTrigger(winningLong,"sl",1100),"LONG SL cannot equal current mark.");
+assert.ok(validateChartTrigger(winningLong,"sl",1120),"LONG SL cannot exceed current mark.");
+assert.equal(validateChartTrigger(winningLong,"tp",1150),null);
+assert.ok(validateChartTrigger(winningLong,"tp",1050),"LONG TP must be above current mark.");
+// Winning SHORT: manual SL below entry, but strictly above mark.
+const winningShort:Position={...position,type:"SHORT",entryPrice:1000,markPrice:900,size:1};
+assert.equal(validateChartTrigger(winningShort,"sl",920),null,"SHORT can lock profit below entry.");
+assert.equal(validateChartTrigger(winningShort,"sl",1000),null,"SHORT can move SL to break even.");
+assert.equal(validateChartTrigger(winningShort,"sl",1050),null,"SHORT can use conventional loss-side stop.");
+assert.ok(validateChartTrigger(winningShort,"sl",900),"SHORT SL cannot equal current mark.");
+assert.ok(validateChartTrigger(winningShort,"sl",880),"SHORT SL cannot fall below current mark.");
+assert.equal(validateChartTrigger(winningShort,"tp",850),null);
+assert.ok(validateChartTrigger(winningShort,"tp",950),"SHORT TP must be below current mark.");
+// Recheck the mark at confirmation time to reject stale drag prices.
+assert.ok(validateChartTrigger({...winningLong,markPrice:1070},"sl",1080));
+assert.ok(validateChartTrigger({...winningShort,markPrice:930},"sl",920));
 assert.ok(validateChartTrigger({...longBelowMark,metricAvailability:{entry:false,mark:true,margin:true,pnl:true,roi:true,liquidation:true}},"tp",1580),
  "Unavailable entry data must fail closed.");
 assert.ok(validateChartTrigger({...longBelowMark,markPrice:NaN},"tp",1580),
