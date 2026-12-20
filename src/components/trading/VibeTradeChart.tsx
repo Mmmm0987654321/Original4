@@ -469,7 +469,7 @@ export function VibePane({
       const entryY=toY(draft.entry),tpY=toY(draft.tp),slY=toY(draft.sl);
       if([entryY,tpY,slY].every(Number.isFinite)){
         const plotLeft=Math.max(0,plot.left-root.left),plotWidth=Math.max(60,plot.width);
-        const width=Math.max(100,Math.min(188,plotWidth*.37));
+        const width=Math.max(100,Math.min(148,plotWidth*.33));
         const left=plotLeft+Math.max(6,plotWidth-width-12);
         const next:RiskRewardLayout={entryY,tpY,slY,left,width,
           plotLeft,plotTop:plot.top-root.top,plotWidth,plotHeight:plot.height};

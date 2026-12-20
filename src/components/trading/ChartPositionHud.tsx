@@ -365,11 +365,12 @@ export default function ChartPositionHud({
               className="flex h-8 w-8 items-center justify-center rounded border border-white/40 text-white disabled:opacity-50"
               aria-label="Close dialog"><X size={17}/></button>
           </div>
-          <p className="text-[11px] text-white/75">
-            {action.type!=="order"
-              ?`${positionSymbol} ${selectedPosition?.type??""} · Mark ${formatPrice(selectedPosition?.markPrice)} · Size ${formatPrice(selectedPosition?.size)}`
-              :`${positionSymbol} · ${selectedOrder?.side??""} ${selectedOrder?.type??""} · Order #${selectedOrder?.oid??"—"}`}
-          </p>
+          {!(action.type==="order"&&action.op==="cancel")&&
+            <p className="text-[11px] text-white/75">
+              {action.type!=="order"
+                ?`${positionSymbol} ${selectedPosition?.type??""} · Mark ${formatPrice(selectedPosition?.markPrice)} · Size ${formatPrice(selectedPosition?.size)}`
+                :`${positionSymbol} · ${selectedOrder?.side??""} ${selectedOrder?.type??""} · Order #${selectedOrder?.oid??"—"}`}
+            </p>}
           {(action.type==="trigger"||action.type==="bracket")&&selectedPosition&&
             <div className="flex gap-1" role="group" aria-label="Target entry mode">
               {(["price","pnl","roi"] as const).map(mode=><button key={mode} type="button"
@@ -410,13 +411,13 @@ export default function ChartPositionHud({
               Exchange triggers use validated prices.
             </p>
           </>}
-          <div className="flex items-start gap-2 rounded-md border border-white/20 bg-white/5 p-2 text-[11px] leading-relaxed text-white/80">
-            <ShieldAlert size={16} className="mt-0.5 shrink-0 text-rose-300"/>
-            <span>{action.type!=="order"
-              ?"These are real exchange trigger orders. Replacing existing TP/SL may briefly remove protection. Check active orders after confirming."
-              :action.op==="cancel"?"This cancels a live exchange order but will not close a position."
-              :"This modifies a live limit order. It may fill immediately at the new price."}</span>
-          </div>
+          {!(action.type==="order"&&action.op==="cancel")&&
+            <div className="flex items-start gap-2 rounded-md border border-white/20 bg-white/5 p-2 text-[11px] leading-relaxed text-white/80">
+              <ShieldAlert size={16} className="mt-0.5 shrink-0 text-rose-300"/>
+              <span>{action.type!=="order"
+                ?"These are real exchange trigger orders. Replacing existing TP/SL may briefly remove protection. Check active orders after confirming."
+                :"This modifies a live limit order. It may fill immediately at the new price."}</span>
+            </div>}
           {!tradingReady&&action.type!=="order"&&<button type="button" onClick={()=>onSetupRequired?.()}
             className="min-h-9 w-full rounded border border-amber-300/50 bg-amber-950/40 px-2 text-xs font-semibold text-white">
             Enable Trading to place TP/SL

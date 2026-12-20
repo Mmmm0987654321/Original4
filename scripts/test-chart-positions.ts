@@ -411,6 +411,30 @@ const collision=layoutDrawingLabels([
 assert.equal(collision.length,3);
 assert.ok(collision.every((r,i)=>r.top>=4&&r.top+r.h<=136&&(!i||r.top>=collision[i-1].top+collision[i-1].h)));
 
+// Actual long-press position drafts anchor controls alongside the right-side
+// green/red box, without overlapping either level or leaving the chart.
+for(const width of [160,240,360,720]){
+  const plot={plotLeft:45,plotTop:70,plotWidth:width,plotHeight:300};
+  const draftWidth=Math.max(100,Math.min(148,width*.33));
+  const left=plot.plotLeft+Math.max(6,width-draftWidth-12);
+  const box=draftControlLayout({...plot,left,width:draftWidth,entryY:200},110,320);
+  assert.equal(box.tp.left,left);
+  assert.equal(box.sl.left,left);
+  assert.equal(box.tp.width,draftWidth);
+  assert.equal(box.sl.width,draftWidth);
+  assert.ok(box.toolbar.left+box.toolbar.width<=box.tp.left-4,
+    "Cancel/review buttons stay immediately beside the compact shaded draft.");
+  assert.ok(box.toolbar.left>=plot.plotLeft&&box.toolbar.top>=plot.plotTop);
+}
+// Cancel dialogs show only title, close, Back and Confirm cancel; do not
+// affect the order ID used internally to cancel the exact selected order.
+assert.ok(hudSource.includes('!(action.type==="order"&&action.op==="cancel")&&'),
+  "Cancel modal hides order ID paragraph and warning, keeping selected-order binding.");
+assert.ok(hudSource.includes('Cancel pending order')&&hudSource.includes('Confirm cancel')&&
+  hudSource.includes("await onCancelOrder!(selectedOrder.id)"),
+  "Cancellation still targets the exact pending order after confirmation.");
+assert.ok(advanced.includes('Math.min(148,plotWidth*.33)'),
+  "Real position long-press risk/reward draft is narrower than before.");
 // Exercise actual layout geometry for narrow phone, ordinary mobile,
  // desktop, and near-coincident or offscreen target/stop handles.
 const overlaps=(a:{left:number;top:number;width:number;height:number},b:{left:number;top:number;width:number;height:number})=>
