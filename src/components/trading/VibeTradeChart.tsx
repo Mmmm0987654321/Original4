@@ -85,6 +85,15 @@ function validLine(line:ChartPriceLine,pos:Position|null):boolean {
   if(line.kind==="liq" && pos?.metricAvailability?.liquidation===false)return false;
   return true;
 }
+/** Show an SL-only visual draft from ENTRY even before it crosses MARK.
+ * Exchange validation remains unchanged and invalid drafts cannot submit. */
+function slVisualOnly(position:Position|null|undefined,kind:"tp"|"sl",price:number):boolean{
+  if(kind!=="sl"||!position||position.status==="CLOSED"||!(Number(position.size)>0)||
+     position.metricAvailability?.entry===false||!Number.isFinite(price)||price<=0)return false;
+  const entry=Number(position.entryPrice);
+  return Number.isFinite(entry)&&entry>0&&
+    (position.type==="LONG"?price<entry:price>entry);
+}
 function fmt(n:number):string{
   if(!Number.isFinite(n))return "—";
   return n.toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:n>=100?2:6});
@@ -236,7 +245,7 @@ export function VibePane({
   };
   const dragOriginRef=useRef<{pointerId:number;startY:number;kind:"tp"|"sl";id:string;moved:boolean}|null>(null);
   const dragCurrentRef=useRef<{kind:"tp"|"sl";id:string;price:number;y:number}|null>(null);
-  const [dragPreview,setDragPreview]=useState<{kind:"tp"|"sl";id:string;price:number;y:number}|null>(null);
+  const [dragPreview,setDragPreview]=useState<{kind:"tp"|"sl";id:string;price:number;y:number;visualOnly?:boolean}|null>(null);
   const suppressLineClick=useRef(false);
   const entryLongPressRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const entryGestureRef=useRef<{pointerId:number;x:number;y:number;fired:boolean}|null>(null);
@@ -320,8 +329,13 @@ export function VibePane({
       // quick-create buttons and the final exchange order confirmation.
       // Clear the previous valid point when the finger crosses the boundary.
       if(!positionRef.current||validateChartTrigger(positionRef.current,start.kind,price)){
+        // Draw the red SL zone while dragging towards the loss side of ENTRY,
+        // even if MARK has not been crossed. Never retain an invalid order draft.
         dragCurrentRef.current=null;
-        setDragPreview(null);
+        setDragPreview(slVisualOnly(positionRef.current,start.kind,price)
+          ?{kind:start.kind,id:start.id,price,
+            y:paneRect.top-host.getBoundingClientRect().top+y,visualOnly:true}
+          :null);
         return;
       }
       const draft={kind:start.kind,id:start.id,price,y:paneRect.top-host.getBoundingClientRect().top+y};
@@ -384,7 +398,14 @@ export function VibePane({
       // The same entry + mark constraints apply before and after TP/SL has
       // been confirmed; neither handler may preview an inverted protection.
       if(validateChartTrigger(p,start.kind,price)){
-        quickValueRef.current=null;setDragPreview(null);return;
+        // Visual-only SL can begin at ENTRY; confirmation still requires
+        // validateChartTrigger, so crossing MARK cannot send an invalid order.
+        quickValueRef.current=null;
+        setDragPreview(slVisualOnly(p,start.kind,price)
+          ?{kind:start.kind,id:start.id,price:Number(price.toPrecision(9)),
+            y:r.top-host.getBoundingClientRect().top+y,visualOnly:true}
+          :null);
+        return;
       }
       const adjusted=Number(price.toPrecision(9));
       quickValueRef.current={id:start.id,kind:start.kind,price:adjusted};
@@ -1364,7 +1385,7 @@ export function VibePane({
   // TP/SL editor. It is an estimate, not a guaranteed realized profit.
   const previewPnl=dragPreview&&position&&position.status!=="CLOSED"
     ?priceToTargetValue(position,"pnl",dragPreview.price):null;
-  const previewPnlText=previewPnl===null?"P/L —":
+  const previewPnlText=dragPreview?.visualOnly?"SL preview only":previewPnl===null?"P/L —":
     "est. "+(previewPnl>=0?"+":"")+previewPnl.toFixed(2)+" USDC";
   return <div className={`hidedex-vibe-host relative min-w-0 overflow-hidden border border-brand-border bg-brand-bg ${selected?"ring-1 ring-brand-primary/40":""}`} onPointerDown={onSelect}>
     <div ref={mountRef} className="relative w-full min-w-0 overflow-hidden" style={{height}} aria-label={`Vibe chart ${slot+1} ${symbol}`}/>
