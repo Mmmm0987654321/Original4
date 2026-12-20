@@ -363,18 +363,20 @@ export function VibePane({
     const chart=chartRef.current,host=mountRef.current,p=positionRef.current;
     const pane=host?.querySelector<HTMLElement>(".vc-pane");
     if(!chart||!host||!pane||!p)return;
-    const entry=Number(p.entryPrice),live=Number(p.markPrice);
+    const entry=Number(p.entryPrice);
     if(!Number.isFinite(entry)||entry<=0||p.metricAvailability?.entry===false)return;
-    const mark=Number.isFinite(live)&&live>0?live:entry;
     const r=pane.getBoundingClientRect();
     if(r.height<=40)return;
     const y=Math.max(6,Math.min(r.height-6,event.clientY-r.top));
     try{
       const price=chart.priceScale("main","right").raw.yToPrice(y);
       const direction=p.type==="SHORT"?-1:1;
+      // Preview follows ENTRY direction immediately; today's market/mark
+      // price must not hide the preview during the drag. Submission still
+      // passes through the existing exchange-side trigger validation.
       const isValid=Number.isFinite(price)&&price>0&&
-        (start.kind==="tp"?direction*(price-entry)>0&&direction*(price-mark)>0:
-          direction*(price-entry)<0&&direction*(price-mark)<0);
+        (start.kind==="tp"?direction*(price-entry)>0:
+          direction*(price-entry)<0);
       if(!isValid){
         quickValueRef.current=null;setDragPreview(null);return;
       }
@@ -1422,7 +1424,7 @@ export function VibePane({
               onClick={event=>tapQuickProtection(event,kind,mark)}>
               {kind.toUpperCase()}
             </button>)}
-          <div className="ml-[3px] flex h-6 w-[min(188px,calc(100%-5px))] min-w-0 shrink items-center">
+          <div className="ml-[3px] grid h-6 w-[min(188px,calc(100%-5px))] min-w-0 shrink-0 grid-cols-[minmax(0,1fr)_20px] items-stretch">
           <button type="button" title={"Manage position · "+mark.label+" · "+fmt(mark.price)}
             aria-label={"Manage "+symbol+" position; tap to set TP/SL or close"}
             onPointerDown={event=>entryPointerDown(event,mark)}
@@ -1441,13 +1443,14 @@ export function VibePane({
               if(suppressEntryClickRef.current){suppressEntryClickRef.current=false;return}
               onLineAction("entry",mark.key,mark.price);
             }}
-            className="hidedex-position-entry-badge flex h-6 min-w-0 flex-1 items-center justify-between overflow-hidden rounded-l border border-r-0 text-[10px] font-bold tabular-nums hover:brightness-110"
+            className="hidedex-position-entry-badge grid h-6 min-w-0 grid-cols-[28px_52px_minmax(0,1fr)] items-center overflow-hidden rounded-l border border-r-0 text-[10px] font-bold tabular-nums hover:brightness-110"
             data-side={position?.type==="SHORT"?"short":"long"}
             style={{touchAction:"none",userSelect:"none"}}>
-            <span className="hidedex-position-entry-qty shrink-0 whitespace-nowrap px-1">
-              {position?.type==="SHORT"?"↓":"↑"} {fmt(Number(position?.size))}
-            </span>
-            <span className="hidedex-position-entry-pnl min-w-0 whitespace-nowrap border-l px-1"
+            <span className="shrink-0 text-center">{position?.type==="SHORT"?"↓":"↑"}</span>
+            <span className="hidedex-position-entry-qty min-w-0 truncate whitespace-nowrap border-l border-white/25 px-1 text-left"
+              title={fmt(Number(position?.size))}>{fmt(Number(position?.size))}</span>
+            <span className="hidedex-position-entry-pnl min-w-0 truncate whitespace-nowrap border-l px-1 text-right"
+              title={entryPnl===null?"P/L unavailable":(entryPnl>=0?"+":"")+entryPnl.toFixed(2)+" USD"}
               data-pnl-state={entryPnl===null?"unknown":entryPnl>=0?"profit":"loss"}>
               {entryPnl===null?"P/L —":(entryPnl>=0?"+":"")+entryPnl.toFixed(2)+" USD"}
             </span>
@@ -1476,23 +1479,24 @@ export function VibePane({
               if(suppressLineClick.current){suppressLineClick.current=false;return}
               onLineAction(mark.kind,mark.key,mark.price);
             }}
-            className="flex h-full min-w-0 flex-1 items-center overflow-hidden text-left"
+            className="grid h-full min-w-0 flex-1 grid-cols-[28px_52px_minmax(0,1fr)] items-center overflow-hidden text-left"
             style={{touchAction:mark.kind==="tp"||mark.kind==="sl"?"none":"manipulation",
               cursor:mark.offscreen?"pointer":mark.kind==="tp"||mark.kind==="sl"?"ns-resize":"pointer",
               color:mark.kind==="tp"||mark.kind==="sl"?"#ffffff":mark.color}}>
-            <span className="shrink-0 border-r border-white/25 px-1.5">
-              {mark.offscreen==="above"?"↑ ":mark.offscreen==="below"?"↓ ":""}{mark.kind==="tp"?"TP":mark.kind==="sl"?"SL":mark.kind==="buy"?"BUY":"SELL"}
+            <span className="shrink-0 text-center">
+              {mark.offscreen==="above"?"↑":mark.offscreen==="below"?"↓":mark.kind==="tp"?"TP":mark.kind==="sl"?"SL":mark.kind==="buy"?"B":"S"}
             </span>
             {(mark.kind==="tp"||mark.kind==="sl")&&position&&Number.isFinite(position.entryPrice)&&position.entryPrice>0&&Number(position.size)>0
               ?<>
-                <span className="shrink-0 px-1">{fmt(Number(position.size))}</span>
-                <span className="min-w-0 flex-1 truncate px-1 text-right"
-                  title="Estimated gross P/L, excluding fees and funding">
+                <span className="min-w-0 truncate whitespace-nowrap border-l border-white/25 px-1 text-left"
+                  title={fmt(Number(position.size))}>{fmt(Number(position.size))}</span>
+                <span className="min-w-0 truncate whitespace-nowrap border-l border-white/25 px-1 text-right"
+                  title="Estimated gross P/L excludes fees and funding">
                   {((position.type==="LONG"?1:-1)*(mark.price-position.entryPrice)*Number(position.size))>=0?"+":""}
                   {((position.type==="LONG"?1:-1)*(mark.price-position.entryPrice)*Number(position.size)).toFixed(2)} USD
                 </span>
               </>
-              :<span className="min-w-0 flex-1 truncate px-1">{fmt(mark.price)}</span>}
+              :<span className="col-span-2 min-w-0 truncate border-l border-white/25 px-1">{fmt(mark.price)}</span>}
           </button>
           {(mark.kind==="tp"||mark.kind==="sl")&&
             <button type="button"

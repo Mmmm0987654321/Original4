@@ -179,6 +179,15 @@ const hudSource=readFileSync("src/components/trading/ChartPositionHud.tsx","utf8
 assert.ok(hudSource.includes("requestedLineAction.isDrag?requestedLineAction.price:undefined"));
 assert.ok(hudSource.includes('requestedLineAction.kind==="cancel-protection"')&&
   hudSource.includes('showOrder(order,"cancel")'),"Cancel X must open verified order confirmation.");
+const quickPreviewSection=advanced.split('const moveQuickProtection=')[1]?.split('const endQuickProtection=')[0]??"";
+assert.ok(quickPreviewSection.includes('direction*(price-entry)>0')&&
+  quickPreviewSection.includes('direction*(price-entry)<0')&&
+  !quickPreviewSection.includes('price-mark')&&
+  !quickPreviewSection.includes('const mark='),
+  "Quick TP/SL drag preview must show on the entry-correct side without waiting for live mark price.");
+assert.ok(advanced.includes('onLineAction?.(value.kind,value.id,value.price,true)')&&
+  hudSource.includes('showTrigger(requestedLineAction.kind,requestedLineAction.isDrag?requestedLineAction.price:undefined)'),
+  "Existing protected order confirmation still handles dragged price.");
 assert.ok(advanced.includes('data-testid="chart-tpsl-drag-preview"')&&
   !advanced.includes('preview {fmt(dragPreview.price)} · Confirm to save')&&
   advanced.includes('Math.min(mark.y,dragPreview.y)')&&
@@ -199,8 +208,8 @@ assert.ok(advanced.includes('priceToTargetValue(position,"pnl",dragPreview.price
   advanced.includes('P/L —'),
   "Display gross P/L only with verified entry/size; otherwise label unavailable.");
 assert.ok(advanced.includes('priceLine:{visible:true,width:1,style:1,color:theme.mode==="light"')&&
-  advanced.includes('hidedex-position-entry-badge flex h-6 min-w-0 flex-1'),
-  "Current-market guide is neutral while the price-axis badge stays directional; entry/TP/SL align.");
+  advanced.includes('hidedex-position-entry-badge grid h-6 min-w-0 grid-cols-[28px_52px_minmax(0,1fr)]'),
+  "Current-market guide stays neutral, and Entry/TP/SL use identical 3-cell content grids.");
 assert.ok(advanced.includes('w-[min(188px,calc(100%-5px))]')&&
   advanced.includes('onLineAction("cancel-protection",mark.key,mark.price)'),
   "TP and SL confirmed badges match entry height/alignment and expose protected cancel.");
@@ -227,8 +236,10 @@ assert.ok(!terminalClose.includes("return onCloseAllPositions(position,percent);
 // and 24px height. The long press still opens only a visual planning draft.
 assert.ok(advanced.includes('w-[min(188px,calc(100%-5px))]'),
   "Entry, TP and SL boxes align without extending into the price axis.");
-assert.ok(advanced.includes('hidedex-position-entry-badge flex h-6 min-w-0 flex-1'),
-  "Mobile entry badge fits inside the same compact protection-box footprint.");
+assert.ok(advanced.includes('hidedex-position-entry-badge grid h-6 min-w-0 grid-cols-[28px_52px_minmax(0,1fr)]')&&
+  advanced.includes('grid-cols-[minmax(0,1fr)_20px]')&&
+  advanced.includes('className="grid h-full min-w-0 flex-1 grid-cols-[28px_52px_minmax(0,1fr)]'),
+  "Entry, TP and SL share equal label, quantity, P/L and close-control column widths.");
 assert.ok(!advanced.includes("autoFittedEntry"),"Do not flatten candles to fit distant Entry.");
 assert.ok(advanced.includes('setTimeout(()=>'));
 assert.ok(advanced.includes('},700)'),"Mobile long-press activates quickly.");
