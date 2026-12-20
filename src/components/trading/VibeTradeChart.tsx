@@ -13,6 +13,7 @@ import type {ChartLineAction} from "./ChartPositionHud";
 import ChartRiskRewardOverlay,{type RiskRewardDraft,type RiskRewardLayout} from "./ChartRiskRewardOverlay";
 import {installNativePositionLabels} from "../../lib/nativePositionLabels";
 import {priceToTargetValue} from "../../lib/chartTriggerTargets";
+import {validateChartTrigger} from "../../lib/chartTradingSafety";
 import {installNativePositionSizingTracking} from "../../lib/nativePositionSizing";
 import {VibeMarketDatafeed} from "../../lib/vibeMarketDatafeed";
 import {ensureSingleUseDrawingMode} from "../../lib/chartDrawingToolMode";
@@ -233,7 +234,7 @@ export function VibePane({
     onLineAction?.("bracket","entry",draft.entry,false,{tp:draft.tp,sl:draft.sl});
     cancelRiskReward();
   };
-  const dragOriginRef=useRef<{pointerId:number;startY:number;kind:"tp"|"sl";id:string}|null>(null);
+  const dragOriginRef=useRef<{pointerId:number;startY:number;kind:"tp"|"sl";id:string;moved:boolean}|null>(null);
   const dragCurrentRef=useRef<{kind:"tp"|"sl";id:string;price:number;y:number}|null>(null);
   const [dragPreview,setDragPreview]=useState<{kind:"tp"|"sl";id:string;price:number;y:number}|null>(null);
   const suppressLineClick=useRef(false);
@@ -296,7 +297,7 @@ export function VibePane({
     suppressLineClick.current=false;
     if(!onLineAction||mark.offscreen||(mark.kind!=="tp"&&mark.kind!=="sl"))return;
     if(event.pointerType==="mouse"&&event.button!==0)return;
-    dragOriginRef.current={pointerId:event.pointerId,startY:event.clientY,kind:mark.kind,id:mark.key};
+    dragOriginRef.current={pointerId:event.pointerId,startY:event.clientY,kind:mark.kind,id:mark.key,moved:false};
     dragCurrentRef.current=null;
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -304,7 +305,8 @@ export function VibePane({
     const start=dragOriginRef.current;
     if(!start||event.pointerId!==start.pointerId)return;
     event.stopPropagation();
-    if(Math.abs(event.clientY-start.startY)<5&&!dragCurrentRef.current)return;
+    if(!start.moved&&Math.abs(event.clientY-start.startY)<5)return;
+    start.moved=true;
     const chart=chartRef.current;
     const host=mountRef.current;
     const pane=host?.querySelector<HTMLElement>(".vc-pane");
@@ -314,7 +316,14 @@ export function VibePane({
     const y=Math.max(8,Math.min(paneRect.height-8,event.clientY-paneRect.top));
     try{
       const price=chart.priceScale("main","right").raw.yToPrice(y);
-      if(!Number.isFinite(price)||price<=0)return;
+      // Confirmed-order dragging MUST enforce the same direction guard as
+      // quick-create buttons and the final exchange order confirmation.
+      // Clear the previous valid point when the finger crosses the boundary.
+      if(!positionRef.current||validateChartTrigger(positionRef.current,start.kind,price)){
+        dragCurrentRef.current=null;
+        setDragPreview(null);
+        return;
+      }
       const draft={kind:start.kind,id:start.id,price,y:paneRect.top-host.getBoundingClientRect().top+y};
       dragCurrentRef.current=draft;
       setDragPreview(draft);
@@ -329,9 +338,13 @@ export function VibePane({
     const draft=dragCurrentRef.current;
     dragCurrentRef.current=null;
     setDragPreview(null);
-    if(draft&&onLineAction){
+    if(start.moved){
+      // An invalid drag must not turn into a synthetic click that opens an
+      // editor with a previously confirmed (or wrong-side) trigger price.
       suppressLineClick.current=true;
-      onLineAction(draft.kind,draft.id,draft.price,true);
+      if(draft&&onLineAction&&positionRef.current&&
+         !validateChartTrigger(positionRef.current,draft.kind,draft.price))
+        onLineAction(draft.kind,draft.id,draft.price,true);
     }
   };
   const cancelLineDrag=(event:React.PointerEvent<HTMLButtonElement>)=>{
@@ -363,21 +376,14 @@ export function VibePane({
     const chart=chartRef.current,host=mountRef.current,p=positionRef.current;
     const pane=host?.querySelector<HTMLElement>(".vc-pane");
     if(!chart||!host||!pane||!p)return;
-    const entry=Number(p.entryPrice);
-    if(!Number.isFinite(entry)||entry<=0||p.metricAvailability?.entry===false)return;
     const r=pane.getBoundingClientRect();
     if(r.height<=40)return;
     const y=Math.max(6,Math.min(r.height-6,event.clientY-r.top));
     try{
       const price=chart.priceScale("main","right").raw.yToPrice(y);
-      const direction=p.type==="SHORT"?-1:1;
-      // Preview follows ENTRY direction immediately; today's market/mark
-      // price must not hide the preview during the drag. Submission still
-      // passes through the existing exchange-side trigger validation.
-      const isValid=Number.isFinite(price)&&price>0&&
-        (start.kind==="tp"?direction*(price-entry)>0:
-          direction*(price-entry)<0);
-      if(!isValid){
+      // The same entry + mark constraints apply before and after TP/SL has
+      // been confirmed; neither handler may preview an inverted protection.
+      if(validateChartTrigger(p,start.kind,price)){
         quickValueRef.current=null;setDragPreview(null);return;
       }
       const adjusted=Number(price.toPrecision(9));
@@ -397,7 +403,9 @@ export function VibePane({
     setDragPreview(null);
     if(start.moved){
       suppressQuickClickRef.current=true;
-      if(value)onLineAction?.(value.kind,value.id,value.price,true);
+      if(value&&positionRef.current&&
+         !validateChartTrigger(positionRef.current,value.kind,value.price))
+        onLineAction?.(value.kind,value.id,value.price,true);
     }
   };
   const cancelQuickProtection=(event:React.PointerEvent<HTMLButtonElement>)=>{

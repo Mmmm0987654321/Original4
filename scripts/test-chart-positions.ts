@@ -127,6 +127,25 @@ assert.ok(validateChartTrigger(position,"tp",50));
 assert.ok(validateChartTrigger(position,"sl",61));
 assert.ok(validateChartTrigger({...position,sourceCoin:undefined},"tp",80));
 assert.ok(validateChartTrigger({...position,status:"CLOSED"},"tp",80));
+// Confirmed and newly created TP/SL have identical direction rules.
+// Prices that cross ENTRY are invalid even if MARK is on the other side.
+const longBelowMark:Position={...position,type:"LONG",entryPrice:1560,markPrice:1540,size:0.0126};
+assert.equal(validateChartTrigger(longBelowMark,"tp",1580),null);
+assert.equal(validateChartTrigger(longBelowMark,"sl",1520),null);
+assert.ok(validateChartTrigger(longBelowMark,"sl",1594.37),"LONG SL cannot be dragged above entry.");
+assert.ok(validateChartTrigger(longBelowMark,"tp",1550),"LONG TP cannot be dragged below entry.");
+assert.ok(validateChartTrigger(longBelowMark,"tp",1560),"LONG TP must strictly exceed entry.");
+assert.ok(validateChartTrigger(longBelowMark,"sl",1540),"LONG SL must be below current mark.");
+const shortAboveMark:Position={...position,type:"SHORT",entryPrice:1560,markPrice:1580,size:0.0126};
+assert.equal(validateChartTrigger(shortAboveMark,"tp",1540),null);
+assert.equal(validateChartTrigger(shortAboveMark,"sl",1590),null);
+assert.ok(validateChartTrigger(shortAboveMark,"sl",1550),"SHORT SL cannot be below entry.");
+assert.ok(validateChartTrigger(shortAboveMark,"tp",1594),"SHORT TP cannot be above entry.");
+assert.ok(validateChartTrigger(shortAboveMark,"tp",1570),"SHORT TP must be below current mark.");
+assert.ok(validateChartTrigger({...longBelowMark,metricAvailability:{entry:false,mark:true,margin:true,pnl:true,roi:true,liquidation:true}},"tp",1580),
+ "Unavailable entry data must fail closed.");
+assert.ok(validateChartTrigger({...longBelowMark,markPrice:NaN},"tp",1580),
+ "Unavailable current mark must fail closed.");
 assert.ok(!validPendingPrice(0));
 assert.ok(!validPendingPrice(Infinity));
 assert.ok(validPendingPrice(62.25));
@@ -180,11 +199,14 @@ assert.ok(hudSource.includes("requestedLineAction.isDrag?requestedLineAction.pri
 assert.ok(hudSource.includes('requestedLineAction.kind==="cancel-protection"')&&
   hudSource.includes('showOrder(order,"cancel")'),"Cancel X must open verified order confirmation.");
 const quickPreviewSection=advanced.split('const moveQuickProtection=')[1]?.split('const endQuickProtection=')[0]??"";
-assert.ok(quickPreviewSection.includes('direction*(price-entry)>0')&&
-  quickPreviewSection.includes('direction*(price-entry)<0')&&
-  !quickPreviewSection.includes('price-mark')&&
-  !quickPreviewSection.includes('const mark='),
-  "Quick TP/SL drag preview must show on the entry-correct side without waiting for live mark price.");
+const confirmedPreviewSection=advanced.split('const moveLineDrag=')[1]?.split('const endLineDrag=')[0]??"";
+const confirmedReleaseSection=advanced.split('const endLineDrag=')[1]?.split('const cancelLineDrag=')[0]??"";
+assert.ok(quickPreviewSection.includes('validateChartTrigger(p,start.kind,price)')&&
+  confirmedPreviewSection.includes('validateChartTrigger(positionRef.current,start.kind,price)')&&
+  confirmedPreviewSection.includes('dragCurrentRef.current=null;')&&
+  confirmedReleaseSection.includes('if(start.moved)')&&
+  confirmedReleaseSection.includes('validateChartTrigger(positionRef.current,draft.kind,draft.price)'),
+  "Quick and confirmed TP/SL drags both reject wrong-side prices; invalid drags never open the editor.");
 assert.ok(advanced.includes('onLineAction?.(value.kind,value.id,value.price,true)')&&
   hudSource.includes('showTrigger(requestedLineAction.kind,requestedLineAction.isDrag?requestedLineAction.price:undefined)'),
   "Existing protected order confirmation still handles dragged price.");
