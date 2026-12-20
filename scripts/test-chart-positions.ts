@@ -210,9 +210,15 @@ assert.ok(advanced.includes('priceToTargetValue(position,"pnl",dragPreview.price
 assert.ok(advanced.includes('priceLine:{visible:true,width:1,style:1,color:theme.mode==="light"')&&
   advanced.includes('hidedex-position-entry-badge grid h-6 min-w-0 grid-cols-[28px_52px_minmax(0,1fr)]'),
   "Current-market guide stays neutral, and Entry/TP/SL use identical 3-cell content grids.");
-assert.ok(advanced.includes('w-[min(188px,calc(100%-5px))]')&&
+assert.ok(advanced.includes('w-[188px] max-w-[calc(100vw-115px)]')&&
   advanced.includes('onLineAction("cancel-protection",mark.key,mark.price)'),
-  "TP and SL confirmed badges match entry height/alignment and expose protected cancel.");
+  "TP and SL confirmed badges match Entry width, height and protected cancel.");
+assert.ok(advanced.includes('grid h-6 w-[188px] max-w-[calc(100vw-115px)] min-w-0 shrink-0')&&
+  advanced.includes('absolute right-0 -top-[12px] flex h-6 max-w-none')&&
+  !advanced.includes('grid h-6 w-[min(188px,calc(100%-5px))]'),
+  "Entry parent must not compress its 188px badge via percentage-based min() width.");
+assert.ok(advanced.includes('grid-cols-[28px_52px_minmax(0,1fr)]'),
+  "Quantity and P/L have consistent fixed-column allocation on Entry and protection badges.");
 assert.ok(hudSource.includes('setPositionEditor({'),"Chart click opens the shared editor in its own component.");
 assert.ok(hudSource.includes('<TpSlModal'),"Both position menu actions mount the real Positions TP/SL editor.");
 assert.ok(hudSource.includes('createPortal(')&&hudSource.includes('document.body'),"Editor overlays chart outside clipped chart layers.");
@@ -234,8 +240,8 @@ assert.ok(terminalClose.includes("return onClosePosition(position,percent);"));
 assert.ok(!terminalClose.includes("return onCloseAllPositions(position,percent);"));
 // Entry, Take Profit and Stop Loss share the same compact right-side width
 // and 24px height. The long press still opens only a visual planning draft.
-assert.ok(advanced.includes('w-[min(188px,calc(100%-5px))]'),
-  "Entry, TP and SL boxes align without extending into the price axis.");
+assert.ok(advanced.includes('w-[188px] max-w-[calc(100vw-115px)]'),
+  "Entry, TP and SL boxes share a deterministic 188px outer width.");
 assert.ok(advanced.includes('hidedex-position-entry-badge grid h-6 min-w-0 grid-cols-[28px_52px_minmax(0,1fr)]')&&
   advanced.includes('grid-cols-[minmax(0,1fr)_20px]')&&
   advanced.includes('className="grid h-full min-w-0 flex-1 grid-cols-[28px_52px_minmax(0,1fr)]'),

@@ -1403,7 +1403,7 @@ export function VibePane({
           opacity:mark.offscreen?0.68:0.96}}
         >
         {mark.kind==="entry"&&onLineAction
-        ?riskDraft?null:<div className="pointer-events-auto absolute right-0 -top-[12px] flex h-6 max-w-[calc(100%-4px)] items-center gap-[4px] shadow-sm"
+        ?riskDraft?null:<div className="pointer-events-auto absolute right-0 -top-[12px] flex h-6 max-w-none items-center gap-[4px] shadow-sm"
           data-testid="chart-entry-price-control">
           {/* Two small controls sit to the LEFT of the real entry badge.
               Hide each once its confirmed line exists; tap edits in the
@@ -1424,7 +1424,7 @@ export function VibePane({
               onClick={event=>tapQuickProtection(event,kind,mark)}>
               {kind.toUpperCase()}
             </button>)}
-          <div className="ml-[3px] grid h-6 w-[min(188px,calc(100%-5px))] min-w-0 shrink-0 grid-cols-[minmax(0,1fr)_20px] items-stretch">
+          <div className="ml-[3px] grid h-6 w-[188px] max-w-[calc(100vw-115px)] min-w-0 shrink-0 grid-cols-[minmax(0,1fr)_20px] items-stretch">
           <button type="button" title={"Manage position · "+mark.label+" · "+fmt(mark.price)}
             aria-label={"Manage "+symbol+" position; tap to set TP/SL or close"}
             onPointerDown={event=>entryPointerDown(event,mark)}
@@ -1465,7 +1465,7 @@ export function VibePane({
           </div>
         </div>
         :onLineAction&&(mark.kind==="tp"||mark.kind==="sl"||mark.kind==="buy"||mark.kind==="sell")
-        ?<div className={"pointer-events-auto absolute right-0 -top-[12px] flex h-6 w-[min(188px,calc(100%-5px))] min-w-0 items-stretch overflow-hidden rounded border text-[10px] font-bold tabular-nums shadow-sm "+((mark.kind==="tp"||mark.kind==="sl")?"hidedex-protection-level hidedex-protection-"+mark.kind:"bg-brand-surface")}
+        ?<div className={"pointer-events-auto absolute right-0 -top-[12px] flex h-6 w-[188px] max-w-[calc(100vw-115px)] min-w-0 items-stretch overflow-hidden rounded border text-[10px] font-bold tabular-nums shadow-sm "+((mark.kind==="tp"||mark.kind==="sl")?"hidedex-protection-level hidedex-protection-"+mark.kind:"bg-brand-surface")}
           style={{borderColor:mark.color,
             opacity:dragPreview?.id===mark.key?.9:1}}>
           <button type="button" title={"Manage "+mark.label+" — confirm exchange changes"}
