@@ -24,7 +24,7 @@ export function draftControlLayout(p:Plot & {left?:number;width?:number;entryY?:
   // the green/red zones. They are in a separate lane, so never obstruct the
   // draggable target/stop labels. Fallback layouts retain legacy behavior.
   const actionLeft=labelLeft-gap-barW;
-  if(anchored&&actionLeft>=left){
+  if(anchored&&actionLeft>=p.plotLeft){
     const y=clamp((p.entryY??(p.plotTop+p.plotHeight/2))-barH/2,top,Math.max(top,bottom-barH));
     return {toolbar:{left:actionLeft,top:y,width:barW,height:barH},
       tp:{left:labelLeft,top:firstIsTp?first:second,width:labelW,height:h},
