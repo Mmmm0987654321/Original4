@@ -43,7 +43,7 @@ import MarketsPanel from "./components/dashboard/MarketsPanel";
 
 import {
   HIDEDEX_INVITE_CODE,hidedexReferralOverview,hidedexReferralCall,
-  hidedexReferralExpire,hidedexReferralSession
+  hidedexReferralExpire,hidedexReferralSession,hidedexReferralVerifyEarnings
 } from "./lib/hidedexReferralClient";
 
 import { applyPreferencesToDOM } from "./components/trading/TradingPreferencesModal";
@@ -4542,6 +4542,21 @@ export default function App() {
               walletAddress={walletAddress}
               walletConnected={walletConnected}
               onConnectWallet={() => setShowWalletModal(true)}
+              onVerifyEarnings={async()=>{
+                const address=walletAddress.trim().toLowerCase();
+                if(!walletConnected||!walletProvider||!/^0x[a-f0-9]{40}$/.test(address))
+                  throw Error("Connect the matching wallet to verify earnings.");
+                const accounts=await walletProvider.request({method:"eth_accounts"}) as string[];
+                if(!Array.isArray(accounts)||!accounts.some(a=>typeof a==="string"&&a.toLowerCase()===address))
+                  throw Error("The connected wallet does not match this referral account.");
+                await hidedexReferralVerifyEarnings(address,async message=>{
+                  const signature=await walletProvider.request({
+                    method:"personal_sign",params:[message,address]
+                  });
+                  if(typeof signature!=="string")throw Error("Wallet did not return a valid signature.");
+                  return signature;
+                });
+              }}
               onBack={() => setActiveTab(ActiveTab.Markets)}
             />
           )}

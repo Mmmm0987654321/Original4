@@ -11,6 +11,7 @@ import {
 
 type Props={
  walletAddress:string;walletConnected:boolean;onConnectWallet:()=>void;
+ onVerifyEarnings:()=>Promise<void>;
  onBack:()=>void;
 };
 const pendingKey="hidedex_pending_invite_code";
@@ -27,13 +28,14 @@ const dateLabel=(value:string)=>{const d=new Date(value);return Number.isNaN(d.g
  * the signed Early Access registration flow; otherwise a code stays pending.
  */
 export default function HideDexReferralPage({
- walletAddress,walletConnected,onConnectWallet,onBack
+ walletAddress,walletConnected,onConnectWallet,onVerifyEarnings,onBack
 }:Props){
  const wallet=walletAddress.trim().toLowerCase();
  const valid=walletConnected&&/^0x[a-f0-9]{40}$/.test(wallet);
  const [profile,setProfile]=useState<HideDexReferralOverview|null>(null);
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
+ const [verifyingEarnings,setVerifyingEarnings]=useState(false);
  const [error,setError]=useState("");
  const [message,setMessage]=useState("");
  const [pendingSaved,setPendingSaved]=useState("");
@@ -97,6 +99,15 @@ export default function HideDexReferralPage({
  };
 
 
+ const earningsLocked=profile?.commission_private===true;
+ const earned=(value:unknown)=>earningsLocked?"—":formatUSDC(value);
+ const verifyEarnings=async()=>{
+  if(!valid||verifyingEarnings)return;
+  setVerifyingEarnings(true);setError("");
+  try{await onVerifyEarnings();await refresh();}
+  catch(err){setError(err instanceof Error?err.message:"Wallet verification unavailable.");}
+  finally{setVerifyingEarnings(false);}
+ };
  const ownCode=profile?.referral_code??"";
  const shareLink=ownCode?"https://hidedex.com/?ref="+encodeURIComponent(ownCode):"";
  const copy=async(value:string)=>{
@@ -125,8 +136,14 @@ export default function HideDexReferralPage({
    <div className="grid gap-3 sm:grid-cols-3">
     <div className="rounded-2xl border border-brand-primary/25 bg-brand-surface p-4 sm:col-span-2 sm:p-5">
      <div className="flex items-center justify-between"><p className="text-xs text-brand-muted">Total commission earned</p><Wallet size={18} className="text-brand-primary"/></div>
-     <p className="mt-2 break-all text-2xl font-bold text-brand-primary sm:text-3xl">{formatUSDC(profile.total_commission_usdc)}</p>
+     <p className="mt-2 break-all text-2xl font-bold text-brand-primary sm:text-3xl">{earned(profile.total_commission_usdc)}</p>
      <p className="mt-2 text-[11px] text-brand-muted">Credited from verified platform revenue only.</p>
+     {earningsLocked&&<button type="button" disabled={verifyingEarnings}
+        onClick={()=>void verifyEarnings()}
+        className="mt-3 inline-flex items-center gap-2 rounded-lg border border-brand-primary/40 px-3 py-2 text-xs font-semibold text-brand-primary disabled:opacity-60">
+        {verifyingEarnings?<Loader2 size={14} className="animate-spin"/>:<Wallet size={14}/>}
+        Verify wallet to view earnings
+      </button>}
     </div>
     <div className="flex flex-col justify-center rounded-2xl border border-brand-border bg-brand-surface p-4 sm:p-5">
      <p className="text-xs text-brand-muted">Commission rate</p>
@@ -136,9 +153,9 @@ export default function HideDexReferralPage({
    </div>
    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
     <div className="rounded-xl border border-brand-border bg-brand-surface p-3 sm:p-4"><p className="text-[11px] text-brand-muted">Referrals</p><p className="mt-2 text-xl font-bold">{profile.total_invited}</p></div>
-    <div className="rounded-xl border border-brand-border bg-brand-surface p-3 sm:p-4"><p className="text-[11px] text-brand-muted">Pending commission</p><p className="mt-2 break-all text-sm font-bold sm:text-base">{formatUSDC(profile.pending_commission_usdc)}</p></div>
-    <div className="rounded-xl border border-brand-border bg-brand-surface p-3 sm:p-4"><p className="text-[11px] text-brand-muted">Paid commission</p><p className="mt-2 break-all text-sm font-bold sm:text-base">{formatUSDC(profile.paid_commission_usdc)}</p></div>
-    <div className="rounded-xl border border-brand-border bg-brand-surface p-3 sm:p-4"><p className="text-[11px] text-brand-muted">Trading commission</p><p className="mt-2 break-all text-sm font-bold sm:text-base">{formatUSDC(profile.trading_commission_usdc)}</p></div>
+    <div className="rounded-xl border border-brand-border bg-brand-surface p-3 sm:p-4"><p className="text-[11px] text-brand-muted">Pending commission</p><p className="mt-2 break-all text-sm font-bold sm:text-base">{earned(profile.pending_commission_usdc)}</p></div>
+    <div className="rounded-xl border border-brand-border bg-brand-surface p-3 sm:p-4"><p className="text-[11px] text-brand-muted">Paid commission</p><p className="mt-2 break-all text-sm font-bold sm:text-base">{earned(profile.paid_commission_usdc)}</p></div>
+    <div className="rounded-xl border border-brand-border bg-brand-surface p-3 sm:p-4"><p className="text-[11px] text-brand-muted">Trading commission</p><p className="mt-2 break-all text-sm font-bold sm:text-base">{earned(profile.trading_commission_usdc)}</p></div>
    </div>
    <div className="space-y-3 rounded-2xl border border-brand-border bg-brand-surface p-4 sm:p-5">
     <h2 className="text-sm font-bold">Your referral link</h2>
@@ -155,8 +172,8 @@ export default function HideDexReferralPage({
    <div className="grid gap-3 md:grid-cols-2">
     <div className="space-y-2 rounded-2xl border border-brand-border bg-brand-surface p-4 sm:p-5">
      <h2 className="text-sm font-bold">Commission breakdown</h2>
-     <div className="flex items-center justify-between gap-3 border-b border-brand-border/60 py-3 text-xs"><span className="text-brand-sub">Trading activity</span><strong className="font-mono">{formatUSDC(profile.trading_commission_usdc)}</strong></div>
-     <div className="flex items-center justify-between gap-3 py-3 text-xs"><span className="text-brand-sub">Other eligible revenue</span><strong className="font-mono">{formatUSDC(profile.other_commission_usdc)}</strong></div>
+     <div className="flex items-center justify-between gap-3 border-b border-brand-border/60 py-3 text-xs"><span className="text-brand-sub">Trading activity</span><strong className="font-mono">{earned(profile.trading_commission_usdc)}</strong></div>
+     <div className="flex items-center justify-between gap-3 py-3 text-xs"><span className="text-brand-sub">Other eligible revenue</span><strong className="font-mono">{earned(profile.other_commission_usdc)}</strong></div>
      <p className="pt-1 text-[11px] leading-5 text-brand-muted">Commission is based on verified platform revenue, not trading volume or signups.</p>
     </div>
     <div className="space-y-3 rounded-2xl border border-brand-border bg-brand-surface p-4 sm:p-5">
@@ -180,7 +197,7 @@ export default function HideDexReferralPage({
     </div>
     <div className="rounded-2xl border border-brand-border bg-brand-surface p-4 sm:p-5">
      <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-bold">Commission history</h2><Clock3 size={16} className="text-brand-muted"/></div>
-     {profile.commission_history.length===0?<p className="py-4 text-xs text-brand-muted">No verified commission activity yet.</p>:<div className="divide-y divide-brand-border/60">{profile.commission_history.map((item,i)=><div key={i} className="flex items-center justify-between gap-2 py-3 text-xs"><div><p className="font-medium">{item.revenue_type==="trade_fee"?"Trading commission":"Eligible revenue"}</p><p className="mt-1 text-[10px] text-brand-muted">{item.wallet_masked} · {dateLabel(item.occurred_at)} · {item.settlement_status==="paid"?"Paid":"Pending"}</p></div><span className="shrink-0 font-mono font-semibold text-brand-primary">+{formatUSDC(item.commission_usdc)}</span></div>)}</div>}
+     {earningsLocked?<p className="py-4 text-xs text-brand-muted">Verify your wallet to view private commission history.</p>:profile.commission_history.length===0?<p className="py-4 text-xs text-brand-muted">No verified commission activity yet.</p>:<div className="divide-y divide-brand-border/60">{profile.commission_history.map((item,i)=><div key={i} className="flex items-center justify-between gap-2 py-3 text-xs"><div><p className="font-medium">{item.revenue_type==="trade_fee"?"Trading commission":"Eligible revenue"}</p><p className="mt-1 text-[10px] text-brand-muted">{item.wallet_masked} · {dateLabel(item.occurred_at)} · {item.settlement_status==="paid"?"Paid":"Pending"}</p></div><span className="shrink-0 font-mono font-semibold text-brand-primary">+{formatUSDC(item.commission_usdc)}</span></div>)}</div>}
     </div>
    </div>
   </>:<div className="space-y-2 rounded-xl border border-brand-border bg-brand-surface p-5">

@@ -25,6 +25,21 @@ const app=read("src/App.tsx");
 const terminal=read("src/components/trading/RedesignedTerminal.tsx");
 const candles=read("api/candles/[coin].ts");
 const vercel=JSON.parse(read("vercel.json"));
+const referralClient=read("src/lib/hidedexReferralClient.ts");
+const referralPage=read("src/components/dashboard/HideDexReferralPage.tsx");
+assert.ok(referralClient.includes('token:hidedexReferralSession(address)??undefined'),
+ "Public referral overview must attach an existing signed session only if available.");
+assert.ok(referralClient.includes('hidedexReferralVerifyEarnings')&&
+  referralClient.includes('action:"authenticate"')&&
+  referralClient.includes('expiresAt:Date.now()'),
+ "Commission unlock must use a fresh wallet-signed challenge and an expiring session.");
+assert.ok(referralPage.includes('earningsLocked?"—":formatUSDC(value)')&&
+  referralPage.includes('Verify wallet to view earnings')&&
+  referralPage.includes('earningsLocked?<p className='),
+ "Never display private commission or history to merely connected-wallet users.");
+assert.ok(app.includes('method:"personal_sign"')&&app.includes('method:"eth_accounts"')&&
+  app.includes('onVerifyEarnings={async()=>'),
+ "Only verified matching wallet accounts may opt in to referral earnings.");
 assert.ok(engine.includes("let agentInitialization:"));
 assert.ok(engine.includes("if (storedPk !== null || storedAddr !== null)") &&
   engine.includes("if (!isAgentKeyPairConsistent(storedPk, storedAddr))"));

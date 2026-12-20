@@ -21,6 +21,7 @@ export type HideDexReferralOverview = {
  claimable_points:number;
  invitees:HideDexReferralInvite[];
  commission_rate_percent:number;
+ commission_private?:boolean; // true until a wallet-signed session proves ownership
  total_commission_usdc:number;
  pending_commission_usdc:number;
  paid_commission_usdc:number;
@@ -55,11 +56,12 @@ export function hidedexReferralOverview(wallet:string,force=false):Promise<HideD
  const cached=memo.get(address);
  if(!force && cached && cached.until>Date.now())return Promise.resolve(cached.data);
  const inflight=active.get(address);if(inflight)return inflight;
- const request=hidedexReferralCall({action:"overview",wallet:address})
+ const request=hidedexReferralCall({action:"overview",wallet:address,token:hidedexReferralSession(address)??undefined})
    .then((data:HideDexReferralOverview)=>{
      if(typeof data?.referral_code!=="string"||!HIDEDEX_INVITE_CODE.test(data.referral_code))
        throw new Error("Could not load referral code.");
-     if(data.commission_rate_percent!==20||!Array.isArray(data.commission_history))
+     if(data.commission_rate_percent!==20||
+        (!data.commission_private&&!Array.isArray(data.commission_history)))
        throw new Error("Verified commission information unavailable.");
      memo.set(address,{until:Date.now()+30000,data});return data;
    }).finally(()=>active.delete(address));
@@ -80,4 +82,33 @@ export function hidedexReferralSession(wallet:string):string|null{
    && Number(obj?.expiresAt)>Date.now()+30000)return obj.token;
  }catch{ /* Secure storage may be blocked */ }
  return null;
+}
+
+/** Opt-in read-only wallet proof. Does not authorize a transaction, agent,
+ * trade, token approval, or referral attribution. One verification per 12h. */
+export async function hidedexReferralVerifyEarnings(
+ wallet:string,signMessage:(message:string)=>Promise<string>,
+):Promise<void>{
+ const address=wallet.trim().toLowerCase();
+ if(!/^0x[a-f0-9]{40}$/.test(address))throw Error("Connect a valid wallet.");
+ const challenge=await hidedexReferralCall({action:"challenge",wallet:address});
+ if(typeof challenge?.message!=="string"||
+   !challenge.message.includes("Wallet: "+address)||
+   !challenge.message.includes("Request ID: "))
+   throw Error("Referral verification challenge unavailable.");
+ const signature=await signMessage(challenge.message);
+ if(typeof signature!=="string"||!/^0x[a-fA-F0-9]{130}$/.test(signature))
+   throw Error("Valid wallet signature required.");
+ const verified=await hidedexReferralCall({action:"authenticate",wallet:address,signature});
+ if(verified?.wallet!==address||typeof verified?.token!=="string"||
+   !/^[0-9a-f]{64}$/.test(verified.token)||
+   !Number.isFinite(Number(verified.expires_in_seconds))||
+   Number(verified.expires_in_seconds)<60)
+   throw Error("Referral authentication failed.");
+ try{
+  sessionStorage.setItem("hidedex_referral_auth_v1_"+address,
+   JSON.stringify({token:verified.token,
+    expiresAt:Date.now()+Math.min(43200,Number(verified.expires_in_seconds))*1000}));
+ }catch{throw Error("Allow browser session storage to view your private commission.");}
+ hidedexReferralExpire(address);
 }
