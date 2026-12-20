@@ -35,7 +35,7 @@ export default function NativePositionDrawingPanel({chart,drawing,host,revision,
   // Toolbar alone, never a separate statistics panel. Prefer the space
   // immediately above the drawing; keep all buttons within the plot.
   const top=pane.top-hostBox.top+Math.max(34,Math.min(pane.height-70,toolbarY));
-  const color=(key:"profitBackground"|"stopBackground",fallback:string)=>hex(drawing.style[key],fallback);
+  const color=(key:"profitBackground"|"stopBackground"|"labelTextColor",fallback:string)=>hex(drawing.style[key],fallback);
   const update=(key:"profitBackground"|"stopBackground"|"labelTextColor",value:string)=>{
     if(drawing.locked||chart.drawings.selected!==drawing)return;
     chart.drawings.updateStyle(drawing,{[key]:value});

@@ -8,6 +8,7 @@ import {
   EXTRA_INDICATOR_SPECS,
   CUSTOM_INDICATOR_SPECS,
   type MaPriceSource,
+  type MaBandRow,
   type WebIndicatorPrefs,
 } from './indicatorPrefs';
 import type { ChartMode } from './chartPrefs';

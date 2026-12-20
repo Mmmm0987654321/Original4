@@ -17,7 +17,7 @@ if (!projectId) {
 
 // Keep the original Hyperliquid/Lighter networks and register BNB Chain
 // for Aster wallet-signed agent authorization. Never change the default chain.
-export const networks = [arbitrum, mainnet, bsc];
+export const networks: [typeof arbitrum,typeof mainnet,typeof bsc] = [arbitrum, mainnet, bsc];
 
 export const appKit = createAppKit({
   adapters: [new EthersAdapter()],

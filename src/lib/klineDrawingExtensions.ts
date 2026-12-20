@@ -6,6 +6,13 @@ import {
   type OverlayTemplate,
 } from 'klinecharts';
 
+/** KLineCharts returns a single or batch pixel union. Require a finite
+ * complete pixel before use in drawing coordinates. */
+function singlePixel(value:Partial<Coordinate>|Partial<Coordinate>[]|null|undefined):Coordinate|null{
+  const p=Array.isArray(value)?value[0]:value;
+  return p&&typeof p.x==="number"&&Number.isFinite(p.x)&&
+    typeof p.y==="number"&&Number.isFinite(p.y)?{x:p.x,y:p.y}:null;
+}
 function getDistance(c1: Coordinate, c2: Coordinate): number {
   const dx = c1.x - c2.x;
   const dy = c1.y - c2.y;
@@ -2016,12 +2023,12 @@ export function ensureAnonymousLiquidDrawingExtensions(): void {
           const lowerEndVal = centerEndVal - sigma * 2;
 
           const paneId = overlay.paneId;
-          const csPix = chart.convertToPixel({ timestamp: startBar.timestamp, value: centerStartVal }, { paneId });
-          const cePix = chart.convertToPixel({ timestamp: endBar.timestamp, value: centerEndVal }, { paneId });
-          const usPix = chart.convertToPixel({ timestamp: startBar.timestamp, value: upperStartVal }, { paneId });
-          const uePix = chart.convertToPixel({ timestamp: endBar.timestamp, value: upperEndVal }, { paneId });
-          const lsPix = chart.convertToPixel({ timestamp: startBar.timestamp, value: lowerStartVal }, { paneId });
-          const lePix = chart.convertToPixel({ timestamp: endBar.timestamp, value: lowerEndVal }, { paneId });
+          const csPix = singlePixel(chart.convertToPixel({ timestamp: startBar.timestamp, value: centerStartVal }, { paneId }));
+          const cePix = singlePixel(chart.convertToPixel({ timestamp: endBar.timestamp, value: centerEndVal }, { paneId }));
+          const usPix = singlePixel(chart.convertToPixel({ timestamp: startBar.timestamp, value: upperStartVal }, { paneId }));
+          const uePix = singlePixel(chart.convertToPixel({ timestamp: endBar.timestamp, value: upperEndVal }, { paneId }));
+          const lsPix = singlePixel(chart.convertToPixel({ timestamp: startBar.timestamp, value: lowerStartVal }, { paneId }));
+          const lePix = singlePixel(chart.convertToPixel({ timestamp: endBar.timestamp, value: lowerEndVal }, { paneId }));
 
           if (csPix && cePix && usPix && uePix && lsPix && lePix) {
             return [
@@ -3008,7 +3015,7 @@ export function ensureAnonymousLiquidDrawingExtensions(): void {
 
           const paneId = overlay.paneId;
           const pAnchorVal = p2.value ?? baseClose;
-          const refPix = chart.convertToPixel({ timestamp: p2.timestamp, value: pAnchorVal + 1 }, { paneId });
+          const refPix = singlePixel(chart.convertToPixel({ timestamp: p2.timestamp, value: pAnchorVal + 1 }, { paneId }));
           const pxPerUnit = refPix ? Math.abs(refPix.y - cAnchor.y) : 1;
 
           bars.forEach((bar: any, idx: number) => {
@@ -3212,7 +3219,7 @@ export function ensureAnonymousLiquidDrawingExtensions(): void {
 
             if (cumVol <= 0) return;
             const vwap = cumPV / cumVol;
-            const pix = chart.convertToPixel({ timestamp: ts, value: vwap }, { paneId });
+            const pix = singlePixel(chart.convertToPixel({ timestamp: ts, value: vwap }, { paneId }));
             if (pix) {
               coords.push(pix);
             }
@@ -3304,8 +3311,8 @@ export function ensureAnonymousLiquidDrawingExtensions(): void {
               if (bn.total > 0 && maxTotal > 0) {
                 const binPriceLow = rangeLow + idx * binSize;
                 const binPriceHigh = binPriceLow + binSize;
-                const pLow = chart.convertToPixel({ timestamp: t1, value: binPriceLow }, { paneId });
-                const pHigh = chart.convertToPixel({ timestamp: t1, value: binPriceHigh }, { paneId });
+                const pLow = singlePixel(chart.convertToPixel({ timestamp: t1, value: binPriceLow }, { paneId }));
+                const pHigh = singlePixel(chart.convertToPixel({ timestamp: t1, value: binPriceHigh }, { paneId }));
 
                 if (pLow && pHigh) {
                   const yTop = Math.min(pLow.y, pHigh.y);

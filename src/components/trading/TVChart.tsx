@@ -348,7 +348,7 @@ function TVChartComponent({
     isError: candlesError,
     error: candleFetchError,
   } =
-    useQuery({
+    useQuery<{candles:Array<{t:number;o:string|number;h:string|number;l:string|number;c:string|number;v:string|number}>}>({
       queryKey: [
         "candles",
         asterMarketSymbol ? "aster-"+asterMarketKind : lighterMarketId !== undefined ? "lighter" : "hyperliquid",

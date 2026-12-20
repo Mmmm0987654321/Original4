@@ -4435,7 +4435,6 @@ export default function App() {
                 activeTab === ActiveTab.Dashboard ? "dashboard" :
                 activeTab === ActiveTab.Markets ? "markets" :
                 activeTab === ActiveTab.Portfolio ? "funds" :
-                activeTab === ActiveTab.Profile ? "account" :
                 activeTab === ActiveTab.Orders || activeTab === ActiveTab.TradeHistory ? "orders" :
                 "trade"
               }

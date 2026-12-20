@@ -5,6 +5,7 @@
 
 import React, { useState } from "react";
 import { 
+  type LucideIcon,
   Compass, 
   Activity, 
   Briefcase, 
@@ -67,7 +68,7 @@ export default function LeftSidebar({
   const [showWatchlistPopup, setShowWatchlistPopup] = useState(false);
   const { t } = useLanguage();
   
-  const menuItems = [
+  const menuItems: Array<{id:ActiveTab;label:string;icon:LucideIcon;desc:string;badge?:string}> = [
     { id: ActiveTab.Landing, label: "Introduction", icon: Info, desc: "About HideDex" },
     { id: ActiveTab.TimeMachine, label: "Time Machine", icon: History, desc: "Historical trade simulation" },
     { id: ActiveTab.Profile, label: "Account", icon: User, desc: "Manage profile & alerts" },

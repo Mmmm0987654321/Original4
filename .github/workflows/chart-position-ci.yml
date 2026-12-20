@@ -90,7 +90,8 @@ jobs:
           // TypeScript errors. Once clean, normal CI can enforce zero errors.
           if (current.length) {
             console.log("TYPESCRIPT_DIAGNOSTICS_START");
-            console.log(current.join("\n"));
+            console.log(fs.readFileSync("/tmp/branch-tsc.txt","utf8").split("\n")
+              .filter(line=>/^[^\n]+\(\d+,\d+\): error TS\d+:/.test(line)).join("\n"));
             console.log("TYPESCRIPT_DIAGNOSTICS_END");
           }
           if(fresh.length){

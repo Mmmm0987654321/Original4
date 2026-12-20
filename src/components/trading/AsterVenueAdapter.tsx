@@ -840,6 +840,7 @@ export default function AsterVenueAdapter(p:{
     tokens={tokens} selectedSymbol={kind==="spot"?current.base+"-SPOT":current.base}
     setSelectedSymbol={()=>{}}
     onSelectToken={(symbol,mode)=>{
+     if(mode!=="spot"&&mode!=="perp")return;
      const base=mode==="spot"?symbol.replace(/-SPOT$/,""):symbol;
      const found=(mode==="spot"?spotMarkets:markets).find(m=>m.base===base);
      if(found){setSelectedSymbol(found.symbol);setKind(mode);}
