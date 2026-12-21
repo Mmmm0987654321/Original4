@@ -48,6 +48,15 @@ jobs:
           cat android-native-source/b64/part0{1,2,3,4,5} | base64 --decode > /tmp/hidedex-src.tar.xz
           echo 'b3a9ebd71bcaa2622ff6d31236dcd3aaacc54db40ab63d25119b2377f460c0b1  /tmp/hidedex-src.tar.xz' | sha256sum --check
           tar -xJf /tmp/hidedex-src.tar.xz -C android-native
+          # Overlay only the original HideDex logo/name/theme and native screen
+          # layout. The prior password, biometric and read-only API code stays.
+          cat android-native-source/ui-patch/part0{1,2,3,4,5} | base64 --decode > /tmp/hidedex-ui-v0.3.tar.xz
+          echo '8200f8141f28fa597a033bf2676cdb3ac5afe24cecdfec4344490ea31d60e422  /tmp/hidedex-ui-v0.3.tar.xz' | sha256sum --check
+          tar -xJf /tmp/hidedex-ui-v0.3.tar.xz -C android-native
+          mkdir -p android-native/app/src/main/res/drawable-nodpi
+          cp android-native-source/branding/hidedex-logo.webp android-native/app/src/main/res/drawable-nodpi/hidedex_logo.webp
+          test -f android-native/app/src/main/java/com/hidedex/nativeapp/NativeAccountSettings.kt
+          grep -F 'android:label="HideDex"' android-native/app/src/main/AndroidManifest.xml
           test -f android-native/app/src/main/java/com/hidedex/nativeapp/MainActivity.kt
           if grep -R --include='*.kt' -E 'WebView\(|android.webkit.WebView' android-native/app/src/main; then
             echo 'A WebView was found. Refusing native build.'
@@ -64,13 +73,19 @@ jobs:
           test -s "$APK"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.hidedex.nativeapp'"
+          "$AAPT" dump badging "$APK" | grep -F "application-label:'HideDex'"
+          unzip -l "$APK" | grep -F 'hidedex_logo.webp'
           echo "Android APK built: $(du -h "$APK")"
-      - name: Publish APK to GitHub preview release
+      - name: Publish branded HideDex APK to GitHub release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
-          APK=android-native/app/build/outputs/apk/debug/app-debug.apk
-          TAG="hidedex-native-preview-v0.2-build-$GITHUB_RUN_NUMBER"
-          gh release create "$TAG" "$APK#HideDex-Native-Preview-v0.2.apk" --target "$GITHUB_SHA" --prerelease             --title "HideDex Native Android Preview v0.2 (READ ONLY)"             --notes "INSTALLABLE NATIVE KOTLIN PREVIEW ONLY, NOT THE COMPLETE HIDEDEX EXCHANGE. Has local password/biometrics, public market candles, order book and watch-only address data. Does NOT support wallet signing, live trading, TP/SL orders, or full website parity. Do not use for live trading."
+          set -euo pipefail
+          APK="android-native/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          cp "$APK" HideDex-v0.3-native-preview.apk
+          TAG="hidedex-native-ui-v0.3-build-$GITHUB_RUN_NUMBER"
+          gh release create "$TAG" HideDex-v0.3-native-preview.apk --target "$GITHUB_SHA" --prerelease \
+            --title "HideDex Native Android v0.3 · Official Brand / UI Preview" \
+            --notes "Native Kotlin APK with HideDex's official logo, correct app name, white-blue / dark themes, market & account UI aligned to website reference screenshots, market candles, order book, public-address lookup, and password/biometric lock. This remains a PREVIEW: no wallet signing, live orders, TP/SL trading, or complete website feature parity. Don't use for live trading."
