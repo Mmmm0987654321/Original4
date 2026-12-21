@@ -53,6 +53,10 @@ jobs:
           cat android-native-source/ui-patch/part0{1,2,3,4,5} | base64 --decode > /tmp/hidedex-ui-v0.3.tar.xz
           echo '8200f8141f28fa597a033bf2676cdb3ac5afe24cecdfec4344490ea31d60e422  /tmp/hidedex-ui-v0.3.tar.xz' | sha256sum --check
           tar -xJf /tmp/hidedex-ui-v0.3.tar.xz -C android-native
+          # Native Compose Canvas and border imports required by the branded UI.
+          MARKET="android-native/app/src/main/java/com/hidedex/nativeapp/NativeMarketTerminal.kt"
+          sed -i '/^import androidx.compose.foundation.Canvas$/a import androidx.compose.foundation.BorderStroke' "$MARKET"
+          sed -i '/^import androidx.compose.ui.graphics.toArgb$/a import androidx.compose.ui.graphics.nativeCanvas' "$MARKET"
           mkdir -p android-native/app/src/main/res/drawable-nodpi
           cp android-native-source/branding/hidedex-logo.webp android-native/app/src/main/res/drawable-nodpi/hidedex_logo.webp
           test -f android-native/app/src/main/java/com/hidedex/nativeapp/NativeAccountSettings.kt
