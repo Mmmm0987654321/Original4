@@ -65,12 +65,6 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.hidedex.nativeapp'"
           echo "Android APK built: $(du -h "$APK")"
-      - name: Upload APK for download
-        uses: actions/upload-artifact@v4
-        with:
-          name: HideDex-Native-Preview-Debug-APK
-          path: android-native/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
       - name: Publish APK to GitHub preview release
         shell: bash
         env:
