@@ -12,6 +12,7 @@ import type {Position} from "../../types";
 import type {ChartLineAction} from "./ChartPositionHud";
 import ChartRiskRewardOverlay,{type RiskRewardDraft,type RiskRewardLayout} from "./ChartRiskRewardOverlay";
 import {installNativePositionLabels} from "../../lib/nativePositionLabels";
+import {installChartDrawingHandleTargets} from "../../lib/chartDrawingHandleTargets";
 import {priceToTargetValue} from "../../lib/chartTriggerTargets";
 import {validateChartTrigger} from "../../lib/chartTradingSafety";
 import {installNativePositionSizingTracking} from "../../lib/nativePositionSizing";
@@ -890,6 +891,9 @@ export function VibePane({
         handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},
       });
       chartRef.current=chart;
+      // Enlarge visible handles AND clickable anchors on every editable drawing.
+      // Prices, drag semantics, wallet positions and orders remain native.
+      disposers.push(installChartDrawingHandleTargets(chart));
       volumeDisplay=installVolumeDenomination(chart,displayTicker);
       disposers.push(volumeDisplay.dispose);
       // Keep each restored/new native indicator independently addressable.

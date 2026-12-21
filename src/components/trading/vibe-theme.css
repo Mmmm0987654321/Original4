@@ -1154,6 +1154,79 @@
 }
 
 
+/* Match Volume's selected blue action box for every native indicator (EMA,
+   SMA, RSI, MACD, VWAP, ATR, Supertrend, etc.). Existing Hide / Settings /
+   Remove / More callbacks, indicator inputs and popups are unchanged. */
+.hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] {
+  display:flex!important;
+  align-items:center!important;
+  flex-wrap:nowrap!important;
+  gap:5px!important;
+  width:max-content;
+  max-width:calc(100cqw - 76px);
+  min-height:34px!important;
+  height:auto!important;
+  padding:2px 5px!important;
+  box-sizing:border-box;
+  background:var(--bg-secondary)!important;
+  border:1.5px solid #3b82f6!important;
+  border-radius:6px!important;
+  box-shadow:0 1px 6px rgba(59,130,246,.16)!important;
+  white-space:nowrap!important;
+  position:relative;
+  z-index:15;
+}
+.hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] > .vc-legend-title {
+  color:var(--text-primary)!important;
+  font-weight:650!important;
+  flex:0 1 auto;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  cursor:pointer!important;
+}
+.hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] > .vc-legend-values {
+  display:none!important;
+}
+.hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] > .vc-legend-buttons {
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:3px!important;
+  margin-left:auto!important;
+  flex:0 0 auto;
+  pointer-events:auto!important;
+}
+.hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] .vc-legend-btn {
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  width:28px!important;
+  min-width:28px!important;
+  height:28px!important;
+  min-height:28px!important;
+  border-radius:5px;
+  color:var(--text-primary)!important;
+  cursor:pointer;
+  pointer-events:auto!important;
+  touch-action:manipulation;
+}
+.hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] .vc-legend-btn:hover,
+.hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] .vc-legend-btn:focus-visible {
+  background:var(--bg-overlay-active)!important;
+}
+@container (max-width:640px) {
+  .hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] {
+    width:max-content!important;
+    max-width:calc(100cqw - 67px)!important;
+    flex-wrap:nowrap!important;
+  }
+}
+@container (max-width:220px) {
+  .hidedex-vibe-host .vc-legend-row[data-hidedex-indicator-open] {
+    flex-wrap:wrap!important;
+  }
+}
+
 /* REAL open-position badge only. Keep drawing tool profit/loss area colors and
    order interaction unchanged. The previous inline dark fills were unreadable
    against HideDex light theme, especially for small P/L values. */
