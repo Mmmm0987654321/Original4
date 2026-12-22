@@ -104,6 +104,10 @@ jobs:
           sed -i 's/versionCode = 6/versionCode = 7/' "$APP_GRADLE"
           sed -i 's/versionName = "0.6.0-native-dashboard-preview"/versionName = "0.7.0-native-ledger-preview"/' "$APP_GRADLE"
           grep -F 'versionCode = 7' "$APP_GRADLE"
+          mkdir -p android-native/app/src/main/res/drawable
+          cp android-native-source/parity/icons/hdx_nav_*.xml android-native/app/src/main/res/drawable/
+          python3 android-native-source/parity/apply_v08.py
+          grep -F 'versionCode = 8' "$APP_GRADLE"
           mkdir -p android-native/app/src/main/res/drawable-nodpi
           cp android-native-source/branding/hidedex-logo.webp android-native/app/src/main/res/drawable-nodpi/hidedex_logo.webp
           test -f android-native/app/src/main/java/com/hidedex/nativeapp/NativeAccountSettings.kt
@@ -127,7 +131,7 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.hidedex.nativeapp'"
           "$AAPT" dump badging "$APK" | grep -F "application-label:'HideDex'"
-          "$AAPT" dump badging "$APK" | grep -F "versionCode='7' versionName='0.7.0-native-ledger-preview'"
+          "$AAPT" dump badging "$APK" | grep -F "versionCode='8' versionName='0.8.0-native-parity-preview'"
           unzip -l "$APK" | grep -F 'hidedex_logo.webp'
           echo "Android APK built: $(du -h "$APK")"
           unzip -l "$APK" | grep -F 'classes'
@@ -136,7 +140,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: HideDex-v0.7-Native-Android-APK
+          name: HideDex-v0.8-Native-Android-APK
           path: android-native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 1
@@ -151,10 +155,10 @@ jobs:
           set -euo pipefail
           APK="android-native/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          cp "$APK" HideDex-v0.7-native-ledger-preview.apk
-          TAG="hidedex-native-ledger-v0.7-build-$GITHUB_RUN_NUMBER"
-          gh release create "$TAG" HideDex-v0.7-native-ledger-preview.apk --target "$GITHUB_SHA" --prerelease \
-            --title "HideDex Native Android v0.7 · Trading, Funds and Ledger Preview" \
+          cp "$APK" HideDex-v0.8-native-parity-preview.apk
+          TAG="hidedex-native-parity-v0.8-build-$GITHUB_RUN_NUMBER"
+          gh release create "$TAG" HideDex-v0.8-native-parity-preview.apk --target "$GITHUB_SHA" --prerelease \
+            --title "HideDex Native Android v0.8 · Lightweight Navigation and Funds Preview" \
             --notes "NATIVE KOTLIN PREVIEW (no WebView). Adds screenshot-inspired native Trade desk with real public market/orderbook; Funds cards, asset summary, open positions, performance and genuine read-only exchange deposit/withdrawal/transfer ledger with filters, search, CSV sharing. Preserves PIN, fingerprint, official logo and chart tools. NOT COMPLETE: wallet signing, live trading, TP-SL, real deposit/withdrawal actions, referrals, time machine and full website parity unavailable. Do not use for live trading."
 
       - name: Verify APK is available through at least one approved download
