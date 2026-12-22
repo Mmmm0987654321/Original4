@@ -131,7 +131,19 @@ jobs:
           unzip -l "$APK" | grep -F 'hidedex_logo.webp'
           echo "Android APK built: $(du -h "$APK")"
           unzip -l "$APK" | grep -F 'classes'
+      - name: Upload installable APK as GitHub Actions artifact
+        id: artifact_upload
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: HideDex-v0.7-Native-Android-APK
+          path: android-native/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
       - name: Publish branded HideDex APK to GitHub release
+        id: release_upload
+        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -144,3 +156,13 @@ jobs:
           gh release create "$TAG" HideDex-v0.7-native-ledger-preview.apk --target "$GITHUB_SHA" --prerelease \
             --title "HideDex Native Android v0.7 · Trading, Funds and Ledger Preview" \
             --notes "NATIVE KOTLIN PREVIEW (no WebView). Adds screenshot-inspired native Trade desk with real public market/orderbook; Funds cards, asset summary, open positions, performance and genuine read-only exchange deposit/withdrawal/transfer ledger with filters, search, CSV sharing. Preserves PIN, fingerprint, official logo and chart tools. NOT COMPLETE: wallet signing, live trading, TP-SL, real deposit/withdrawal actions, referrals, time machine and full website parity unavailable. Do not use for live trading."
+
+      - name: Verify APK is available through at least one approved download
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${{ steps.artifact_upload.outcome }}" != "success" &&
+                "${{ steps.release_upload.outcome }}" != "success" ]]; then
+            echo "::error::Both GitHub Actions artifact upload and GitHub Release upload failed."
+            exit 1
+          fi
