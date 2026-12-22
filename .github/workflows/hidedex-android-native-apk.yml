@@ -98,7 +98,12 @@ jobs:
           python3 android-native-source/parity/apply_v06.py
           grep -F 'NativeTradeDesk()' android-native/app/src/main/java/com/hidedex/nativeapp/MainActivity.kt
           grep -F 'NativeFundsDashboard()' android-native/app/src/main/java/com/hidedex/nativeapp/MainActivity.kt
-          grep -F 'versionCode = 6' "$APP_GRADLE"
+          # Read-only ledger history: deposits, withdrawals, transfers, filters and CSV.
+          cp android-native-source/parity/NativeLedgerApi.kt android-native/app/src/main/java/com/hidedex/nativeapp/NativeLedgerApi.kt
+          python3 android-native-source/parity/apply_v07.py
+          sed -i 's/versionCode = 6/versionCode = 7/' "$APP_GRADLE"
+          sed -i 's/versionName = "0.6.0-native-dashboard-preview"/versionName = "0.7.0-native-ledger-preview"/' "$APP_GRADLE"
+          grep -F 'versionCode = 7' "$APP_GRADLE"
           mkdir -p android-native/app/src/main/res/drawable-nodpi
           cp android-native-source/branding/hidedex-logo.webp android-native/app/src/main/res/drawable-nodpi/hidedex_logo.webp
           test -f android-native/app/src/main/java/com/hidedex/nativeapp/NativeAccountSettings.kt
@@ -122,7 +127,7 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.hidedex.nativeapp'"
           "$AAPT" dump badging "$APK" | grep -F "application-label:'HideDex'"
-          "$AAPT" dump badging "$APK" | grep -F "versionCode='6' versionName='0.6.0-native-dashboard-preview'"
+          "$AAPT" dump badging "$APK" | grep -F "versionCode='7' versionName='0.7.0-native-ledger-preview'"
           unzip -l "$APK" | grep -F 'hidedex_logo.webp'
           echo "Android APK built: $(du -h "$APK")"
           unzip -l "$APK" | grep -F 'classes'
@@ -134,8 +139,8 @@ jobs:
           set -euo pipefail
           APK="android-native/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          cp "$APK" HideDex-v0.6-native-dashboard-preview.apk
-          TAG="hidedex-native-dashboard-v0.6-build-$GITHUB_RUN_NUMBER"
-          gh release create "$TAG" HideDex-v0.6-native-dashboard-preview.apk --target "$GITHUB_SHA" --prerelease \
-            --title "HideDex Native Android v0.6 · Trading and Funds Dashboard Preview" \
-            --notes "NATIVE ANDROID PREVIEW (NO WebView). Adds mobile Trade order entry layout with real public order book/market feeds; Fonds read-only public account dashboard with address lookup, positions, realized? no: unrealized PnL, allocation depiction, fills filter/search/share CSV; improves bottom icons and website-style drawer. Preserves 4-6-digit PIN, biometric lock, drawing chart, and original official brand. NOT COMPLETE: exchange wallet signing, Buy/Sell execution, TP/SL, deposits/withdrawals, full website analytics, referrals and complete chart parity are NOT available. Do not use for live trading."
+          cp "$APK" HideDex-v0.7-native-ledger-preview.apk
+          TAG="hidedex-native-ledger-v0.7-build-$GITHUB_RUN_NUMBER"
+          gh release create "$TAG" HideDex-v0.7-native-ledger-preview.apk --target "$GITHUB_SHA" --prerelease \
+            --title "HideDex Native Android v0.7 · Trading, Funds and Ledger Preview" \
+            --notes "NATIVE KOTLIN PREVIEW (no WebView). Adds screenshot-inspired native Trade desk with real public market/orderbook; Funds cards, asset summary, open positions, performance and genuine read-only exchange deposit/withdrawal/transfer ledger with filters, search, CSV sharing. Preserves PIN, fingerprint, official logo and chart tools. NOT COMPLETE: wallet signing, live trading, TP-SL, real deposit/withdrawal actions, referrals, time machine and full website parity unavailable. Do not use for live trading."
