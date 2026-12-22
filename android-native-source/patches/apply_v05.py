@@ -176,6 +176,9 @@ market.write_text(m)
 
 # Native tool controls belong in ONE working left rail, not duplicated top row.
 c = chart.read_text()
+c = swap(c, "import androidx.compose.foundation.horizontalScroll",
+         "import androidx.compose.foundation.horizontalScroll\nimport androidx.compose.foundation.verticalScroll",
+         "sidebar scrolling import")
 a = c.index("    Column(modifier) {\n        if (advanced) {")
 b = c.index("            NativeCandleChart(", a)
 c = c[:a] + """    var showTools by remember { mutableStateOf(true) }
