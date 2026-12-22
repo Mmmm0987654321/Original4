@@ -2,7 +2,7 @@ name: HideDex Android Native APK (preview)
 
 on:
   push:
-    branches: [android-native-build-20261221]
+    branches: [android-parity-build-20261222]
     paths:
       - 'android-native-source/**'
       - '.github/workflows/hidedex-android-native-apk.yml'
@@ -57,11 +57,30 @@ jobs:
           MARKET="android-native/app/src/main/java/com/hidedex/nativeapp/NativeMarketTerminal.kt"
           sed -i '/^import androidx.compose.foundation.Canvas$/a import androidx.compose.foundation.BorderStroke' "$MARKET"
           sed -i '/^import androidx.compose.ui.graphics.toArgb$/a import androidx.compose.ui.graphics.nativeCanvas' "$MARKET"
+          # Native editor: touch-drawn trendlines, rectangles, long/short planning boxes.
+          cat android-native-source/chart-tools/part0{1,2,3,4} | base64 --decode > /tmp/chart-tool-kotlin.xz
+          echo '6026683261e8ad83c67002cfee6c6b56b102f9a93550aad9a7fdacd4fa8d0304  /tmp/chart-tool-kotlin.xz' | sha256sum --check
+          xz -dc /tmp/chart-tool-kotlin.xz > android-native/app/src/main/java/com/hidedex/nativeapp/NativeChartWorkspace.kt
+          python3 - <<'PY_PATCH_CHART'
+          from pathlib import Path
+          p=Path('android-native/app/src/main/java/com/hidedex/nativeapp/NativeMarketTerminal.kt')
+          content=p.read_text()
+          before='private fun NativeCandleChart('
+          assert content.count(before)==1, 'Native chart declaration did not match expected version'
+          content=content.replace(before,'internal fun NativeCandleChart(')
+          old='NativeCandleChart(candles, modifier = Modifier.weight(1f).height(320.dp), showVolume = mode == "Advanced")'
+          assert content.count(old)==1, 'Native chart insertion did not match expected version'
+          new='NativeChartWorkspace(candles, modifier = Modifier.weight(1f).height(320.dp), showVolume = mode == "Advanced", mode = mode)'
+          content=content.replace(old,new)
+          p.write_text(content)
+          PY_PATCH_CHART
           mkdir -p android-native/app/src/main/res/drawable-nodpi
           cp android-native-source/branding/hidedex-logo.webp android-native/app/src/main/res/drawable-nodpi/hidedex_logo.webp
           test -f android-native/app/src/main/java/com/hidedex/nativeapp/NativeAccountSettings.kt
           grep -F 'android:label="HideDex"' android-native/app/src/main/AndroidManifest.xml
           test -f android-native/app/src/main/java/com/hidedex/nativeapp/MainActivity.kt
+          test -f android-native/app/src/main/java/com/hidedex/nativeapp/NativeChartWorkspace.kt
+          grep -F 'NativeChartWorkspace(candles,' android-native/app/src/main/java/com/hidedex/nativeapp/NativeMarketTerminal.kt
           if grep -R --include='*.kt' -E 'WebView\(|android.webkit.WebView' android-native/app/src/main; then
             echo 'A WebView was found. Refusing native build.'
             exit 1
@@ -80,6 +99,7 @@ jobs:
           "$AAPT" dump badging "$APK" | grep -F "application-label:'HideDex'"
           unzip -l "$APK" | grep -F 'hidedex_logo.webp'
           echo "Android APK built: $(du -h "$APK")"
+          unzip -l "$APK" | grep -F 'classes'
       - name: Publish branded HideDex APK to GitHub release
         shell: bash
         env:
@@ -88,8 +108,8 @@ jobs:
           set -euo pipefail
           APK="android-native/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          cp "$APK" HideDex-v0.3-native-preview.apk
-          TAG="hidedex-native-ui-v0.3-build-$GITHUB_RUN_NUMBER"
-          gh release create "$TAG" HideDex-v0.3-native-preview.apk --target "$GITHUB_SHA" --prerelease \
-            --title "HideDex Native Android v0.3 · Official Brand / UI Preview" \
-            --notes "Native Kotlin APK with HideDex's official logo, correct app name, white-blue / dark themes, market & account UI aligned to website reference screenshots, market candles, order book, public-address lookup, and password/biometric lock. This remains a PREVIEW: no wallet signing, live orders, TP/SL trading, or complete website feature parity. Don't use for live trading."
+          cp "$APK" HideDex-v0.4-native-chart-preview.apk
+          TAG="hidedex-native-chart-v0.4-build-$GITHUB_RUN_NUMBER"
+          gh release create "$TAG" HideDex-v0.4-native-chart-preview.apk --target "$GITHUB_SHA" --prerelease \
+            --title "HideDex Native Android v0.4 · Chart Tools Preview" \
+            --notes "NATIVE PREVIEW ONLY: adds gesture-drawn trendlines, horizontal levels, rectangles and long/short planning shapes with enlarged 8dp visual handles and 16dp touch targets. Preserves logo/theme, live public candles/order book, watch-only accounts, fingerprint/password. No wallet signing, trade orders, real TP/SL, full website UI parity, or production-trading authorization. Do not use for live trading."
