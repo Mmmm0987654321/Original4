@@ -61,6 +61,15 @@ jobs:
           cat android-native-source/chart-tools/part0{1,2,3,4} | base64 --decode > /tmp/chart-tool-kotlin.xz
           echo '6026683261e8ad83c67002cfee6c6b56b102f9a93550aad9a7fdacd4fa8d0304  /tmp/chart-tool-kotlin.xz' | sha256sum --check
           xz -dc /tmp/chart-tool-kotlin.xz > android-native/app/src/main/java/com/hidedex/nativeapp/NativeChartWorkspace.kt
+          # Correct version metadata and fit the official logo in the launcher mask.
+          APP_GRADLE="android-native/app/build.gradle.kts"
+          sed -i 's/versionCode = 3/versionCode = 4/' "$APP_GRADLE"
+          sed -i 's/versionName = "0.3.0-native-preview"/versionName = "0.4.0-native-chart-preview"/' "$APP_GRADLE"
+          grep -F 'versionCode = 4' "$APP_GRADLE"
+          grep -F 'versionName = "0.4.0-native-chart-preview"' "$APP_GRADLE"
+          ICON="android-native/app/src/main/res/drawable/hidedex_launcher_foreground.xml"
+          sed -i 's/android:inset="20%"/android:inset="7%"/' "$ICON"
+          grep -F 'android:inset="7%"' "$ICON"
           python3 - <<'PY_PATCH_CHART'
           from pathlib import Path
           p=Path('android-native/app/src/main/java/com/hidedex/nativeapp/NativeMarketTerminal.kt')
@@ -97,6 +106,7 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.hidedex.nativeapp'"
           "$AAPT" dump badging "$APK" | grep -F "application-label:'HideDex'"
+          "$AAPT" dump badging "$APK" | grep -F "versionCode='4' versionName='0.4.0-native-chart-preview'"
           unzip -l "$APK" | grep -F 'hidedex_logo.webp'
           echo "Android APK built: $(du -h "$APK")"
           unzip -l "$APK" | grep -F 'classes'
