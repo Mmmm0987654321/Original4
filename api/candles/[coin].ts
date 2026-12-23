@@ -23,7 +23,10 @@ async function info(payload:unknown):Promise<unknown>{
  if(!response.ok)throw Error("External price feed unavailable");
  return response.json();
 }
-const numeric=(v:string|null)=>v!==null&&/^[0-9]{1,16}$/.test(v)?Number(v):null;
+const numeric=(v:string|null)=>{
+ const n=v!==null&&/^[0-9]{1,16}$/.test(v)?Number(v):NaN;
+ return Number.isSafeInteger(n)?n:null;
+};
 export async function GET(req:Request):Promise<Response>{
  try{
   const url=new URL(req.url);
