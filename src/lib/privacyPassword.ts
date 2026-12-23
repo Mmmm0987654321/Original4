@@ -58,7 +58,9 @@ export async function verifyPrivacyPassword(password: string): Promise<boolean> 
     if (!Number.isInteger(iterations) || iterations < 100_000 || iterations > 1_000_000) return false;
     try {
       const original = base64ToBytes(fields[3]);
-      const calculated = await derive(password, base64ToBytes(fields[2]), iterations);
+      const salt = base64ToBytes(fields[2]);
+      if (salt.length !== 16 || original.length !== 32) return false;
+      const calculated = await derive(password, salt, iterations);
       if (original.length !== calculated.length) return false;
       let diff = 0;
       for (let i = 0; i < original.length; i++) diff |= original[i] ^ calculated[i];
