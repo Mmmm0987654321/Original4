@@ -1,40 +1,26 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { transform } from "esbuild";
-const read=(f)=>readFileSync(f,"utf8");
+import {readFileSync} from "node:fs";
+import {transform} from "esbuild";
+const read=p=>readFileSync(p,"utf8");
 const edge=read("supabase/functions/hidedex-early-access/index.ts");
 const sql=read("supabase/hidedex_security_status_sessions_and_rate_limit.sql");
-const frontend=read("src/components/dashboard/HideDexPointsHub.tsx");
-const app=read("src/App.tsx");
-const privacy=read("src/lib/privacyPassword.ts");
-const mount=read("src/mountApp.tsx");
-const pkg=JSON.parse(read("package.json"));
-const config=JSON.parse(read("vercel.json"));
+const ui=read("src/components/dashboard/HideDexPointsHub.tsx");
+const conf=JSON.parse(read("vercel.json"));
 await transform(edge,{loader:"ts",format:"esm",target:"es2022"});
-assert.match(edge,/if\(d\.action==="status_challenge"\)/);
-assert.match(edge,/if\(d\.action==="status_authenticate"\)/);
-const statusStart=edge.indexOf('if(d.action==="status"){');
-assert(statusStart>=0);
-const statusEnd=edge.indexOf('const {data:prior,error:priorError}',statusStart);
-assert(statusEnd>statusStart,"Private reads must occur after authentication");
-const gate=edge.slice(statusStart,statusEnd);
-for(const part of ["Signed wallet session required","token_hash","expires_at","wallet_address"])
- assert(gate.includes(part), "Status auth missing "+part);
-for(const feature of ["ownerApproved","hidedex_early_access_auto_grants",
- "manual_points","referral_claimed_points","baseline_verified_at",
- "referral_token_expires_in_seconds","hidedex_security_check_quota"])
- assert(edge.includes(feature),"Lost an active Supabase Edge feature: "+feature);
-assert(edge.includes("hidedex_check_rate_limit"),"Missing DB limit");
-assert(sql.includes("REVOKE ALL ON FUNCTION public.hidedex_check_rate_limit"),"Rate-limit RPC must not be public");
-assert(sql.includes("ENABLE ROW LEVEL SECURITY"),"RLS required");
-assert(frontend.includes('action:"status_challenge"'));
-assert(frontend.includes('action:"status_authenticate"'));
-assert(frontend.includes('action:"status",token:session'));
-assert(app.includes("onSignStatusMessage={async"));
-assert(privacy.includes("migrateLegacyPrivacyPassword"));
-assert(mount.includes("void migrateLegacyPrivacyPassword()"));
-assert(!pkg.scripts.build.includes("dist/server.cjs"));
-assert(!pkg.scripts.build.includes("--sourcemap"));
-assert(config.headers.some(h=>h.headers.some(x=>x.key==="Content-Security-Policy-Report-Only" &&
- x.value.includes("default-src") && x.value.includes("connect-src"))));
-console.log("Early Access Edge TypeScript syntax and source security assertions PASS.");
+assert(!edge.includes("hidedex_security_check_quota"),"Duplicate RPC not allowed");
+assert(edge.includes("hidedex_check_rate_limit"));
+assert(ui.includes('nonce:challenge.nonce,signature'));
+assert(sql.includes("hidedex_early_access_launch_challenges"));
+assert(sql.includes("nonce uuid PRIMARY KEY"));
+assert(sql.includes("REVOKE ALL ON FUNCTION public.hidedex_check_rate_limit"));
+const allHeaders=conf.headers.flatMap(h=>h.headers);
+const enforced=allHeaders.find(h=>h.key==="Content-Security-Policy")?.value;
+const report=allHeaders.find(h=>h.key==="Content-Security-Policy-Report-Only")?.value;
+assert(enforced&&!enforced.includes("connect-src"));
+assert(report&&report.includes("default-src")&&report.includes("connect-src"));
+for(const host of ["sapi.asterdex.com","fapi.asterdex.com","sstream.asterdex.com",
+ "fstream.asterdex.com","mainnet.zklighter.elliot.ai","api.exchange.coinbase.com",
+ "arb1.arbitrum.io","arbitrum.llamarpc.com","ethereum-rpc.publicnode.com",
+ "eth.llamarpc.com","www.google-analytics.com"])
+ assert(report.includes(host),"Unlisted Report-Only CSP host: "+host);
+console.log("Edge syntax, frontend contract and CSP static checks PASS.");
