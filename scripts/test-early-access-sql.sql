@@ -5,13 +5,26 @@ DECLARE w text:='0x1111111111111111111111111111111111111111';
         n3 uuid:='33333333-3333-4333-8333-333333333333';
         i integer; count_remaining integer;
 BEGIN
+ IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.hidedex_early_access_enrollment_challenges'::regclass)
+ THEN RAISE EXCEPTION 'Enrollment RLS is not enabled'; END IF;
  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.hidedex_early_access_launch_challenges'::regclass)
  THEN RAISE EXCEPTION 'Launch RLS is not enabled'; END IF;
- IF has_table_privilege('anon','public.hidedex_early_access_launch_challenges','SELECT')
+ IF has_table_privilege('anon','public.hidedex_early_access_enrollment_challenges','SELECT')
+ OR has_table_privilege('authenticated','public.hidedex_early_access_enrollment_challenges','INSERT')
+ OR has_table_privilege('anon','public.hidedex_early_access_launch_challenges','SELECT')
  OR has_table_privilege('authenticated','public.hidedex_early_access_status_challenges','SELECT')
  OR has_function_privilege('anon','public.hidedex_check_rate_limit(text,integer,integer)','EXECUTE')
  THEN RAISE EXCEPTION 'Public table/RPC privileges were not revoked'; END IF;
- INSERT INTO public.hidedex_early_access_status_challenges(nonce,wallet_address,expires_at)
+ -- Two concurrent enrollment requests for the same wallet must persist independently.
+ INSERT INTO public.hidedex_early_access_enrollment_challenges(nonce,wallet_address,expires_at)
+ VALUES(n1,w,now()+interval '5 minutes'),(n2,w,now()+interval '5 minutes');
+ SELECT count(*) INTO count_remaining FROM public.hidedex_early_access_enrollment_challenges WHERE wallet_address=w;
+ IF count_remaining<>2 THEN RAISE EXCEPTION 'Enrollment nonce overwritten'; END IF;
+ DELETE FROM public.hidedex_early_access_enrollment_challenges WHERE nonce=n1
+  AND wallet_address=w AND expires_at>now();
+ SELECT count(*) INTO count_remaining FROM public.hidedex_early_access_enrollment_challenges WHERE wallet_address=w;
+ IF count_remaining<>1 THEN RAISE EXCEPTION 'Other enrollment nonce was lost'; END IF;
+  INSERT INTO public.hidedex_early_access_status_challenges(nonce,wallet_address,expires_at)
  VALUES(n1,w,now()+interval '5 minutes'),(n2,w,now()+interval '5 minutes');
  SELECT count(*) INTO count_remaining FROM public.hidedex_early_access_status_challenges WHERE wallet_address=w;
  IF count_remaining<>2 THEN RAISE EXCEPTION 'Status nonce overwritten'; END IF;
