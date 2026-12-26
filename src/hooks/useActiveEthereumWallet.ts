@@ -59,7 +59,7 @@ export function useActiveEthereumWallet(): ActiveEthereumWallet {
       method: "eth_accounts",
     })) as string[] | undefined;
 
-    const first = accounts?.[0];
+    const first = Array.isArray(accounts) && typeof accounts[0] === "string" ? accounts[0] : undefined;
     if (!first) {
       throw new Error("External wallet session expired. Reconnect your wallet and try again.");
     }

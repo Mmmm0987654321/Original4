@@ -422,14 +422,24 @@ export const applyPreferencesToDOM = (
   Object.entries(selectedTheme.variables).forEach(([key, value]) => {
     doc.style.setProperty(key, value);
   });
+  // Older Android browser engines can turn color-mix alpha tints opaque.
+  // Use a theme-aware RGBA value supported by the same engines.
+  const accentHex = /^#([\da-f]{6})$/i.exec(selectedTheme.variables["--accent-primary"] || "");
+  const accentRgb = accentHex
+    ? [0, 2, 4].map(i => parseInt(accentHex[1].slice(i, i + 2), 16)).join(", ")
+    : "59, 130, 246";
+  doc.style.setProperty("--hdx-accent-tint-05", `rgba(${accentRgb}, 0.05)`);
+  doc.style.setProperty("--hdx-accent-tint-10", `rgba(${accentRgb}, 0.10)`);
   doc.style.setProperty("--accent-foreground",
     readableAccentForeground(selectedTheme.variables["--accent-primary"] || "#FAFAFA"));
 
   // Toggle .light classes correctly
   if (themeId === "light" || themeId === "mono-light") {
+    doc.style.colorScheme = "only light";
     doc.classList.add("light");
     doc.classList.remove("dark");
   } else {
+    doc.style.colorScheme = "dark";
     doc.classList.remove("light");
     doc.classList.add("dark");
   }
@@ -949,7 +959,7 @@ export default function TradingPreferencesModal({
               <button
                 key={tab.id}
                 onClick={() => { setActiveTab(tab.id); onActiveTabChange?.(tab.id); }}
-                className={`flex items-center justify-center gap-1.5 px-3.5 py-3 text-[11px] sm:text-xs font-semibold tracking-normal transition-all border-b-2 cursor-pointer relative shrink-0 whitespace-nowrap ${
+                className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-3 text-[11px] sm:text-xs font-semibold tracking-normal transition-all border-b-2 cursor-pointer relative shrink-0 whitespace-nowrap ${
                   isActive
                     ? "text-accent border-accent font-black"
                     : "text-brand-muted border-transparent hover:text-brand-text"
@@ -991,9 +1001,10 @@ export default function TradingPreferencesModal({
                         }}
                         className={`min-h-[38px] py-2 rounded-lg text-[11px] sm:text-xs font-semibold tracking-normal border transition-all cursor-pointer ${
                           !isCustomSlippage && slippage === val
-                            ? "bg-accent/10 text-accent border-accent"
+                            ? "text-accent border-accent"
                             : "bg-brand-card text-brand-muted border-brand-border hover:text-brand-text"
                         }`}
+                        style={!isCustomSlippage && slippage === val ? {backgroundColor:"var(--hdx-accent-tint-10, rgba(59, 130, 246, 0.10))"} : undefined}
                       >
                         {val}%
                       </button>
@@ -1003,9 +1014,10 @@ export default function TradingPreferencesModal({
                       onClick={() => setIsCustomSlippage(true)}
                       className={`min-h-[38px] py-2 rounded-lg text-[11px] sm:text-xs font-semibold tracking-normal border transition-all cursor-pointer ${
                         isCustomSlippage
-                          ? "bg-accent/10 text-accent border-accent"
+                          ? "text-accent border-accent"
                           : "bg-brand-card text-brand-muted border-brand-border hover:text-brand-text"
                       }`}
+                      style={isCustomSlippage ? {backgroundColor:"var(--hdx-accent-tint-10, rgba(59, 130, 246, 0.10))"} : undefined}
                     >
                       Custom
                     </button>

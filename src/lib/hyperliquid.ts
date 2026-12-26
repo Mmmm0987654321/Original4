@@ -333,6 +333,12 @@ export function createViemJsonRpcAccount(args: { provider: Eip1193Provider; addr
       primaryType: string;
       message: Record<string, unknown>;
     }) {
+      const accounts: unknown = await provider.request({ method: 'eth_accounts' });
+      if (!Array.isArray(accounts) || typeof accounts[0] !== 'string' ||
+          !/^0x[0-9a-fA-F]{40}$/.test(address) ||
+          accounts[0].toLowerCase() !== address.toLowerCase()) {
+        throw new Error('Wallet signer changed. Reconnect your wallet and try again.');
+      }
       // Hyperliquid SDK already gives domain/types/primaryType/message.
       // Most wallets expect EIP712Domain included.
       const typedData = {

@@ -68,9 +68,10 @@ export default function AccountSettingsPanel({
             className={`flex-1 min-h-[48px] px-3 flex items-center justify-center gap-2 text-sm font-semibold tracking-normal transition-all cursor-pointer border-b-2 ${
               section ===
               "SETTINGS"
-                ? "text-accent border-accent bg-accent/5"
+                ? "text-accent border-accent"
                 : "text-brand-muted border-transparent hover:text-brand-text hover:bg-brand-overlay-subtle"
             }`}
+            style={section === "SETTINGS" ? {backgroundColor:"var(--hdx-accent-tint-05, rgba(59, 130, 246, 0.05))"} : undefined}
           >
             <Settings className="w-4 h-4" />
 
@@ -87,9 +88,10 @@ export default function AccountSettingsPanel({
             className={`flex-1 min-h-[48px] px-3 flex items-center justify-center gap-2 text-sm font-semibold tracking-normal transition-all cursor-pointer border-b-2 ${
               section ===
               "SUPPORT"
-                ? "text-accent border-accent bg-accent/5"
+                ? "text-accent border-accent"
                 : "text-brand-muted border-transparent hover:text-brand-text hover:bg-brand-overlay-subtle"
             }`}
+            style={section === "SUPPORT" ? {backgroundColor:"var(--hdx-accent-tint-05, rgba(59, 130, 246, 0.05))"} : undefined}
           >
             <HelpCircle className="w-4 h-4" />
 
