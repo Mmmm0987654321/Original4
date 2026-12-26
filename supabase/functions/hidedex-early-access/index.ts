@@ -2,6 +2,14 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { recoverMessageAddress } from "npm:viem@2.38.0";
 const URL=Deno.env.get("SUPABASE_URL")!, KEY=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const db=createClient(URL,KEY,{auth:{persistSession:false}});
+// Owner-approved wallets remain authorized after their old Early Access
+// registration details are cleared. Database errors fail closed.
+async function ownerApproved(wallet:string):Promise<boolean|null>{
+ const {data,error}=await db.from("hidedex_early_access_auto_grants")
+  .select("wallet_address").eq("wallet_address",wallet).maybeSingle();
+ if(error)return null;
+ return !!data;
+}
 const headers={"Content-Type":"application/json","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,apikey,content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store"};
 const send=(o:unknown,code=200)=>new Response(JSON.stringify(o),{status:code,headers});
 const valid=(w:unknown):w is string=>typeof w==="string"&&/^0x[a-f0-9]{40}$/i.test(w);
@@ -24,6 +32,18 @@ function withinQuota(key:string,max:number,now=Date.now()):boolean {
   if(current.hits>=max)return false;
   current.hits++;
   return true;
+}
+// Distributed, atomic quotas across Edge isolates. Persist only SHA-256
+// fingerprints of client quota keys, never raw IP addresses.
+async function sharedLimitExceeded(key:string,max:number):Promise<boolean>{
+ try{
+  const encoded=new TextEncoder().encode("hidedex:quota:v1:"+key);
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",encoded));
+  const fingerprint=Array.from(digest).map(x=>x.toString(16).padStart(2,"0")).join("");
+  const {data,error}=await db.rpc("hidedex_security_check_quota",
+   {p_fingerprint:fingerprint,p_limit:max,p_window_seconds:600});
+  return !error&&data===false;
+ }catch{return false;} // Existing in-isolate protection remains active.
 }
 // Small signed-wallet JSON requests are typically < 500 bytes.
 const MAX_BODY_BYTES=4096;
@@ -151,7 +171,9 @@ Deno.serve(async(req)=>{
  // Best-effort per-IP ceiling before parsing or touching the database.
  const forwarded=(req.headers.get("cf-connecting-ip")||req.headers.get("x-real-ip")||req.headers.get("x-forwarded-for")?.split(",")[0]||"").trim();
  const clientIp=forwarded.length<=64 && /^[0-9a-fA-F.:]+$/.test(forwarded)?forwarded:"";
- if(clientIp && !withinQuota("ip:"+clientIp,240))return send({error:"Too many requests. Try again later."},429);
+ if(clientIp && (!withinQuota("ip:"+clientIp,240)||
+   await sharedLimitExceeded("ea:ip:"+clientIp,240)))
+  return send({error:"Too many requests. Try again later."},429);
  let d:any;
  try{d=await parseSmallJson(req);}catch(e){return String(e).includes("BODY_TOO_LARGE")?send({error:"Request too large"},413):send({error:"Invalid JSON"},400);}
  if(!valid(d.wallet))return send({error:"Invalid wallet address"},400);
@@ -160,21 +182,26 @@ Deno.serve(async(req)=>{
  // exchange-volume refreshes without creating DB rows or paid-service calls.
  const limits:Record<string,number>={access:120,status:45,status_challenge:12,status_authenticate:12,proof:18,challenge:20,join:10,launch_challenge:30,verify_launch:30};
  const action=typeof d.action==="string"?d.action:"";
- if(!withinQuota("wallet:"+wallet+":"+action,limits[action]??20))return send({error:"Too many requests for this wallet. Try again later."},429);
-  // Global atomic DB quota; fail closed when the SQL migration is unavailable.
-  const {data:allowed,error:quotaError}=await db.rpc("hidedex_check_rate_limit",{
-   p_bucket:await shaHex("wallet:"+wallet+":"+action),
-   p_max:limits[action]??20,p_window_seconds:600
-  });
-  if(quotaError)return send({error:"Rate limit unavailable"},503);
-  if(allowed!==true)return send({error:"Too many requests"},429);
+ if(!withinQuota("wallet:"+wallet+":"+action,limits[action]??20)||
+   await sharedLimitExceeded("ea:wallet:"+wallet+":"+action,limits[action]??20))
+  return send({error:"Too many requests for this wallet. Try again later."},429);
+ // Persistent atomic quota shared across Edge isolates. Fail closed on DB error.
+ const {data:allowed,error:quotaError}=await db.rpc("hidedex_check_rate_limit",{
+  p_bucket:await shaHex("wallet:"+wallet+":"+action),
+  p_max:limits[action]??20,p_window_seconds:600
+ });
+ if(quotaError)return send({error:"Rate limit temporarily unavailable"},503);
+ if(allowed!==true)return send({error:"Too many requests"},429);
  // Fast, read-only access decision. Never run exchange volume refresh on a
  // trading launch request: verification can take many seconds for pending points.
  if(d.action==="access"){
   const {data,error}=await db.from("hidedex_early_access")
    .select("access_status").eq("wallet_address",wallet).maybeSingle();
   if(error)return send({error:"Early Access status temporarily unavailable"},503);
-  return send({wallet,access_status:data?.access_status??"none"});
+  if(data?.access_status==="granted")return send({wallet,access_status:"granted"});
+  const grant=await ownerApproved(wallet);
+  if(grant===null)return send({error:"Early Access status temporarily unavailable"},503);
+  return send({wallet,access_status:grant?"granted":data?.access_status??"none"});
  }
  // A reserved public ID never grants wallet access, points or X verification.
  if(d.action==="proof"){
@@ -223,6 +250,7 @@ Deno.serve(async(req)=>{
      .gt("expires_at",new Date().toISOString()).maybeSingle();
    if(sessionError)return send({error:"Session unavailable"},503);
    if(!session)return send({error:"Wallet session expired"},401);
+  
   const {data:prior,error:priorError}=await db.from("hidedex_early_access")
    .select("id,points_status,last_volume_attempt_at,volume_retry_count,volume_hyperliquid_usd,volume_lighter_usd")
    .eq("wallet_address",wallet).maybeSingle();
@@ -255,11 +283,51 @@ Deno.serve(async(req)=>{
   }
   const {data,error}=await db.from("hidedex_early_access").select("id,access_status,points,points_status,volume_total_usd,x_verification_code,x_verification_status,x_username").eq("wallet_address",wallet).maybeSingle();
   if(error)return send({error:"Status temporarily unavailable"},503);
-  if(!data)return send({access_status:"none"});
+  if(!data){
+   // Owner-only manual rewards are separate from exchange-verified lifetime volume.
+   // Keep the owner's deleted historical enrollment deleted and preserve whitelist access.
+   const {data:grant,error:grantError}=await db.from("hidedex_early_access_auto_grants")
+    .select("wallet_address,manual_points,manual_volume_credit_usd,manual_x_username,manual_x_approved_at")
+    .eq("wallet_address",wallet).maybeSingle();
+   if(grantError)return send({error:"Status temporarily unavailable"},503);
+   if(!grant)return send({access_status:"none",registration_complete:false});
+   if(grant.manual_points!==null && grant.manual_volume_credit_usd!==null){
+    return send({access_status:"granted",registration_complete:false,points:Number(grant.manual_points),
+     points_status:"verified",volume_total_usd:Number(grant.manual_volume_credit_usd),
+     points_source:"manual_admin_award",volume_source:"promotional_tier_credit",
+     verified_exchange_volume:false,
+     x_verification_status:(grant.manual_x_username && grant.manual_x_approved_at)?"verified":"pending",
+     x_verification_source:(grant.manual_x_username && grant.manual_x_approved_at)?"owner_admin_manual_approval":null,
+     x_username:grant.manual_x_username??null,
+     x_verified_at:grant.manual_x_approved_at??null});
+   }
+   return send({access_status:"granted",registration_complete:false});
+  }
   const {count}=await db.from("hidedex_early_access").select("id",{count:"exact",head:true}).lte("id",data.id);
-  // The code is a public proof identifier, NOT authentication or an X API credential.
-   // Only privileged staff can change verification status in the database.
-   return send({access_status:data.access_status,queue_position:count??null,points:data.points,points_status:data.points_status,volume_total_usd:data.volume_total_usd,x_verification_code:data.x_verification_code,x_verification_status:data.x_verification_status,x_username:data.x_username});
+  // A wallet can be approved for trading independently of having an enrolled profile.
+  // Owner-admin bonuses never modify or masquerade as verified exchange turnover.
+  const {data:ownerGrant,error:ownerGrantError}=await db.from("hidedex_early_access_auto_grants")
+   .select("manual_points,manual_x_username,manual_x_approved_at").eq("wallet_address",wallet).maybeSingle();
+  if(ownerGrantError)return send({error:"Status temporarily unavailable"},503);
+  const {data:referralAward,error:refAwardError}=await db.from("hidedex_referral_reward_claims")
+   .select("claimed_points").eq("wallet_address",wallet).maybeSingle();
+  if(refAwardError)return send({error:"Reward status temporarily unavailable"},503);
+  const referralClaimedPoints=Number(referralAward?.claimed_points)||0;
+  const hasBonus=ownerGrant?.manual_points!==null && ownerGrant?.manual_points!==undefined;
+  const manuallyVerifiedX=!!ownerGrant?.manual_x_approved_at && ownerGrant?.manual_x_username===data.x_username;
+  return send({access_status:ownerGrant?"granted":data.access_status,registration_complete:true,
+   queue_position:count??null,points:hasBonus?Number(ownerGrant.manual_points):data.points,
+   points_source:hasBonus?"manual_admin_award":"exchange_volume",
+   points_status:hasBonus?"verified":data.points_status,
+   volume_total_usd:data.volume_total_usd,
+   x_verification_code:data.x_verification_code,
+   x_verification_status:manuallyVerifiedX?"verified":data.x_verification_status,
+   x_verification_source:manuallyVerifiedX?"owner_admin_manual_approval":null,
+   x_username:data.x_username,
+   referral_claimed_points:referralClaimedPoints,
+   total_airdrop_points:(hasBonus?Number(ownerGrant.manual_points):data.points)!==null
+     ? Number(hasBonus?ownerGrant.manual_points:data.points)+referralClaimedPoints
+     : (referralClaimedPoints>0?referralClaimedPoints:null)});
  }
  // A launch approval is an authenticated, short-lived wallet-ownership
  // challenge. Merely reading a granted status or editing localStorage is
@@ -267,7 +335,10 @@ Deno.serve(async(req)=>{
  if(d.action==="launch_challenge"){
   const {data:record,error}=await db.from("hidedex_early_access").select("access_status").eq("wallet_address",wallet).maybeSingle();
   if(error)return send({error:"Approval check unavailable"},503);
-  if(record?.access_status!=="granted")return send({error:"Your wallet has not been approved for trading yet"},403);
+  if(record?.access_status!=="granted"){
+   const grant=await ownerApproved(wallet);
+   if(grant!==true)return send({error:grant===null?"Approval check unavailable":"Your wallet has not been approved for trading yet"},grant===null?503:403);
+  }
   const nonce=crypto.randomUUID(),expires=new Date(Date.now()+10*60*1000).toISOString();
   const {error:saveError}=await db.from("hidedex_early_access_challenges").upsert({wallet_address:wallet,nonce,expires_at:expires},{onConflict:"wallet_address"});
   if(saveError)return send({error:"Verification challenge unavailable"},503);
@@ -277,7 +348,10 @@ Deno.serve(async(req)=>{
   if(typeof d.signature!=="string"||!/^0x[a-fA-F0-9]{130}$/.test(d.signature))return send({error:"Wallet signature required"},401);
   const {data:record,error}=await db.from("hidedex_early_access").select("access_status").eq("wallet_address",wallet).maybeSingle();
   if(error)return send({error:"Approval check unavailable"},503);
-  if(record?.access_status!=="granted")return send({error:"Your wallet is not approved"},403);
+  if(record?.access_status!=="granted"){
+   const grant=await ownerApproved(wallet);
+   if(grant!==true)return send({error:grant===null?"Approval check unavailable":"Your wallet is not approved"},grant===null?503:403);
+  }
   const {data:challenge,error:chError}=await db.from("hidedex_early_access_challenges").select("nonce,expires_at").eq("wallet_address",wallet).maybeSingle();
   if(chError||!challenge||new Date(challenge.expires_at).getTime()<Date.now())return send({error:"Verification expired; try again"},401);
   const message="HideDex Launch App access verification\\nWallet: "+wallet+"\\nNonce: "+challenge.nonce+"\\nNo blockchain transaction is requested.";
@@ -321,8 +395,45 @@ Deno.serve(async(req)=>{
  // Signed enrollment reuses the pre-signature public ID for this wallet.
  const {data:proofCode,error:proofError}=await db.rpc("hidedex_reserve_x_proof_code",{p_wallet:wallet});
  if(proofError||typeof proofCode!=="string")return send({error:"Unique X proof code unavailable"},503);
- const {data:row,error:insertErr}=await db.from("hidedex_early_access").insert({wallet_address:wallet,x_username:"@"+x,gmail,x_verification_code:proofCode}).select("id,access_status,points_status,x_verification_code,x_verification_status,x_username").single();
+ // Look up existing admin-approved access only after the wallet ownership signature succeeds.
+ const {data:manualGrant,error:manualGrantError}=await db.from("hidedex_early_access_auto_grants")
+  .select("wallet_address,manual_points,manual_x_username,manual_x_approved_at")
+  .eq("wallet_address",wallet).maybeSingle();
+ if(manualGrantError)return send({error:"Enrollment temporarily unavailable"},503);
+ const isApproved=!!manualGrant;
+ const matchedManualX=!!manualGrant?.manual_x_approved_at && manualGrant?.manual_x_username==="@"+x;
+ const enrollmentData:Record<string,unknown>={wallet_address:wallet,x_username:"@"+x,gmail,x_verification_code:proofCode};
+ if(isApproved){enrollmentData.access_status="granted";enrollmentData.granted_at=new Date().toISOString();}
+ if(matchedManualX){enrollmentData.x_verification_status="verified";enrollmentData.x_verified_at=manualGrant.manual_x_approved_at;}
+ const {data:row,error:insertErr}=await db.from("hidedex_early_access").insert(enrollmentData).select("id,access_status,points_status,x_verification_code,x_verification_status,x_username").single();
  if(insertErr)return send({error:insertErr.code==="23505"?"Wallet, Gmail or X username already registered":"Enrollment temporarily unavailable"},insertErr.code==="23505"?409:503);
+ // Optional, authenticated first-enrollment referral: the ownership signature
+ // above has already been verified and consumed. The referral is recorded once;
+ // a bad link never breaks registration or changes Early Access points.
+ let referralApplied=false;
+ const inviteCode=typeof d.referral_code==="string"?d.referral_code.trim().toUpperCase():"";
+ if(/^(?:[0-9]{6}|[A-Z2-9]{8}|HDX-[A-Z2-9]{8})$/.test(inviteCode)){
+  const {data:referrer,error:refFindError}=await db.from("hidedex_referral_codes")
+   .select("wallet_address").eq(/^[0-9]{6}$/.test(inviteCode)?"numeric_code":"referral_code",/^[A-Z2-9]{8}$/.test(inviteCode)?"HDX-"+inviteCode:inviteCode).maybeSingle();
+  if(!refFindError && referrer && referrer.wallet_address!==wallet){
+   const {error:refSaveError}=await db.from("hidedex_referrals")
+    .insert({invitee_wallet:wallet,referrer_wallet:referrer.wallet_address,referral_code:inviteCode});
+   referralApplied=!refSaveError;
+  }
+ }
+ // The signed Early Access enrollment already proves wallet ownership:
+ // issue a limited referral dashboard session now, without a second signature.
+ let referralSessionToken:string|null=null;
+ try{
+  const bytes=crypto.getRandomValues(new Uint8Array(32));
+  const raw=Array.from(bytes).map(b=>b.toString(16).padStart(2,"0")).join("");
+  const digestBytes=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw)));
+  const digest=Array.from(digestBytes).map(b=>b.toString(16).padStart(2,"0")).join("");
+  const saved=await db.from("hidedex_referral_sessions").insert({
+    token_hash:digest,wallet_address:wallet,expires_at:new Date(Date.now()+12*60*60*1000).toISOString()
+  });
+  if(!saved.error)referralSessionToken=raw;
+ }catch{ /* Registration remains valid if referral sessions are unavailable. */ }
  const [a,b]=await Promise.all([hl(wallet),lighter(wallet)]);
  // Partial verified cache is durable: successful 0 is not a failed fetch.
  const patch:Record<string,unknown>={last_volume_attempt_at:new Date().toISOString(),volume_retry_count:1};
@@ -333,7 +444,32 @@ Deno.serve(async(req)=>{
   Object.assign(patch,{volume_total_usd:Math.round(total*100)/100,volume_verified_at:new Date().toISOString(),points_status:"verified",points:score(total),volume_retry_count:0});
  }
  await db.from("hidedex_early_access").update(patch).eq("id",row.id).eq("points_status","pending_verification");
+ // A referral must start at the user's verified lifetime trading volume.
+ // Any trades before referral linking are baseline and earn NO invite bonus.
+ // If either exchange is unavailable, keep baseline unknown and qualification
+ // pending until a later first successful verification (fail closed).
+ if(referralApplied && (a!==null||b!==null)){
+   const stamp=new Date().toISOString();
+   const patch:any={baseline_verified_at:stamp,post_referral_volume_usd:0,post_verified_at:stamp};
+   // Use only separately verified venue snapshots; an unavailable source
+   // is NOT assumed zero, so older trades cannot become referral rewards.
+   if(a!==null)patch.baseline_hl_volume_usd=a;
+   if(b!==null)patch.baseline_lighter_volume_usd=b;
+   if(a!==null&&b!==null)patch.baseline_volume_usd=Math.round((a+b)*100)/100;
+   await db.from("hidedex_referrals").update(patch)
+     .eq("invitee_wallet",wallet).is("baseline_verified_at",null);
+ }
  const {data:record}=await db.from("hidedex_early_access").select("access_status,points,points_status,volume_total_usd,x_verification_code,x_verification_status,x_username").eq("id",row.id).single();
  const {count}=await db.from("hidedex_early_access").select("id",{count:"exact",head:true}).lte("id",row.id);
- return send({access_status:record?.access_status??"pending",points:record?.points??null,points_status:record?.points_status??"pending_verification",volume_total_usd:record?.volume_total_usd??null,queue_position:count??null,x_verification_code:record?.x_verification_code??row.x_verification_code,x_verification_status:record?.x_verification_status??"pending",x_username:record?.x_username??row.x_username},201);
+ const hasManualBonus=manualGrant?.manual_points!==null && manualGrant?.manual_points!==undefined;
+ return send({access_status:isApproved?"granted":record?.access_status??"pending",registration_complete:true,
+  points:hasManualBonus?Number(manualGrant.manual_points):record?.points??null,
+  points_source:hasManualBonus?"manual_admin_award":"exchange_volume",
+  points_status:hasManualBonus?"verified":record?.points_status??"pending_verification",
+  volume_total_usd:record?.volume_total_usd??null,queue_position:count??null,
+  x_verification_code:record?.x_verification_code??row.x_verification_code,
+  x_verification_status:matchedManualX?"verified":record?.x_verification_status??"pending",
+  x_verification_source:matchedManualX?"owner_admin_manual_approval":null,
+  x_username:record?.x_username??row.x_username,referral_applied:referralApplied,
+  referral_token:referralSessionToken,referral_token_expires_in_seconds:referralSessionToken?43200:0},201);
 });
