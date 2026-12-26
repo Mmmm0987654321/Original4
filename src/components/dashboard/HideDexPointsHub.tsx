@@ -66,13 +66,13 @@ export default function HideDexPointsHub({walletAddress,apiUrl,onBack,onConnectW
   setSigning(true);setError("");
   try{
    const challenge=await call({action:"status_challenge"});
-   if(typeof challenge?.message!=="string" ||
-      !challenge.message.startsWith("HideDex Points Status\nSite: https://hidedex.com\nWallet: "+wallet+"\nRequest ID: "))
+   if(typeof challenge?.nonce!=="string"||!/^[0-9a-f-]{36}$/i.test(challenge.nonce)||typeof challenge?.message!=="string" ||
+      (!challenge.message.startsWith("HideDex Points Status\nSite: https://hidedex.com\nWallet: "+wallet+"\nRequest ID: ")||!challenge.message.includes("\nRequest ID: "+challenge.nonce+"\n")))
      throw Error("Unexpected signing message. Refusing to sign.");
    const signature=await onSignStatusMessage(challenge.message);
    if(typeof signature!=="string"||!/^0x[a-fA-F0-9]{130}$/.test(signature))
      throw Error("Valid signature required.");
-   const auth=await call({action:"status_authenticate",signature});
+   const auth=await call({action:"status_authenticate",nonce:challenge.nonce,signature});
    if(auth.wallet!==wallet||typeof auth.token!=="string"||
       !/^[0-9a-f]{64}$/.test(auth.token)||
       !Number.isFinite(Number(auth.expires_in_seconds))||Number(auth.expires_in_seconds)<=0)

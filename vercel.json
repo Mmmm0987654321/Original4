@@ -99,7 +99,7 @@
         },
         {
           "key": "Content-Security-Policy-Report-Only",
-          "value": "default-src 'self'; connect-src 'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz https://nqlzjregtvjspescfqcn.supabase.co https://*.walletconnect.com https://*.walletconnect.org https://*.reown.com https://*.privy.io https://*.infura.io https://*.alchemy.com https://*.vercel-insights.com"
+          "value": "default-src 'self'; connect-src 'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz https://nqlzjregtvjspescfqcn.supabase.co https://*.walletconnect.com https://*.walletconnect.org https://*.reown.com https://*.privy.io https://*.infura.io https://*.alchemy.com https://*.vercel-insights.com https://sapi.asterdex.com https://fapi.asterdex.com wss://sstream.asterdex.com wss://fstream.asterdex.com https://mainnet.zklighter.elliot.ai wss://mainnet.zklighter.elliot.ai https://api.exchange.coinbase.com https://arb1.arbitrum.io https://arbitrum.llamarpc.com https://ethereum-rpc.publicnode.com https://eth.llamarpc.com https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://va.vercel-scripts.com https://vitals.vercel-insights.com wss://*.walletconnect.com wss://*.walletconnect.org wss://*.reown.com wss://*.privy.io wss://*.infura.io wss://*.alchemy.com"
         }
       ]
     },
