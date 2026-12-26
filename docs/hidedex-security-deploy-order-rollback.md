@@ -13,6 +13,13 @@ production Vercel domains, existing live Supabase functions or live database.
   The `original4` project's visible Vercel variables do not configure a separate
   Supabase backend; check dashboard branch overrides and the resulting built URL
   before ever using a preview. Do not assume the chart-lab Vercel project is isolated.
+- The referral client `src/lib/hidedexReferralClient.ts` ALSO hardcodes the
+  same live project for `hidedex-referrals`. The new
+  `VITE_HIDEDEX_EARLY_ACCESS_API` override isolates ONLY the Early Access
+  endpoint, NOT every backend request on the entire preview website. Therefore
+  do not treat a Vercel preview as fully isolated or perform end-to-end browser
+  tests against it until *all* live service routes have been identified and
+  redirected/blocked. CI mocks and a separate local/staging harness are safer.
 - The old `main` points frontend POSTs `{action:"status",wallet}` without
   signing. New v2 Edge requires a short-lived wallet-bound signed session
   `{action:"status",wallet,token}`. In-place deployment to
@@ -72,6 +79,9 @@ production Vercel domains, existing live Supabase functions or live database.
    two challenges for the same wallet, join nonce mismatch, foreign signer,
    expiry, replay, status auth, old v1 clients, and browser updates.
    No live wallets, customer data, or real trading orders in tests.
+   The preview cannot be considered safely isolated simply by setting the
+   Early Access URL: other features (e.g. referrals) remain wired to live
+   Supabase. Stub/disallow these network calls in staging until isolated.
 
 ## Stage 2: Production release (blocked pending owner's separate approval)
 
