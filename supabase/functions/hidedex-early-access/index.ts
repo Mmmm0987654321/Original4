@@ -133,6 +133,17 @@ function legacyEarlyAccessOwnershipMessage(wallet:string, nonce:string):string {
   "No blockchain transaction, token transfer, or trading permission is requested."
  ].join("\n");
 }
+// Sensitive wallet status is accessible only after an opt-in read-only signature.
+const STATUS_TOKEN=/^[0-9a-f]{64}$/;
+const statusMessage=(wallet:string,nonce:string)=>[
+ "HideDex Points Status","Site: https://hidedex.com",
+ "Wallet: "+wallet,"Request ID: "+nonce,
+ "Read-only verification. No payment, trading permission, or token approval."
+].join("\n");
+async function shaHex(raw:string):Promise<string>{
+ const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw));
+ return Array.from(new Uint8Array(h),v=>v.toString(16).padStart(2,"0")).join("");
+}
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response(null,{headers});
  if(req.method!=="POST")return send({error:"Method not allowed"},405);
@@ -147,9 +158,16 @@ Deno.serve(async(req)=>{
  const wallet=d.wallet.toLowerCase();
  // Per-wallet/action ceilings protect proof issuance, signature challenges and
  // exchange-volume refreshes without creating DB rows or paid-service calls.
- const limits:Record<string,number>={access:120,status:45,proof:18,challenge:20,join:10,launch_challenge:30,verify_launch:30};
+ const limits:Record<string,number>={access:120,status:45,status_challenge:12,status_authenticate:12,proof:18,challenge:20,join:10,launch_challenge:30,verify_launch:30};
  const action=typeof d.action==="string"?d.action:"";
  if(!withinQuota("wallet:"+wallet+":"+action,limits[action]??20))return send({error:"Too many requests for this wallet. Try again later."},429);
+  // Global atomic DB quota; fail closed when the SQL migration is unavailable.
+  const {data:allowed,error:quotaError}=await db.rpc("hidedex_check_rate_limit",{
+   p_bucket:await shaHex("wallet:"+wallet+":"+action),
+   p_max:limits[action]??20,p_window_seconds:600
+  });
+  if(quotaError)return send({error:"Rate limit unavailable"},503);
+  if(allowed!==true)return send({error:"Too many requests"},429);
  // Fast, read-only access decision. Never run exchange volume refresh on a
  // trading launch request: verification can take many seconds for pending points.
  if(d.action==="access"){
@@ -164,7 +182,47 @@ Deno.serve(async(req)=>{
   if(error||typeof code!=="string")return send({error:"X proof code temporarily unavailable"},503);
   return send({x_verification_code:code});
  }
- if(d.action==="status"){
+ if(d.action==="status_challenge"){
+   const nonce=crypto.randomUUID(),expires=new Date(Date.now()+5*60*1000).toISOString();
+   const {error}=await db.from("hidedex_early_access_status_challenges").upsert(
+     {wallet_address:wallet,nonce,expires_at:expires},{onConflict:"wallet_address"});
+   if(error)return send({error:"Status challenge unavailable"},503);
+   return send({wallet,message:statusMessage(wallet,nonce),expires_at:expires});
+  }
+  if(d.action==="status_authenticate"){
+   if(typeof d.signature!=="string"||!/^0x[a-fA-F0-9]{130}$/.test(d.signature))
+     return send({error:"Signature required"},401);
+   const {data:challenge,error:chError}=await db.from("hidedex_early_access_status_challenges")
+     .select("nonce,expires_at").eq("wallet_address",wallet).maybeSingle();
+   if(chError||!challenge||new Date(challenge.expires_at).getTime()<=Date.now())
+     return send({error:"Challenge expired"},401);
+   try{
+    const recovered=(await recoverMessageAddress({
+      message:statusMessage(wallet,challenge.nonce),signature:d.signature as `0x${string}`
+    })).toLowerCase();
+    if(recovered!==wallet)return send({error:"Wrong signer"},401);
+   }catch{return send({error:"Invalid signature"},401);}
+   const {data:used,error:consumeError}=await db.from("hidedex_early_access_status_challenges")
+     .delete().eq("wallet_address",wallet).eq("nonce",challenge.nonce)
+     .gt("expires_at",new Date().toISOString()).select("nonce").maybeSingle();
+   if(consumeError||!used)return send({error:"Challenge already used"},409);
+   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),
+     b=>b.toString(16).padStart(2,"0")).join("");
+   const {error:sessionError}=await db.from("hidedex_early_access_status_sessions")
+     .insert({wallet_address:wallet,token_hash:await shaHex(token),
+       expires_at:new Date(Date.now()+15*60*1000).toISOString()});
+   if(sessionError)return send({error:"Session unavailable"},503);
+   return send({wallet,token,expires_in_seconds:900});
+  }
+  if(d.action==="status"){
+   if(typeof d.token!=="string"||!STATUS_TOKEN.test(d.token))
+     return send({error:"Signed wallet session required"},401);
+   const {data:session,error:sessionError}=await db.from("hidedex_early_access_status_sessions")
+     .select("wallet_address").eq("wallet_address",wallet)
+     .eq("token_hash",await shaHex(d.token))
+     .gt("expires_at",new Date().toISOString()).maybeSingle();
+   if(sessionError)return send({error:"Session unavailable"},503);
+   if(!session)return send({error:"Wallet session expired"},401);
   const {data:prior,error:priorError}=await db.from("hidedex_early_access")
    .select("id,points_status,last_volume_attempt_at,volume_retry_count,volume_hyperliquid_usd,volume_lighter_usd")
    .eq("wallet_address",wallet).maybeSingle();
