@@ -10,7 +10,7 @@ type Rewards = {
  total_airdrop_points?:number|string|null;
  volume_total_usd?:number|string|null;
 };
-type Props={walletAddress:string;apiUrl:string;onBack:()=>void;onConnectWallet:()=>void};
+type Props={walletAddress:string;apiUrl:string;onBack:()=>void;onConnectWallet:()=>void;onSignStatusMessage:(message:string)=>Promise<string>;};
 const amount=(x:unknown)=>{
  const v=Number(x);
  return x===null||x===undefined||!Number.isFinite(v)||v<0?0:v;
@@ -19,29 +19,71 @@ const amount=(x:unknown)=>{
 /** Public rewards overview with one status request and no approval lookup.
  *  Unregistered wallets show zero and may still navigate around the app.
  */
-export default function HideDexPointsHub({walletAddress,apiUrl,onBack,onConnectWallet}:Props){
+export default function HideDexPointsHub({walletAddress,apiUrl,onBack,onConnectWallet,onSignStatusMessage}:Props){
  const wallet=walletAddress.trim().toLowerCase();
  const connected=/^0x[0-9a-f]{40}$/.test(wallet);
  const [data,setData]=useState<Rewards|null>(null);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState("");
- const read=useCallback(async(signal:AbortSignal)=>{
-   if(!connected){setData(null);setLoading(false);setError("");return;}
-   setLoading(true);setError("");
-   try{
-    const res=await fetch(apiUrl,{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({action:"status",wallet}),signal});
-    const body:Rewards=await res.json();
-    if(!res.ok)throw Error("Points balance is temporarily unavailable.");
-    if(!signal.aborted)setData(body);
-   }catch(e){
-    if(!signal.aborted)setError(e instanceof Error?e.message:"Points temporarily unavailable.");
-   }finally{if(!signal.aborted)setLoading(false);}
- },[apiUrl,wallet,connected]);
+ const [session,setSession]=useState<string|null>(null);
+ const [signing,setSigning]=useState(false);
+ const storageKey="hidedex_points_status_v1_"+wallet;
  useEffect(()=>{
-  const c=new AbortController();void read(c.signal);
-  return ()=>c.abort();
- },[read]);
+  let token:string|null=null;
+  try{
+   const obj=JSON.parse(sessionStorage.getItem(storageKey)||"null");
+   if(typeof obj?.token==="string" && /^[0-9a-f]{64}$/.test(obj.token) &&
+      Number(obj.expiresAt)>Date.now()+10000) token=obj.token;
+  }catch{}
+  setSession(token);setData(null);setError("");
+ },[storageKey]);
+ const call=useCallback(async(payload:Record<string,unknown>,signal?:AbortSignal)=>{
+  const response=await fetch(apiUrl,{
+   method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",
+   body:JSON.stringify({wallet,...payload}),signal
+  });
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(typeof body.error==="string"?body.error:"Private status unavailable.");
+  return body;
+ },[apiUrl,wallet]);
+ useEffect(()=>{
+  if(!connected||!session){setData(null);return;}
+  const controller=new AbortController();
+  setLoading(true);setError("");
+  void call({action:"status",token:session},controller.signal)
+   .then((body:Rewards)=>{if(!controller.signal.aborted)setData(body);})
+   .catch(e=>{if(!controller.signal.aborted){
+     setError(e instanceof Error?e.message:"Status unavailable.");
+     if(String(e).toLowerCase().includes("session")){
+       setSession(null);try{sessionStorage.removeItem(storageKey);}catch{}
+     }
+   }})
+   .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+  return ()=>controller.abort();
+ },[call,connected,session,storageKey]);
+ const verify=async()=>{
+  if(!connected||signing)return;
+  setSigning(true);setError("");
+  try{
+   const challenge=await call({action:"status_challenge"});
+   if(typeof challenge?.message!=="string" ||
+      !challenge.message.startsWith("HideDex Points Status\nSite: https://hidedex.com\nWallet: "+wallet+"\nRequest ID: "))
+     throw Error("Unexpected signing message. Refusing to sign.");
+   const signature=await onSignStatusMessage(challenge.message);
+   if(typeof signature!=="string"||!/^0x[a-fA-F0-9]{130}$/.test(signature))
+     throw Error("Valid signature required.");
+   const auth=await call({action:"status_authenticate",signature});
+   if(auth.wallet!==wallet||typeof auth.token!=="string"||
+      !/^[0-9a-f]{64}$/.test(auth.token)||
+      !Number.isFinite(Number(auth.expires_in_seconds))||Number(auth.expires_in_seconds)<=0)
+     throw Error("Invalid wallet status session.");
+   try{sessionStorage.setItem(storageKey,JSON.stringify({
+     token:auth.token,expiresAt:Date.now()+Math.min(900,Number(auth.expires_in_seconds))*1000
+   }));}catch{}
+   setSession(auth.token);
+  }catch(e){setError(e instanceof Error?e.message:"Verification unavailable.");}
+  finally{setSigning(false);}
+ };
  const trading=amount(data?.points);
  const social=amount(data?.referral_claimed_points);
  const total=Math.round((trading+social)*100)/100;
@@ -58,7 +100,13 @@ export default function HideDexPointsHub({walletAddress,apiUrl,onBack,onConnectW
    {!connected?<div className="rounded-xl border border-brand-border bg-brand-surface p-4 space-y-3">
      <p className="text-xs text-brand-muted">Connect a wallet to view your previously recorded rewards.</p>
      <button type="button" onClick={onConnectWallet} className="inline-flex items-center gap-2 rounded-lg bg-brand-primary text-black font-semibold px-4 py-2.5 text-xs"><Wallet size={14}/> Connect Wallet</button>
-    </div>:<>
+    </div>:!session?<div className="rounded-xl border border-brand-border bg-brand-surface p-4 space-y-3">
+      <p className="text-xs text-brand-muted">Sign a free read-only wallet message to view your private recorded points. This does not approve token transfers or trading.</p>
+      <button type="button" disabled={signing} onClick={()=>void verify()}
+       className="inline-flex items-center gap-2 rounded-lg bg-brand-primary text-black font-semibold px-4 py-2.5 text-xs disabled:opacity-50">
+       <Wallet size={14}/>{signing?"Verifying wallet…":"Verify wallet & view points"}
+      </button>
+     </div>:<>
      <div className="rounded-xl border border-brand-border bg-brand-surface p-4 sm:p-5">
       <p className="text-[10px] uppercase tracking-wide font-semibold text-brand-muted">Total Airdrop Points</p>
       <div className="flex items-center justify-between gap-2 mt-1">

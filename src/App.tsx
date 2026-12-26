@@ -4533,6 +4533,24 @@ export default function App() {
             <HideDexPointsHub walletAddress={walletConnected ? walletAddress : ""}
               apiUrl={HIDEDEX_EARLY_ACCESS_API}
               onConnectWallet={() => setShowWalletModal(true)}
+              onSignStatusMessage={async message=>{
+                const expected=walletAddress.trim().toLowerCase();
+                if(!walletConnected||!walletProvider||!/^0x[a-f0-9]{40}$/.test(expected))
+                  throw Error("Connect the matching wallet to verify points.");
+                const check=async()=>{
+                  const accounts:unknown=await walletProvider.request({method:"eth_accounts"});
+                  if(!Array.isArray(accounts)||typeof accounts[0]!=="string"||
+                     accounts[0].toLowerCase()!==expected)
+                    throw Error("Wallet account changed. Reconnect and try again.");
+                };
+                await check();
+                const signature=await walletProvider.request({
+                  method:"personal_sign",params:[message,expected]
+                });
+                await check();
+                if(typeof signature!=="string")throw Error("Invalid wallet signature.");
+                return signature;
+              }}
               onBack={() => setActiveTab(ActiveTab.Markets)}/>
           )}
 
