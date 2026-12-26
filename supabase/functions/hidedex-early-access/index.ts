@@ -33,19 +33,7 @@ function withinQuota(key:string,max:number,now=Date.now()):boolean {
   current.hits++;
   return true;
 }
-// Distributed, atomic quotas across Edge isolates. Persist only SHA-256
-// fingerprints of client quota keys, never raw IP addresses.
-async function sharedLimitExceeded(key:string,max:number):Promise<boolean>{
- try{
-  const encoded=new TextEncoder().encode("hidedex:quota:v1:"+key);
-  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",encoded));
-  const fingerprint=Array.from(digest).map(x=>x.toString(16).padStart(2,"0")).join("");
-  const {data,error}=await db.rpc("hidedex_security_check_quota",
-   {p_fingerprint:fingerprint,p_limit:max,p_window_seconds:600});
-  return !error&&data===false;
- }catch{return false;} // Existing in-isolate protection remains active.
-}
-// Small signed-wallet JSON requests are typically < 500 bytes.
+// Single durable rate-limit contract: hidedex_check_rate_limit.\n// Small signed-wallet JSON requests are typically < 500 bytes.
 const MAX_BODY_BYTES=4096;
 async function parseSmallJson(req:Request):Promise<unknown> {
   const claimed=Number(req.headers.get("content-length")||0);
@@ -168,30 +156,34 @@ Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response(null,{headers});
  if(req.method!=="POST")return send({error:"Method not allowed"},405);
  if(!req.headers.get("content-type")?.toLowerCase().includes("application/json"))return send({error:"JSON content type required"},415);
- // Best-effort per-IP ceiling before parsing or touching the database.
- const forwarded=(req.headers.get("cf-connecting-ip")||req.headers.get("x-real-ip")||req.headers.get("x-forwarded-for")?.split(",")[0]||"").trim();
- const clientIp=forwarded.length<=64 && /^[0-9a-fA-F.:]+$/.test(forwarded)?forwarded:"";
- if(clientIp && (!withinQuota("ip:"+clientIp,240)||
-   await sharedLimitExceeded("ea:ip:"+clientIp,240)))
-  return send({error:"Too many requests. Try again later."},429);
+ // Unsigned wallet addresses are PUBLIC; never apply wallet-only quota pre-auth.
+ const forwarded=(req.headers.get("cf-connecting-ip")||
+  req.headers.get("x-real-ip")||req.headers.get("x-forwarded-for")?.split(",")[0]||"").trim();
+ const clientIp=forwarded.length<=64&&/^[0-9a-fA-F.:]+$/.test(forwarded)?forwarded:"";
+ if(!clientIp)return send({error:"Client network identity unavailable"},503);
+ const guard=async(scope:string,max:number):Promise<Response|null>=>{
+  try{
+   const {data,error}=await db.rpc("hidedex_check_rate_limit",{
+    p_bucket:await shaHex(scope),p_max:max,p_window_seconds:600
+   });
+   if(error||typeof data!=="boolean")return send({error:"Request protection temporarily unavailable"},503);
+   return data?null:send({error:"Too many requests. Try again later."},429);
+  }catch{return send({error:"Request protection temporarily unavailable"},503);}
+ };
+ if(!withinQuota("ip:"+clientIp,240))return send({error:"Too many requests. Try again later."},429);
+ const ipLimit=await guard("ip:"+clientIp,240);if(ipLimit)return ipLimit;
  let d:any;
  try{d=await parseSmallJson(req);}catch(e){return String(e).includes("BODY_TOO_LARGE")?send({error:"Request too large"},413):send({error:"Invalid JSON"},400);}
  if(!valid(d.wallet))return send({error:"Invalid wallet address"},400);
  const wallet=d.wallet.toLowerCase();
- // Per-wallet/action ceilings protect proof issuance, signature challenges and
- // exchange-volume refreshes without creating DB rows or paid-service calls.
- const limits:Record<string,number>={access:120,status:45,status_challenge:12,status_authenticate:12,proof:18,challenge:20,join:10,launch_challenge:30,verify_launch:30};
+ const limits:Record<string,number>={access:120,status:45,status_challenge:12,
+  status_authenticate:18,proof:18,challenge:20,join:10,launch_challenge:15,verify_launch:25};
  const action=typeof d.action==="string"?d.action:"";
- if(!withinQuota("wallet:"+wallet+":"+action,limits[action]??20)||
-   await sharedLimitExceeded("ea:wallet:"+wallet+":"+action,limits[action]??20))
-  return send({error:"Too many requests for this wallet. Try again later."},429);
- // Persistent atomic quota shared across Edge isolates. Fail closed on DB error.
- const {data:allowed,error:quotaError}=await db.rpc("hidedex_check_rate_limit",{
-  p_bucket:await shaHex("wallet:"+wallet+":"+action),
-  p_max:limits[action]??20,p_window_seconds:600
- });
- if(quotaError)return send({error:"Rate limit temporarily unavailable"},503);
- if(allowed!==true)return send({error:"Too many requests"},429);
+ const untrusted="ip-wallet:"+clientIp+":"+wallet+":"+action;
+ if(!withinQuota(untrusted,limits[action]??20))return send({error:"Too many requests. Try again later."},429);
+ const preAuthLimit=await guard(untrusted,limits[action]??20);if(preAuthLimit)return preAuthLimit;
+ // Only AFTER signature recovery or an authenticated wallet session.
+ const signedGuard=(kind:string,max:number)=>guard("signed-wallet:"+wallet+":"+kind,max);
  // Fast, read-only access decision. Never run exchange volume refresh on a
  // trading launch request: verification can take many seconds for pending points.
  if(d.action==="access"){
@@ -211,16 +203,16 @@ Deno.serve(async(req)=>{
  }
  if(d.action==="status_challenge"){
    const nonce=crypto.randomUUID(),expires=new Date(Date.now()+5*60*1000).toISOString();
-   const {error}=await db.from("hidedex_early_access_status_challenges").upsert(
-     {wallet_address:wallet,nonce,expires_at:expires},{onConflict:"wallet_address"});
+   const {error}=await db.from("hidedex_early_access_status_challenges").insert({wallet_address:wallet,nonce,expires_at:expires});
    if(error)return send({error:"Status challenge unavailable"},503);
-   return send({wallet,message:statusMessage(wallet,nonce),expires_at:expires});
+   return send({wallet,nonce,message:statusMessage(wallet,nonce),expires_at:expires});
   }
   if(d.action==="status_authenticate"){
    if(typeof d.signature!=="string"||!/^0x[a-fA-F0-9]{130}$/.test(d.signature))
      return send({error:"Signature required"},401);
+   if(typeof d.nonce!=="string"||!/^[0-9a-f-]{36}$/i.test(d.nonce))return send({error:"Request nonce required"},401);
    const {data:challenge,error:chError}=await db.from("hidedex_early_access_status_challenges")
-     .select("nonce,expires_at").eq("wallet_address",wallet).maybeSingle();
+     .select("nonce,expires_at").eq("wallet_address",wallet).eq("nonce",d.nonce).maybeSingle();
    if(chError||!challenge||new Date(challenge.expires_at).getTime()<=Date.now())
      return send({error:"Challenge expired"},401);
    try{
@@ -229,6 +221,7 @@ Deno.serve(async(req)=>{
     })).toLowerCase();
     if(recovered!==wallet)return send({error:"Wrong signer"},401);
    }catch{return send({error:"Invalid signature"},401);}
+   const signedStatusLimit=await signedGuard("status_authenticate",12);if(signedStatusLimit)return signedStatusLimit;
    const {data:used,error:consumeError}=await db.from("hidedex_early_access_status_challenges")
      .delete().eq("wallet_address",wallet).eq("nonce",challenge.nonce)
      .gt("expires_at",new Date().toISOString()).select("nonce").maybeSingle();
@@ -250,6 +243,7 @@ Deno.serve(async(req)=>{
      .gt("expires_at",new Date().toISOString()).maybeSingle();
    if(sessionError)return send({error:"Session unavailable"},503);
    if(!session)return send({error:"Wallet session expired"},401);
+   const signedStatusRead=await signedGuard("status",45);if(signedStatusRead)return signedStatusRead;
   
   const {data:prior,error:priorError}=await db.from("hidedex_early_access")
    .select("id,points_status,last_volume_attempt_at,volume_retry_count,volume_hyperliquid_usd,volume_lighter_usd")
@@ -340,26 +334,28 @@ Deno.serve(async(req)=>{
    if(grant!==true)return send({error:grant===null?"Approval check unavailable":"Your wallet has not been approved for trading yet"},grant===null?503:403);
   }
   const nonce=crypto.randomUUID(),expires=new Date(Date.now()+10*60*1000).toISOString();
-  const {error:saveError}=await db.from("hidedex_early_access_challenges").upsert({wallet_address:wallet,nonce,expires_at:expires},{onConflict:"wallet_address"});
+  const {error:saveError}=await db.from("hidedex_early_access_launch_challenges").insert({wallet_address:wallet,nonce,expires_at:expires});
   if(saveError)return send({error:"Verification challenge unavailable"},503);
-  return send({message:"HideDex Launch App access verification\\nWallet: "+wallet+"\\nNonce: "+nonce+"\\nNo blockchain transaction is requested.",expires_at:expires});
+  return send({nonce,message:"HideDex Launch App access verification\\nWallet: "+wallet+"\\nNonce: "+nonce+"\\nNo blockchain transaction is requested.",expires_at:expires});
  }
  if(d.action==="verify_launch"){
   if(typeof d.signature!=="string"||!/^0x[a-fA-F0-9]{130}$/.test(d.signature))return send({error:"Wallet signature required"},401);
+   if(typeof d.nonce!=="string"||!/^[0-9a-f-]{36}$/i.test(d.nonce))return send({error:"Request nonce required"},401);
   const {data:record,error}=await db.from("hidedex_early_access").select("access_status").eq("wallet_address",wallet).maybeSingle();
   if(error)return send({error:"Approval check unavailable"},503);
   if(record?.access_status!=="granted"){
    const grant=await ownerApproved(wallet);
    if(grant!==true)return send({error:grant===null?"Approval check unavailable":"Your wallet is not approved"},grant===null?503:403);
   }
-  const {data:challenge,error:chError}=await db.from("hidedex_early_access_challenges").select("nonce,expires_at").eq("wallet_address",wallet).maybeSingle();
+  const {data:challenge,error:chError}=await db.from("hidedex_early_access_launch_challenges").select("nonce,expires_at").eq("wallet_address",wallet).eq("nonce",d.nonce).maybeSingle();
   if(chError||!challenge||new Date(challenge.expires_at).getTime()<Date.now())return send({error:"Verification expired; try again"},401);
   const message="HideDex Launch App access verification\\nWallet: "+wallet+"\\nNonce: "+challenge.nonce+"\\nNo blockchain transaction is requested.";
   try {
    const recovered=(await recoverMessageAddress({message,signature:d.signature as `0x${string}`})).toLowerCase();
    if(recovered!==wallet)return send({error:"Signature does not match connected wallet"},401);
   }catch{return send({error:"Invalid wallet verification signature"},401);}
-  const {data:consumed,error:delError}=await db.from("hidedex_early_access_challenges").delete().eq("wallet_address",wallet).eq("nonce",challenge.nonce).select("nonce").maybeSingle();
+   const signedLaunchLimit=await signedGuard("verify_launch",25);if(signedLaunchLimit)return signedLaunchLimit;
+  const {data:consumed,error:delError}=await db.from("hidedex_early_access_launch_challenges").delete().eq("wallet_address",wallet).eq("nonce",challenge.nonce).gt("expires_at",new Date().toISOString()).select("nonce").maybeSingle();
   if(delError||!consumed)return send({error:"Verification already used"},409);
   return send({access_status:"granted",wallet});
  }
@@ -389,6 +385,7 @@ Deno.serve(async(req)=>{
   }catch{ /* Not signed for this exact message. */ }
  }
  if(!signatureMatches)return send({error:"Invalid wallet signature"},401);
+  const signedJoinLimit=await signedGuard("join",10);if(signedJoinLimit)return signedJoinLimit;
  // Consume challenge before any insert; same wallet cannot replay it.
  const {data:consumed,error:delErr}=await db.from("hidedex_early_access_challenges").delete().eq("wallet_address",wallet).eq("nonce",challenge.nonce).select("nonce").maybeSingle();
  if(delErr||!consumed)return send({error:"Signature already used"},409);
