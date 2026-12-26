@@ -72,6 +72,7 @@
     "@nktkas/hyperliquid": {
       "valibot": "1.4.2"
     },
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "es-toolkit": "1.54.0"
   }
 }
