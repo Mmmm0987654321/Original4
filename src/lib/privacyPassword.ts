@@ -34,6 +34,19 @@ async function derive(password: string, salt: Uint8Array, iterations: number): P
   return new Uint8Array(derived);
 }
 
+/** Migrate legacy local plaintext on startup, before React renders.
+ * Preserve the original credential if WebCrypto or storage fails. */
+export async function migrateLegacyPrivacyPassword():Promise<void>{
+ if(typeof window==="undefined")return;
+ const legacy=localStorage.getItem(LEGACY_KEY);
+ if(legacy===null)return;
+ if(localStorage.getItem(V2_KEY)){localStorage.removeItem(LEGACY_KEY);return;}
+ if(!window.crypto?.getRandomValues || !window.crypto.subtle)return;
+ const salt=window.crypto.getRandomValues(new Uint8Array(16));
+ const hash=await derive(legacy,salt,ITERATIONS);
+ localStorage.setItem(V2_KEY,["v2",ITERATIONS,bytesToBase64(salt),bytesToBase64(hash)].join(":"));
+ localStorage.removeItem(LEGACY_KEY);
+}
 export function hasPrivacyPassword(): boolean {
   if (typeof window === "undefined") return false;
   return !!(localStorage.getItem(V2_KEY) || localStorage.getItem(LEGACY_KEY));

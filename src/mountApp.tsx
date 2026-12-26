@@ -7,6 +7,7 @@ import App from './App.tsx';
 import ErrorBoundary from './components/common/ErrorBoundary.tsx';
 import { LanguageProvider } from './lib/LanguageContext.tsx';
 import { TrustShieldProvider } from './lib/TrustShieldManager.tsx';
+import { migrateLegacyPrivacyPassword } from './lib/privacyPassword.ts';
 import './index.css';
 import { applyPreferencesToDOM, THEME_PROFILES } from './components/trading/TradingPreferencesModal.tsx';
 
@@ -54,6 +55,8 @@ if (typeof window !== 'undefined') {
   applyPreferencesToDOM(themeId, fontSize, headersFont, numbersFont);
 }
 
+// The legacy plaintext password must be migrated before any React panel renders.
+void migrateLegacyPrivacyPassword().catch(()=>{}).finally(()=>{
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
@@ -71,3 +74,4 @@ createRoot(document.getElementById('root')!).render(
     </ErrorBoundary>
   </StrictMode>,
 );
+});

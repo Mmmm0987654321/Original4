@@ -1,3 +1,4 @@
+import { hasPrivacyPassword } from "../../lib/privacyPassword";
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -374,7 +375,7 @@ export default function RedesignedTerminal({
   ]);
 
   const { isFieldHidden, mode } = useTrustShield();
-  const hasPassword = typeof window !== "undefined" && !!localStorage.getItem("privacyPasswordHash");
+  const hasPassword = typeof window !== "undefined" && hasPrivacyPassword();
   const fundsUnlocked = typeof window !== "undefined" && (localStorage.getItem("privacy_unlocked") === "true" || sessionStorage.getItem("funds_unlocked") === "true");
   const isLockedMode = (mode === "PRIVATE" || mode === "ANONYMOUS") && hasPassword && !fundsUnlocked;
   // --- UI Layout and Input States ---
