@@ -6,12 +6,14 @@ import {build} from "esbuild";
 import {privateKeyToAccount} from "viem/accounts";
 
 const rows={
+ hidedex_early_access_enrollment_challenges:[],
  hidedex_early_access_status_challenges:[],
  hidedex_early_access_launch_challenges:[],
  hidedex_early_access_status_sessions:[],
  hidedex_early_access:[],
  hidedex_early_access_auto_grants:[],
- hidedex_referral_reward_claims:[]
+ hidedex_referral_reward_claims:[],
+ hidedex_referral_sessions:[]
 };
 const counters=new Map();
 let quotaError=false;
@@ -38,6 +40,9 @@ const db={
    let found=table.filter(r=>q.predicates.every(p=>p(r)));
    if(q.mode==="insert"||q.mode==="upsert"){
     const v={...q.value};
+    if(name==="hidedex_early_access") {
+      v.id??=crypto.randomUUID();v.access_status??="pending";v.points_status??="pending_verification";
+    }
     const sameNonce=table.some(r=>r.nonce!==undefined&&r.nonce===v.nonce);
     if(sameNonce)return {data:null,error:{code:"23505"}};
     table.push(v);found=[v];
@@ -49,6 +54,7 @@ const db={
   return query;
  },
  async rpc(name,args){
+  if(name==="hidedex_reserve_x_proof_code")return {data:"HDX-MOCK1234",error:null};
   assert.equal(name,"hidedex_check_rate_limit","Undeployed or duplicated quota RPC used");
   if(quotaError)return {data:null,error:{message:"simulated database outage"}};
   assert.match(args.p_bucket,/^[a-f0-9]{64}$/);
@@ -163,4 +169,74 @@ check(unavailable.status===503,"quota database failure is fail-closed");
 quotaError=false;
 const noIp=await send("status_challenge",B,null);
 check(noIp.status===503,"missing trusted gateway IP fails closed instead of wallet lockout");
+
+// Registration tests exercise the ACTUAL Edge handler, not source-text matches.
+// Stub exchange read endpoints so no external API or live DB gets contacted.
+const originalFetch=globalThis.fetch;
+globalThis.fetch=async (url)=>{
+ const u=String(url);
+ if(u==="https://api.hyperliquid.xyz/info")
+   return new Response(JSON.stringify([["allTime",{vlm:0}]]),{status:200});
+ if(u.includes("/api/v1/accountsByL1Address"))
+   return new Response(JSON.stringify({sub_accounts:[]}),{status:200});
+ throw new Error("Unexpected external call from isolated enrollment test: "+u);
+};
+try {
+ const ch1=await send("challenge",B,"198.51.100.71");
+ const ch2=await send("challenge",B,"198.51.100.72");
+ check(ch1.status===200&&ch2.status===200&&
+   /^[0-9a-f-]{36}$/i.test(ch1.body.nonce)&&ch1.body.nonce!==ch2.body.nonce &&
+   rows.hidedex_early_access_enrollment_challenges.filter(x=>x.wallet_address===B).length===2,
+   "concurrent enrollment challenges have separate stored UUIDs");
+ const firstSignature=await sign(bob,ch1.body.message);
+ const wrong=await send("join",B,"198.51.100.73",{
+   nonce:ch1.body.nonce,signature:await sign(alice,ch1.body.message),
+   x_username:"bobby",gmail:"bobby@gmail.com"
+ });
+ check(wrong.status===401,"wrong enrollment signer rejected without consuming the challenge");
+ const mismatch=await send("join",B,"198.51.100.74",{
+   nonce:ch2.body.nonce,signature:firstSignature,x_username:"bobby",gmail:"bobby@gmail.com"
+ });
+ check(mismatch.status===401,"signed enrollment message cannot authenticate a different request nonce");
+ const missing=await send("join",B,"198.51.100.75",{
+   signature:firstSignature,x_username:"bobby",gmail:"bobby@gmail.com"
+ });
+ check(missing.status===401,"enrollment join requires explicit request nonce");
+ const matching=await send("join",B,"198.51.100.76",{
+   nonce:ch1.body.nonce,signature:firstSignature,x_username:"bobby",gmail:"bobby@gmail.com"
+ });
+ check(matching.status===201 && matching.body.registration_complete===true,
+   "matching signed nonce registers wallet using live Edge handler");
+ check(rows.hidedex_early_access_enrollment_challenges.some(x=>x.nonce===ch2.body.nonce) &&
+   !rows.hidedex_early_access_enrollment_challenges.some(x=>x.nonce===ch1.body.nonce),
+   "consuming one enrollment challenge preserves concurrent challenge");
+ const replayJoin=await send("join",B,"198.51.100.77",{
+   nonce:ch1.body.nonce,signature:firstSignature,x_username:"bobby",gmail:"bobby@gmail.com"
+ });
+ check([401,409].includes(replayJoin.status),"enrollment signature cannot create second registration");
+
+ const david=privateKeyToAccount("0x"+"4".repeat(64));
+ const D=david.address.toLowerCase();
+ const dFirst=await send("challenge",D,"203.0.113.81");
+ const dSecond=await send("challenge",D,"203.0.113.82");
+ const dJoin=await send("join",D,"203.0.113.83",{
+   nonce:dSecond.body.nonce,signature:await sign(david,dSecond.body.message),
+   x_username:"david",gmail:"david@gmail.com"
+ });
+ check(dFirst.status===200&&dSecond.status===200&&dJoin.status===201 &&
+   rows.hidedex_early_access_enrollment_challenges.some(x=>x.nonce===dFirst.body.nonce),
+   "second overlapping request independently completes enrollment");
+
+ const erin=privateKeyToAccount("0x"+"5".repeat(64));
+ const E=erin.address.toLowerCase();
+ const exp=await send("challenge",E,"192.0.2.88");
+ rows.hidedex_early_access_enrollment_challenges.find(x=>x.nonce===exp.body.nonce).expires_at=
+   new Date(Date.now()-60000).toISOString();
+ const rejected=await send("join",E,"192.0.2.89",{
+   nonce:exp.body.nonce,signature:await sign(erin,exp.body.message),
+   x_username:"erin",gmail:"erin@gmail.com"
+ });
+ check(rejected.status===401,"expired enrollment request rejected");
+} finally {globalThis.fetch=originalFetch;}
+
 console.log("Executed",assertions,"real HTTP-handler scenarios with viem sign/recover and isolated DB mock.");
