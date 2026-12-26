@@ -209,7 +209,10 @@ const DEPOSIT_ERC20_ABI = [
 const SUPABASE_URL = "https://nqlzjregtvjspescfqcn.supabase.co";
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 
-const HIDEDEX_EARLY_ACCESS_API = `${SUPABASE_URL}/functions/v1/hidedex-early-access`;
+// Security previews MUST set this to an isolated staging project / versioned function.
+// Never reuse the live Early Access Edge route for a security preview.
+const HIDEDEX_EARLY_ACCESS_API = (import.meta.env.VITE_HIDEDEX_EARLY_ACCESS_API || "").trim() ||
+  `${SUPABASE_URL}/functions/v1/hidedex-early-access`;
 // On a refresh of an active workspace, restore PUBLIC navigation immediately.
 // Never use this UI preference as wallet authentication or Early Access approval.
 function isWorkspaceReload(): boolean {
