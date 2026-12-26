@@ -20,6 +20,8 @@ jobs:
           cache: npm
       - name: npm ci (clean lockfile installation)
         run: npm ci
+      - name: Check Edge Function syntax and wallet-session protection
+        run: node scripts/test-early-access-security.mjs
       - name: npm run build (includes project security/regression checks)
         run: npm run build
       - name: npm audit (diagnostic; do not auto-force-fix)
