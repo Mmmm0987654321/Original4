@@ -361,18 +361,26 @@ Deno.serve(async(req)=>{
  }
  if(d.action==="challenge"){
   const nonce=crypto.randomUUID(),expires=new Date(Date.now()+10*60*1000).toISOString();
-  const {error}=await db.from("hidedex_early_access_challenges").upsert({wallet_address:wallet,nonce,expires_at:expires},{onConflict:"wallet_address"});
+  // INSERT by request ID, not UPSERT by wallet: a second caller cannot replace this proof.
+  const {error}=await db.from("hidedex_early_access_enrollment_challenges")
+   .insert({wallet_address:wallet,nonce,expires_at:expires});
   if(error)return send({error:"Challenge unavailable"},503);
-  return send({message:earlyAccessOwnershipMessage(wallet,nonce),expires_at:expires});
+  return send({wallet,nonce,message:earlyAccessOwnershipMessage(wallet,nonce),expires_at:expires});
  }
  if(d.action!=="join")return send({error:"Unknown action"},400);
  const x=String(d.x_username||"").trim().toLowerCase().replace(/^@/,""),gmail=String(d.gmail||"").trim().toLowerCase();
  if(!/^[a-z0-9_]{1,15}$/.test(x)||!/^[^\s@]+@gmail\.com$/.test(gmail))return send({error:"Valid X username and Gmail required"},400);
  if(typeof d.signature!=="string"||!/^0x[a-fA-F0-9]{130}$/.test(d.signature))return send({error:"Wallet signature required"},401);
- const {data:existing}=await db.from("hidedex_early_access").select("wallet_address").eq("wallet_address",wallet).maybeSingle();
+ // The exact request nonce is required; no wallet-wide challenge lookup.
+ if(typeof d.nonce!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(d.nonce))
+   return send({error:"Request nonce required"},401);
+ const {data:existing,error:existingError}=await db.from("hidedex_early_access").select("wallet_address").eq("wallet_address",wallet).maybeSingle();
+ if(existingError)return send({error:"Enrollment temporarily unavailable"},503);
  if(existing)return send({error:"This wallet is already enrolled. Reconnect to view status."},409);
- const {data:challenge,error:chErr}=await db.from("hidedex_early_access_challenges").select("nonce,expires_at").eq("wallet_address",wallet).maybeSingle();
- if(chErr||!challenge||new Date(challenge.expires_at).getTime()<Date.now())return send({error:"Challenge expired. Try again."},401);
+ const {data:challenge,error:chErr}=await db.from("hidedex_early_access_enrollment_challenges")
+   .select("nonce,expires_at").eq("wallet_address",wallet).eq("nonce",d.nonce).maybeSingle();
+ if(chErr||!challenge||new Date(challenge.expires_at).getTime()<=Date.now())
+   return send({error:"Challenge expired. Try again."},401);
  const messages=[
   earlyAccessOwnershipMessage(wallet,challenge.nonce),
   legacyEarlyAccessOwnershipMessage(wallet,challenge.nonce)
@@ -387,7 +395,9 @@ Deno.serve(async(req)=>{
  if(!signatureMatches)return send({error:"Invalid wallet signature"},401);
   const signedJoinLimit=await signedGuard("join",10);if(signedJoinLimit)return signedJoinLimit;
  // Consume challenge before any insert; same wallet cannot replay it.
- const {data:consumed,error:delErr}=await db.from("hidedex_early_access_challenges").delete().eq("wallet_address",wallet).eq("nonce",challenge.nonce).select("nonce").maybeSingle();
+ const {data:consumed,error:delErr}=await db.from("hidedex_early_access_enrollment_challenges")
+  .delete().eq("wallet_address",wallet).eq("nonce",challenge.nonce)
+  .gt("expires_at",new Date().toISOString()).select("nonce").maybeSingle();
  if(delErr||!consumed)return send({error:"Signature already used"},409);
  // Signed enrollment reuses the pre-signature public ID for this wallet.
  const {data:proofCode,error:proofError}=await db.rpc("hidedex_reserve_x_proof_code",{p_wallet:wallet});
