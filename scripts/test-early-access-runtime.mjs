@@ -69,7 +69,8 @@ globalThis.Deno={
  env:{get:(name)=>name==="SUPABASE_URL"?"https://example.invalid":"fake-test-key"},
  serve(callback){globalThis.__edgeHandler=callback;}
 };
-const edgeFile=resolve("supabase/functions/hidedex-early-access/index.ts");
+// Bundle the exact versioned entrypoint planned for staging and production rollout.
+const edgeFile=resolve("supabase/functions/hidedex-early-access-v2/index.ts");
 const built=await build({entryPoints:[edgeFile],write:false,bundle:true,format:"esm",
  platform:"node",target:"es2022",plugins:[{name:"isolated-supabase",setup(bundle){
   bundle.onResolve({filter:/^npm:@supabase\/supabase-js@/},()=>({path:"supabase",namespace:"fake"}));
